@@ -19,8 +19,9 @@ const NUMBER_OPERATORS = ["is", "is not", "<", "<=", ">", ">=", "between", "empt
 const DATE_OPERATORS = ["is", "before", "after", "between", "empty", "not empty"];
 /** The time-of-day operators. */
 const TIME_OPERATORS = ["is", "is not", "before", "after", "between", "empty", "not empty"];
-/** The boolean operators (the emptiness's checks stand the null's cell). */
-const BOOLEAN_OPERATORS = ["is", "is not", "empty", "not empty"];
+/** The boolean operators: a boolean cell is never null (a non-nullable
+ *  column), so the emptiness's checks stand nowhere in its catalog. */
+const BOOLEAN_OPERATORS = ["is", "is not"];
 /** The equality-only operators (the interval / unknown). */
 const EQUALITY_OPERATORS = ["is", "is not"];
 

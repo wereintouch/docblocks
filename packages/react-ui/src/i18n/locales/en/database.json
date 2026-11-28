@@ -118,6 +118,10 @@
       "after": "after",
       "in": "in",
       "not in": "not in"
+    },
+    "boolean": {
+      "true": "true",
+      "false": "false"
     }
   },
   "picker": {

@@ -1,0 +1,121 @@
+/**
+ * The filter's value picker over the column's kind: the enum's options and
+ * the row-link's rows stand the cell editor's pickers (the search's row, the
+ * clear's entry, the display labels over the wire's ids), and the boolean
+ * stands exactly two options — a boolean cell is never null, so the list
+ * carries no empty's entry. A number / text / date / datetime value keeps
+ * its input / picker in `ValueInput`.
+ */
+import { useTranslation } from "react-i18next";
+
+import { useState } from "react";
+
+import { Button } from "../../shared/ui/Button";
+import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
+import { cn } from "../../shared/ui/cn";
+import { OptionPickerList, RowLinkPickerList } from "../grid/cells";
+import type { RefOption } from "../grid/cells";
+import type { RefTableData } from "../grid/use-ref-tables";
+import { FilterTrigger } from "./FilterTrigger";
+
+/** The boolean's option identifiers (the display stands the locale's label,
+ *  the commit stands the boolean itself — the wire's strict comparison). */
+const BOOLEAN_OPTION_VALUES = ["true", "false"] as const;
+
+/** The boolean's display stand (the ref table's displays stand absent — the
+ *  boolean's labels come from the catalog). */
+const NO_DISPLAYS: Record<string, string> = {};
+
+interface FilterValuePickerProps {
+  kind: "boolean" | "enum" | "row-link";
+  /** The current value (the wire's boolean / the ref's id / the empty stand). */
+  value: unknown;
+  onChange: (value: unknown) => void;
+  /** The ref table's data (the enum's options, the row-link's rows). */
+  refTable?: RefTableData;
+}
+
+function FilterValuePicker({ kind, value, onChange, refTable }: FilterValuePickerProps) {
+  const { t } = useTranslation("database");
+  const [open, setOpen] = useState(false);
+  const current = value === undefined || value === null || value === "" ? null : String(value);
+  const rowIds = kind === "boolean" ? [] : (refTable?.rowIds ?? []);
+  const displays = refTable?.displays ?? NO_DISPLAYS;
+  const options: RefOption[] = rowIds.map((rowId) => {
+    const color = refTable?.colors[rowId];
+    return { value: rowId, label: displays[rowId] ?? rowId, ...(color === undefined ? {} : { color }) };
+  });
+  const label =
+    current === null ? null : kind === "boolean" ? t(`filter.boolean.${current}`) : (displays[current] ?? current);
+  const close = () => setOpen(false);
+  const noToggle = () => undefined;
+  const pickRef = (rowId: string) => onChange(rowId);
+  const clearRef = () => onChange(undefined);
+  const pickBoolean = (option: string) => () => {
+    setOpen(false);
+    onChange(option === "true");
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <FilterTrigger
+          data-slot="docblocks/filter-value"
+          data-value-kind={kind}
+          data-value={current ?? undefined}
+          data-empty={current === null ? true : undefined}
+          className="min-w-0 flex-1 justify-start data-[empty=true]:text-muted-foreground"
+        >
+          {label ?? "—"}
+        </FilterTrigger>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-60 p-2">
+        {kind === "boolean" && (
+          <div className="flex flex-col gap-0.5">
+            {BOOLEAN_OPTION_VALUES.map((option) => (
+              <Button
+                key={option}
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-slot="docblocks/filter-value-option"
+                data-value={option}
+                data-active={option === current ? "true" : undefined}
+                className={cn(
+                  "w-full cursor-pointer justify-start rounded-md px-2 py-1.5 font-normal",
+                  option === current && "bg-muted"
+                )}
+                onClick={pickBoolean(option)}
+              >
+                {t(`filter.boolean.${option}`)}
+              </Button>
+            ))}
+          </div>
+        )}
+        {kind === "enum" && (
+          <OptionPickerList
+            options={options}
+            multi={false}
+            values={current === null ? [] : [current]}
+            currentEmpty={current === null}
+            onPick={pickRef}
+            onToggle={noToggle}
+            onClear={clearRef}
+            onEditEnd={close}
+          />
+        )}
+        {kind === "row-link" && (
+          <RowLinkPickerList
+            rowIds={rowIds}
+            displays={displays}
+            onPick={pickRef}
+            onClear={clearRef}
+            onEditEnd={close}
+          />
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export { FilterValuePicker };

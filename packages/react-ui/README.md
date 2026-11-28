@@ -643,13 +643,21 @@ grid also re-reads it after its own table mutations.
 The grid's **Filter** control edits a recursive and/or condition tree: one
 row per condition (the field / the operator / the value over the column's
 annotation, a single line), the nested groups over bordered cards, and the
-conditions and the groups bound by the group's left connector line. The
-logic's labels and the operator picker stand the UI's locale (en/ru), while
-the filter payload keeps its English wire operators. Every default column
-catalog offers the applicable emptiness checks. `Apply` commits the draft as
-the view's `filter` attr (the block's write stand); `Clear` resets it. A filter
-change keeps the current rows rendered until the new snapshot arrives; loading
-and empty states remain limited to the initial load and the arrived result.
+conditions and the groups bound by the group's left connector line. The field,
+the operator, and the values are the package's popover pickers — the native
+`select` stands nowhere in the filter. Enum and row-link values pick through
+the cell editors' lists (the display label on the trigger, the option's id or
+the row's id in the payload); a boolean value stands exactly two options and
+no empty entry, because a boolean cell is never null (its catalog keeps the
+`is` / `is not` operators only). Number and text values keep their inputs, and
+date / datetime values their pickers. The logic's labels, the operator picker,
+and the boolean options stand the UI's locale (en/ru), while the filter
+payload keeps its English wire operators and the refs' raw ids. Every other
+default column catalog offers the applicable emptiness checks. `Apply`
+commits the draft as the view's `filter` attr (the block's write stand);
+`Clear` resets it. A filter change keeps the current rows rendered until the
+new snapshot arrives; loading and empty states remain limited to the initial
+load and the arrived result.
 
 When an inserted row does not match the active filter, the grid keeps it
 visible with an orange outline while its initial edit session has focus. The

@@ -32,7 +32,8 @@ test("the localized numeric emptiness filter keeps old rows until its snapshot a
     });
     await page.locator("[data-slot='docblocks/database-filter']").click();
     await page.locator("[data-slot='docblocks/filter-add-condition']").click();
-    await page.locator("[data-slot='docblocks/filter-column']").selectOption(countColumnId);
+    await page.locator("[data-slot='docblocks/filter-column']").click();
+    await page.locator(`[data-slot='docblocks/filter-column-option'][data-column-id='${countColumnId}']`).click();
     await page.locator("[data-slot='docblocks/filter-operator']").click();
     const empty = page.locator("[data-slot='docblocks/filter-operator-option'][data-operator='empty']");
     await expect(empty).toHaveText("не заполнено", SETTLE);

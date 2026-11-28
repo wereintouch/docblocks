@@ -1,17 +1,18 @@
 /**
  * The filter's value's input over the column's annotation (the `in` /
- * `not in`'s multi-value's comma list, the per-type's scalar inputs — the
- * number / the boolean / the date / the datetime's pickers, the ref's
- * select).
+ * `not in`'s multi-value's comma list, the per-type's inputs — the number /
+ * the text, the date / the datetime's pickers, the boolean / the enum / the
+ * row-link's popover pickers).
  */
 import { useTranslation } from "react-i18next";
 
-import { BareSelect, DatePicker, DateTimePicker, Input } from "../../shared/ui";
+import { DatePicker, DateTimePicker, Input } from "../../shared/ui";
 import { columnAnnotation } from "../bridge";
 import type { BridgeColumn } from "../bridge";
 import { refEntryKey } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
 import { formatCellDateTime, parseCellDateTime } from "../grid/utils";
+import { FilterValuePicker } from "./FilterValuePicker";
 
 interface ValueInputProps {
   column: BridgeColumn;
@@ -36,12 +37,10 @@ function ValueInput({ column, operator, value, onChange, refTableData }: ValueIn
       .filter((part) => part.length > 0);
     onChange(parts.length > 0 ? parts : undefined);
   };
-  const onScalarChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const onScalarChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     onChange(event.target.value === "" ? undefined : event.target.value);
   const onNumberChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     onChange(event.target.value === "" ? undefined : Number(event.target.value));
-  const onBooleanChange = (event: React.ChangeEvent<HTMLSelectElement>) =>
-    onChange(event.target.value === "" ? undefined : event.target.value === "true");
 
   if (multiValue) {
     const text = Array.isArray(value) ? value.join(", ") : value === undefined || value === null ? "" : String(value);
@@ -70,18 +69,9 @@ function ValueInput({ column, operator, value, onChange, refTableData }: ValueIn
         />
       );
     case "boolean":
-      return (
-        <BareSelect
-          data-slot="docblocks/filter-value"
-          className="min-w-0 flex-1"
-          value={value === undefined || value === null ? "" : String(value)}
-          onChange={onBooleanChange}
-        >
-          <option value="">—</option>
-          <option value="true">true</option>
-          <option value="false">false</option>
-        </BareSelect>
-      );
+      // A boolean cell is never null: the picker stands the two options and
+      // no empty's entry.
+      return <FilterValuePicker kind="boolean" value={value} onChange={onChange} />;
     case "date":
       // The shared single-date picker over the wire's "YYYY-MM-DD" (the
       // re-pick's toggle commits the clear — the raw input's empty-stand
@@ -109,31 +99,15 @@ function ValueInput({ column, operator, value, onChange, refTableData }: ValueIn
       );
     case "enum":
     case "row-link": {
-      // The ref value stand (the select over the ref table's options /
-      // rows — the many cardinality's `is` / `is not` take the SINGLE
-      // value: the match stands over the containment in the cell's array).
+      // The ref value stand (the cell editor's pickers over the ref table's
+      // options / rows — the many cardinality's `is` / `is not` take the
+      // SINGLE value: the match stands over the containment in the cell's
+      // array). The display stands the ref table's label, the wire the id.
       const refTable =
         column.refTableId !== undefined
           ? refTableData?.[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })]
           : undefined;
-      const entries = refTable?.rowIds ?? [];
-      return (
-        <BareSelect
-          data-slot="docblocks/filter-value"
-          className="min-w-0 flex-1"
-          value={value === undefined || value === null ? "" : String(value)}
-          onChange={onScalarChange}
-        >
-          <option value="">—</option>
-          {entries.map((entry) => (
-            <option key={entry} value={entry}>
-              {refTable !== undefined && refTable.displays[entry] !== undefined && refTable.displays[entry] !== ""
-                ? refTable.displays[entry]
-                : entry}
-            </option>
-          ))}
-        </BareSelect>
-      );
+      return <FilterValuePicker kind={annotation.valueInput} value={value} onChange={onChange} refTable={refTable} />;
     }
     default:
       return (

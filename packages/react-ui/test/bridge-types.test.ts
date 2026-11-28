@@ -38,10 +38,10 @@ describe("columnAnnotation — the Postgres type catalog", () => {
     }
   });
 
-  it("maps the boolean type to the boolean input + the equality operators", () => {
+  it("maps the boolean type to the boolean input + the equality operators (no emptiness check — a boolean cell is never null)", () => {
     const a = columnAnnotation({ id: "c", name: "c", type: "boolean" });
     expect(a.valueInput).toBe("boolean");
-    expect(a.operators).toEqual(["is", "is not", "empty", "not empty"]);
+    expect(a.operators).toEqual(["is", "is not"]);
   });
 
   it("maps date to the date input and timestamp / timestamptz to the datetime input", () => {

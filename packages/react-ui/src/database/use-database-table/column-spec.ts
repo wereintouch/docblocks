@@ -1,9 +1,10 @@
 /**
  * The grid column's wire spec stand: the grid's flat reference / number
  * display fields map to the wire's nested shapes, a new column stands
- * nullable (the empty cells stand the nulls), the operators stand the
- * override, and the reference / number fields merge over the CURRENT
- * column's values (the patch never removes an attribute).
+ * nullable (the empty cells stand the nulls) except the boolean (its cells
+ * are never null), the operators stand the override, and the reference /
+ * number fields merge over the CURRENT column's values (the patch never
+ * removes an attribute).
  */
 import type { BridgeColumn, Column } from "../bridge";
 
@@ -16,7 +17,8 @@ function columnSpecOf(column: BridgeColumn, position: number): Omit<Column, "id"
     name: column.name,
     type: column.type,
     position,
-    nullable: true,
+    // A boolean cell is never null (the always-a-checkbox stand).
+    nullable: column.type !== "boolean",
     ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
   };
   if (column.refKind !== undefined) {

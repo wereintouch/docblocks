@@ -14,6 +14,7 @@ import { useState } from "react";
 import { Button } from "../../shared/ui/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
 import { cn } from "../../shared/ui/cn";
+import { FilterTrigger } from "./FilterTrigger";
 
 interface FilterOperatorPickerProps {
   /** The operator's catalog (the column annotation's order — the list's order). */
@@ -39,22 +40,10 @@ function FilterOperatorPicker({ operators, value, onPick }: FilterOperatorPicker
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {/* The trigger stands the field's frame (the column select's parity). */}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-slot="docblocks/filter-operator"
-          data-operator={value}
-          className="
-            h-8 max-w-45 truncate rounded-md border border-input bg-transparent px-2 text-sm text-foreground
-            outline-none
-            focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50
-            dark:bg-input/30
-          "
-        >
+        {/* The trigger stands the field's frame (the column picker's parity). */}
+        <FilterTrigger data-slot="docblocks/filter-operator" data-operator={value} className="max-w-45">
           {label(value)}
-        </Button>
+        </FilterTrigger>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-48 gap-0.5 p-1.5">
         {operators.map((operator) => (

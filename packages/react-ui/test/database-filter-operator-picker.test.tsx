@@ -242,13 +242,12 @@ describe("the filter's operator's picker (the popover's stand over the localized
 });
 
 describe("the operator's catalog (the emptiness's checks stand over the default's types + the ref's single)", () => {
-  it("exposes empty / not empty over the number / date / datetime / time / boolean + the enum / row's single", async () => {
+  it("exposes empty / not empty over the number / date / datetime / time + the enum / row's single", async () => {
     const columns: BridgeColumn[] = [
       { id: "amount", name: "Amount", type: "integer" },
       { id: "due", name: "Due", type: "date" },
       { id: "started", name: "Started", type: "timestamptz" },
       { id: "time", name: "Time", type: "time" },
-      { id: "done", name: "Done", type: "boolean" },
       { id: "status", name: "Status", type: "text", refKind: "enum", refTableId: "t-status" },
       { id: "owner", name: "Owner", type: "text", refKind: "row", refTableId: "t-people" },
     ];
@@ -259,6 +258,12 @@ describe("the operator's catalog (the emptiness's checks stand over the default'
       expect(operators, `the catalog over ${column.type} / ${column.refKind ?? "plain"}`).toContain("not empty");
       unmount();
     }
+  });
+
+  it("stands the boolean's catalog as is / is not only (a boolean cell is never null)", async () => {
+    const { options, unmount } = await openPicker({ id: "done", name: "Done", type: "boolean" }, "is");
+    expect([...options().keys()]).toEqual(["is", "is not"]);
+    unmount();
   });
 
   it("keeps the multi ref's catalog (the emptiness's stand over the many's cardinality)", async () => {
