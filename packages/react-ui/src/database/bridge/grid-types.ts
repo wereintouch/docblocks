@@ -3,6 +3,8 @@
  * description's view over the wire's schema — the display attributes
  * flattened, the cell annotation + the value's parse contract).
  */
+import type { ColumnSystem } from "./wire-types";
+
 /**
  * A bridge column (the grid's view over the wire's `Column` — the display
  * attributes flattened, the reference relation's fields in the wire's
@@ -50,6 +52,11 @@ interface BridgeColumn {
   suffix?: string;
   /** Whether negative values are allowed (the edit rejects them otherwise). */
   allowNegative?: boolean;
+  /** The system role (the consumer's id / created / updated column): the
+   *  value comes from the row's own system fields (the id / the created
+   *  / the updated instant), never from a cell, and the grid renders the
+   *  column read-only. Absent = a plain data column. */
+  system?: ColumnSystem;
 }
 
 /**

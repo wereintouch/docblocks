@@ -7,7 +7,9 @@ import type { BridgeColumn } from "../bridge";
 import type { NumberFormatAttrs } from "../number-format";
 import type { AddColumnFormDraft, AddColumnTypeEntry } from "./models";
 
-/** The full known id order: explicit ids first, then new schema columns. */
+/** The full known id order: explicit ids first, then new schema columns;
+ *  the system columns (the consumer's id / created / updated) stand
+ *  pinned last whatever the stored order's stand. */
 function normalizeColumnOrder(columns: BridgeColumn[] | undefined, columnOrder?: string[]): string[] {
   const all = columns ?? [];
   const byId = new Map(all.map((column) => [column.id, column]));
@@ -18,7 +20,8 @@ function normalizeColumnOrder(columns: BridgeColumn[] | undefined, columnOrder?:
     byId.delete(id);
   }
   for (const column of byId.values()) ordered.push(column.id);
-  return ordered;
+  const system = new Set(all.filter((column) => column.system !== undefined).map((column) => column.id));
+  return [...ordered.filter((id) => !system.has(id)), ...ordered.filter((id) => system.has(id))];
 }
 
 /** The block's visible columns: the full order minus the hidden ids. */

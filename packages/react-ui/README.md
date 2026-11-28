@@ -591,8 +591,8 @@ package root: `BridgeError` (the structured error type) with
 `toBridgeError` / `isBridgeError` / `isBridgeErrorCode`, `newMutationContext`
 (the client-issued `operationId` per op), `PROTOCOL_VERSION` /
 `BASELINE_CAPABILITIES` / `validateProtocolDescriptor` (the negotiation),
-`isDatabaseBridge`, and `useDatabaseTable(bridge, tableId, filter?)` — the
-grid controller for a consumer-owned grid over the bridge. The filter's
+`isDatabaseBridge`, and `useDatabaseTable(bridge, tableId, filter?, sort?)` —
+the grid controller for a consumer-owned grid over the bridge. The filter's
 utilities are exported as well: `emptyFilter`, `filterIsComplete`,
 `conditionMatches` (the filter's evaluation over a row), `parseCellValue` /
 `cellValueEqual` (the cell's typed comparison), and `columnAnnotation`
@@ -659,12 +659,40 @@ commits the draft as the view's `filter` attr (the block's write stand);
 new snapshot arrives; loading and empty states remain limited to the initial
 load and the arrived result.
 
+The toolbar's **Sort** control edits an ordered list of sort keys: each key
+stands a column picker, the ascending / descending toggle, and the remove.
+The keys' order is the priority (the first key is the primary one), changed by
+dragging a key's grip or pressing ArrowUp/ArrowDown on it. `Apply` commits the
+draft as the view's `sort` attr (one block write, undoable) and re-reads the
+table over the server's sort input (`{ fieldId, direction }[]` — the contract
+query's `sort`); `Clear` resets the draft to the physical order. The control
+is gated on the bridge's `serverSort` capability: a bridge without it renders
+the control disabled, because a client-side sort over the loaded page would
+misrepresent the table. The attribute is an ordered `{ columnId, direction }[]`
+(`[]` = the physical order).
+
 When an inserted row does not match the active filter, the grid keeps it
 visible with an orange outline while its initial edit session has focus. The
 row leaves the filtered view when focus moves elsewhere; the bridge data is
 unchanged. `useDatabaseTable` exposes this transient row as `pendingRow` and
 `dismissPendingRow(rowId?)` for consumer-owned grids implementing the same
 interaction.
+
+**System columns.** A bridge column may declare a system role —
+`system: "id" | "created" | "updated"` — and the grid renders it read-only.
+The value is never a stored cell: the id column stands the row's `id`, the
+created / updated columns stand the row wire's `createdAt` / `updatedAt`
+instants (the ISO strings the consumer supplies; absent = the empty cell).
+The cells stay selectable, copyable (the copy stands the display text, ready
+for a spreadsheet) and sortable / filterable, but every write path skips
+them: no edit session, no clear, no paste, no header rename / delete. The id
+renders in the monospace font; the instants render over the UI locale and the
+browser's time zone. The system columns stand pinned last in the display
+order (whatever the stored `columnOrder`; the consumer's own columns always
+precede them), cannot be dragged or arrow-moved, and stay hideable. The
+reference in-memory bridge (`apps/playground/src/memory-bridge/`) implements
+the contract: it stamps the row instants and rejects a write to a system
+column's cell.
 
 A multi-cell edit-mode selection opens a context menu over the right-clicked
 cell: **Clear range** writes one batch, and **Delete rows** removes every

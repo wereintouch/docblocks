@@ -25,19 +25,23 @@ interface ColumnRowProps {
   column: BridgeColumn;
   hidden: boolean;
   hideDisabled: boolean;
+  /** The system column's stand: the order's move / drag are off (the tail
+   *  is pinned). */
+  pinned: boolean;
   onToggle: (columnId: string) => void;
   onMove: (columnId: string, delta: number) => void;
   onDragEnd: (columnId: string, event: PointerEvent | MouseEvent | TouchEvent) => void;
 }
 
-function ColumnRow({ column, hidden, hideDisabled, onToggle, onMove, onDragEnd }: ColumnRowProps) {
+function ColumnRow({ column, hidden, hideDisabled, pinned, onToggle, onMove, onDragEnd }: ColumnRowProps) {
   const { t } = useTranslation("database");
   const dragControls = useDragControls();
   const onGripPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
+    if (pinned || event.button !== 0) return;
     dragControls.start(event);
   };
   const onGripKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (pinned) return;
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
     event.stopPropagation();
@@ -65,8 +69,14 @@ function ColumnRow({ column, hidden, hideDisabled, onToggle, onMove, onDragEnd }
         size="icon"
         data-slot="docblocks/database-column-move"
         data-column-id={column.id}
+        data-pinned={pinned ? "true" : undefined}
         aria-label={t("columns.move", { name: column.name })}
-        className="size-6 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing"
+        aria-disabled={pinned ? true : undefined}
+        disabled={pinned}
+        className={cn(
+          "size-6 shrink-0 text-muted-foreground",
+          pinned ? "cursor-default opacity-40" : "cursor-grab active:cursor-grabbing"
+        )}
         onPointerDown={onGripPointerDown}
         onKeyDown={onGripKeyDown}
       >
@@ -108,16 +118,20 @@ function ColumnManager({
     if (!nextOpen) setDraftOrder(null);
   };
   const commitOrder = (columnId: string, nextOrder: string[], previousOrder: string[]) => {
-    if (nextOrder.every((id, index) => id === previousOrder[index])) return;
+    // The system columns stand pinned last (the consumer's contract): the
+    // committed order re-normalizes (a move over the tail's previews the
+    // user block's bound).
+    const pinnedOrder = normalizeColumnOrder(columns, nextOrder);
+    if (pinnedOrder.every((id, index) => id === previousOrder[index])) return;
     const previousVisible = visibleColumns(columns, previousOrder, hiddenColumns).map((column) => column.id);
-    const nextVisible = visibleColumns(columns, nextOrder, hiddenColumns).map((column) => column.id);
+    const nextVisible = visibleColumns(columns, pinnedOrder, hiddenColumns).map((column) => column.id);
     const fromIndex = previousVisible.indexOf(columnId);
     const toIndex = nextVisible.indexOf(columnId);
     onViewChange({
-      columnOrder: nextOrder,
+      columnOrder: pinnedOrder,
       ...(columnWidths !== undefined ? { columnWidths: reorderItems(columnWidths, fromIndex, toIndex) } : {}),
     });
-    setDraftOrder(nextOrder);
+    setDraftOrder(pinnedOrder);
   };
   // The release's commit (the pointer's true's release position's stand):
   // the rows' midpoints' hit test over the current display's order (the
@@ -139,6 +153,7 @@ function ColumnManager({
     // widths' rebase maps over the committed widths' order.
     const previousOrder = normalizedOrder;
     const others = displayed.filter((id) => id !== columnId);
+    const userCount = columns.filter((column) => column.system === undefined).length;
     let insertAt = 0;
     for (const row of rows) {
       const id = row
@@ -148,7 +163,9 @@ function ColumnManager({
       const rect = row.getBoundingClientRect();
       if (clientY > rect.top + rect.height / 2) insertAt += 1;
     }
-    const newVisible = [...others.slice(0, insertAt), columnId, ...others.slice(insertAt)];
+    // The user block's bound: the pinned system tail takes no seat.
+    const bounded = Math.max(0, Math.min(insertAt, userCount - 1));
+    const newVisible = [...others.slice(0, bounded), columnId, ...others.slice(bounded)];
     // The full order's stand: the new visible order re-placed over the
     // committed's visible slots (the hidden's columns keep the committed's
     // positions — the framer's reorder's reconstruction's parity).
@@ -179,8 +196,9 @@ function ColumnManager({
   };
   const onMove = (columnId: string, delta: number) => {
     const fromIndex = order.indexOf(columnId);
-    const toIndex = fromIndex + delta;
-    if (fromIndex < 0 || toIndex < 0 || toIndex >= order.length) return;
+    const userCount = columns.filter((column) => column.system === undefined).length;
+    const toIndex = Math.min(fromIndex + delta, userCount - 1);
+    if (fromIndex < 0 || fromIndex >= userCount || toIndex < 0 || toIndex >= order.length) return;
     commitOrder(columnId, reorderItems(order, fromIndex, toIndex), order);
   };
   const onToggle = (columnId: string) => {
@@ -229,6 +247,7 @@ function ColumnManager({
                 column={column}
                 hidden={hidden.has(column.id)}
                 hideDisabled={!hidden.has(column.id) && visibleCount === 1}
+                pinned={column.system !== undefined}
                 onToggle={onToggle}
                 onMove={onMove}
                 onDragEnd={onDragEnd}

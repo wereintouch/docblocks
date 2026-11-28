@@ -44,6 +44,9 @@ function useGridColumnDrag({
 
   // --- The column drag session (the header cell's press).
   const onColumnPointerDown = (column: BridgeColumn, event: ReactPointerEvent<HTMLDivElement>) => {
+    // A system column stands pinned last (the consumer's contract): no drag
+    // session (the order's write would stand nowhere).
+    if (column.system !== undefined) return;
     // The menu's own controls (the Ellipsis trigger, the rename input) own
     // their presses: no drag session over them. The menu's content stands
     // portaled outside the cell's DOM — but inside its REACT tree, so a
@@ -89,7 +92,8 @@ function useGridColumnDrag({
    *  live position is excluded) — the position among the stationary
    *  columns IS the final visible index (the splice into the stationary
    *  order). The release's commit and the parting preview share the
-   *  measurement. */
+   *  measurement; the drop clamps to the user block (the system columns
+   *  are pinned last). */
   const columnDropIndexAt = (clientX: number, excludeId: string): number | null => {
     const table = tableRef.current;
     if (table === null) return null;
@@ -105,7 +109,10 @@ function useGridColumnDrag({
     for (const mid of midpoints) {
       if (clientX > mid) position += 1;
     }
-    return position;
+    // The user block's bound: a drop over the pinned system tail stands the
+    // last user seat (the system columns never move).
+    const userCount = columns.filter((column) => column.system === undefined).length;
+    return Math.max(0, Math.min(position, userCount - 1));
   };
 
   const onColumnPointerUp = (column: BridgeColumn, event: ReactPointerEvent<HTMLDivElement>) => {

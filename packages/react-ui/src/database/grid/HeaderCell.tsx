@@ -84,6 +84,10 @@ function HeaderCell({
   onResizePointerCancel,
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
+  // The system column's stand (the consumer's id / created / updated): the
+  // definition stands read-only (the rename / the delete / the type change
+  // are the consumer's), the column stands pinned last (no drag).
+  const isSystem = column.system !== undefined;
   // The header's name stands next to the type's icon (the uniform gap over
   // all the column's types — the align's stand is the value's, the header's
   // label stands off the icon, not the value's edge).
@@ -138,13 +142,13 @@ function HeaderCell({
           relative flex min-w-0 items-center gap-1 border-b-(length:--docblocks-table-border-width)
           border-(--docblocks-table-border-color) bg-muted/40 px-2 py-1 select-none
         `,
-        !readOnly && "cursor-grab active:cursor-grabbing",
+        !readOnly && !isSystem && "cursor-grab active:cursor-grabbing",
         first && "rounded-tl-(--docblocks-radius)",
         !first && "border-l-(length:--docblocks-table-border-width)"
       )}
-      onPointerDown={readOnly ? undefined : onPointerDown}
-      onPointerMove={readOnly ? undefined : onPointerMove}
-      onPointerUp={readOnly ? undefined : onPointerUp}
+      onPointerDown={readOnly || isSystem ? undefined : onPointerDown}
+      onPointerMove={readOnly || isSystem ? undefined : onPointerMove}
+      onPointerUp={readOnly || isSystem ? undefined : onPointerUp}
       onDoubleClick={onDoubleClickReset}
     >
       <ColumnIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -184,16 +188,25 @@ function HeaderCell({
               className="flex w-52 flex-col gap-2 p-2"
             >
               <div className="flex flex-col gap-1">
-                <InlineEditInput
-                  size="sm"
-                  initial={column.name}
-                  selectOnMount
-                  ariaLabel={t("rename.aria", { name: column.name })}
-                  slot="docblocks/database-rename-input"
-                  className="border-0 bg-muted/60 px-2 py-1 text-foreground select-text focus:bg-muted"
-                  onCommit={commitRename}
-                  onCancel={() => onMenuChange(false)}
-                />
+                {isSystem ? (
+                  // The system column's name stands read-only (the consumer's
+                  // schema owns the definition — no rename, no delete, no
+                  // type change).
+                  <span data-slot="docblocks/database-system-name" className="px-2 py-1 text-sm text-foreground">
+                    {column.name}
+                  </span>
+                ) : (
+                  <InlineEditInput
+                    size="sm"
+                    initial={column.name}
+                    selectOnMount
+                    ariaLabel={t("rename.aria", { name: column.name })}
+                    slot="docblocks/database-rename-input"
+                    className="border-0 bg-muted/60 px-2 py-1 text-foreground select-text focus:bg-muted"
+                    onCommit={commitRename}
+                    onCancel={() => onMenuChange(false)}
+                  />
+                )}
                 <span
                   data-slot="docblocks/database-column-type"
                   className="flex items-center gap-1 px-1.5 text-xs text-muted-foreground"
@@ -203,7 +216,7 @@ function HeaderCell({
                 </span>
               </div>
               <Separator />
-              {onEditOptions !== undefined && (
+              {onEditOptions !== undefined && !isSystem && (
                 <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
                   {t("header.editOptions")}
                 </DropdownMenuItem>
@@ -211,9 +224,11 @@ function HeaderCell({
               <DropdownMenuItem onClick={hidden ? onShow : onHide}>
                 {hidden ? t("header.show") : t("header.hide")}
               </DropdownMenuItem>
-              <DropdownMenuItem data-destructive onClick={onDeletePress}>
-                {t("header.delete")}
-              </DropdownMenuItem>
+              {!isSystem && (
+                <DropdownMenuItem data-destructive onClick={onDeletePress}>
+                  {t("header.delete")}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

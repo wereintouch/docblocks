@@ -26,13 +26,14 @@
  */
 import { useCallback, useRef, useState } from "react";
 
-import type { DatabaseFilterPayload } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
   DatabaseBridge,
   ProtocolCapability,
+  SortInput,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
@@ -51,11 +52,16 @@ import { errorCodeOf } from "./utils";
 /**
  * The external-form data provider for one `tableId` (per block
  * instance: each block has its own row store and its own undo stack, even
- * when several blocks reference the same table). The `filter` stands the
- * block's view state (the block's `filter` attr's payload — the contract
- * filter's input shape).
+ * when several blocks reference the same table). The `filter` and the `sort`
+ * stand the block's view state (the block's `filter` / `sort` attrs — the
+ * contract query's input shapes).
  */
-function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: DatabaseFilterPayload): UseDatabaseTable {
+function useDatabaseTable(
+  bridge: DatabaseBridge,
+  tableId: string,
+  filter?: DatabaseFilterPayload,
+  sort?: DatabaseSortKey[]
+): UseDatabaseTable {
   const [phase, setPhase] = useState<DatabaseTablePhase>("loading");
   const [table, setTable] = useState<BridgeTableDescription | null>(null);
   const [rows, setRows] = useState<DatabaseTableRow[]>([]);
@@ -96,6 +102,13 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
   const sameIdentity = (): boolean => identityRef.current.bridge === bridge && identityRef.current.tableId === tableId;
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
+  const sortKey = sort === undefined ? "" : JSON.stringify(sort);
+  // The wire's sort input (the block's `columnId` keys map to the
+  // contract's `fieldId`).
+  const wireSort: SortInput | undefined =
+    sort === undefined || sort.length === 0
+      ? undefined
+      : sort.map((key) => ({ fieldId: key.columnId, direction: key.direction }));
 
   /** The operation's error message: the unknown rejection stands the
    *  transport-level stand (the safe recovery is the same-operationId's
@@ -131,7 +144,17 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
     setPhase,
   };
 
-  useTableStream({ bridge, tableId, filter, filterKey, loadVersion, state: streamState, noteError });
+  useTableStream({
+    bridge,
+    tableId,
+    filter,
+    sort: wireSort,
+    filterKey,
+    sortKey,
+    loadVersion,
+    state: streamState,
+    noteError,
+  });
 
   const refresh = useCallback(
     (onApplied?: (snapshot: TableSnapshot) => void) => {
@@ -142,7 +165,7 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
       void (async () => {
         const token = ++loadTokenRef.current;
         try {
-          const snapshot = await bridge.snapshotTable(tableId, { filter, limit: PAGE_SIZE });
+          const snapshot = await bridge.snapshotTable(tableId, { filter, sort: wireSort, limit: PAGE_SIZE });
           if (token !== loadTokenRef.current || !sameIdentity()) return;
           applySnapshotState(streamState, snapshot);
           onApplied?.(snapshot);
@@ -152,9 +175,9 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
         }
       })();
     },
-    // The filter by its serialized key (the store re-renders with a fresh
-    // object reference only when the block's JSON changed).
-    [bridge, tableId, filterKey]
+    // The filter / the sort by their serialized keys (the store re-renders
+    // with a fresh object reference only when the block's JSON changed).
+    [bridge, tableId, filterKey, sortKey]
   );
 
   // The row's live revision (the CAS's stand — the draft session's open

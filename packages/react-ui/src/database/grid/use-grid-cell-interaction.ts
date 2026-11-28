@@ -27,6 +27,8 @@ interface GridCellInteractionDeps {
   rows: UseDatabaseTable["rows"];
   /** The visible columns (the selection's set + the keyboard's cols count). */
   columns: BridgeColumn[];
+  /** The UI locale (the system instants' copy text — the cell's own). */
+  locale: string;
   /** The bridge table's data (the undo / redo / the clear's commit). */
   data: UseDatabaseTable;
   /** The table element (the focus's seat + the press-outside's teardown). */
@@ -49,6 +51,7 @@ function useGridCellInteraction({
   refTableData,
   rows,
   columns,
+  locale,
   data,
   tableRef,
   readOnly = false,
@@ -191,6 +194,7 @@ function useGridCellInteraction({
       readOnly,
       rows,
       columns,
+      locale,
       data,
       tableId,
       refTableData,
@@ -252,7 +256,7 @@ function useGridCellInteraction({
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, [selectionFrame]);
 
-  const rangeMenu = useGridRangeMenu({ selectedCells, data, readOnly, onAction: clearPasteRange });
+  const rangeMenu = useGridRangeMenu({ selectedCells, data, columns, readOnly, onAction: clearPasteRange });
 
   return {
     editingCell,

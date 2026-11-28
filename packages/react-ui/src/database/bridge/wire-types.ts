@@ -24,6 +24,10 @@ interface TableRef {
   system?: boolean;
 }
 
+/** The system column's role: its value comes from the row's own system
+ *  fields, never from the cells — the grid renders it read-only. */
+type ColumnSystem = "id" | "created" | "updated";
+
 /** The column's schema entry (the consumer's field registry row). */
 interface Column {
   id: Id;
@@ -47,6 +51,12 @@ interface Column {
      *  default is the first text column / the pk). */
     displayColumnId?: Id;
   };
+  /** The system role (the consumer's id / created / updated column): the
+   *  cell value is the row's `id` / `createdAt` / `updatedAt`, never a
+   *  stored cell — the package renders the column read-only (the
+   *  selection and the copy stand, every write stands off). Absent = a
+   *  plain data column. */
+  system?: ColumnSystem;
   /** The number column's display attributes. */
   numberDisplay?: {
     decimals?: number;
@@ -110,13 +120,19 @@ interface PageQuery {
 
 /** A wire row: the stable id + the canonical physical order key (a finite
  *  IEEE-754 number — never a string, NaN or infinity; the canonical total
- *  order is `(orderKey, rowId)`) + the revision + the cells. The page's
- *  row order is the array's order. */
+ *  order is `(orderKey, rowId)`) + the revision + the cells + the row's
+ *  system instants (the `created` / `updated` system columns' values;
+ *  absent = the column is empty). The page's row order is the array's
+ *  order. */
 interface RowWire {
   id: Id;
   orderKey: number;
   revision: Revision;
   cells: Record<string, unknown>;
+  /** The row's creation instant (the `created` system column's value). */
+  createdAt?: IsoInstant;
+  /** The row's last-write instant (the `updated` system column's value). */
+  updatedAt?: IsoInstant;
 }
 
 /** An ordered row page: the rows in the server's order + the opaque next
@@ -141,6 +157,7 @@ type TableSnapshot = TableDescription & { page: PageSnapshot };
 export type {
   CellMap,
   Column,
+  ColumnSystem,
   FilterConditionInput,
   FilterInput,
   Id,

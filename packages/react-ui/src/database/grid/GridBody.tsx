@@ -7,9 +7,11 @@
  * toolbar over `GridToolbar`, the table over `GridTable` (+ `GridRows`),
  * the pending row's lifecycle over `use-grid-pending-row`, the state's
  * surfaces over `GridStateCards`. */
+import { useTranslation } from "react-i18next";
+
 import { useMemo, useRef } from "react";
 
-import type { BlockId, DatabaseFilterPayload } from "docblocks-core";
+import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
@@ -39,6 +41,8 @@ interface GridBodyProps {
   bridge: DatabaseBridge;
   tableId: string;
   filter?: DatabaseFilterPayload;
+  /** The row sort (the block's view attr). */
+  sort?: DatabaseSortKey[];
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
@@ -78,6 +82,7 @@ function GridBody({
   bridge,
   tableId,
   filter,
+  sort,
   columnOrder,
   hiddenColumns,
   columnWidths,
@@ -92,7 +97,8 @@ function GridBody({
   readColumnOrder,
   readOnly = false,
 }: GridBodyProps) {
-  const data = useDatabaseTable(bridge, tableId, filter);
+  const { i18n } = useTranslation("database");
+  const data = useDatabaseTable(bridge, tableId, filter, sort);
   const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -157,7 +163,7 @@ function GridBody({
     onTableKeyDown,
     onTablePaste,
     rangeMenu,
-  } = useGridCellInteraction({ tableId, refTableData, rows, columns, data, tableRef, readOnly });
+  } = useGridCellInteraction({ tableId, refTableData, rows, columns, locale: i18n.language, data, tableRef, readOnly });
 
   const { pendingRowId, onTableBlur } = useGridPendingRow({ pendingRow, data, columns, tableRef, setEditingCell });
 
@@ -198,6 +204,8 @@ function GridBody({
           data={data}
           totalRows={sectionRowCount}
           filter={filter}
+          sort={sort}
+          sortSupported={data.capabilities.includes("serverSort")}
           columnOrder={columnOrder}
           hiddenColumns={hiddenColumns}
           columnWidths={columnWidths}

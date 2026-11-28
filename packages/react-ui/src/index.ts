@@ -84,6 +84,7 @@ export type {
   CellMap,
   CellValueParse,
   Column,
+  ColumnSystem,
   DatabaseBridge,
   DatabaseTablePhase,
   DatabaseTableProps,

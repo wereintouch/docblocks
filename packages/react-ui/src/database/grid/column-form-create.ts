@@ -65,7 +65,16 @@ function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFo
       // the attr is left untouched.
       const currentOrder = readColumnOrder();
       if (currentOrder !== undefined) {
-        onViewChange({ columnOrder: [...currentOrder, liveColumnId] });
+        // The system columns stand pinned last: the new column takes the
+        // last user seat (before the tail), never the tail's end.
+        const systemIds = new Set(
+          (data.table?.columns ?? []).flatMap((entry) => (entry.system === undefined ? [] : [entry.id]))
+        );
+        const nextOrder = [...currentOrder];
+        const firstSystem = nextOrder.findIndex((entryId) => systemIds.has(entryId));
+        if (firstSystem === -1) nextOrder.push(liveColumnId);
+        else nextOrder.splice(firstSystem, 0, liveColumnId);
+        onViewChange({ columnOrder: nextOrder });
       }
     } catch (error) {
       // The create's failure: the form stands open with the cause (the

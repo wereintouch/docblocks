@@ -56,6 +56,7 @@ describe("the database grid clipboard payload", () => {
       columns,
       selectionFrame: frame,
       refTableData,
+      locale: "en",
     });
     expect(clipboard).not.toBeNull();
     expect(clipboard?.text).toBe("hello\t4\ttrue\tAlpha\tUnique\tAlpha,Beta");
@@ -70,6 +71,36 @@ describe("the database grid clipboard payload", () => {
       cells: [["hello", 4, true, "opt-a", "row-c", ["opt-a", "opt-b"]]],
     });
     expect(clipboard?.mime).toBe(DATABASE_GRID_MIME);
+  });
+
+  it("copies a system column as its display text (the id raw, the instants localized) and keeps it out of the structured payload", () => {
+    const systemColumns: BridgeColumn[] = [
+      { id: "pk", name: "ID", type: "uuid", system: "id" },
+      { id: "created", name: "Created", type: "timestamptz", system: "created" },
+      { id: "text", name: "Text", type: "text" },
+    ];
+    const clipboard = buildDatabaseGridClipboard({
+      tableId: "table",
+      rows: [{ rowId: "row-42", cells: { text: "hello" }, createdAt: "2026-10-05T12:30:00Z" }],
+      columns: systemColumns,
+      selectionFrame: { anchorR: 0, anchorC: 0, cursorR: 0, cursorC: 2 },
+      refTableData: {},
+      locale: "en",
+    });
+    expect(clipboard).not.toBeNull();
+    const [idText, createdText, textText] = (clipboard?.text ?? "").split("\t");
+    expect(idText).toBe("row-42");
+    // The instant renders over the browser's time zone in the UI locale.
+    expect(createdText).toBe(
+      new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(
+        new Date("2026-10-05T12:30:00Z")
+      )
+    );
+    expect(textText).toBe("hello");
+    // The structured payload stands no system value (the paste never
+    // writes one).
+    const payload = JSON.parse(clipboard?.payload ?? "{}") as { cells: unknown[][] };
+    expect(payload.cells).toEqual([[null, null, "hello"]]);
   });
 
   it("writes the custom JSON and plain-text flavors together", async () => {

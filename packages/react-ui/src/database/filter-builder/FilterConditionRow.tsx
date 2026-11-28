@@ -12,8 +12,8 @@ import { cn } from "../../shared/ui/cn";
 import { X } from "../../shared/ui/icons";
 import { columnAnnotation } from "../bridge";
 import type { BridgeColumn } from "../bridge";
+import { ColumnPicker } from "../grid/ColumnPicker";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
-import { FilterColumnPicker } from "./FilterColumnPicker";
 import { FilterOperatorPicker } from "./FilterOperatorPicker";
 import { ValueInput } from "./ValueInput";
 
@@ -59,7 +59,14 @@ function FilterConditionRow({ condition, columns, onChange, onRemove, refTableDa
       <span aria-hidden className={cn("absolute top-0 -left-5 w-px bg-border", isLast ? "bottom-4" : "-bottom-2")} />
       {/* The field's picker is capped (a very long column's name stands
        * truncated, not a row overflow over the popover's max width). */}
-      <FilterColumnPicker columns={columns} value={column.id} onPick={onColumnPick} />
+      <ColumnPicker
+        columns={columns}
+        value={column.id}
+        onPick={onColumnPick}
+        slot="docblocks/filter-column"
+        optionSlot="docblocks/filter-column-option"
+        className="max-w-60 min-w-35"
+      />
       <FilterOperatorPicker
         operators={annotation.operators}
         value={operator}

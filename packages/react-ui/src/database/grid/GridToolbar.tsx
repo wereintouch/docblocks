@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 
 import { useState } from "react";
 
-import type { DatabaseFilterPayload } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import { Button } from "../../shared/ui/Button";
 import { InlineEditInput } from "../../shared/ui/InlineEditInput";
@@ -23,6 +23,7 @@ import { useDatabaseTable } from "../use-database-table";
 import { ColumnManager } from "./ColumnManager";
 import { GridHistoryButtons } from "./GridHistoryButtons";
 import { GridRowCount } from "./GridRowCount";
+import { GridSortMenu } from "./GridSortMenu";
 import { GRID_CHROME_FRAME } from "./constants";
 import type { RefTableDataMap } from "./use-ref-tables";
 
@@ -33,6 +34,10 @@ interface GridToolbarProps {
   /** The consumer's authoritative total; absent = the loaded row count. */
   totalRows?: number;
   filter?: DatabaseFilterPayload;
+  /** The row sort (the view attr). */
+  sort?: DatabaseSortKey[];
+  /** The bridge's `serverSort` capability (the sort control's gate). */
+  sortSupported?: boolean;
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
@@ -51,6 +56,8 @@ function GridToolbar({
   data,
   totalRows,
   filter,
+  sort,
+  sortSupported = true,
   columnOrder,
   hiddenColumns,
   columnWidths,
@@ -162,6 +169,9 @@ function GridToolbar({
             columnWidths={columnWidths}
             onViewChange={onViewChange}
           />
+        )}
+        {readOnly ? null : (
+          <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
         )}
         {readOnly ? null : (
           <Popover open={filterOpen} onOpenChange={onFilterOpenChange}>

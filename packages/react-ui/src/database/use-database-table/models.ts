@@ -19,10 +19,14 @@ import type {
   TableSnapshot,
 } from "../bridge";
 
-/** One loaded row: the row id (the pk value) + the cells. */
+/** One loaded row: the row id (the pk value) + the cells + the row's
+ *  system instants (the `created` / `updated` system columns' values;
+ *  absent = the column is empty). */
 interface DatabaseTableRow {
   rowId: string;
   cells: Record<string, unknown>;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 type DatabaseTablePhase = "loading" | "ready" | "broken";

@@ -21,6 +21,7 @@ import { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import { DatabaseCell, RowMenuCell } from "./cells";
 import { GRID_CHROME_FRAME } from "./constants";
+import { cellValueOf, isSystemColumn } from "./system-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { refEntryKey } from "./use-ref-tables";
 import { cellKeyOf } from "./utils";
@@ -81,17 +82,20 @@ function GridRows({
 
   const cellChange = (row: DatabaseTableRow, column: BridgeColumn) => (value: unknown, expectedRevision?: string) => {
     // Every cell commit crosses this gate, including immediate boolean toggles.
-    if (readOnly) return;
+    // A system column's cell stands read-only (the value is the row's own
+    // system field — the bridge owns it).
+    if (readOnly || isSystemColumn(column)) return;
     // The rejection's stand: the error stands the hook's state (the
     // rollback + the refetch apply over it) — the rethrow is the caller's
     // contract, not the grid's (the cell's commit has no caller to
     // handle it).
     void data.updateRow(row.rowId, { [column.id]: value }, expectedRevision).catch(() => undefined);
   };
-  const cellEditStart = (cellKey: string) => () => {
-    // The read-only stand (view / published): the edit's session's entry is
-    // off (the double press stands no stand).
-    if (readOnly) return;
+  const cellEditStart = (cellKey: string, column: BridgeColumn) => () => {
+    // The read-only stand (view / published) and the system column's
+    // stand: the edit's session's entry is off (the double press stands no
+    // stand).
+    if (readOnly || isSystemColumn(column)) return;
     setEditingCell(cellKey);
   };
   const cellEditEnd = () => setEditingCell(null);
@@ -120,7 +124,7 @@ function GridRows({
                 key={column.id}
                 rowId={row.rowId}
                 column={column}
-                value={row.cells[column.id]}
+                value={cellValueOf(row, column)}
                 revision={data.revisionOf(row.rowId)}
                 rowIndex={rowIndex}
                 colIndex={index}
@@ -135,7 +139,7 @@ function GridRows({
                 editing={editingCell === key}
                 onChange={cellChange(row, column)}
                 onPointerDown={onCellPointerDown(row.rowId, column.id, rowIndex, index)}
-                onEditStart={cellEditStart(key)}
+                onEditStart={cellEditStart(key, column)}
                 refTableData={
                   column.refTableId !== undefined
                     ? refTableData[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })]

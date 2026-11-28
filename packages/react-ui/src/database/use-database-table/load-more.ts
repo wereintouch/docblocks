@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { DatabaseBridge } from "../bridge";
 import { isBridgeError } from "../bridge";
 import type { DatabaseTableRow, RefCell } from "./models";
+import { rowOfWire } from "./utils";
 
 interface LoadMoreContext {
   bridge: DatabaseBridge;
@@ -42,9 +43,7 @@ function createLoadMore(ctx: LoadMoreContext): () => Promise<void> {
       for (const row of page.rows) revisionsRef.current.set(row.id, row.revision);
       setRows((rows) => {
         const known = new Set(rows.map((row) => row.rowId));
-        const appended = page.rows
-          .filter((row) => !known.has(row.id))
-          .map((row) => ({ rowId: row.id, cells: { ...row.cells } }));
+        const appended = page.rows.filter((row) => !known.has(row.id)).map((row) => rowOfWire(row));
         return [...rows, ...appended];
       });
       setNextCursor(page.nextCursor);

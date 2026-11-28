@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
+import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
 import { clearGridCells, selectedGridRowIds } from "./grid-cell-actions";
 
 interface GridRangeMenuContext {
   selectedCells: Set<string>;
   data: UseDatabaseTable;
+  /** The visible columns (the clear's write gate over the system ones). */
+  columns: BridgeColumn[];
   readOnly: boolean;
   onAction?: () => void;
 }
@@ -17,7 +20,7 @@ interface GridRangePoint {
 }
 
 /** Opens the selected range's menu at the right-click release point. */
-function useGridRangeMenu({ selectedCells, data, readOnly, onAction }: GridRangeMenuContext) {
+function useGridRangeMenu({ selectedCells, data, columns, readOnly, onAction }: GridRangeMenuContext) {
   const [anchor, setAnchor] = useState<GridRangePoint | null>(null);
   const pendingOpenRef = useRef<(() => void) | null>(null);
 
@@ -56,7 +59,7 @@ function useGridRangeMenu({ selectedCells, data, readOnly, onAction }: GridRange
 
   const clearRange = (): void => {
     onAction?.();
-    void clearGridCells(selectedCells, data).catch(() => undefined);
+    void clearGridCells(selectedCells, data, columns).catch(() => undefined);
   };
   const deleteRows = (): void => {
     onAction?.();

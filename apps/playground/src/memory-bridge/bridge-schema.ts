@@ -46,6 +46,7 @@ async function createColumn(
       nullable: input.column.nullable,
       revision: nextRevision(table),
       ...(input.column.operators !== undefined ? { operators: [...input.column.operators] } : {}),
+      ...(input.column.system !== undefined ? { system: input.column.system } : {}),
       ...(input.column.reference !== undefined ? { reference: clone(input.column.reference) } : {}),
       ...(input.column.numberDisplay !== undefined ? { numberDisplay: clone(input.column.numberDisplay) } : {}),
     };
@@ -82,7 +83,7 @@ async function updateColumn(
       if (value === undefined || key === "id" || key === "revision") continue;
       spec[key] = value;
     }
-    validateColumnSpec(core.tables, table, spec as Omit<Column, "id" | "revision">);
+    validateColumnSpec(core.tables, table, spec as Omit<Column, "id" | "revision">, columnId);
     let changed = false;
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined || key === "id" || key === "revision" || deepEqual(column[key as keyof Column], value))

@@ -116,22 +116,40 @@ function validateQuery(table: MemoryTable, query: PageQuery): void {
   }
 }
 
-function filterMatches(filter: FilterInput, cells: Record<string, unknown>): boolean {
+/** The row's value for a column id: the system column's stands the row's
+ *  own field (the id / the created / the updated instant), a plain
+ *  column's the stored cell. */
+function columnValue(row: MemoryRow, table: MemoryTable, columnId: string): unknown {
+  const column = table.columns.find((entry) => entry.id === columnId);
+  switch (column?.system) {
+    case "id":
+      return row.id;
+    case "created":
+      return row.createdAt;
+    case "updated":
+      return row.updatedAt;
+    default:
+      return row.cells[columnId];
+  }
+}
+
+function filterMatches(filter: FilterInput, row: MemoryRow, table: MemoryTable): boolean {
   const conditionResults = filter.conditions.map((condition) =>
-    conditionMatches(condition.op, cells[condition.columnId], condition.value)
+    conditionMatches(condition.op, columnValue(row, table, condition.columnId), condition.value)
   );
-  const groupResults = (filter.groups ?? []).map((group) => filterMatches(group, cells));
+  const groupResults = (filter.groups ?? []).map((group) => filterMatches(group, row, table));
   const all = [...conditionResults, ...groupResults];
   return filter.logic === "and" ? all.every(Boolean) : all.some(Boolean);
 }
 
 function compareSortKey(
   key: { fieldId: string; direction: "asc" | "desc"; nulls?: "first" | "last" },
-  a: Record<string, unknown>,
-  b: Record<string, unknown>
+  a: MemoryRow,
+  b: MemoryRow,
+  table: MemoryTable
 ): number {
-  const va = a[key.fieldId];
-  const vb = b[key.fieldId];
+  const va = columnValue(a, table, key.fieldId);
+  const vb = columnValue(b, table, key.fieldId);
   const aNull = va === undefined || va === null;
   const bNull = vb === undefined || vb === null;
   if (aNull || bNull) {
@@ -158,11 +176,11 @@ function orderedQueryRows(
   sort: SortInput | undefined
 ): MemoryRow[] {
   let rows = liveRows(table);
-  if (filter !== undefined) rows = rows.filter((row) => filterMatches(filter, row.cells));
+  if (filter !== undefined) rows = rows.filter((row) => filterMatches(filter, row, table));
   if (sort !== undefined && sort.length > 0) {
     rows = [...rows].sort((a, b) => {
       for (const key of sort) {
-        const result = compareSortKey(key, a.cells, b.cells);
+        const result = compareSortKey(key, a, b, table);
         if (result !== 0) return result;
       }
       return physicalCompare(a, b);

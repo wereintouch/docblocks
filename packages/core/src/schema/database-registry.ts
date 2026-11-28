@@ -35,11 +35,16 @@ const DATABASE_BLOCK_SPEC: BlockSpec = {
     // never removed through updateBlock).
     name: { kind: "string" },
     // The external-form view state (CRDT data): the recursive and/or
-    // row filter (the structure is checked by the validator's database
-    // branch — the recursion is not expressible in the flat AttrSpec),
-    // the column display order / the hidden columns, the saved views,
-    // and the current view type (the v1 set).
+    // row filter and the row sort (the structure is checked by the
+    // validator's database branch — the recursion / the per-key shape are
+    // not expressible in the flat AttrSpec), the column display order /
+    // the hidden columns, the saved views, and the current view type (the
+    // v1 set).
     filter: { kind: "object" },
+    // The row sort (the ordered keys; the first key is primary). The
+    // entry structure is checked by the validator's database branch, like
+    // the filter's recursion.
+    sort: { kind: "array" },
     columnOrder: { kind: "array", items: { kind: "string", nonEmpty: true } },
     hiddenColumns: { kind: "array", items: { kind: "string", nonEmpty: true } },
     // The per-visible-column widths (px; absent entry = the reader's

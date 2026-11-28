@@ -64,7 +64,10 @@ function reindexColumns(table: MemoryTable): void {
 function validateColumnSpec(
   tables: Map<string, MemoryTable>,
   table: MemoryTable,
-  spec: Omit<Column, "id" | "revision">
+  spec: Omit<Column, "id" | "revision">,
+  /** The updated column's own id (the system role's uniqueness check
+   *  excludes its current entry). */
+  excludeId?: string
 ): void {
   if (typeof spec?.name !== "string" || spec.name.trim() === "") {
     throw new BridgeError("validation", "The column name must be a non-empty string.");
@@ -77,6 +80,16 @@ function validateColumnSpec(
   }
   if (typeof spec.nullable !== "boolean")
     throw new BridgeError("validation", "The column nullability must be a boolean.");
+  if (spec.system !== undefined) {
+    if (spec.system !== "id" && spec.system !== "created" && spec.system !== "updated") {
+      throw new BridgeError("validation", 'The system role must be "id", "created" or "updated".');
+    }
+    // A system column's value always exists (the row's own field): it is
+    // never nullable, and a table carries one column per role.
+    if (spec.nullable) throw new BridgeError("validation", "A system column is not nullable.");
+    const taken = table.columns.some((column) => column.system === spec.system && column.id !== excludeId);
+    if (taken) throw new BridgeError("validation", `The system role "${spec.system}" is already taken.`);
+  }
   if (spec.operators !== undefined && !spec.operators.every((op) => typeof op === "string")) {
     throw new BridgeError("validation", "The column operators must be strings.");
   }

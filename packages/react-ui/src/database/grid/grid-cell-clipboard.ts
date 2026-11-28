@@ -1,6 +1,7 @@
 import type { BridgeColumn, CellValueParse } from "../bridge";
 import { columnAnnotation, parseCellValue } from "../bridge";
 import type { DatabaseTableRow } from "../use-database-table/models";
+import { cellValueOf, systemCellText } from "./system-columns";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
 import { refEntryKey } from "./use-ref-tables";
 import type { RefTableData, RefTableDataMap } from "./use-ref-tables";
@@ -21,6 +22,8 @@ interface BuildGridClipboardContext {
   columns: BridgeColumn[];
   selectionFrame: GridCellSelectionFrame;
   refTableData: RefTableDataMap;
+  /** The UI locale (the system instants' display text — the cell's own). */
+  locale: string;
 }
 
 function refDataOf(column: BridgeColumn, refs: RefTableDataMap): RefTableData | undefined {
@@ -28,7 +31,8 @@ function refDataOf(column: BridgeColumn, refs: RefTableDataMap): RefTableData | 
   return refs[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })];
 }
 
-function displayTextOf(column: BridgeColumn, value: unknown, refs: RefTableDataMap): string {
+function displayTextOf(column: BridgeColumn, value: unknown, refs: RefTableDataMap, locale: string): string {
+  if (column.system !== undefined) return systemCellText(column, value, locale);
   if (column.refKind === undefined) return cellTextOf(value);
   const data = refDataOf(column, refs);
   const display = (entry: unknown): string => {
@@ -40,7 +44,7 @@ function displayTextOf(column: BridgeColumn, value: unknown, refs: RefTableDataM
 
 /** Builds the standard display TSV and the same-table raw-value payload. */
 function buildDatabaseGridClipboard(ctx: BuildGridClipboardContext): DatabaseGridClipboard | null {
-  const { tableId, rows, columns, selectionFrame, refTableData } = ctx;
+  const { tableId, rows, columns, selectionFrame, refTableData, locale } = ctx;
   const rMin = Math.min(selectionFrame.anchorR, selectionFrame.cursorR);
   const rMax = Math.max(selectionFrame.anchorR, selectionFrame.cursorR);
   const cMin = Math.min(selectionFrame.anchorC, selectionFrame.cursorC);
@@ -53,9 +57,12 @@ function buildDatabaseGridClipboard(ctx: BuildGridClipboardContext): DatabaseGri
     for (let c = cMin; c <= cMax; c += 1) {
       const row = rows[r];
       const column = columns[c];
-      const value = row === undefined || column === undefined ? null : row.cells[column.id];
-      rawCells.push(value ?? null);
-      textCells.push(column === undefined ? "" : displayTextOf(column, value, refTableData));
+      // The system columns' values are the row's own fields (the copy's
+      // text stands the cell's display); they join no structured payload
+      // (the paste never writes a system column).
+      const value = row === undefined || column === undefined ? null : cellValueOf(row, column);
+      rawCells.push(column === undefined || column.system !== undefined ? null : (value ?? null));
+      textCells.push(column === undefined ? "" : displayTextOf(column, value, refTableData, locale));
     }
     textRows.push(textCells.join("\t"));
     rawRows.push(rawCells);

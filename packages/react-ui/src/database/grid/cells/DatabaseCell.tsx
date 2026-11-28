@@ -88,6 +88,10 @@ function DatabaseCell({
   refTableData,
 }: DatabaseCellProps) {
   const annotation: BridgeColumnAnnotation = columnAnnotation(column);
+  // The system column's stand (the consumer's id / created / updated): the
+  // value comes from the row's own system field and every write stands
+  // off — the selection and the copy keep working.
+  const system = column.system !== undefined;
   const empty = value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
   const isDate = annotation.valueInput === "date";
   const isDateTime = annotation.valueInput === "datetime";
@@ -183,6 +187,8 @@ function DatabaseCell({
     }
   };
   const onCellDoubleClick = () => {
+    // The system column stands no edit session (the read-only's stand).
+    if (system) return;
     if (annotation.valueInput === "boolean") {
       // The interactive click's toggle already stands over the double
       // press (over the browser's double-click window) — the dblclick
@@ -222,6 +228,8 @@ function DatabaseCell({
       data-col={colIndex}
       data-column-id={column.id}
       data-kind={annotation.valueInput}
+      data-system={column.system}
+      data-readonly={system ? "true" : undefined}
       data-empty={empty ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       data-editing={editing ? "true" : undefined}

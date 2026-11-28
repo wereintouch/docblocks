@@ -4,10 +4,12 @@
  * ref value's stand — the many cardinality's chips / the checkbox list).
  */
 import { format } from "date-fns";
+import { useTranslation } from "react-i18next";
 
 import type { ReactNode } from "react";
 
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
+import { systemCellText } from "../system-columns";
 import type { RefTableData } from "../use-ref-tables";
 import { dateOnly } from "../utils";
 import { CellDisplay } from "./CellDisplay";
@@ -73,6 +75,7 @@ function DatabaseCellContent({
   closeCommittedRef,
   dateTimeCancelledRef,
 }: DatabaseCellContentProps) {
+  const { i18n } = useTranslation("database");
   // The ref table's stand (the enum's options — the option's row id stands
   // the value, the display stands the label (the dict's legacy PK-as-label
   // stand stands the display too), the `color` column stands the chip's
@@ -111,6 +114,18 @@ function DatabaseCellContent({
     } else {
       content = <CellDisplay text={refValues.join(", ")} />;
     }
+  } else if (column.system !== undefined) {
+    // The system column's stand (the id / the created / the updated): the
+    // value comes from the row's own system field and stands read-only —
+    // the id in the monospace, the instants over the UI locale and the
+    // browser's time zone.
+    content = (
+      <CellDisplay
+        data-system={column.system}
+        text={systemCellText(column, value, i18n.language)}
+        mono={column.system === "id"}
+      />
+    );
   } else {
     const noOp = () => undefined;
     const clearValue = () => onChange(null);

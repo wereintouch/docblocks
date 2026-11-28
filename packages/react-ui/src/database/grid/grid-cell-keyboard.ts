@@ -27,6 +27,8 @@ interface GridCellKeyboardContext {
   rows: UseDatabaseTable["rows"];
   /** The visible columns (the copy's cells + the arrows' cols count). */
   columns: BridgeColumn[];
+  /** The UI locale (the system instants' copy text — the cell's own). */
+  locale: string;
   /** The bridge table's data (the undo / redo / the clear's commit). */
   data: UseDatabaseTable;
   /** The selection's frame (the copy's rectangle; the slide / extension's origin). */
@@ -50,6 +52,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     readOnly,
     rows,
     columns,
+    locale,
     data,
     selectionFrame,
     editingCell,
@@ -76,6 +79,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
       columns,
       selectionFrame,
       refTableData,
+      locale,
     });
     if (clipboard !== null) void writeDatabaseGridClipboard(clipboard);
     return;
@@ -162,7 +166,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
   // blocks-selection Delete (the non-text row removal) must not fire
   // over the stand (the stand's row would take the block-level delete).
   event.stopPropagation();
-  void clearGridCells(selectedCells, data).catch(() => undefined);
+  void clearGridCells(selectedCells, data, columns).catch(() => undefined);
 }
 
 export { handleGridCellKeyDown };

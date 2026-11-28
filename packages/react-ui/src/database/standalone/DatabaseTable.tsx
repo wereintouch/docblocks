@@ -121,6 +121,7 @@ function DatabaseTable({
           bridge={bridge}
           tableId={tableId}
           filter={viewState.filter}
+          sort={viewState.sort}
           columnOrder={viewState.columnOrder}
           hiddenColumns={viewState.hiddenColumns}
           columnWidths={viewState.columnWidths}

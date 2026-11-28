@@ -7,7 +7,12 @@
 import { isReservedId } from "../../id-safety";
 import type { ValidationError } from "../models";
 import { isPlainObject, show } from "./common";
-import { checkDatabaseCellValue, checkDatabaseFilter, isKnownDatabaseColumnType } from "./database-contract";
+import {
+  checkDatabaseCellValue,
+  checkDatabaseFilter,
+  checkDatabaseSort,
+  isKnownDatabaseColumnType,
+} from "./database-contract";
 
 /**
  * The rows / rowOrder invariants of a database block, over the block's
@@ -41,6 +46,9 @@ function validateDatabaseBlock(
   const external = typeof tableId === "string" && tableId.length > 0;
   if (attrs !== undefined && attrs.filter !== undefined) {
     checkDatabaseFilter(attrs.filter, `${path}.attrs.filter`, errors);
+  }
+  if (attrs !== undefined && attrs.sort !== undefined) {
+    checkDatabaseSort(attrs.sort, `${path}.attrs.sort`, errors);
   }
   const columns: Array<{ id: string; type: string; options?: string[] }> = [];
   if (external && attrs !== undefined && attrs.columns !== undefined) {

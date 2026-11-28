@@ -18,6 +18,7 @@ import type {
   BridgeTableDescription,
   DatabaseBridge,
   ProtocolCapability,
+  SortInput,
   SubscriptionHandle,
   TableDescription,
   TableSnapshot,
@@ -25,7 +26,7 @@ import type {
 import { validateProtocolDescriptor } from "../bridge";
 import { PAGE_SIZE, SEQ_DEDUP_WINDOW } from "./constants";
 import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
-import { descriptionToGrid, isFatalTableError } from "./utils";
+import { descriptionToGrid, isFatalTableError, rowOfWire } from "./utils";
 
 interface TableStreamState {
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
@@ -62,7 +63,7 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
     revisionsRef.current.set(pendingBefore.rowId, pendingRevision);
   }
   setTable(descriptionToGrid(snapshot));
-  setRows(snapshot.page.rows.map((row) => ({ rowId: row.id, cells: { ...row.cells } })));
+  setRows(snapshot.page.rows.map((row) => rowOfWire(row)));
   setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
   setNextCursor(snapshot.page.nextCursor);
   if (clearError) {
@@ -76,7 +77,11 @@ interface TableStreamContext {
   bridge: DatabaseBridge;
   tableId: string;
   filter?: DatabaseFilterPayload;
+  /** The wire's sort input (the block's sort view state). */
+  sort?: SortInput;
   filterKey: string;
+  /** The sort's serialized key (the effect's identity). */
+  sortKey: string;
   loadVersion: number;
   state: TableStreamState;
   noteError: (operationError: unknown) => void;
@@ -84,7 +89,7 @@ interface TableStreamContext {
 
 /** The bootstrap + the live subscription over the stream's chain. */
 function useTableStream(ctx: TableStreamContext): void {
-  const { bridge, tableId, filter, filterKey, loadVersion, state, noteError } = ctx;
+  const { bridge, tableId, filter, sort, filterKey, sortKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef } = state;
   // Only an identity change replaces the ready surface with the loading
   // card. A filter/rebaseline keeps the current rows until its snapshot arrives.
@@ -129,7 +134,7 @@ function useTableStream(ctx: TableStreamContext): void {
       // the live subscription is NOT re-opened over it.
       const token = ++loadTokenRef.current;
       try {
-        const snapshot = await bridge.snapshotTable(tableId, { filter, limit: PAGE_SIZE });
+        const snapshot = await bridge.snapshotTable(tableId, { filter, sort, limit: PAGE_SIZE });
         if (disposed || token !== loadTokenRef.current) return;
         applySnapshot(snapshot);
       } catch (refetchError) {
@@ -155,7 +160,7 @@ function useTableStream(ctx: TableStreamContext): void {
         // `protocol_mismatch` — the silent downgrade is not a stand.
         validateProtocolDescriptor(descriptor);
         state.setCapabilities(descriptor.capabilities);
-        const snapshot = await bridge.snapshotTable(tableId, { filter, limit: PAGE_SIZE });
+        const snapshot = await bridge.snapshotTable(tableId, { filter, sort, limit: PAGE_SIZE });
         if (disposed || token !== loadTokenRef.current) return;
         // The chain's first link: the snapshot's `R` (the first replayed
         // envelope must chain to it; the null prevSeq stands the table's
@@ -245,9 +250,9 @@ function useTableStream(ctx: TableStreamContext): void {
       loadTokenRef.current++;
       if (handle !== null) handle.unsubscribe();
     };
-    // The filter by its serialized key (the store re-renders with a fresh
-    // object reference only when the block's JSON changed).
-  }, [bridge, tableId, filterKey, loadVersion]);
+    // The filter / the sort by their serialized keys (the store re-renders
+    // with a fresh object reference only when the block's JSON changed).
+  }, [bridge, tableId, filterKey, sortKey, loadVersion]);
 }
 
 export { applySnapshotState, useTableStream };

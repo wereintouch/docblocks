@@ -78,6 +78,7 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       bridge={databaseBridge}
       tableId={tableId}
       filter={block.attrs.filter}
+      sort={block.attrs.sort}
       columnOrder={block.attrs.columnOrder}
       hiddenColumns={block.attrs.hiddenColumns}
       columnWidths={block.attrs.columnWidths}

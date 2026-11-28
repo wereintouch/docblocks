@@ -19,6 +19,7 @@ export type {
   CellMap,
   CellValueParse,
   Column,
+  ColumnSystem,
   DatabaseBridge,
   DomainEvent,
   FilterConditionInput,
