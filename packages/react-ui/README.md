@@ -692,7 +692,9 @@ order (whatever the stored `columnOrder`; the consumer's own columns always
 precede them), cannot be dragged or arrow-moved, and stay hideable. The
 reference in-memory bridge (`apps/playground/src/memory-bridge/`) implements
 the contract: it stamps the row instants and rejects a write to a system
-column's cell.
+column's cell. The playground's localStorage reload keeps the column roles
+and the saved row instants (its restore writes them back after the create
+replay — the harness's own persistence stand, not a wire operation).
 
 A multi-cell edit-mode selection opens a context menu over the right-clicked
 cell: **Clear range** writes one batch, and **Delete rows** removes every

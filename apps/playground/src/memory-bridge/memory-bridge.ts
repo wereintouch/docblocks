@@ -44,7 +44,8 @@
  * table helpers, the column-schema helpers, and the bridge's operations
  * (the tables, the read path, the schema, the rows, the subscription).
  */
-import type { DatabaseBridge } from "docblocks-react-ui";
+import type { DatabaseBridge, IsoInstant } from "docblocks-react-ui";
+import { BridgeError } from "docblocks-react-ui";
 
 import { batchRows, undeleteRows } from "./bridge-rows";
 import { createColumn, deleteColumn, restoreDeletedColumn, updateColumn } from "./bridge-schema";
@@ -53,7 +54,7 @@ import { gcTable, getOperationStatus, subscribeTable } from "./bridge-subscribe"
 import { createTable, describeProtocol, describeTable, listTables, renameTable } from "./bridge-tables";
 import { buildCore } from "./core";
 import type { MemoryBridgeOptions } from "./models";
-import { liveRows } from "./rows";
+import { liveRows, setRowInstants } from "./rows";
 
 /** The reference bridge's public surface (the contract + the GC test stand). */
 interface MemoryDatabaseBridge extends DatabaseBridge {
@@ -63,6 +64,12 @@ interface MemoryDatabaseBridge extends DatabaseBridge {
    *  past the `tombstoneRetentionMs`. Invisible — no envelope, no head
    *  advance; the public stream stands unchanged. */
   gcTable(tableId: string): void;
+  /** The harness's persistence stand (NOT the contract): restores the
+   *  row's stored system instants (`createdAt` / `updatedAt`) over the
+   *  create replay — the contract's create stamps them at the backend's
+   *  time, so the harness's own localStorage restore restores them
+   *  directly. Invisible — no envelope, no head advance, no revision. */
+  setRowInstants(tableId: string, rowId: string, instants: { createdAt?: IsoInstant; updatedAt?: IsoInstant }): void;
 }
 
 function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDatabaseBridge {
@@ -90,6 +97,10 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
       return table === undefined ? undefined : liveRows(table).length;
     },
     gcTable: (tableId) => gcTable(core, tableId),
+    setRowInstants: (tableId, rowId, instants) =>
+      setRowInstants(core.tableOf(tableId), rowId, instants, (code, message) => {
+        throw new BridgeError(code, message);
+      }),
   };
 
   return bridge;

@@ -6,14 +6,18 @@
  * / rows re-created in the saved order over the generated id's counter
  * padding (a throwaway create + delete pair advances the allocation by
  * one, so a deleted column / row stands no shift of the surviving ids),
- * and a cell over a since-deleted column is dropped. The un-restorable
- * table stands the page's survival (the console's stand).
+ * and a cell over a since-deleted column is dropped. The column's system
+ * role and the row's system instants stand restored too (the bridge's
+ * create stamps the instants at the replay's time, so the harness's
+ * persistence stand writes the saved ones back). The un-restorable table
+ * stands the page's survival (the console's stand).
  */
 import { newMutationContext } from "docblocks-react-ui";
 import type { BatchOp, CellMap, DatabaseBridge, TableRef } from "docblocks-react-ui";
 
 import { columnSpecOf, generatedSeq, restoreOrder } from "./bridge-snapshot";
 import type { Snapshot, SnapshotTable } from "./bridge-snapshot";
+import type { MemoryDatabaseBridge } from "./memory-bridge";
 
 /** The system tables' ids (the `listTables` stands them out — the
  * snapshot names them over this set; the seed restores the flag, the
@@ -99,7 +103,7 @@ async function padRows(bridge: DatabaseBridge, tableId: string, current: number,
  * `padColumns` / `padRows`); the rows are re-created in the saved visible
  * order (the append's stand keeps it), and a cell over a since-deleted
  * column is dropped (the column's soft-delete posture stands no capture). */
-function seed(bridge: DatabaseBridge, snapshot: Snapshot): Promise<void> {
+function seed(bridge: MemoryDatabaseBridge, snapshot: Snapshot): Promise<void> {
   return (async () => {
     for (const table of restoreOrder(snapshot.tables)) {
       try {
@@ -155,11 +159,21 @@ function seed(bridge: DatabaseBridge, snapshot: Snapshot): Promise<void> {
           for (const [key, value] of Object.entries(row.cells)) {
             if (liveColumnIds.has(key)) cells[key] = value;
           }
-          await bridge.batchRows(
+          const created = await bridge.batchRows(
             receipt.result.id,
             { ops: [{ op: "create", row: cells, beforeRowId: null }] },
             newMutationContext()
           );
+          // The system instants stand the saved ones (the create stamp is
+          // the replay's time — the harness's persistence stand restores
+          // the row's own instants).
+          const createdRowId = created.result.rows[0]?.id;
+          if (createdRowId !== undefined && (row.createdAt !== undefined || row.updatedAt !== undefined)) {
+            bridge.setRowInstants(receipt.result.id, createdRowId, {
+              ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+              ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
+            });
+          }
           rowSeq = seq !== null ? seq : rowSeq + 1;
         }
       } catch (error) {
