@@ -6,9 +6,16 @@
 // machine, while 4 servers x 2 workers stands clean and ~55% faster; the
 // first flake appears at 5 shards).
 //
-// The split is a round-robin by file, not Playwright's contiguous --shard:
-// the heavy canvas files cluster alphabetically, and a contiguous chunk
-// lands them all in one shard (the wall clock's bounding shard).
+// The split is an LPT (the longest file first) over the measured's
+// per-file durations (.tmp/e2e-file-durations.json — the E2E_DURATIONS_FILE's
+// override; the json reporter's full-suite's run, parsed by
+// scripts/parse-e2e-durations.mjs; the unmeasured's files stand the
+// measured's median): the wall clock stands the slowest shard, and the files'
+// spread (100x+ over the median) makes the count-balanced round-robin's
+// makespan the bounding shard's. The round-robin stands the fallback over the
+// absent's durations. Not Playwright's contiguous --shard either: the heavy's
+// files cluster alphabetically, and a contiguous chunk lands them all in
+// one shard.
 //
 // Usage: node scripts/e2e-shard.mjs
 //   SHARDS  — the shard count (default 4)
@@ -16,8 +23,11 @@
 //   RETRIES — the per-test retries (default 1, the local e2e's stand)
 //   SHARD_BASE_PORT — the first dev-server port (default 40000; the relay
 //                     sits 100 above it, both inside 40000..40999)
+//   E2E_DURATIONS_FILE — the per-file durations' map (the LPT's input;
+//                     .tmp/e2e-file-durations.json's default)
+//   DRY_RUN — 1 = print the assignment's estimates and exit (no run)
 import { spawn } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,15 +47,56 @@ if (BASE_RELAY + SHARDS > 40999) {
 
 const e2eDir = path.join(repoRoot, "test", "e2e");
 const outDir = path.join(repoRoot, ".tmp", "e2e-shard");
+const durationsPath = process.env.E2E_DURATIONS_FILE ?? path.join(repoRoot, ".tmp", "e2e-file-durations.json");
 
 const files = readdirSync(e2eDir)
   .filter((name) => name.endsWith(".spec.ts"))
   .sort();
 
-// Round-robin by file: the heavy canvas files (a contiguous alphabetical
-// block) spread one per shard, so each shard carries a comparable load.
+// The LPT's input: the measured's per-file durations over the current's
+// files (the stale's map's entries stand ignored). The unmeasured's files
+// (the fresh's specs) stand the measured's median.
+let durations = {};
+try {
+  durations = JSON.parse(readFileSync(durationsPath, "utf8"));
+} catch {
+  durations = {};
+}
+const measured = files.map((file) => durations[file]).filter((ms) => typeof ms === "number");
+const median = measured.length ? measured.sort((a, b) => a - b)[Math.floor(measured.length / 2)] : 0;
+const weight = (file) => (typeof durations[file] === "number" ? durations[file] : median);
+
 const buckets = Array.from({ length: SHARDS }, () => []);
-files.forEach((file, index) => buckets[index % SHARDS].push(file));
+const load = Array.from({ length: SHARDS }, () => 0);
+if (measured.length) {
+  // LPT (the longest file first): each file goes to the least-loaded shard,
+  // so the shards' serial weights — the wall clock's bound — stay balanced
+  // over the files' spread.
+  const order = [...files].sort((a, b) => weight(b) - weight(a) || a.localeCompare(b));
+  for (const file of order) {
+    const index = load.indexOf(Math.min(...load));
+    buckets[index].push(file);
+    load[index] += weight(file);
+  }
+} else {
+  // The fallback (no measured's durations): the round-robin by file's count
+  // — the heavy's files (the contiguous alphabetical's block) spread one
+  // per shard.
+  files.forEach((file, index) => buckets[index % SHARDS].push(file));
+}
+
+if (process.env.DRY_RUN === "1") {
+  console.log(`e2e-shard: DRY_RUN — the assignment's estimates (${SHARDS} shards):`);
+  buckets.forEach((bucket, index) =>
+    console.log(
+      `  shard ${index + 1}: ${bucket.length} files` +
+        (measured.length
+          ? `, est ${(load[index] / 1000).toFixed(0)}s`
+          : " (no durations' file — the round-robin's fallback)")
+    )
+  );
+  process.exit(0);
+}
 
 mkdirSync(outDir, { recursive: true });
 
@@ -89,7 +140,11 @@ function runShard(index) {
   });
 
   const started = Date.now();
-  console.log(`shard ${index + 1}/${SHARDS}: ${shardFiles.length} files on :${vite} (relay :${relay})`);
+  console.log(
+    `shard ${index + 1}/${SHARDS}: ${shardFiles.length} files` +
+      (measured.length ? `, est ${(load[index] / 1000).toFixed(0)}s` : "") +
+      ` on :${vite} (relay :${relay})`
+  );
 
   return new Promise((resolve) => {
     let output = "";
