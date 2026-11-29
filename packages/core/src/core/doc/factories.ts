@@ -3,14 +3,33 @@
 import type { DocJSON } from "@docblocks-core/schema";
 
 import { Doc } from "./doc";
-import type { CreateDocOptions } from "./models";
+import type { CreateDocOptions, OpenDocOptions } from "./models";
 
 /**
  * Create a new document. Initial state: only the root block (empty page),
  * whose id equals the document id. No auto first paragraph.
+ *
+ * To open an EXISTING document (its state arrives over sync), use
+ * `openDoc` — a fresh doc's seed would be pushed into the room as an edit.
  */
 function createDoc(options: CreateDocOptions = {}): Doc {
   return Doc.create(options);
+}
+
+/**
+ * Open an existing document by id, for its state to arrive over sync.
+ *
+ * The doc starts with a completely unwritten CRDT state — no layout seed,
+ * no metadata write — so the sync session's bootstrap sends nothing and an
+ * unchanged document gains no version on the server. Until the first sync
+ * the reads are empty and `doc.meta.id` reports the opened id (a JS-side
+ * stand, not document data). The layout and the metadata are the server's:
+ * a local write before that state arrives is rejected with
+ * `InvalidOperationError`, so the document is written only over the state
+ * that landed.
+ */
+function openDoc(options: OpenDocOptions): Doc {
+  return Doc.open(options);
 }
 
 /**
@@ -35,4 +54,4 @@ function fromJSON(json: DocJSON): Doc {
   return Doc.fromJSON(json);
 }
 
-export { createDoc, fromJSON, loadDoc };
+export { createDoc, fromJSON, loadDoc, openDoc };

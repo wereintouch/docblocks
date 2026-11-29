@@ -337,7 +337,7 @@ import { useEffect, useMemo } from "react";
 
 import { WsSyncProvider, attach, createDoc } from "docblocks-core";
 
-const doc = createDoc({ id: "room-1" }); // or restore it (the Persistence section)
+const doc = createDoc({ id: "room-1" }); // a new document; an existing one — openDoc({ id })
 
 function App() {
   const provider = useMemo(() => new WsSyncProvider("ws://my-server:5199/room-1"), []);
@@ -359,7 +359,11 @@ function App() {
 
 - `attach` bootstraps the session (it sends the full local state first,
   then routes local transactions out and remote updates in); detach it on
-  unmount.
+  unmount. A doc with no state at all — one opened with `openDoc({ id })` —
+  sends no bootstrap: opening an existing document is the server's state
+  arriving, not a local seed pushed into the room, so an unchanged document
+  gains no version. The opened doc's reads are empty and its writes throw
+  until that state lands.
 - `WsSyncProvider` speaks standard y-protocols over WebSocket (the
   y-websocket wire, wire-compatible with a standard y-websocket server);
   `options: { token?, webSocketImpl?, maxPendingBytes?, maxFrameBytes? }`

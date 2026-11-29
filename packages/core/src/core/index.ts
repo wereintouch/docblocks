@@ -34,8 +34,8 @@ export type {
 export type { Change } from "./events";
 export { localOriginOf } from "./layout";
 export { undoManagerOf } from "./history";
-export { Doc, createDoc, fromJSON, loadDoc } from "./doc";
+export { Doc, createDoc, fromJSON, loadDoc, openDoc } from "./doc";
 export { resolveTableGrid } from "./read";
-export type { CreateDocOptions } from "./doc";
+export type { CreateDocOptions, OpenDocOptions } from "./doc";
 export { SelectionView, createSelection } from "./selection";
 export type { Selection, TextPoint } from "./selection";

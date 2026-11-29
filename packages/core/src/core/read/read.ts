@@ -9,6 +9,7 @@ import * as Y from "yjs";
 import { setOwn } from "@docblocks-core/schema";
 import type { Block, DocJSON, DocMeta, OpaqueBlock } from "@docblocks-core/schema";
 
+import { docIdStandOf } from "../layout";
 import { readBlockSnapshot } from "./read-blocks";
 import { readPlainValue } from "./values";
 
@@ -46,7 +47,9 @@ function readMeta(ydoc: Y.Doc): DocMeta {
   }
   return {
     v: 1,
-    id: typeof id === "string" ? id : "",
+    // An opened doc's id stands as a JS-side value until the first sync
+    // merges the server's meta.id (see `openDoc`).
+    id: typeof id === "string" ? id : (docIdStandOf(ydoc) ?? ""),
     // Yjs-only `updatedAt` is deliberately excluded from the JSON meta.
     title: title instanceof Y.Text ? title.toString() : typeof title === "string" ? title : "",
     // The avatar is optional: absent or empty means none (the field stands off).

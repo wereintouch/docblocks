@@ -18,9 +18,9 @@ import type { DocJSON } from "@docblocks-core/schema";
 
 import { assertAttributeKey, assertAttributeValue } from "../commands";
 import { InvalidOperationError, InvalidSnapshotError, formatValidationErrors } from "../errors";
-import { layoutDoc, loadOriginOf, writeDocument } from "../layout";
+import { layoutDoc, loadOriginOf, setDocIdStand, writeDocument } from "../layout";
 import { toDocJSON } from "../read";
-import type { CreateDocOptions } from "./models";
+import type { CreateDocOptions, OpenDocOptions } from "./models";
 
 const randomId = (): string => crypto.randomUUID();
 
@@ -31,19 +31,25 @@ interface DocInit {
 }
 
 /**
+ * The doc id is the root block's id: a reserved key would be lost on the
+ * JSON export (the id-keyed-map trap), so reject it at the boundary.
+ */
+function assertUsableDocId(id: string): void {
+  if (isReservedId(id)) {
+    throw new InvalidOperationError(
+      `The document id "${id}" is reserved (it collides with Object.prototype) and cannot be used.`
+    );
+  }
+}
+
+/**
  * The fresh doc's state (the `createDoc` entry): the boundary validation
  * (the reserved id and the attributes' forms) over the empty-page layout.
  */
 function materializeCreate(options: CreateDocOptions = {}): DocInit {
   const generateId = options.generateId ?? randomId;
   const id = options.id ?? generateId();
-  // The doc id is the root block's id: a reserved key would be lost on the
-  // JSON export (the id-keyed-map trap), so reject it at the boundary.
-  if (isReservedId(id)) {
-    throw new InvalidOperationError(
-      `The document id "${id}" is reserved (it collides with Object.prototype) and cannot be used.`
-    );
-  }
+  assertUsableDocId(id);
   const title = options.title ?? "";
   const createdAt = options.createdAt ?? new Date().toISOString();
   // The doc-attributes record: the boundary validation (the
@@ -56,6 +62,24 @@ function materializeCreate(options: CreateDocOptions = {}): DocInit {
     }
   }
   return { ydoc: layoutDoc(id, title, createdAt, undefined, options.attributes), generateId };
+}
+
+/**
+ * The opened doc's state (the `openDoc` entry): the id stand over a
+ * completely UNWRITTEN Y.Doc.
+ *
+ * The state of an existing document belongs to the server, so nothing is
+ * written here: a local write (even the metadata seed) would be a phantom
+ * edit of a document nobody touched. The empty Y.Doc encodes to the empty
+ * update, `attach` sends nothing, the session's first incoming update stands
+ * the whole state, and the write paths reject local writes until it lands
+ * (`assertOpenedStateArrived`).
+ */
+function materializeOpen(options: OpenDocOptions): DocInit {
+  assertUsableDocId(options.id);
+  const ydoc = new Y.Doc();
+  setDocIdStand(ydoc, options.id);
+  return { ydoc, generateId: options.generateId ?? randomId };
 }
 
 /**
@@ -145,4 +169,4 @@ function materializeFromJSON(json: DocJSON): DocInit {
   return { ydoc, generateId: randomId };
 }
 
-export { materializeCreate, materializeFromJSON, materializeLoad };
+export { materializeCreate, materializeFromJSON, materializeLoad, materializeOpen };

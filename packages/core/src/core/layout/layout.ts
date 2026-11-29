@@ -1,9 +1,9 @@
 /** The layout's read accessors + the fresh-doc construction: the blocks
- *  map, the root order, the root id, the meta write, the local transact, and
- *  the empty-page layout. */
+ *  map, the root order, the root id (and the opened doc's id stand), the
+ *  meta write, the local transact, and the empty-page layout. */
 import * as Y from "yjs";
 
-import { DocBlocksError } from "../errors";
+import { DocBlocksError, InvalidOperationError } from "../errors";
 import type { AnyMap } from "./models";
 import { localOriginOf } from "./origins";
 
@@ -25,13 +25,50 @@ function rootOrderOf(ydoc: Y.Doc): Y.Array<string> {
   return rootOrder as Y.Array<string>;
 }
 
+/**
+ * The doc id stands of the opened docs (`openDoc`), keyed by their Y.Doc.
+ *
+ * An opened doc starts with a completely unwritten Y.Doc: the state belongs
+ * to the server, so writing the id locally would ride the sync bootstrap
+ * into a phantom version of an unchanged document. The id the consumer
+ * opened is therefore the doc's only identity until the first sync merges
+ * the server's `meta.id` — the stand is a JS-side projection, never CRDT
+ * data, and it stands superseded as soon as the CRDT carries an id.
+ */
+const docIdStands = new WeakMap<Y.Doc, string>();
+
+/** Register the doc id stand of an opened (unwritten) doc. */
+function setDocIdStand(ydoc: Y.Doc, id: string): void {
+  docIdStands.set(ydoc, id);
+}
+
+/** The doc id stand of an opened doc; undefined for every other doc. */
+function docIdStandOf(ydoc: Y.Doc): string | undefined {
+  return docIdStands.get(ydoc);
+}
+
+/**
+ * Reject a local write to an opened doc whose state has not arrived yet.
+ *
+ * The layout and the metadata of an opened document are the server's state,
+ * and a write before it lands is a phantom edit of a document nobody
+ * touched (the consumer's server persists any non-empty update). The doc
+ * becomes writable the moment the CRDT carries the doc id.
+ */
+function assertOpenedStateArrived(ydoc: Y.Doc): void {
+  if (!docIdStands.has(ydoc) || typeof ydoc.getMap("meta").get("id") === "string") return;
+  throw new InvalidOperationError(
+    "The document's state has not arrived yet: an opened doc (openDoc) is written over the state its sync session delivers, never before it."
+  );
+}
+
 /** The root block's id: the document id, which keys the root entry in `blocks`. */
 function rootBlockIdOf(ydoc: Y.Doc): string {
   const id = ydoc.getMap("meta").get("id");
-  if (typeof id !== "string") {
-    throw new DocBlocksError("docblocks: broken Yjs layout (the meta.id is missing)");
-  }
-  return id;
+  if (typeof id === "string") return id;
+  const stand = docIdStands.get(ydoc);
+  if (stand !== undefined) return stand;
+  throw new DocBlocksError("docblocks: broken Yjs layout (the meta.id is missing)");
 }
 
 /**
@@ -109,10 +146,20 @@ function writeAttributeEntry(map: Y.Map<unknown>, key: string, value: unknown): 
  * Nested calls join the outer transaction.
  */
 function localTransact(ydoc: Y.Doc, fn: () => void): void {
+  assertOpenedStateArrived(ydoc);
   ydoc.transact(() => {
     ydoc.getMap("meta").set("updatedAt", new Date().toISOString());
     fn();
   }, localOriginOf(ydoc));
 }
 
-export { getBlocks, localTransact, rootBlockIdOf, rootOrderOf, writeMeta };
+export {
+  assertOpenedStateArrived,
+  docIdStandOf,
+  getBlocks,
+  localTransact,
+  rootBlockIdOf,
+  rootOrderOf,
+  setDocIdStand,
+  writeMeta,
+};

@@ -24,8 +24,8 @@ import * as database from "./delegates-database";
 import * as docMeta from "./delegates-meta";
 import * as table from "./delegates-table";
 import * as textOps from "./delegates-text";
-import { materializeCreate, materializeFromJSON, materializeLoad } from "./materialize";
-import type { CreateDocOptions } from "./models";
+import { materializeCreate, materializeFromJSON, materializeLoad, materializeOpen } from "./materialize";
+import type { CreateDocOptions, OpenDocOptions } from "./models";
 import * as surfaces from "./surfaces";
 import { transactDoc } from "./transact";
 
@@ -50,6 +50,11 @@ class Doc {
   /** Factory for a new document (see createDoc). */
   static create(options: CreateDocOptions = {}): Doc {
     const { ydoc, generateId } = materializeCreate(options);
+    return new Doc(ydoc, generateId);
+  }
+  /** Factory for an existing document, its state to arrive over sync (see openDoc). */
+  static open(options: OpenDocOptions): Doc {
+    const { ydoc, generateId } = materializeOpen(options);
     return new Doc(ydoc, generateId);
   }
   /** Factory for a document restored from a CRDT snapshot (see loadDoc). */

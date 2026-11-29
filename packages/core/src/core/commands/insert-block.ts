@@ -24,7 +24,7 @@ import {
   UnknownBlockTypeError,
   formatValidationErrors,
 } from "../errors";
-import { localTransact } from "../layout";
+import { assertOpenedStateArrived, localTransact } from "../layout";
 import { readMeta } from "../read";
 import { isPlainObject, writeNewBlock } from "./block-write";
 import type { InsertBlockPosition } from "./block-write";
@@ -107,6 +107,10 @@ function insertBlock(
     }
   }
 
+  // An opened doc's default parent is the doc root, which arrives with the
+  // server's state: before it lands there is no parent to insert into (the
+  // typed state-not-arrived rejection, not a misleading unknown block).
+  assertOpenedStateArrived(ydoc);
   const parentId = at?.parent ?? readMeta(ydoc).id;
   const parentType = blockTypeOf(ydoc, parentId);
   if (parentType === null) throw new UnknownBlockError(`Unknown block "${parentId}".`);
