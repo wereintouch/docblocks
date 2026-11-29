@@ -31,6 +31,11 @@
     "move": "Move {name}",
     "visibility": "Show {name}"
   },
+  "system": {
+    "id": "ID",
+    "created": "Created",
+    "updated": "Updated"
+  },
   "columnTypes": {
     "text": "Text",
     "integer": "Integer",

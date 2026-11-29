@@ -31,6 +31,11 @@
     "move": "Переместить {name}",
     "visibility": "Показать {name}"
   },
+  "system": {
+    "id": "ID",
+    "created": "Создано",
+    "updated": "Обновлено"
+  },
   "columnTypes": {
     "text": "Текст",
     "integer": "Целое",

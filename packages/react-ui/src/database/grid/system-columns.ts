@@ -3,10 +3,15 @@
  * columns): the value's source is the row's own system field — the id /
  * the created / the updated instant, never a stored cell — the display's
  * text (the id raw, the instants over the UI locale and the browser's time
- * zone), and the write's gate (every write path skips a system column).
+ * zone), the localized label (the consumer's wire name is the identity,
+ * not the label), and the write's gate (every write path skips a system
+ * column).
  */
 import type { BridgeColumn } from "../bridge";
 import type { DatabaseTableRow } from "../use-database-table/models";
+
+/** The `database` namespace's translator (the display labels' source). */
+type ColumnLabelTranslator = (key: string) => string;
 
 /** The instant formatters per locale (the module's cache — a grid renders
  *  one formatter's instance per locale, not one per cell). */
@@ -26,6 +31,22 @@ function instantFormatter(locale: string): Intl.DateTimeFormat {
 /** The system column's stand (the read-only write gate). */
 function isSystemColumn(column: BridgeColumn): boolean {
   return column.system !== undefined;
+}
+
+/** The column's display name: a system column stands the package's
+ *  localized label (its wire name is the schema's identity), a plain
+ *  column its own name. */
+function columnDisplayName(column: BridgeColumn, t: ColumnLabelTranslator): string {
+  switch (column.system) {
+    case "id":
+      return t("system.id");
+    case "created":
+      return t("system.created");
+    case "updated":
+      return t("system.updated");
+    default:
+      return column.name;
+  }
 }
 
 /** The cell's value: a system column's stands the row's own system field,
@@ -59,4 +80,4 @@ function systemCellText(column: BridgeColumn, value: unknown, locale: string): s
   return systemInstantText(value, locale);
 }
 
-export { cellValueOf, instantFormatter, isSystemColumn, systemCellText, systemInstantText };
+export { cellValueOf, columnDisplayName, instantFormatter, isSystemColumn, systemCellText, systemInstantText };

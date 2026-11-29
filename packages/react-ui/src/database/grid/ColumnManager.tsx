@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover
 import { cn } from "../../shared/ui/cn";
 import { GripVertical } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
+import { columnDisplayName } from "./system-columns";
 import { normalizeColumnOrder, pointerYOf, reorderItems, visibleColumns } from "./utils";
 
 interface ColumnManagerProps {
@@ -35,6 +36,7 @@ interface ColumnRowProps {
 
 function ColumnRow({ column, hidden, hideDisabled, pinned, onToggle, onMove, onDragEnd }: ColumnRowProps) {
   const { t } = useTranslation("database");
+  const label = columnDisplayName(column, t);
   const dragControls = useDragControls();
   const onGripPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (pinned || event.button !== 0) return;
@@ -70,7 +72,7 @@ function ColumnRow({ column, hidden, hideDisabled, pinned, onToggle, onMove, onD
         data-slot="docblocks/database-column-move"
         data-column-id={column.id}
         data-pinned={pinned ? "true" : undefined}
-        aria-label={t("columns.move", { name: column.name })}
+        aria-label={t("columns.move", { name: label })}
         aria-disabled={pinned ? true : undefined}
         disabled={pinned}
         className={cn(
@@ -82,11 +84,11 @@ function ColumnRow({ column, hidden, hideDisabled, pinned, onToggle, onMove, onD
       >
         <GripVertical className="size-3.5" />
       </Button>
-      <span className={cn("min-w-0 flex-1 truncate px-1", hidden && "text-muted-foreground")}>{column.name}</span>
+      <span className={cn("min-w-0 flex-1 truncate px-1", hidden && "text-muted-foreground")}>{label}</span>
       <Checkbox
         data-slot="docblocks/database-column-visibility"
         data-column-id={column.id}
-        aria-label={t("columns.visibility", { name: column.name })}
+        aria-label={t("columns.visibility", { name: label })}
         checked={!hidden}
         disabled={hideDisabled}
         onCheckedChange={onVisibilityChange}

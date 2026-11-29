@@ -4,6 +4,7 @@
  * renders them over the value input's kind).
  */
 import { format } from "date-fns";
+import { useTranslation } from "react-i18next";
 
 import { Calendar } from "../../../shared/ui/Calendar";
 import { Checkbox } from "../../../shared/ui/Checkbox";
@@ -14,6 +15,7 @@ import { cn } from "../../../shared/ui/cn";
 import type { BridgeColumn } from "../../bridge";
 import { formatNumberValue } from "../../number-format";
 import { PICKER_SIDE_OFFSET_PX } from "../constants";
+import { columnDisplayName } from "../system-columns";
 import { dateTimeLabel, numberDisplayAttrs, numberStepFor } from "../utils";
 import { CellDisplay } from "./CellDisplay";
 import { CellEditInput } from "./CellEditInput";
@@ -145,6 +147,8 @@ interface BooleanCellProps {
 }
 
 function BooleanCell({ column, value, editing, singleSelected, onCheckboxPress, noOp }: BooleanCellProps) {
+  const { t } = useTranslation("database");
+  const label = columnDisplayName(column, t);
   // The checkbox's interactive stand: over the sole selection the
   // press over the checkbox is the toggle (the pointer cursor);
   // otherwise it stands pointer-transparent (the single press is the
@@ -161,7 +165,7 @@ function BooleanCell({ column, value, editing, singleSelected, onCheckboxPress, 
     >
       <Checkbox
         data-slot="docblocks/database-cell-checkbox"
-        aria-label={column.name}
+        aria-label={label}
         checked={value === true}
         onCheckedChange={noOp}
         className="pointer-events-none"
