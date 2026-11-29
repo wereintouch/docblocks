@@ -21,6 +21,7 @@ import { DatabaseRangeMenu } from "./DatabaseRangeMenu";
 import { DatabaseResizeHandle } from "./DatabaseResizeHandle";
 import { EnumOptionsEditor } from "./EnumOptionsEditor";
 import { GridEmptyState } from "./GridEmptyState";
+import { GridErrorNote } from "./GridErrorNote";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
 import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
@@ -266,6 +267,9 @@ function GridBody({
           </ScrollArea>
         )}
       </CardContent>
+      {/* The transient failures' surface (the write / the read's refusal):
+          an overlay, so the grid's layout stands untouched. */}
+      <GridErrorNote error={data.error} code={data.errorCode} />
       <DatabaseRangeMenu
         anchor={rangeMenu.anchor}
         onOpenChange={rangeMenu.onOpenChange}

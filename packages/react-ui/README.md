@@ -699,6 +699,13 @@ sends the deleted column to the consumer. The rendered filter / sort also
 derive over the live schema, so a stale view's residue (a column deleted
 outside the grid) is never displayed or sent.
 
+A failed write keeps its surface: the bridge's typed rejection (the
+consumer's localized `message`) stands an overlay note at the grid's
+lower-left corner — the layout stays untouched, the reader closes it with
+the × (no auto-hide), and the machine code stands the `data-code` hook. The
+note shows the consumer's message verbatim; `useDatabaseTable` exposes the
+same state as `error` / `errorCode` for a consumer-owned surface.
+
 A stale view heals on load too: a column deleted outside the grid (the
 consumer's own admin tools / another bridge client) leaves the block's
 filter / sort over an unknown column — the first read rejects, the client
