@@ -8,12 +8,15 @@ import { cn } from "../../../shared/ui/cn";
 function CellDisplay({
   text,
   alignRight,
+  mono,
   ...props
 }: {
   text: string;
   /** The number column's right align (the type's contract — the value and
-   * the overflow's ellipsis stand the right edge). */
+   *  the overflow's ellipsis stand the right edge). */
   alignRight?: boolean;
+  /** The monospace stand (the system id column — the opaque identifier). */
+  mono?: boolean;
 } & React.ComponentPropsWithoutRef<"span"> & { ref?: React.Ref<HTMLSpanElement> }) {
   // The read-only display stands one line (no wrap): the overflowing text
   // ends with the ellipsis (the multi-ref's stand stands the right fade
@@ -24,7 +27,11 @@ function CellDisplay({
   return (
     <span
       data-slot="docblocks/database-cell-display"
-      className={cn("block w-full truncate px-1 text-(length:--docblocks-font-size)", alignRight && "text-right")}
+      className={cn(
+        "block w-full truncate px-1 text-(length:--docblocks-font-size)",
+        alignRight && "text-right",
+        mono && "font-(family-name:--docblocks-mono-font-family)"
+      )}
       {...props}
     >
       {text === "" ? null : text}

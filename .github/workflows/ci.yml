@@ -9,14 +9,6 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
-# The full local gate (lint, format, build, typecheck, deprecations,
-# changesets, unit, packaging, E2E) over the supported Node versions (the
-# root package.json's engines floor + the current major). The E2E stands the
-# node 22's job only: the e2e's dev server (vite) crashes with the illegal
-# instruction's SIGILL under the node 24/26's V8 on the runner's cpu (the
-# dep's optimization's load), and the e2e's result stands the node's
-# version's independent (the browser's tests stand the product, not the
-# node's runtime).
 jobs:
   check:
     name: check (node ${{ matrix.node }})
@@ -34,9 +26,9 @@ jobs:
       matrix:
         node: ["22.22.2", "24.15.0", "26"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -44,12 +36,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The E2E stands the node 26's cell (the current major's floating
+      # stand). The e2e's result stands the node's version's independent
+      # (the browser's tests stand the product, not the node's runtime).
+      # The former node 22's pin stood the vite dev server's SIGILL under
+      # the node 24/26's V8 on the runner's cpu (the dep's optimization's
+      # load), measured over the former runner's image; the SIGILL's
+      # re-check over the current runners stands the node 26's vite stand
+      # + the full suite's green.
+
       - name: Install the E2E browser
-        if: matrix.node == '22.22.2'
+        if: matrix.node == '26'
         run: npx playwright install --with-deps chromium
 
       # The full local gate's steps (npm run check) minus the e2e (the node
-      # 22's job stands it below) — the steps stand the root package.json's
+      # 26's job stands it below) — the steps stand the root package.json's
       # check script's order.
       - name: Run the static + the unit + the packaging gates
         run: |
@@ -63,7 +64,7 @@ jobs:
           npm run test:packaging
 
       - name: Run the E2E gate
-        if: matrix.node == '22.22.2'
+        if: matrix.node == '26'
         # Two retries (three attempts) stand the weak-runner's load-flake
         # class (the sync / presence's poll over the 2 vCPU's runner's load —
         # the failed spec's re-run, codified over the runner): a deterministic

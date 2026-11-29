@@ -9,6 +9,10 @@
   "rowCount_few": "строки",
   "rowCount_many": "строк",
   "rowCount_other": "строк",
+  "visibleRowCount_one": "Показана {count} строка",
+  "visibleRowCount_few": "Показано {count} строки",
+  "visibleRowCount_many": "Показано {count} строк",
+  "visibleRowCount_other": "Показано {count} строк",
   "toolbar": {
     "undo": "Отменить",
     "redo": "Повторить",
@@ -16,7 +20,14 @@
     "columns": "Колонки",
     "apply": "Применить"
   },
+  "rename": {
+    "aria": "Переименовать {name}"
+  },
+  "renameTable": {
+    "aria": "Переименовать таблицу {name}"
+  },
   "columns": {
+    "empty": "Колонок пока нет.",
     "move": "Переместить {name}",
     "visibility": "Показать {name}"
   },
@@ -56,12 +67,19 @@
     "editOptions": "Изменить варианты",
     "show": "Показать столбец",
     "hide": "Скрыть столбец",
-    "delete": "Удалить столбец"
+    "delete": "Удалить столбец",
+    "resizeHeight": "Изменить высоту заголовка"
   },
+  "resizeHeight": "Изменить высоту блока базы данных",
   "row": {
     "moveUp": "Переместить вверх",
     "moveDown": "Переместить вниз",
     "delete": "Удалить строку"
+  },
+  "range": {
+    "options": "Выделенный диапазон",
+    "clear": "Очистить диапазон",
+    "deleteRows": "Удалить строки"
   },
   "rows": {
     "loadMore": "Загрузить ещё строки",
@@ -81,7 +99,30 @@
     "group": "+ Группа",
     "groupHeader": "Группа {index}",
     "removeCondition": "Удалить условие",
-    "valuePlaceholder": "значение, значение"
+    "valuePlaceholder": "значение, значение",
+    "operators": {
+      "is": "равно",
+      "is not": "не равно",
+      "contains": "содержит",
+      "not contains": "не содержит",
+      "starts with": "начинается с",
+      "ends with": "завершается на",
+      "empty": "не заполнено",
+      "not empty": "заполнено",
+      "<": "меньше",
+      "<=": "меньше или равно",
+      ">": "больше",
+      ">=": "больше или равно",
+      "between": "между",
+      "before": "ранее",
+      "after": "позднее",
+      "in": "в списке",
+      "not in": "не в списке"
+    },
+    "boolean": {
+      "true": "да",
+      "false": "нет"
+    }
   },
   "picker": {
     "searchOptions": "Поиск вариантов",
@@ -90,5 +131,14 @@
   "disconnected": {
     "name": "База данных",
     "note": "база данных не подключена"
+  },
+  "sorting": {
+    "button": "Сортировка",
+    "empty": "Нет ключей сортировки.",
+    "add": "+ Ключ сортировки",
+    "asc": "По возрастанию",
+    "desc": "По убыванию",
+    "remove": "Удалить ключ сортировки",
+    "move": "Переместить {name}"
   }
 }

@@ -102,6 +102,7 @@ export type {
   DatabaseFilterCondition,
   DatabaseFilterPayload,
   DatabaseSavedView,
+  DatabaseSortKey,
   DocAttributeValue,
   DocJSON,
   DocMeta,

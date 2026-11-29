@@ -46,12 +46,15 @@ function RowMenuCell({
       data-slot="docblocks/database-row-menu"
       data-row-id={row.rowId}
       data-filter-pending={filterPending ? "true" : undefined}
+      // The trailing rail stands pinned to the scroller's right edge: the
+      // columns scroll under it (the opaque card fill hides them).
       className={cn(
         `
-          flex w-10 items-center justify-center border-l-(length:--docblocks-table-border-width)
-          border-(--docblocks-table-border-color)
+          sticky right-0 z-10 flex w-10 items-center justify-center border-l-(length:--docblocks-table-border-width)
+          border-(--docblocks-table-border-color) bg-card
         `,
-        !lastRow && "border-b-(length:--docblocks-table-border-width)"
+        !lastRow && "border-b-(length:--docblocks-table-border-width)",
+        lastRow && "rounded-br-(--docblocks-radius)"
       )}
     >
       <DropdownMenu modal={false} open={rowMenu === row.rowId} onOpenChange={onRowMenuChange}>

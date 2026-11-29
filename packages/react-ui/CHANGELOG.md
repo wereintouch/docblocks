@@ -1,5 +1,159 @@
 # docblocks-react-ui
 
+## 0.29.0
+
+### Minor Changes
+
+- ec77e46: The enum catalog is the consumer's structure: `createColumn` carries the
+  column's initial `enumOptions`, and the consumer creates the hidden
+  dictionary (plus the `many` junction where it keeps one) inside that one
+  operation, returning the ids in the column's reference (`tableId` /
+  `displayColumnId` / `colorColumnId` / `junctionTableId`). The client no
+  longer creates, names, or slug-derives catalog tables, and reads the
+  catalog's label / color columns by the declared ids instead of the `name` /
+  `color` convention.
+- 8fc81cd: The grid surfaces failed writes: the bridge's typed rejection stands an
+  overlay note with the consumer's localized message (the reader closes it
+  with the ×; no auto-hide), and the machine code stays on the `data-code`
+  hook. `useDatabaseTable`'s `error` / `errorCode` remain the same state for
+  consumer-owned surfaces.
+- 2bb955f: Add the database view's multi-key sort (`sort` block attr, the toolbar's sort control, the server-sorted reads over the bridge's `SortInput`) and the consumer-declarable system columns (the `Column.system` role `id` / `created` / `updated` over the row wire's instants: read-only, copyable, monospace id, localized instants, pinned last).
+- 8b40d24: Replace the database filter's native selects with the package's popover pickers: the condition's field, the enum and row-link values (the cell editors' option and row lists, the display label on the trigger and the ref's id in the payload), and the boolean value — two options with no empty entry. The boolean column's catalog keeps the `is` / `is not` operators only, and its create spec sends the column non-nullable.
+
+### Patch Changes
+
+- 844d473: Column patches carry the column's live revision as `ctx.expectedRevision`:
+  a concurrent writer's change rejects the stale patch with `conflict` and the
+  client re-reads the schema and retries once over the fresh revision. A stale
+  view (a column deleted outside the grid) heals on load: the first read's
+  `invalid_*` rejection stands a schema read, the filter / sort are normalized
+  over it, the read retries, and the block's attrs are repaired.
+- ee977ec: Deleting a column prunes the block's view before the bridge call: the filter
+  conditions (and the groups left empty), the sort keys, the column-order /
+  hidden entries and the positional width leave the view in the same action (a
+  failed delete rolls the prune back), so the delete's refetch never sends the
+  deleted column. The rendered filter / sort also derive over the live schema.
+- cd2d3f2: The page chunk size is the consumer's default: the grid no longer sends a
+  hardcoded `limit` on its reads — the query's optional `limit` stays absent
+  (the consumer's default page applies; the negotiated `maxPageSize` remains
+  its ceiling) and the client paginates to the tail over the opaque cursor.
+- 16eb238: The grid's column widths are fixed: a column without a committed width
+  stands the 160 px default track (the content width is the tracks' sum — a
+  wider table scrolls horizontally, a narrower one never stretches), and the
+  trailing rail (the rows' menu / the add-column cell) stays pinned at the
+  scroller's right edge while the columns scroll under it.
+- Updated dependencies [2bb955f]
+  - docblocks-core@0.12.0
+
+## 0.28.0
+
+### Minor Changes
+
+- 4f81883: Add database range actions, localized filter operators, flicker-free filter refetches, and typed grid clipboard round-trips with paste-range highlighting.
+
+## 0.27.0
+
+### Minor Changes
+
+- 0fb5c95: feat(database): the stretched header row reflows the column names (the
+  wrap's stand over the single-line's truncation) and the double-click's
+  reset returns the auto height — the block's `headerHeight` attr's
+  removal / the section's value's clear (the `setHeaderHeight`'s
+  `undefined`'s stand) / the no-write's no-op over the auto height.
+- de617e2: feat(database): add optional resizable document-block heights and consumer-owned total row counts; polish the grid toolbar, outer frame, empty states, and localized column creation in both document and standalone surfaces.
+
+### Patch Changes
+
+- 69bad3a: fix(database): the Columns popover's mouse reorder commits from the pointer's
+  true release position (the native event's coordinate hit-tested against the
+  rows' midpoints) instead of the framer's cascade draft — the draft lags the
+  pointer over the slow engine's input batching (a last-slot miss), and the
+  drag-start order's reference stands rewritten over the reorder's mid-drag
+  remount (a spurious no-op). The commit's previous is the committed order (the
+  hidden's columns keep their committed positions over the visible slots).
+- 95eb947: fix(database): the column's and the table's rename stand the inline edit's contract — the field's focus + the name's select-all over the open (a keystroke replaces the name), the live name's reseed over an open edit (a peer's rename, the own commit's settle — a typed draft's keep), the committed-once's guard, and the field's keys' isolation over the menu's keyboard (a typed letter no longer retargets the focus over a menu item — the form's "D" over the "Delete column"'s typeahead). The Enter / the blur no longer stand the value's revert over the commit. The rename's input stands the accessible's name over the translation (the raw key's stand's removal).
+- Updated dependencies [de617e2]
+  - docblocks-core@0.11.0
+
+## 0.26.0
+
+### Minor Changes
+
+- 78e986a: Every page row now stands `data-block-id` and `data-block-type` on its own
+  element (`data-slot="docblocks/row"`), in addition to the block's wrapper —
+  the block's DOM anchor for navigating to it by id (a table of contents
+  scrolling to a heading). The stand holds over the edit's, the view's, and
+  the published's renders. The row's anchor is not a block element: the
+  selection mapping and the remount's re-seat resolve the block from the
+  wrapper (the row's zone — e.g. a form control's focus residue — stands no
+  blocks selection over the block).
+
+## 0.25.0
+
+### Minor Changes
+
+- b113562: The external-form database grid's header row is resizable: dragging the strip
+  over its lower edge sets the height of every header cell at once, with the
+  live preview and one commit on the release. The height lands in the block's
+  `headerHeight` attr (document data — undoable, synced, restored on reload) or,
+  over the `EditorProvider.databaseTableSection` contract, in the consumer's
+  per-table value (one height over every block referencing the table; the
+  block's own attr wins). The auto height is the drag's floor and read-only
+  modes render no handle. The standalone `DatabaseTable` takes the same
+  `tableSection` contract.
+- 58dfce7: The published stand's selection policy is the consumer's: the new
+  `publishedCopyable` provider prop makes the published snapshot's page text
+  selectable and copyable — the `view` mode's parity (the editor's copy
+  payload: marks, `@label` mentions, cross-block ranges, the table's grid
+  serialization). The default keeps the reader's selection and copy off; the
+  canvas world keeps the no-select stand either way.
+
+### Patch Changes
+
+- 4d8da14: The floating format toolbar never paints over the consumer's chrome above the
+  editor: a selection the DOM carries no rect for (the canvas/page switch
+  re-seats it over a re-mounted page) keeps the bar's last position instead of
+  anchoring off an empty rect, and the bar's own stand never lands above the
+  editor root's upper edge.
+- 86d46fa: The column seam at a merged region's interior boundary stands and resizes
+  its covered column: a drag over the seam of a column a `colspan` region
+  covers commits that column's width (the region's width follows the
+  columns' sum). The region's reorder handles stay hidden (the core's
+  move/insert guards stand).
+- Updated dependencies [b113562]
+  - docblocks-core@0.10.0
+
+## 0.24.1
+
+### Patch Changes
+
+- 345f059: The link editor's popover closes on an outside press (the document's
+  pointerdown over the popover's own press's exclusion) and on the document's
+  Escape (the input's no-focus's stand) — the stands the anchor's right-click
+  menu already kept. A press on the popover's input keeps the mousedown's
+  default (the input's focus + the caret's seat over the click), so the
+  address's edit works after the input lost the focus — the typing lands in
+  the input, not in the document. The popover's chrome keeps the default's
+  suppression (the document's selection's life over the edit).
+
+## 0.24.0
+
+### Minor Changes
+
+- bcb2bb4: An HTML table's `colspan` / `rowspan` survives the import: `importDocument`
+  with `kind: "html"` and the rich `text/html` paste land the merged regions as
+  the data model's own merged cells — the anchor cell carries the spans, the
+  cells a region covers stand absent from their rows, and the grid matches the
+  source table. The cells are placed by the browser's table model (a cell takes
+  the first free column of its row, a row span reserves the coordinates below),
+  so a row shifted by a span above keeps its columns.
+  
+  A malformed span degrades to the span the grid fits — a non-integer or a value
+  below 1 stands 1, a span running onto a covered coordinate or past the last
+  row is clamped — so the parse never throws on arbitrary markup and the same
+  payload always imports the same document. The markdown kind carries no merged
+  cells (GFM cannot express them).
+
 ## 0.23.0
 
 ### Minor Changes

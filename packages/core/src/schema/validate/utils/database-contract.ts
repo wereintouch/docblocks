@@ -1,8 +1,8 @@
 /**
  * The database block's payload contract checks: the cell value's contract
  * per column type (shared by the validator's database branch and the
- * setCell command) and the recursive and/or filter's payload shape (the
- * `filter` attribute).
+ * setCell command), the recursive and/or filter's payload shape (the
+ * `filter` attribute), and the sort keys' shape (the `sort` attribute).
  */
 import { DATABASE_CELL_TYPES } from "../../constants";
 import { MAX_DATABASE_FILTER_DEPTH } from "../constants";
@@ -117,4 +117,36 @@ function checkDatabaseFilter(value: unknown, path: string, errors: ValidationErr
   });
 }
 
-export { checkDatabaseCellValue, checkDatabaseFilter, isKnownDatabaseColumnType };
+/**
+ * The sort keys' payload (the `sort` attr): an ordered array of
+ * `{ columnId, direction }` entries — the first key is the primary one;
+ * an empty array stands the server's physical order (the "no sort"
+ * view state, like the empty filter).
+ */
+function checkDatabaseSort(value: unknown, path: string, errors: ValidationError[]): void {
+  if (!Array.isArray(value)) {
+    errors.push({ path, message: `The sort must be an array of keys (got ${show(value)}).` });
+    return;
+  }
+  value.forEach((key, index) => {
+    const keyPath = `${path}[${index}]`;
+    if (!isPlainObject(key)) {
+      errors.push({ path: keyPath, message: `A sort key must be a plain object (got ${show(key)}).` });
+      return;
+    }
+    if (typeof key.columnId !== "string" || key.columnId.length === 0) {
+      errors.push({
+        path: `${keyPath}.columnId`,
+        message: `A sort key requires a non-empty columnId (got ${show(key.columnId)}).`,
+      });
+    }
+    if (key.direction !== "asc" && key.direction !== "desc") {
+      errors.push({
+        path: `${keyPath}.direction`,
+        message: `A sort key direction must be "asc" or "desc" (got ${show(key.direction)}).`,
+      });
+    }
+  });
+}
+
+export { checkDatabaseCellValue, checkDatabaseFilter, checkDatabaseSort, isKnownDatabaseColumnType };

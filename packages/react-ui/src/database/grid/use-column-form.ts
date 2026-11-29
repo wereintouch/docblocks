@@ -8,6 +8,8 @@
  * button's press only — the outside press / the Escape close without the
  * commit).
  */
+import { useTranslation } from "react-i18next";
+
 import { useCallback, useState } from "react";
 
 import type { BridgeColumn, DatabaseBridge } from "../bridge";
@@ -18,7 +20,7 @@ import { REF_NONE_PICK } from "./constants";
 import type { AddColumnFormDraft, AddColumnTypeEntry, EnumOptionDraft } from "./models";
 import { useBridgeTables } from "./use-bridge-tables";
 import type { RefTableDataMap } from "./use-ref-tables";
-import { refEntryKey } from "./use-ref-tables";
+import { refEntryKey, refEntryOf } from "./use-ref-tables";
 import { emptyColumnForm } from "./utils";
 
 interface UseColumnFormContext {
@@ -31,6 +33,7 @@ interface UseColumnFormContext {
 }
 
 function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange }: UseColumnFormContext) {
+  const { t } = useTranslation("database");
   const [addingColumn, setAddingColumn] = useState(false);
   const [columnFormOpen, setColumnFormOpen] = useState(false);
   const [columnForm, setColumnForm] = useState<AddColumnFormDraft | null>(null);
@@ -74,7 +77,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
    *  the create form (the name input + the type-specific block over it) —
    *  the create commits on the form's button only. */
   const openCreateForm = (entry: AddColumnTypeEntry) => {
-    setColumnForm(emptyColumnForm(entry));
+    setColumnForm(emptyColumnForm(entry, t(entry.labelKey)));
     setAddingColumn(false);
     setColumnFormError(null);
     setColumnFormOpen(true);
@@ -85,7 +88,9 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
    *  (the row order's stand, the `name`'s display, the `color`'s hex). */
   const openColumnFormEdit = (column: BridgeColumn) => {
     if (column.refKind !== "enum" || column.refTableId === undefined) return;
-    const refData = refTableData[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })];
+    const refEntry = refEntryOf(column);
+    if (refEntry === undefined) return;
+    const refData = refTableData[refEntryKey(refEntry)];
     const options = (refData?.rowIds ?? []).map((rowId) => ({
       rowId,
       name: refData?.displays[rowId] ?? rowId,

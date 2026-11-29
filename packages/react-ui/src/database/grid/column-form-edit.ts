@@ -1,6 +1,6 @@
 /**
- * The column form's edit commit (the enum's options over the existing
- * system table): the diff over the table's current rows (the matched's
+ * The column form's edit commit (the enum's options over the consumer's
+ * dictionary table): the diff over the table's current rows (the matched's
  * name / color's updates, the removed's removals, the added's inserts, the
  * order's stand over the `moveRow`'s ops) + the column's name over the
  * `renameColumn` (the undo entry's stand). The bridge's calls stand direct
@@ -40,15 +40,21 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
       // The option's columns stand by their names (the bridge assigns
       // the ids); the cell's keys read the ids. The full page set's
       // stand (the cursor's continuation to the tail): the single
-      // page's limit would truncate the catalog over 200 options (the
+      // page's chunk would truncate the catalog over one page (the
       // diff's delete set over the truncated rows stands the
       // silent-ignored delete of the truncated option).
       // The full page set (the cursor's churn over the retry bound lands
       // the partial set — the lenient read; the catalog's refresh re-reads
       // it over the next event).
       const snapshot = await loadFullPages(bridge, refTableId);
-      const nameColumnId = snapshot.columns.find((entry) => entry.name === ENUM_OPTION_NAME_COLUMN)?.id;
-      const colorColumnId = snapshot.columns.find((entry) => entry.name === ENUM_OPTION_COLOR_COLUMN)?.id;
+      // The consumer-declared catalog columns (the reference's
+      // `displayColumnId` / `colorColumnId`) over the legacy `name` /
+      // `color` convention's fallback (a catalog created before the
+      // declaration).
+      const nameColumnId =
+        column.refDisplayColumn ?? snapshot.columns.find((entry) => entry.name === ENUM_OPTION_NAME_COLUMN)?.id;
+      const colorColumnId =
+        column.refColorColumn ?? snapshot.columns.find((entry) => entry.name === ENUM_OPTION_COLOR_COLUMN)?.id;
       const current: { rowId: string; name: string; color: string | null }[] = snapshot.rows.map((row) => ({
         rowId: row.id,
         name:

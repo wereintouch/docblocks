@@ -22,7 +22,36 @@ function tableRefOf(table: MemoryTable): TableRef {
 }
 
 function rowWireOf(row: MemoryRow): RowWire {
-  return { id: row.id, orderKey: row.orderKey, revision: row.revision, cells: clone(row.cells) };
+  return {
+    id: row.id,
+    orderKey: row.orderKey,
+    revision: row.revision,
+    cells: clone(row.cells),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+/** The row's current instant (the ISO stand the system columns read). */
+function nowInstant(): string {
+  return new Date().toISOString();
+}
+
+/** The harness's persistence stand (NOT the contract): writes the row's
+ *  stored system instants back over the create replay — the contract's
+ *  create stamps them at the backend's time, so the harness's own
+ *  localStorage restore restores them directly. Invisible: no envelope, no
+ *  head advance, no revision (the stream stands unchanged). */
+function setRowInstants(
+  table: MemoryTable,
+  rowId: string,
+  instants: { createdAt?: string; updatedAt?: string },
+  fail: (code: BridgeErrorCode, message: string) => never
+): void {
+  const row = liveRowOf(table, rowId);
+  if (row === undefined) fail("not_found", `The row "${rowId}" is unknown or deleted.`);
+  if (instants.createdAt !== undefined) row.createdAt = instants.createdAt;
+  if (instants.updatedAt !== undefined) row.updatedAt = instants.updatedAt;
 }
 
 /** The retained physical order (the live + the tombstoned rows) sorted by
@@ -144,6 +173,10 @@ function validateCells(
   for (const [fieldId, value] of Object.entries(cells)) {
     const column = table.columns.find((entry) => entry.id === fieldId);
     if (column === undefined) fail("invalid_column", `The cell references the unknown column "${fieldId}".`);
+    // A system column's value is the row's own system field (the id / the
+    // created / the updated instant) — a stored cell write is rejected.
+    if (column.system !== undefined)
+      fail("validation", `The column "${column.name}" is a system column and takes no cell write.`);
     if (value === null && !column.nullable) fail("validation", `The column "${column.name}" is not nullable.`);
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {
       fail("validation", `The column "${column.name}" holds scalar values (or an id array for a many reference).`);
@@ -218,6 +251,7 @@ function formatCellDisplay(value: unknown): string | null {
 }
 
 export {
+  nowInstant,
   allocateOrderKey,
   assertCas,
   assertNoLiveEnumOptionReference,
@@ -229,6 +263,7 @@ export {
   nextRevision,
   physicalOrder,
   rowWireOf,
+  setRowInstants,
   stripUndefinedCells,
   tableRefOf,
   validateCells,

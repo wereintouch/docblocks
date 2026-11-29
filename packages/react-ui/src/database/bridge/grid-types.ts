@@ -3,6 +3,8 @@
  * description's view over the wire's schema — the display attributes
  * flattened, the cell annotation + the value's parse contract).
  */
+import type { ColumnSystem } from "./wire-types";
+
 /**
  * A bridge column (the grid's view over the wire's `Column` — the display
  * attributes flattened, the reference relation's fields in the wire's
@@ -37,9 +39,16 @@ interface BridgeColumn {
   refKind?: "enum" | "row";
   /** The many cardinality (the cell value is an array). */
   refMany?: boolean;
-  /** The display column of the linked table (the row-link display; the
-   *  default is the first text column / the pk). */
+  /** The display column of the referenced table (the enum option's label /
+   *  the row-link display; the default is the consumer's first text column
+   *  / the pk). */
   refDisplayColumn?: string;
+  /** The enum's chip color column (the consumer's, a hex text column;
+   *  absent = the neutral chip). */
+  refColorColumn?: string;
+  /** The `many` junction table (the consumer-owned link table behind the
+   *  array cell; absent = the consumer keeps no junction). */
+  refJunctionTable?: string;
   /** The number's digit count after the point (default 0 = integer). */
   decimals?: number;
   /** The thousands' separator (the space grouping: `1 000 000`). */
@@ -50,6 +59,11 @@ interface BridgeColumn {
   suffix?: string;
   /** Whether negative values are allowed (the edit rejects them otherwise). */
   allowNegative?: boolean;
+  /** The system role (the consumer's id / created / updated column): the
+   *  value comes from the row's own system fields (the id / the created
+   *  / the updated instant), never from a cell, and the grid renders the
+   *  column read-only. Absent = a plain data column. */
+  system?: ColumnSystem;
 }
 
 /**

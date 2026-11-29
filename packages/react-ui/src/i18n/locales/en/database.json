@@ -9,6 +9,10 @@
   "rowCount_few": "rows",
   "rowCount_many": "rows",
   "rowCount_other": "rows",
+  "visibleRowCount_one": "{count} shown",
+  "visibleRowCount_few": "{count} shown",
+  "visibleRowCount_many": "{count} shown",
+  "visibleRowCount_other": "{count} shown",
   "toolbar": {
     "undo": "Undo",
     "redo": "Redo",
@@ -16,7 +20,14 @@
     "columns": "Columns",
     "apply": "Apply"
   },
+  "rename": {
+    "aria": "Rename {name}"
+  },
+  "renameTable": {
+    "aria": "Rename table {name}"
+  },
   "columns": {
+    "empty": "No columns yet.",
     "move": "Move {name}",
     "visibility": "Show {name}"
   },
@@ -56,12 +67,19 @@
     "editOptions": "Edit options",
     "show": "Show column",
     "hide": "Hide column",
-    "delete": "Delete column"
+    "delete": "Delete column",
+    "resizeHeight": "Resize the header row"
   },
+  "resizeHeight": "Resize the database block",
   "row": {
     "moveUp": "Move up",
     "moveDown": "Move down",
     "delete": "Delete row"
+  },
+  "range": {
+    "options": "Selected range",
+    "clear": "Clear range",
+    "deleteRows": "Delete rows"
   },
   "rows": {
     "loadMore": "Load more rows",
@@ -81,7 +99,30 @@
     "group": "+ Group",
     "groupHeader": "Group {index}",
     "removeCondition": "Remove condition",
-    "valuePlaceholder": "value, value"
+    "valuePlaceholder": "value, value",
+    "operators": {
+      "is": "is",
+      "is not": "is not",
+      "contains": "contains",
+      "not contains": "not contains",
+      "starts with": "starts with",
+      "ends with": "ends with",
+      "empty": "empty",
+      "not empty": "not empty",
+      "<": "<",
+      "<=": "<=",
+      ">": ">",
+      ">=": ">=",
+      "between": "between",
+      "before": "before",
+      "after": "after",
+      "in": "in",
+      "not in": "not in"
+    },
+    "boolean": {
+      "true": "true",
+      "false": "false"
+    }
   },
   "picker": {
     "searchOptions": "Search options",
@@ -90,5 +131,14 @@
   "disconnected": {
     "name": "Database",
     "note": "database not connected"
+  },
+  "sorting": {
+    "button": "Sort",
+    "empty": "No sort keys.",
+    "add": "+ Sort key",
+    "asc": "Ascending",
+    "desc": "Descending",
+    "remove": "Remove sort key",
+    "move": "Move {name}"
   }
 }

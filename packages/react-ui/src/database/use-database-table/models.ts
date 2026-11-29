@@ -8,21 +8,28 @@
  */
 import type { Dispatch, SetStateAction } from "react";
 
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+
 import type {
   BridgeColumn,
   BridgeErrorCode,
   BridgeTableDescription,
   DatabaseBridge,
+  EnumOptionInput,
   ProtocolCapability,
   Revision,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
 
-/** One loaded row: the row id (the pk value) + the cells. */
+/** One loaded row: the row id (the pk value) + the cells + the row's
+ *  system instants (the `created` / `updated` system columns' values;
+ *  absent = the column is empty). */
 interface DatabaseTableRow {
   rowId: string;
   cells: Record<string, unknown>;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 type DatabaseTablePhase = "loading" | "ready" | "broken";
@@ -82,13 +89,15 @@ interface UseDatabaseTable {
     beforeRowId: string | null;
   }): Promise<string[]>;
   removeRow(rowId: string): Promise<void>;
+  /** Removes known listed rows in one batch; unknown ids are skipped. One undo restores the batch when supported. */
+  removeRows(rowIds: string[]): Promise<void>;
   /** Moves the row before `beforeRowId` (null = the table's tail). An
    *  unknown `rowId` (a peer's removed row, a stale page) is a no-op:
    *  the seat resolves against the page, and no matching row exists. */
   moveRow(rowId: string, beforeRowId: string | null): Promise<void>;
   /** Creates the column over the bridge → the bridge-assigned column id
    *  (the view state the caller appends to the block's `columnOrder`). */
-  addColumn(column: BridgeColumn, afterColumnId?: string): Promise<string>;
+  addColumn(column: BridgeColumn, enumOptions?: EnumOptionInput[], afterColumnId?: string): Promise<string>;
   updateColumn(columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>): Promise<void>;
   deleteColumn(columnId: string): Promise<void>;
   renameColumn(columnId: string, name: string): Promise<void>;
@@ -105,6 +114,14 @@ interface UseDatabaseTable {
   redo(): Promise<void>;
   canUndo: boolean;
   canRedo: boolean;
+  /** The stale view's normalized stand (a column deleted outside the grid /
+   *  a changed operator catalog): the grid renders and edits over it, and
+   *  the caller repairs the document's view attrs over it (`undefined` = no
+   *  repair stands). */
+  normalizedView?: {
+    filter?: DatabaseFilterPayload;
+    sort?: DatabaseSortKey[];
+  };
 }
 
 export type {

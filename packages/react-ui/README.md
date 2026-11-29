@@ -97,25 +97,27 @@ slash command is hidden without a bridge; the `sync-embed` block stands
 its broken state without a resolver; the `@` stays plain text without a
 mention catalog). The full props list:
 
-| Prop                         | Contract                                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doc`                        | The core `Doc` to render. Must not change after mount (a throw on change is the contract). Required for the `editor` stand; over the `viewer`'s level the doc IS the published snapshot (the security model — the reader's browser never receives the live document), and an absent stand renders the "not published yet" placeholder.                                 |
-| `provider?`                  | A core `SyncProvider` for the wire + presence. Without it the editor is a single-client document (local edits stand, nothing syncs).                                                                                                                                                                                                                                   |
-| `blockRenderers?`            | Per-type renderer overrides (see below).                                                                                                                                                                                                                                                                                                                               |
-| `blobStore?`                 | The blob bridge for image / pdf / file blocks and the document-attributes' cover (see below).                                                                                                                                                                                                                                                                          |
-| `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                 |
-| `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                 |
-| `syncEmbedResolver?`         | `(ref) => Doc \| null` — resolves a `sync-embed` block's ref to the master doc (see below).                                                                                                                                                                                                                                                                            |
-| `embedSandbox?`              | `(src) => string \| null` — the embed iframe's `sandbox` policy. The default grants the same-origin (the embedded app's own storage / cookies stand, so the real apps boot); `null` stands no sandbox (a fully trusted embed). Over an untrusted URL stand the `""`'s return (the opaque origin, no scripts); the opaque-origin's restriction stands over this policy. |
-| `pdfPreview?`                | A first-page preview component for PDF file blocks (and legacy PDF image blocks).                                                                                                                                                                                                                                                                                      |
-| `mentionProvider?`           | The `@` mention picker's search catalog (see below).                                                                                                                                                                                                                                                                                                                   |
-| `mentionInteractions?`       | The mention chip's hover card + the click's delivery (see below). Without the prop the chip stands inert (no card, the click is the browser's stand).                                                                                                                                                                                                                  |
-| `rootBlockId?`               | Render the entry list of this block instead of the document root (the subtree view). Must not change after mount.                                                                                                                                                                                                                                                      |
-| `commandPalettePlaceholder?` | The empty-block hint override; the default is localized (en/ru).                                                                                                                                                                                                                                                                                                       |
-| `accessLevel?`               | The consumer's user access level (default `editor`): `viewer` forces the `published` mode (the current state is never rendered to a reader).                                                                                                                                                                                                                           |
-| `mode?`                      | The document mode (default `edit`): `view` is a read-only live document; `published` renders the `publishedDoc` snapshot read-only.                                                                                                                                                                                                                                    |
-| `publishedDoc?`              | The published snapshot (a hydrated core `Doc`; must not change after mount — remount over `key` for a new snapshot). The consumer owns the publish action and the snapshot storage.                                                                                                                                                                                    |
-| `presence?`                  | The local user's presence identity + the selection-sharing cipher (see Presence sharing below). Without the prop the editor keeps the legacy stand (the anonymous plaintext selection, always shared over the room).                                                                                                                                                   |
+| Prop                         | Contract                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc`                        | The core `Doc` to render. Must not change after mount (a throw on change is the contract). Required for the `editor` stand; over the `viewer`'s level the doc IS the published snapshot (the security model — the reader's browser never receives the live document), and an absent stand renders the "not published yet" placeholder.                                                    |
+| `provider?`                  | A core `SyncProvider` for the wire + presence. Without it the editor is a single-client document (local edits stand, nothing syncs).                                                                                                                                                                                                                                                      |
+| `blockRenderers?`            | Per-type renderer overrides (see below).                                                                                                                                                                                                                                                                                                                                                  |
+| `blobStore?`                 | The blob bridge for image / pdf / file blocks and the document-attributes' cover (see below).                                                                                                                                                                                                                                                                                             |
+| `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                                    |
+| `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                                    |
+| `databaseTableSection?`      | The per-table section settings: `getHeaderHeight(tableId)` + `setHeaderHeight(tableId, height)` + optional `getRowCount(tableId)` (see Database below). The grid reads the header-row height and authoritative total row count per table; a block's own header-height attr wins over the section value.                                                                                   |
+| `syncEmbedResolver?`         | `(ref) => Doc \| null` — resolves a `sync-embed` block's ref to the master doc (see below).                                                                                                                                                                                                                                                                                               |
+| `embedSandbox?`              | `(src) => string \| null` — the embed iframe's `sandbox` policy. The default grants the same-origin (the embedded app's own storage / cookies stand, so the real apps boot); `null` stands no sandbox (a fully trusted embed). Over an untrusted URL stand the `""`'s return (the opaque origin, no scripts); the opaque-origin's restriction stands over this policy.                    |
+| `pdfPreview?`                | A first-page preview component for PDF file blocks (and legacy PDF image blocks).                                                                                                                                                                                                                                                                                                         |
+| `mentionProvider?`           | The `@` mention picker's search catalog (see below).                                                                                                                                                                                                                                                                                                                                      |
+| `mentionInteractions?`       | The mention chip's hover card + the click's delivery (see below). Without the prop the chip stands inert (no card, the click is the browser's stand).                                                                                                                                                                                                                                     |
+| `rootBlockId?`               | Render the entry list of this block instead of the document root (the subtree view). Must not change after mount.                                                                                                                                                                                                                                                                         |
+| `commandPalettePlaceholder?` | The empty-block hint override; the default is localized (en/ru).                                                                                                                                                                                                                                                                                                                          |
+| `accessLevel?`               | The consumer's user access level (default `editor`): `viewer` forces the `published` mode (the current state is never rendered to a reader).                                                                                                                                                                                                                                              |
+| `mode?`                      | The document mode (default `edit`): `view` is a read-only live document; `published` renders the `publishedDoc` snapshot read-only.                                                                                                                                                                                                                                                       |
+| `publishedDoc?`              | The published snapshot (a hydrated core `Doc`; must not change after mount — remount over `key` for a new snapshot). The consumer owns the publish action and the snapshot storage.                                                                                                                                                                                                       |
+| `publishedCopyable?`         | The published stand's selection policy (default `false`): `true` makes the published snapshot's page text selectable and copyable — the `view` mode's parity (the editor's copy payload: marks, `@label` mentions, cross-block ranges, the table's grid serialization); the canvas world keeps the no-select stand. The consumer decides per reader. Session state — never document data. |
+| `presence?`                  | The local user's presence identity + the selection-sharing cipher (see Presence sharing below). Without the prop the editor keeps the legacy stand (the anonymous plaintext selection, always shared over the room).                                                                                                                                                                      |
 
 Two rules for the optional props:
 
@@ -210,10 +212,14 @@ document data, never on the wire):
   ranges); a native table block copies as a spreadsheet's grid (the
   `text/html` flavor is a real `<table>`, the `text/plain` one the TSV —
   the block's own selection copies the whole table). The `published`
-  mode stands no selection and no copy (the reader gets the rendered page
-  only). The editor root carries the resolved mode over the `data-mode`
-  attribute (the styling hook; `data-readonly` marks both read-only
-  modes).
+  mode stands no selection and no copy by default (the reader gets the
+  rendered page only); the `publishedCopyable` provider prop lifts the
+  block per reader — the published page text then stands selectable and
+  copyable over the same editor payload as `view`. The canvas world keeps
+  the no-select stand in every mode. The editor root carries the resolved
+  mode over the `data-mode` attribute (the styling hook; `data-readonly`
+  marks both read-only modes, `data-copyable` the copyable published
+  stand).
 - Publishing is a consumer action: snapshot the doc state (`doc.encode()`
   or `doc.toJSON()`), persist it where the reader loads it from, and
   hydrate it (`loadDoc` / `fromJSON`) — for the `editor`'s `published`
@@ -296,6 +302,13 @@ attach(doc, provider);
 
 - `kind: "markdown" | "html"` — the paste parsers' shared materialization
   (the same typed block / table / runs writes the paste pipeline uses);
+- an HTML table's `colspan` / `rowspan` lands as the data model's merged
+  regions — the anchor cell carries the spans, the cells a region covers
+  stand absent from their rows. A malformed span (a non-integer, below 1,
+  an overlap with another region, a span past the last row) degrades to the
+  span the grid fits; the parse never throws and the same payload always
+  imports the same document. The markdown path carries no merged cells (GFM
+  cannot express them);
 - an empty or whitespace-only payload is a no-op (no transaction);
 - a non-fresh document (the root has children) throws the typed
   `ImportDocumentError` — the import fills the root, it never appends;
@@ -545,14 +558,35 @@ retries:
   limits) — the client negotiates it before any use; a version /
   baseline-capability mismatch stands the `protocol_mismatch`, not a
   silent downgrade
-- catalog: `listTables`, `createTable`, `renameTable`, `describeTable`
+- catalog: `listTables`, `createTable`, `renameTable`, `describeTable`.
+  The table name is a display label, never the identity: the consumer
+  assigns the id and duplicate names are legal — the package derives
+  nothing from a name. A consumer may reject a name by its own policy
+  (a `validation` rejection with its own localized message; there is no
+  `name-taken` code in the closed vocabulary).
 - schema: `createColumn`, `updateColumn`, `renameColumn` (the `name` key
   of `updateColumn`), `deleteColumn`, `restoreDeletedColumn` (the
-  soft-delete posture)
+  soft-delete posture). A column patch carries the column's revision as
+  `ctx.expectedRevision` (the CAS): a concurrent writer's change rejects
+  the stale patch with `conflict`, and the client re-reads the schema and
+  retries once over the fresh revision instead of silently overwriting
+  state it never saw. An enum column's create carries the initial options
+  (`enumOptions`): the consumer creates the hidden dictionary (and, where it
+  keeps one, the `many` junction) inside the one operation and returns the
+  ids in the created column's `reference` — `tableId` (the dictionary),
+  `displayColumnId` (the option label), `colorColumnId` (the chip's color),
+  `junctionTableId` (the link table). The client creates and names no
+  catalog structures; the options' edits write the returned dictionary's
+  rows through the ordinary batch ops. Deleting the column leaves the
+  consumer's dictionary standing (the catalog is the consumer's data — its
+  cleanup is the consumer's own operation).
 - reads: `snapshotTable` (the sole initial load: the schema + the first
   page from one read), `queryNextPage` (the opaque keyset cursor — the
   cursor is signed by the server), `resolveRowDisplay` (the row-link
-  cells' join)
+  cells' join). The page chunk size is the consumer's: the client sends no
+  `limit` (the query's `limit` is optional — absent = the consumer's
+  default page; `limits.maxPageSize` stands its ceiling), and paginates to
+  the tail over the opaque cursor
 - writes: the atomic mixed `batchRows` (the ordered `ops[]` commit as one
   transaction — the insert / update / remove / move / append stand the
   op's kinds), `undeleteRows` (one atomic operation, independent of the
@@ -578,8 +612,8 @@ package root: `BridgeError` (the structured error type) with
 `toBridgeError` / `isBridgeError` / `isBridgeErrorCode`, `newMutationContext`
 (the client-issued `operationId` per op), `PROTOCOL_VERSION` /
 `BASELINE_CAPABILITIES` / `validateProtocolDescriptor` (the negotiation),
-`isDatabaseBridge`, and `useDatabaseTable(bridge, tableId, filter?)` — the
-grid controller for a consumer-owned grid over the bridge. The filter's
+`isDatabaseBridge`, and `useDatabaseTable(bridge, tableId, filter?, sort?)` —
+the grid controller for a consumer-owned grid over the bridge. The filter's
 utilities are exported as well: `emptyFilter`, `filterIsComplete`,
 `conditionMatches` (the filter's evaluation over a row), `parseCellValue` /
 `cellValueEqual` (the cell's typed comparison), and `columnAnnotation`
@@ -590,13 +624,108 @@ and reorders them by dragging their grips or pressing ArrowUp/ArrowDown on a
 focused grip. Header drag and the popover share one full column order, and
 visible column widths follow the moved column.
 
+Column widths are fixed: a column without a committed width stands the
+160 px default track (never a share of the container), and the table's
+content width is the sum of its tracks. A table wider than its container
+scrolls horizontally (the header and the rows share the grid's tracks, so
+they scroll together); a narrower table keeps its tracks and never stretches
+to fill the container. Dragging a column's right edge commits the visible
+widths as the block's `columnWidths` view attr (the standalone's view patch).
+The trailing rail — the rows' menu and the header's add-column cell — stays
+pinned at the scroller's right edge, with the columns scrolling under it.
+
+The header row's **height** is adjustable: dragging the lower edge of the
+header row (the full-width strip over its bottom border) sets the height of
+every header cell at once, with the live preview and one commit on the
+release. The drag cannot go below the header's own auto height (the column
+names never render clipped) and stops at a 600 px ceiling. The height has
+two persistence levels: the block's `headerHeight` attr (document data —
+survives the reload, reaches the other participants over the wire, undoes),
+and the table-level value of the consumer's tables section (the
+`databaseTableSection` provider prop, see the props table). A block's own
+attr wins over the table-level value; a block without one follows the table
+and falls back to the auto height. Read-only modes apply the height and
+render no handle.
+
+When the row stands taller than its single-line natural height, the column
+names reflow and wrap inside the row instead of truncating to one line
+(the single-line ellipsis stand returns with the auto height). A
+double-click on the stretched header row (in edit mode) resets the height
+to the auto stand: a block with its own `headerHeight` attr loses the attr;
+a block that follows the table-level value clears it (the section's
+`setHeaderHeight` called with `undefined`); a block at the auto height
+performs no write.
+
+The document block's total **height** is adjustable through its bottom-edge
+handle in edit mode. The optional positive `height` attr is document data:
+the release commits one `updateBlock` (one undo step and one wire update).
+Without the attr the block grows naturally up to the header plus ten rows;
+the resize floor is the header plus three rows, with no upper bound. The
+grid scrolls inside the resulting height. The standalone `DatabaseTable`
+does not read this block attr and keeps its consumer-controlled sizing.
+
+The toolbar's total row count comes from `databaseTableSection.getRowCount`
+when supplied and falls back to the loaded rows otherwise. With an active
+filter, a second badge reports the loaded rows visible after filtering; this
+is the current client-side window, not a server-side filtered total. The
+consumer re-renders the provider when its authoritative count changes; the
+grid also re-reads it after its own table mutations.
+
 The grid's **Filter** control edits a recursive and/or condition tree: one
 row per condition (the field / the operator / the value over the column's
 annotation, a single line), the nested groups over bordered cards, and the
-conditions and the groups bound by the group's left connector line. The
-logic's labels stand the UI's locale (en/ru), the active pill over the
-prominent `primary` fill. `Apply` commits the draft as
-the view's `filter` attr (the block's write stand); `Clear` resets it.
+conditions and the groups bound by the group's left connector line. The field,
+the operator, and the values are the package's popover pickers — the native
+`select` stands nowhere in the filter. Enum and row-link values pick through
+the cell editors' lists (the display label on the trigger, the option's id or
+the row's id in the payload); a boolean value stands exactly two options and
+no empty entry, because a boolean cell is never null (its catalog keeps the
+`is` / `is not` operators only). Number and text values keep their inputs, and
+date / datetime values their pickers. The logic's labels, the operator picker,
+and the boolean options stand the UI's locale (en/ru), while the filter
+payload keeps its English wire operators and the refs' raw ids. Every other
+default column catalog offers the applicable emptiness checks. `Apply`
+commits the draft as the view's `filter` attr (the block's write stand);
+`Clear` resets it. A filter change keeps the current rows rendered until the
+new snapshot arrives; loading and empty states remain limited to the initial
+load and the arrived result.
+
+Deleting a column drops it from the block's view before the bridge call: the
+filter's conditions over it (and the nested groups left empty), the sort keys,
+the `columnOrder` / `hiddenColumns` entries and the positional width all leave
+the view in the same action (one doc write; a failed delete rolls the prune
+back), so the delete's refetch — and every client over the doc sync — never
+sends the deleted column to the consumer. The rendered filter / sort also
+derive over the live schema, so a stale view's residue (a column deleted
+outside the grid) is never displayed or sent.
+
+A failed write keeps its surface: the bridge's typed rejection (the
+consumer's localized `message`) stands an overlay note at the grid's
+lower-left corner — the layout stays untouched, the reader closes it with
+the × (no auto-hide), and the machine code stands the `data-code` hook. The
+note shows the consumer's message verbatim; `useDatabaseTable` exposes the
+same state as `error` / `errorCode` for a consumer-owned surface.
+
+A stale view heals on load too: a column deleted outside the grid (the
+consumer's own admin tools / another bridge client) leaves the block's
+filter / sort over an unknown column — the first read rejects, the client
+reads the schema, drops the columns the schema no longer has (the filter's
+conditions and the groups left empty, the sort keys), retries the read, and
+writes the normalized view back to the block (one repair write). The
+filter / sort the user sees follow the live schema, so an invalid column is
+never displayed nor sent.
+
+The toolbar's **Sort** control edits an ordered list of sort keys: each key
+stands a column picker, the ascending / descending toggle, and the remove.
+The keys' order is the priority (the first key is the primary one), changed by
+dragging a key's grip or pressing ArrowUp/ArrowDown on it. `Apply` commits the
+draft as the view's `sort` attr (one block write, undoable) and re-reads the
+table over the server's sort input (`{ fieldId, direction }[]` — the contract
+query's `sort`); `Clear` resets the draft to the physical order. The control
+is gated on the bridge's `serverSort` capability: a bridge without it renders
+the control disabled, because a client-side sort over the loaded page would
+misrepresent the table. The attribute is an ordered `{ columnId, direction }[]`
+(`[]` = the physical order).
 
 When an inserted row does not match the active filter, the grid keeps it
 visible with an orange outline while its initial edit session has focus. The
@@ -604,6 +733,33 @@ row leaves the filtered view when focus moves elsewhere; the bridge data is
 unchanged. `useDatabaseTable` exposes this transient row as `pendingRow` and
 `dismissPendingRow(rowId?)` for consumer-owned grids implementing the same
 interaction.
+
+**System columns.** A bridge column may declare a system role —
+`system: "id" | "created" | "updated"` — and the grid renders it read-only.
+The value is never a stored cell: the id column stands the row's `id`, the
+created / updated columns stand the row wire's `createdAt` / `updatedAt`
+instants (the ISO strings the consumer supplies; absent = the empty cell).
+The cells stay selectable, copyable (the copy stands the display text, ready
+for a spreadsheet) and sortable / filterable, but every write path skips
+them: no edit session, no clear, no paste, no header rename / delete. The id
+renders in the monospace font; the instants render over the UI locale and the
+browser's time zone. The system columns stand pinned last in the display
+order (whatever the stored `columnOrder`; the consumer's own columns always
+precede them), cannot be dragged or arrow-moved, and stay hideable. The
+reference in-memory bridge (`apps/playground/src/memory-bridge/`) implements
+the contract: it stamps the row instants and rejects a write to a system
+column's cell. The playground's localStorage reload keeps the column roles
+and the saved row instants (its restore writes them back after the create
+replay — the harness's own persistence stand, not a wire operation).
+
+A multi-cell edit-mode selection opens a context menu over the right-clicked
+cell: **Clear range** writes one batch, and **Delete rows** removes every
+selected row in one batch. Each action has one grid-history undo step when the
+bridge supports row restoration. Copy writes plain-text TSV plus the
+`application/x-docblocks-database-grid` raw-value JSON flavor; paste uses the
+raw values within the same table and resolves external enum labels and unique
+row-link displays from TSV. The changed cells carry a distinct paste-range
+frame until the next grid interaction.
 
 ### Standalone database table
 
@@ -633,7 +789,7 @@ function TablesSection({ bridge }: { bridge: DatabaseBridge }) {
 ```
 
 - `DatabaseTable({ bridge, tableId, readOnly?, view?, onViewChange?,
-className? })` —
+className?, tableSection? })` —
   the live grid over the bridge's table id (the same data stand as the
   document block: the schema, the rows, the live events, the optimistic
   cell layer). The view's settings (`filter`, `columnOrder`,
@@ -641,7 +797,17 @@ className? })` —
   the optional `view` prop at mount); `onViewChange(patch)` receives one
   patch per change for the consumer's persistence (the controlled mode
   stands absent — the state is never external). `readOnly` gates the
-  editing's paths (the read-only block's parity). The standalone's grid
+  editing's paths (the read-only block's parity). `tableSection` is the
+  same per-table contract the `EditorProvider` takes: the header row's
+  height comes from `getHeaderHeight(tableId)` and the grid's drag commits
+  it back over `setHeaderHeight(tableId, height)`, so the section's value and
+  the document blocks over the same table stand one height; the double-click
+  reset over the stretched header clears the value (the `undefined`'s stand)
+  and returns the auto height. The optional
+  `getRowCount(tableId)` supplies the toolbar's authoritative total under the
+  same read-on-render contract. Without the
+  contract the grid renders no header handle (the header keeps the auto
+  height). The standalone's grid
   stands no table-name display — the consumer's own visual element (the
   section's list / the heading) stands the name; the document block's
   grid keeps the live name + the rename over it. The sizing's stand is
@@ -1137,3 +1303,9 @@ Structural styling hooks are `data-slot` attributes (`docblocks/editor`,
 `data-block-type`, `data-list`, `data-depth`, and the per-state attributes — see
 the stylesheet header for the full list. User content styling (run color /
 highlight) is document data, not theme, and is applied inline.
+
+Block anchors: the block's wrapper (and its inner editable) stand
+`data-block-id` + `data-block-type`, and every page row stands the same
+attributes over its own element (`data-slot="docblocks/row"`) — the block's
+DOM anchor for navigating to it by id (a table of contents scrolling to a
+heading).

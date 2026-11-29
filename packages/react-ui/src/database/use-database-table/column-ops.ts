@@ -6,14 +6,14 @@
  * capabilities (without `columnRestore` the `deleteColumn` destroys the
  * column's data: the removal is NOT undoable and never enters the stack).
  */
-import { toBridgeError } from "../bridge";
-import type { BridgeColumn, Column } from "../bridge";
+import { isBridgeError, toBridgeError } from "../bridge";
+import type { BridgeColumn, Column, EnumOptionInput, MutationContext } from "../bridge";
 import { columnPatchOf, columnSpecOf } from "./column-spec";
 import type { ColumnOpsContext } from "./models";
 import { newMutationContext } from "./utils";
 
 interface ColumnOps {
-  addColumn: (column: BridgeColumn, afterColumnId?: string) => Promise<string>;
+  addColumn: (column: BridgeColumn, enumOptions?: EnumOptionInput[], afterColumnId?: string) => Promise<string>;
   updateColumn: (columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>) => Promise<void>;
   deleteColumn: (columnId: string) => Promise<void>;
   renameColumn: (columnId: string, name: string) => Promise<void>;
@@ -30,7 +30,42 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     if (sameIdentity()) ctx.noteError(operationError);
   };
 
-  const addColumn = async (column: BridgeColumn, afterColumnId?: string): Promise<string> => {
+  /** The column's live revision (the patch's CAS stand — the stale patch
+   *  rejects with `conflict` instead of silently overwriting). */
+  const revisionOf = (columnId: string): string | undefined =>
+    descriptionRef.current?.columns.find((column) => column.id === columnId)?.revision;
+
+  /** The patch's write context (the CAS over the live revision; the absent
+   *  revision stands the LWW default). */
+  const patchContext = (columnId: string): MutationContext => {
+    const context = newMutationContext();
+    const revision = revisionOf(columnId);
+    return revision === undefined ? context : { ...context, expectedRevision: revision };
+  };
+
+  /** The patch's write over the CAS: a concurrent writer's `conflict`
+   *  stands the fresh schema read + one retry over the new revision (the
+   *  user's patch lands on top of the concurrent state, never silently
+   *  overwriting it unseen). */
+  const updateColumnWithCas = async (
+    columnId: string,
+    patch: Partial<Omit<Column, "id" | "revision">>
+  ): Promise<void> => {
+    try {
+      await bridge.updateColumn(tableId, columnId, patch, patchContext(columnId));
+      return;
+    } catch (operationError) {
+      if (!isBridgeError(operationError) || operationError.code !== "conflict") throw operationError;
+    }
+    descriptionRef.current = await bridge.describeTable(tableId);
+    await bridge.updateColumn(tableId, columnId, patch, patchContext(columnId));
+  };
+
+  const addColumn = async (
+    column: BridgeColumn,
+    enumOptions?: EnumOptionInput[],
+    afterColumnId?: string
+  ): Promise<string> => {
     const spec = columnSpecOf(column, descriptionRef.current?.columns.length ?? 0);
     // The identity cell stands the column the inverse addresses: the
     // redo re-creates with a FRESH bridge-assigned id (a fresh logical
@@ -41,11 +76,18 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
         tableId,
         {
           column: spec,
+          ...(enumOptions !== undefined ? { enumOptions } : {}),
           ...(afterColumnId !== undefined ? { afterColumnId } : {}),
         },
         newMutationContext()
       );
       liveColumnId = receipt.result.id;
+      // The consumer's catalog ids stand the spec (the redo re-creates the
+      // column over the same dictionary / junction; the catalog's options
+      // stand the first create's).
+      if (receipt.result.reference !== undefined) {
+        spec.reference = { ...receipt.result.reference };
+      }
     } catch (operationError) {
       noteError(operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
@@ -91,12 +133,13 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
       ...(current.numberDisplay !== undefined ? { numberDisplay: { ...current.numberDisplay } } : {}),
     };
     try {
-      await bridge.updateColumn(tableId, columnId, wirePatch, newMutationContext());
+      await updateColumnWithCas(columnId, wirePatch);
       pushUndo(
         {
           label: `update column ${columnId}`,
           forward: async () => {
-            await bridge.updateColumn(tableId, columnId, wirePatch, newMutationContext());
+            // The CAS stands the live revision (the previous write bumped it).
+            await updateColumnWithCas(columnId, wirePatch);
           },
           inverse: async () => {
             const restore: Partial<Omit<Column, "id" | "revision">> = {};
@@ -104,7 +147,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
               const value = previous[key];
               if (value !== undefined) (restore as Record<string, unknown>)[key] = value;
             }
-            await bridge.updateColumn(tableId, columnId, restore, newMutationContext());
+            await updateColumnWithCas(columnId, restore);
           },
         },
         bridge,
@@ -148,15 +191,15 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     const current = descriptionRef.current?.columns.find((entry) => entry.id === columnId);
     if (current === undefined || current.name === name) return;
     try {
-      await bridge.updateColumn(tableId, columnId, { name }, newMutationContext());
+      await updateColumnWithCas(columnId, { name });
       pushUndo(
         {
           label: `rename column ${columnId}`,
           forward: async () => {
-            await bridge.updateColumn(tableId, columnId, { name }, newMutationContext());
+            await updateColumnWithCas(columnId, { name });
           },
           inverse: async () => {
-            await bridge.updateColumn(tableId, columnId, { name: current.name }, newMutationContext());
+            await updateColumnWithCas(columnId, { name: current.name });
           },
         },
         bridge,

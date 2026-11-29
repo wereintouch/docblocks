@@ -1,7 +1,8 @@
 /**
  * The persistent bridge's snapshot (harness-only): the localStorage's
  * shape (the table's stable id + name, the live column schema, the live
- * rows in the visible order) and the snapshot's pure helpers — the
+ * rows in the visible order — the row wire's cells and the system
+ * instants) and the snapshot's pure helpers — the
  * malformed raw's stand, the generated id's sequence read, the column's
  * create spec, and the restore's table order (a referenced table stands
  * before its referencer).
@@ -57,6 +58,7 @@ function columnSpecOf(column: Column): Omit<Column, "id" | "revision"> {
     position: column.position,
     nullable: column.nullable,
     ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
+    ...(column.system !== undefined ? { system: column.system } : {}),
     ...(column.reference !== undefined ? { reference: { ...column.reference } } : {}),
     ...(column.numberDisplay !== undefined ? { numberDisplay: { ...column.numberDisplay } } : {}),
   };

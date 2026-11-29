@@ -7,7 +7,9 @@ import type { BridgeColumn } from "../bridge";
 import type { NumberFormatAttrs } from "../number-format";
 import type { AddColumnFormDraft, AddColumnTypeEntry } from "./models";
 
-/** The full known id order: explicit ids first, then new schema columns. */
+/** The full known id order: explicit ids first, then new schema columns;
+ *  the system columns (the consumer's id / created / updated) stand
+ *  pinned last whatever the stored order's stand. */
 function normalizeColumnOrder(columns: BridgeColumn[] | undefined, columnOrder?: string[]): string[] {
   const all = columns ?? [];
   const byId = new Map(all.map((column) => [column.id, column]));
@@ -18,7 +20,8 @@ function normalizeColumnOrder(columns: BridgeColumn[] | undefined, columnOrder?:
     byId.delete(id);
   }
   for (const column of byId.values()) ordered.push(column.id);
-  return ordered;
+  const system = new Set(all.filter((column) => column.system !== undefined).map((column) => column.id));
+  return [...ordered.filter((id) => !system.has(id)), ...ordered.filter((id) => system.has(id))];
 }
 
 /** The block's visible columns: the full order minus the hidden ids. */
@@ -45,6 +48,18 @@ function reorderItems<T>(items: T[], fromIndex: number, toIndex: number): T[] {
   if (moved === undefined) return items;
   next.splice(toIndex, 0, moved);
   return next;
+}
+
+/** The pointer's Y (the pointer / mouse's `clientY`; the touch's last
+ *  changed touch's `clientY`) — the drag's release's commit input (the
+ *  native event's coordinate over the drag's tracked position's stand). */
+function pointerYOf(event: PointerEvent | MouseEvent | TouchEvent): number | null {
+  if ("changedTouches" in event) {
+    const touches = event.changedTouches;
+    const touch = touches[touches.length - 1];
+    return touch === null || touch === undefined ? null : touch.clientY;
+  }
+  return event.clientY;
 }
 
 /** A visible header drop mapped into the full order without moving hidden ids over an anchor. */
@@ -164,13 +179,12 @@ function formatCellDateTime(value: Date | null): string | null {
   return value.getSeconds() !== 0 ? `${base}T${time}:${format(value, "ss")}` : `${base}T${time}`;
 }
 
-/** The form draft over a catalog entry (the name prefills the type's
- *  label — the create's commit takes the input's name). */
-function emptyColumnForm(entry: AddColumnTypeEntry): AddColumnFormDraft {
+/** The form draft over a catalog entry and its localized display name. */
+function emptyColumnForm(entry: AddColumnTypeEntry, name: string): AddColumnFormDraft {
   return {
     key: entry.key,
     type: entry.type,
-    name: entry.label,
+    name,
     numberKind: entry.numberKind,
     decimals: entry.numberKind === "decimal" ? 2 : 0,
     thousands: false,
@@ -198,6 +212,7 @@ export {
   normalizeColumnOrder,
   numberStepFor,
   parseCellDateTime,
+  pointerYOf,
   reorderItems,
   visibleColumns,
 };

@@ -20,6 +20,10 @@ interface MemoryRow {
   deletedAt: number | null;
   /** The revision the row stood at when it was deleted (null = live). */
   deletedRevision: string | null;
+  /** The row's creation instant (the `created` system column's value). */
+  createdAt: string;
+  /** The row's last-write instant (the `updated` system column's value). */
+  updatedAt: string;
 }
 
 /** A table: the schema (the live + the soft-deleted columns) + the rows +

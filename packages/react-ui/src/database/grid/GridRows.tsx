@@ -21,8 +21,9 @@ import { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import { DatabaseCell, RowMenuCell } from "./cells";
 import { GRID_CHROME_FRAME } from "./constants";
+import { cellValueOf, isSystemColumn } from "./system-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
-import { refEntryKey } from "./use-ref-tables";
+import { refEntryKey, refEntryOf } from "./use-ref-tables";
 import { cellKeyOf } from "./utils";
 
 /** The column drag's live preview (the hook's stand — the dragged
@@ -39,6 +40,7 @@ interface GridRowsProps {
   columns: BridgeColumn[];
   data: ReturnType<typeof useDatabaseTable>;
   selectedCells: Set<string>;
+  pasteRange: Set<string>;
   editingCell: string | null;
   setEditingCell: (key: string | null) => void;
   onCellPointerDown: (
@@ -61,6 +63,7 @@ function GridRows({
   columns,
   data,
   selectedCells,
+  pasteRange,
   editingCell,
   setEditingCell,
   onCellPointerDown,
@@ -79,17 +82,20 @@ function GridRows({
 
   const cellChange = (row: DatabaseTableRow, column: BridgeColumn) => (value: unknown, expectedRevision?: string) => {
     // Every cell commit crosses this gate, including immediate boolean toggles.
-    if (readOnly) return;
+    // A system column's cell stands read-only (the value is the row's own
+    // system field — the bridge owns it).
+    if (readOnly || isSystemColumn(column)) return;
     // The rejection's stand: the error stands the hook's state (the
     // rollback + the refetch apply over it) — the rethrow is the caller's
     // contract, not the grid's (the cell's commit has no caller to
     // handle it).
     void data.updateRow(row.rowId, { [column.id]: value }, expectedRevision).catch(() => undefined);
   };
-  const cellEditStart = (cellKey: string) => () => {
-    // The read-only stand (view / published): the edit's session's entry is
-    // off (the double press stands no stand).
-    if (readOnly) return;
+  const cellEditStart = (cellKey: string, column: BridgeColumn) => () => {
+    // The read-only stand (view / published) and the system column's
+    // stand: the edit's session's entry is off (the double press stands no
+    // stand).
+    if (readOnly || isSystemColumn(column)) return;
     setEditingCell(cellKey);
   };
   const cellEditEnd = () => setEditingCell(null);
@@ -118,7 +124,7 @@ function GridRows({
                 key={column.id}
                 rowId={row.rowId}
                 column={column}
-                value={row.cells[column.id]}
+                value={cellValueOf(row, column)}
                 revision={data.revisionOf(row.rowId)}
                 rowIndex={rowIndex}
                 colIndex={index}
@@ -128,16 +134,13 @@ function GridRows({
                 dragDx={drag !== null && drag.id === column.id ? drag.dx : dragShiftOf(index)}
                 dragShifted={drag !== null && drag.id !== column.id}
                 selected={selectedCells.has(key)}
+                pasteHighlighted={pasteRange.has(key)}
                 singleSelected={selectedCells.has(key) && selectedCells.size === 1}
                 editing={editingCell === key}
                 onChange={cellChange(row, column)}
                 onPointerDown={onCellPointerDown(row.rowId, column.id, rowIndex, index)}
-                onEditStart={cellEditStart(key)}
-                refTableData={
-                  column.refTableId !== undefined
-                    ? refTableData[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })]
-                    : undefined
-                }
+                onEditStart={cellEditStart(key, column)}
+                refTableData={refTableData[refEntryKey(refEntryOf(column) ?? { tableId: "" })]}
                 onEditEnd={cellEditEnd}
                 booleanPress={booleanPressRef}
               />
@@ -151,10 +154,11 @@ function GridRows({
               data-filter-pending={row.rowId === pendingRowId ? "true" : undefined}
               className={cn(
                 `
-                  flex w-10 items-center justify-center border-l-(length:--docblocks-table-border-width)
-                  border-(--docblocks-table-border-color)
+                  sticky right-0 z-10 flex w-10 items-center justify-center
+                  border-l-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) bg-card
                 `,
-                row.rowId !== lastRowId && "border-b-(length:--docblocks-table-border-width)"
+                row.rowId !== lastRowId && "border-b-(length:--docblocks-table-border-width)",
+                row.rowId === lastRowId && "rounded-br-(--docblocks-radius)"
               )}
             />
           ) : (

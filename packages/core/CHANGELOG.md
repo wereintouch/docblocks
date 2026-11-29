@@ -1,5 +1,31 @@
 # docblocks-core
 
+## 0.12.0
+
+### Minor Changes
+
+- 2bb955f: Add the database view's multi-key sort (`sort` block attr, the toolbar's sort control, the server-sorted reads over the bridge's `SortInput`) and the consumer-declarable system columns (the `Column.system` role `id` / `created` / `updated` over the row wire's instants: read-only, copyable, monospace id, localized instants, pinned last).
+
+## 0.11.0
+
+### Minor Changes
+
+- de617e2: feat(database): add optional resizable document-block heights and consumer-owned total row counts; polish the grid toolbar, outer frame, empty states, and localized column creation in both document and standalone surfaces.
+
+## 0.10.0
+
+### Minor Changes
+
+- b113562: The external-form database grid's header row is resizable: dragging the strip
+  over its lower edge sets the height of every header cell at once, with the
+  live preview and one commit on the release. The height lands in the block's
+  `headerHeight` attr (document data — undoable, synced, restored on reload) or,
+  over the `EditorProvider.databaseTableSection` contract, in the consumer's
+  per-table value (one height over every block referencing the table; the
+  block's own attr wins). The auto height is the drag's floor and read-only
+  modes render no handle. The standalone `DatabaseTable` takes the same
+  `tableSection` contract.
+
 ## 0.9.0
 
 ### Minor Changes

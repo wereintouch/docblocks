@@ -3,34 +3,19 @@
  *  the shared cell class sets. */
 import type { AddColumnTypeEntry } from "./models";
 
-/** The add-column type catalog (the `label` is the form's `name` prefill —
- *  the document data; the `labelKey` is the menu's i18n key, the
- *  `database` namespace's `columnTypes.*`). */
+/** The add-column type catalog; `labelKey` supplies the localized menu
+ *  label and the create form's name prefill. */
 const ADD_COLUMN_TYPES: AddColumnTypeEntry[] = [
-  { key: "text", type: "text", label: "Text", labelKey: "columnTypes.text" },
-  { key: "integer", type: "integer", label: "Integer", labelKey: "columnTypes.integer", numberKind: "integer" },
-  { key: "decimal", type: "numeric", label: "Decimal", labelKey: "columnTypes.decimal", numberKind: "decimal" },
-  { key: "checkbox", type: "boolean", label: "Checkbox", labelKey: "columnTypes.checkbox" },
-  { key: "date", type: "date", label: "Date", labelKey: "columnTypes.date" },
-  { key: "datetime", type: "timestamptz", label: "Date & time", labelKey: "columnTypes.datetime" },
-  { key: "enum", type: "text", label: "Enum", labelKey: "columnTypes.enum", refKind: "enum" },
-  {
-    key: "multi-enum",
-    type: "text",
-    label: "Multi-enum",
-    labelKey: "columnTypes.multiEnum",
-    refKind: "enum",
-    refMany: true,
-  },
-  { key: "row-link", type: "text", label: "Row link", labelKey: "columnTypes.rowLink", refKind: "row" },
-  {
-    key: "row-links",
-    type: "text",
-    label: "Row links",
-    labelKey: "columnTypes.rowLinks",
-    refKind: "row",
-    refMany: true,
-  },
+  { key: "text", type: "text", labelKey: "columnTypes.text" },
+  { key: "integer", type: "integer", labelKey: "columnTypes.integer", numberKind: "integer" },
+  { key: "decimal", type: "numeric", labelKey: "columnTypes.decimal", numberKind: "decimal" },
+  { key: "checkbox", type: "boolean", labelKey: "columnTypes.checkbox" },
+  { key: "date", type: "date", labelKey: "columnTypes.date" },
+  { key: "datetime", type: "timestamptz", labelKey: "columnTypes.datetime" },
+  { key: "enum", type: "text", labelKey: "columnTypes.enum", refKind: "enum" },
+  { key: "multi-enum", type: "text", labelKey: "columnTypes.multiEnum", refKind: "enum", refMany: true },
+  { key: "row-link", type: "text", labelKey: "columnTypes.rowLink", refKind: "row" },
+  { key: "row-links", type: "text", labelKey: "columnTypes.rowLinks", refKind: "row", refMany: true },
 ];
 /** The "new table" entry of the ref form's pick (the table id stand the
  *  created id, the `createTable` commit over the form's button). */
@@ -45,10 +30,29 @@ const DRAG_START_THRESHOLD_PX = 4;
 // double press's dblclick stand over one gesture (the browser's
 // double-click window), not two toggles.
 const CHECKBOX_TOGGLE_GUARD_MS = 600;
-// The column widths (px): the fluid track's default (7rem — the grid's
-// `minmax(7rem, 1fr)`) and the resize floor (like the table block's seam).
-const DEFAULT_DATABASE_COLUMN_WIDTH_PX = 112;
+// The column widths (px): the fixed default track of a column without the
+// committed width (the sum of the tracks defines the grid's content width —
+// a wider table scrolls horizontally, a narrower one never stretches) and
+// the resize's unmeasured fallback.
+const DEFAULT_DATABASE_COLUMN_WIDTH_PX = 160;
 const MIN_DATABASE_COLUMN_WIDTH_PX = 50;
+// The header row's height (px): the resize clamp's floor when the auto
+// height stands unmeasured (the header's one-line stand) and the drag's
+// generous ceiling.
+const MIN_DATABASE_HEADER_HEIGHT_PX = 28;
+const MAX_DATABASE_HEADER_HEIGHT_PX = 600;
+// The grid root's stretch mark (the `data-header-wrap`'s stand): over it
+// the column's names wrap over the row's height (the auto's one-line's
+// ellipsis stand stands over its absence — the structural rule lives in
+// the shipped CSS, the attribute stands the measurement's suppression).
+const DATABASE_HEADER_WRAP_ATTR = "data-header-wrap";
+// The document block's auto height caps the grid at ten natural rows;
+// the resize floor keeps three rows below the header. CSS supplies the
+// row height; the numeric value is the non-layout runtime's fallback.
+const DEFAULT_DATABASE_ROW_HEIGHT_PX = 32;
+const AUTO_DATABASE_ROWS = 10;
+const MIN_DATABASE_ROWS = 3;
+const DATABASE_RESIZE_KEY_STEP_PX = 16;
 /** The shared cell wrapper classes (the left border + the padding). */
 const CELL_WRAP =
   "flex min-h-6 min-w-0 items-center overflow-hidden border-(--docblocks-table-border-color) p-(--docblocks-table-cell-padding)";
@@ -68,6 +72,10 @@ const CELL_SELECTED =
  *  canvas selection's fill (the border token at 50% — the figure
  *  selection's transparency). */
 const CELL_SELECTED_MULTI = "bg-(--docblocks-canvas-selection-fill)";
+/** The committed paste range's frame, distinct from the active selection. */
+const CELL_PASTE_RANGE =
+  "pointer-events-none absolute inset-0 outline-(length:--docblocks-database-paste-range-border-width) " +
+  "outline-offset-[-1px] outline-(--docblocks-database-paste-range-border-color) outline-solid";
 /** The input's shared classes over the `Input` primitive's sm base: no
  *  own border (the cell's border stands — the double border is gone), the
  *  focus stands the background tint. The table's `select-none` stands the
@@ -104,14 +112,22 @@ export {
   GRID_DRAG_TRANSITION,
   PICKER_SIDE_OFFSET_PX,
   ADD_COLUMN_TYPES,
+  AUTO_DATABASE_ROWS,
   CELL_INPUT,
+  CELL_PASTE_RANGE,
   CELL_SELECTED,
   CELL_SELECTED_MULTI,
   CELL_WRAP,
   CHECKBOX_TOGGLE_GUARD_MS,
+  DATABASE_RESIZE_KEY_STEP_PX,
   DEFAULT_DATABASE_COLUMN_WIDTH_PX,
+  DATABASE_HEADER_WRAP_ATTR,
+  DEFAULT_DATABASE_ROW_HEIGHT_PX,
   DRAG_START_THRESHOLD_PX,
+  MAX_DATABASE_HEADER_HEIGHT_PX,
   MIN_DATABASE_COLUMN_WIDTH_PX,
+  MIN_DATABASE_HEADER_HEIGHT_PX,
+  MIN_DATABASE_ROWS,
   NEW_TABLE_PICK,
   REF_NONE_PICK,
 };

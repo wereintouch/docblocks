@@ -8,6 +8,7 @@ import { cn } from "../../../shared/ui/cn";
 import { columnAnnotation } from "../../bridge";
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
 import {
+  CELL_PASTE_RANGE,
   CELL_SELECTED,
   CELL_SELECTED_MULTI,
   CELL_WRAP,
@@ -37,6 +38,7 @@ interface DatabaseCellProps {
   /** A stationary column's cell of an in-flight drag (the parting shift's transition). */
   dragShifted: boolean;
   selected: boolean;
+  pasteHighlighted: boolean;
   /** The cell stands the sole selection (the boolean's checkbox interactive stand). */
   singleSelected: boolean;
   editing: boolean;
@@ -75,6 +77,7 @@ function DatabaseCell({
   dragDx,
   dragShifted,
   selected,
+  pasteHighlighted,
   singleSelected,
   editing,
   onChange,
@@ -85,6 +88,10 @@ function DatabaseCell({
   refTableData,
 }: DatabaseCellProps) {
   const annotation: BridgeColumnAnnotation = columnAnnotation(column);
+  // The system column's stand (the consumer's id / created / updated): the
+  // value comes from the row's own system field and every write stands
+  // off — the selection and the copy keep working.
+  const system = column.system !== undefined;
   const empty = value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
   const isDate = annotation.valueInput === "date";
   const isDateTime = annotation.valueInput === "datetime";
@@ -180,6 +187,8 @@ function DatabaseCell({
     }
   };
   const onCellDoubleClick = () => {
+    // The system column stands no edit session (the read-only's stand).
+    if (system) return;
     if (annotation.valueInput === "boolean") {
       // The interactive click's toggle already stands over the double
       // press (over the browser's double-click window) — the dblclick
@@ -219,13 +228,17 @@ function DatabaseCell({
       data-col={colIndex}
       data-column-id={column.id}
       data-kind={annotation.valueInput}
+      data-system={column.system}
+      data-readonly={system ? "true" : undefined}
       data-empty={empty ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       data-editing={editing ? "true" : undefined}
       className={cn(
         CELL_WRAP,
+        pasteHighlighted && "relative",
         !first && "border-l-(length:--docblocks-table-border-width)",
         !lastRow && "border-b-(length:--docblocks-table-border-width)",
+        first && lastRow && "rounded-bl-(--docblocks-radius)",
         selected && (singleSelected ? CELL_SELECTED : CELL_SELECTED_MULTI)
       )}
       style={dragStyle}
@@ -234,6 +247,7 @@ function DatabaseCell({
       onDoubleClick={onCellDoubleClick}
     >
       {content}
+      {pasteHighlighted && <span aria-hidden data-slot="docblocks/database-paste-range" className={CELL_PASTE_RANGE} />}
     </div>
   );
   if (isText) {

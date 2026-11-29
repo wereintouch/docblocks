@@ -2,12 +2,11 @@
  * right-edge resize seam). */
 import { useTranslation } from "react-i18next";
 
-import { useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/DropdownMenu";
-import { Input } from "../../shared/ui/Input";
+import { InlineEditInput } from "../../shared/ui/InlineEditInput";
 import { Separator } from "../../shared/ui/Separator";
 import { cn } from "../../shared/ui/cn";
 import { Ellipsis } from "../../shared/ui/icons";
@@ -18,6 +17,10 @@ import { GRID_DRAG_TRANSITION, PICKER_SIDE_OFFSET_PX } from "./constants";
 interface HeaderCellProps {
   /** The read-only stand renders the column label without editing affordances. */
   readOnly?: boolean;
+  /** The double-click's reset commit (the default height's return) — the
+   *  editable's stand only; the menu's / the seam's double click stands
+   *  the propagation's stop (the controls' own gestures). */
+  onDoubleClickReset?: () => void;
   column: BridgeColumn;
   colIndex: number;
   first: boolean;
@@ -47,10 +50,17 @@ interface HeaderCellProps {
  *  drag, the Ellipsis's press stands the menu). The right-edge seam resizes
  *  the column (the table block's seam idiom: the 6 px strip, the 50 px
  *  floor, the live preview, the one `updateBlock` on the release). The menu
- *  content: the editable name line (the rename commits on the blur / the
- *  Enter), the type line (read-only), and the show / hide / delete items. */
+ *  content: the rename's line (the `InlineEditInput`'s contract — the
+ *  mount's focus + the select-all over the rename's replace, the reseed
+ *  over an open edit (a pristine field stands the live column's name — a
+ *  peer's rename, the own commit's settle — a typed draft stands until the
+ *  next open), the commit over the Enter / the blur (one write — the
+ *  committed-once's guard), the Escape's cancel without a write; the
+ *  empty / the unchanged's trimmed stand the no-write), the type line
+ *  (read-only), and the show / hide / delete items. */
 function HeaderCell({
   readOnly = false,
+  onDoubleClickReset,
   column,
   colIndex,
   first,
@@ -74,26 +84,38 @@ function HeaderCell({
   onResizePointerCancel,
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
-  const [nameDraft, setNameDraft] = useState(column.name);
+  // The system column's stand (the consumer's id / created / updated): the
+  // definition stands read-only (the rename / the delete / the type change
+  // are the consumer's), the column stands pinned last (no drag).
+  const isSystem = column.system !== undefined;
   // The header's name stands next to the type's icon (the uniform gap over
   // all the column's types — the align's stand is the value's, the header's
   // label stands off the icon, not the value's edge).
   // The type's mark (the type's icon set — the header's name-line's left
   // stand; a separate element, never part of the rename's input).
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
-  const commitRename = () => {
-    const trimmed = nameDraft.trim();
-    if (trimmed !== "" && trimmed !== column.name) onRename(trimmed);
-    setNameDraft(column.name);
+  // The in-flight drag's live stand (the parting preview / the dragged
+  // column's own shift).
+  const dragStyle: CSSProperties | null =
+    dragDx !== 0
+      ? {
+          transform: `translateX(${dragDx}px)`,
+          position: "relative",
+          zIndex: dragShifted ? undefined : 10,
+          transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
+        }
+      : null;
+  const commitRename = (value: string): void => {
+    const trimmed = value.trim();
+    // The no-op's stand: the empty's / the unchanged's no-write (the write's
+    // async tail — the settle's reseed — stands the field's value).
+    if (trimmed === "" || trimmed === column.name) return;
+    onRename(trimmed);
   };
-  const onNameChange = (event: React.ChangeEvent<HTMLInputElement>) => setNameDraft(event.target.value);
-  const focusName = () => setNameDraft(column.name);
-  const onNameKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-    if (event.key === "Escape") {
-      setNameDraft(column.name);
-      onMenuChange(false);
-    }
+  // The interactive children's double click's stop (the menu's / the seam's
+  // own gestures stand over the row's reset's gesture).
+  const stopDoubleClick = (event: ReactMouseEvent<HTMLDivElement>): void => {
+    event.stopPropagation();
   };
   // The menu's item picks (the menu closes on the press — the column's
   // action follows).
@@ -111,38 +133,40 @@ function HeaderCell({
     <div
       data-slot="docblocks/database-header-cell"
       data-column-id={column.id}
-      style={
-        dragDx !== 0
-          ? {
-              transform: `translateX(${dragDx}px)`,
-              position: "relative",
-              zIndex: dragShifted ? undefined : 10,
-              transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
-            }
-          : undefined
-      }
+      // The header row's explicit placement: the row's resize strip spans
+      // every track of the same row, so the header cells never stand the
+      // auto-placement's flow (the data rows fill from the next row).
+      style={{ gridRow: 1, gridColumn: colIndex + 1, ...dragStyle }}
       className={cn(
         `
           relative flex min-w-0 items-center gap-1 border-b-(length:--docblocks-table-border-width)
           border-(--docblocks-table-border-color) bg-muted/40 px-2 py-1 select-none
         `,
-        !readOnly && "cursor-grab active:cursor-grabbing",
+        !readOnly && !isSystem && "cursor-grab active:cursor-grabbing",
+        first && "rounded-tl-(--docblocks-radius)",
         !first && "border-l-(length:--docblocks-table-border-width)"
       )}
-      onPointerDown={readOnly ? undefined : onPointerDown}
-      onPointerMove={readOnly ? undefined : onPointerMove}
-      onPointerUp={readOnly ? undefined : onPointerUp}
+      onPointerDown={readOnly || isSystem ? undefined : onPointerDown}
+      onPointerMove={readOnly || isSystem ? undefined : onPointerMove}
+      onPointerUp={readOnly || isSystem ? undefined : onPointerUp}
+      onDoubleClick={onDoubleClickReset}
     >
       <ColumnIcon className="size-4 shrink-0 text-muted-foreground" />
+      {/* The single-line's ellipsis / the stretch's wrap stand the
+          structural rule (the grid root's `data-header-wrap`'s key over the
+          shipped CSS); the `max-h-full`'s clip stands the lines' stand past
+          the row's height (the stretch's under-height's clip). */}
       <span
-        className="
-          min-w-0 flex-1 truncate px-1 text-(length:--docblocks-font-size) font-(--docblocks-heading-font-weight)
-        "
+        data-slot="docblocks/database-header-name"
+        className={`
+          max-h-full min-w-0 flex-1 overflow-hidden px-1 text-(length:--docblocks-font-size)
+          font-(--docblocks-heading-font-weight)
+        `}
       >
         {column.name}
       </span>
       {!readOnly && (
-        <div className="ml-auto flex shrink-0 items-center">
+        <div className="ml-auto flex shrink-0 items-center" onDoubleClick={stopDoubleClick}>
           <DropdownMenu modal={false} open={menuOpen} onOpenChange={onMenuChange}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -164,16 +188,25 @@ function HeaderCell({
               className="flex w-52 flex-col gap-2 p-2"
             >
               <div className="flex flex-col gap-1">
-                <Input
-                  size="sm"
-                  data-slot="docblocks/database-rename-input"
-                  className="border-0 bg-muted/60 px-2 py-1 text-foreground select-text focus:bg-muted"
-                  value={nameDraft}
-                  onChange={onNameChange}
-                  onFocus={focusName}
-                  onBlur={commitRename}
-                  onKeyDown={onNameKeyDown}
-                />
+                {isSystem ? (
+                  // The system column's name stands read-only (the consumer's
+                  // schema owns the definition — no rename, no delete, no
+                  // type change).
+                  <span data-slot="docblocks/database-system-name" className="px-2 py-1 text-sm text-foreground">
+                    {column.name}
+                  </span>
+                ) : (
+                  <InlineEditInput
+                    size="sm"
+                    initial={column.name}
+                    selectOnMount
+                    ariaLabel={t("rename.aria", { name: column.name })}
+                    slot="docblocks/database-rename-input"
+                    className="border-0 bg-muted/60 px-2 py-1 text-foreground select-text focus:bg-muted"
+                    onCommit={commitRename}
+                    onCancel={() => onMenuChange(false)}
+                  />
+                )}
                 <span
                   data-slot="docblocks/database-column-type"
                   className="flex items-center gap-1 px-1.5 text-xs text-muted-foreground"
@@ -183,7 +216,7 @@ function HeaderCell({
                 </span>
               </div>
               <Separator />
-              {onEditOptions !== undefined && (
+              {onEditOptions !== undefined && !isSystem && (
                 <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
                   {t("header.editOptions")}
                 </DropdownMenuItem>
@@ -191,9 +224,11 @@ function HeaderCell({
               <DropdownMenuItem onClick={hidden ? onShow : onHide}>
                 {hidden ? t("header.show") : t("header.hide")}
               </DropdownMenuItem>
-              <DropdownMenuItem data-destructive onClick={onDeletePress}>
-                {t("header.delete")}
-              </DropdownMenuItem>
+              {!isSystem && (
+                <DropdownMenuItem data-destructive onClick={onDeletePress}>
+                  {t("header.delete")}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -202,6 +237,7 @@ function HeaderCell({
         <div
           data-slot="docblocks/database-col-resize"
           data-index={colIndex}
+          onDoubleClick={stopDoubleClick}
           className={cn(
             // The strip stands centered on the cell's right edge (the 3 px
             // over each side): the seam's line is the hit zone's middle, so

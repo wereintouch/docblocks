@@ -27,6 +27,7 @@ import {
   liveRowOf,
   moveIsNoOp,
   nextRevision,
+  nowInstant,
   rowWireOf,
   stripUndefinedCells,
   validateCells,
@@ -82,6 +83,8 @@ async function batchRows(
               cells: stripUndefinedCells(op.row),
               deletedAt: null,
               deletedRevision: null,
+              createdAt: nowInstant(),
+              updatedAt: nowInstant(),
             };
             table.rows.push(row);
             touch(row);
@@ -102,6 +105,7 @@ async function batchRows(
             }
             if (!changed) break;
             row.revision = nextRevision(table);
+            row.updatedAt = nowInstant();
             touch(row);
             events.push({ type: "row.updated", payload: { row: rowWireOf(row) } });
             break;
@@ -184,6 +188,7 @@ async function undeleteRows(
       row.deletedAt = null;
       row.deletedRevision = null;
       row.revision = nextRevision(table);
+      row.updatedAt = nowInstant();
       revisions[row.id] = row.revision;
       events.push({ type: "row.restored", payload: { row: rowWireOf(row) } });
     }

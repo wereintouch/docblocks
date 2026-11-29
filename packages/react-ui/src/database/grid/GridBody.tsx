@@ -11,24 +11,28 @@ import { useTranslation } from "react-i18next";
 
 import { useMemo, useRef } from "react";
 
-import type { BlockId, DatabaseFilterPayload } from "docblocks-core";
+import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import { Button } from "../../shared/ui/Button";
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
-import { cn } from "../../shared/ui/cn";
 import type { DatabaseBridge } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
+import { DatabaseRangeMenu } from "./DatabaseRangeMenu";
+import { DatabaseResizeHandle } from "./DatabaseResizeHandle";
 import { EnumOptionsEditor } from "./EnumOptionsEditor";
+import { GridEmptyState } from "./GridEmptyState";
+import { GridErrorNote } from "./GridErrorNote";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
 import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
-import { GRID_CHROME_FRAME } from "./constants";
+import { resolveDatabaseHeaderHeight } from "./header-height";
 import { useColumnForm } from "./use-column-form";
+import { useColumnView } from "./use-column-view";
+import { useDatabaseBlockHeight } from "./use-database-block-height";
 import { useEnumOptionsMotion } from "./use-enum-options-motion";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
 import { useGridPendingRow } from "./use-grid-pending-row";
-import { refEntryKey, useRefTables } from "./use-ref-tables";
+import { refEntryKey, refEntryOf, useRefTables } from "./use-ref-tables";
 import type { RefTableEntry } from "./use-ref-tables";
 import { visibleColumns } from "./utils";
 
@@ -39,9 +43,30 @@ interface GridBodyProps {
   bridge: DatabaseBridge;
   tableId: string;
   filter?: DatabaseFilterPayload;
+  /** The row sort (the block's view attr). */
+  sort?: DatabaseSortKey[];
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
+  /** The document block's explicit total height (px); absent = auto. */
+  height?: number;
+  /** The block's own header-row height (px — the document-level stand). */
+  headerHeight?: number;
+  /** The table section's header-row height (the consumer's per-table
+   *  value): the block's own attr wins over it. */
+  sectionHeaderHeight?: number;
+  /** The consumer's authoritative total-row read; absent = loaded rows. */
+  getRowCount?: (tableId: string) => number | undefined;
+  /** The document block height's release commit. */
+  onHeightChange?: (height: number) => void;
+  /** The header resize's release commit (the caller's write stand: the
+   *  block's attr over the document, the section's value over its own
+   *  grid). */
+  onHeaderHeightChange?: (height: number) => void;
+  /** The header's double-click's reset commit (the default height's
+   *  return — the block attr's removal / the section value's clear;
+   *  absent = no reset stand). */
+  onHeaderHeightReset?: () => void;
   /** The view-attrs' write stand (the block's stand: one `updateBlock` —
    *  the CRDT data, the undo step, the wire update; the standalone's
    *  stand: the internal state's merge + the consumer's `onViewChange`
@@ -59,16 +84,27 @@ function GridBody({
   bridge,
   tableId,
   filter,
+  sort,
   columnOrder,
   hiddenColumns,
   columnWidths,
+  height,
+  headerHeight,
+  sectionHeaderHeight,
+  getRowCount,
+  onHeightChange,
+  onHeaderHeightChange,
+  onHeaderHeightReset,
   onViewChange,
   readColumnOrder,
   readOnly = false,
 }: GridBodyProps) {
-  const { t } = useTranslation("database");
-  const data = useDatabaseTable(bridge, tableId, filter);
+  const { i18n } = useTranslation("database");
+  const data = useDatabaseTable(bridge, tableId, filter, sort);
+  const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
 
   // The ref tables' data (the enum's dict options / the row-link's
   // displays — the live stand over the ref tables' own events; the
@@ -77,11 +113,8 @@ function GridBody({
   const refTableEntries = useMemo(() => {
     const map = new Map<string, RefTableEntry>();
     for (const column of data.table?.columns ?? []) {
-      if (column.refTableId === undefined) continue;
-      const entry: RefTableEntry = {
-        tableId: column.refTableId,
-        displayColumn: column.refDisplayColumn,
-      };
+      const entry = refEntryOf(column);
+      if (entry === undefined) continue;
       map.set(refEntryKey(entry), entry);
     }
     return [...map.values()];
@@ -97,6 +130,34 @@ function GridBody({
 
   const columns = visibleColumns(data.table?.columns, columnOrder, hiddenColumns);
 
+  // The view over the live schema + the column's removal's prune (the
+  // params stand fixed before the bridge call; a failed delete rolls the
+  // prune back).
+  const { effectiveFilter, effectiveSort, deleteColumn } = useColumnView({
+    filter,
+    sort,
+    columnOrder,
+    hiddenColumns,
+    columnWidths,
+    columns,
+    schemaColumns: data.table?.columns,
+    onViewChange,
+    deleteColumn: (columnId) => data.deleteColumn(columnId),
+    normalizedView: data.normalizedView,
+  });
+
+  const resolvedHeaderHeight = resolveDatabaseHeaderHeight(headerHeight, sectionHeaderHeight);
+  const blockHeight = useDatabaseBlockHeight({
+    enabled: blockId !== undefined && onHeightChange !== undefined,
+    ready: data.phase === "ready",
+    height,
+    headerHeight: resolvedHeaderHeight,
+    cardRef,
+    tableRef,
+    scrollerRef,
+    onCommit: onHeightChange,
+  });
+
   const updateView = (patch: Record<string, unknown>) => {
     onViewChange(patch);
   };
@@ -110,12 +171,14 @@ function GridBody({
   const {
     editingCell,
     setEditingCell,
+    pasteRange,
     selectedCells,
     booleanPressRef,
     onCellPointerDown,
     onTableKeyDown,
     onTablePaste,
-  } = useGridCellInteraction({ rows, columns, data, tableRef, readOnly });
+    rangeMenu,
+  } = useGridCellInteraction({ tableId, refTableData, rows, columns, locale: i18n.language, data, tableRef, readOnly });
 
   const { pendingRowId, onTableBlur } = useGridPendingRow({ pendingRow, data, columns, tableRef, setEditingCell });
 
@@ -127,10 +190,9 @@ function GridBody({
     return <GridBrokenCard blockId={blockId} tableId={tableId} error={data.error} onRetry={() => data.retry()} />;
   }
 
-  const insertEmptyRow = () => void data.insertRow({}).catch(() => undefined);
-
   return (
     <Card
+      ref={cardRef}
       data-slot="docblocks/block"
       data-block-type="database"
       data-block-id={blockId}
@@ -141,8 +203,9 @@ function GridBody({
       // the chrome (the toolbar, the headers) stands no native selection
       // gesture over the shared editable.
       contentEditable={false}
+      style={blockHeight.style}
       className="
-        my-(--docblocks-block-spacing) flex min-h-0 flex-1 flex-col rounded-(--docblocks-radius)
+        group relative my-(--docblocks-block-spacing) flex min-h-0 flex-1 flex-col rounded-(--docblocks-radius)
         border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) outline-none
       "
     >
@@ -154,7 +217,10 @@ function GridBody({
           tableId={tableId}
           table={data.table}
           data={data}
-          filter={filter}
+          totalRows={sectionRowCount}
+          filter={effectiveFilter}
+          sort={effectiveSort}
+          sortSupported={data.capabilities.includes("serverSort")}
           columnOrder={columnOrder}
           hiddenColumns={hiddenColumns}
           columnWidths={columnWidths}
@@ -163,53 +229,64 @@ function GridBody({
           showName={blockId !== undefined}
           readOnly={readOnly}
         />
-        <ScrollArea data-slot="docblocks/database-grid" className="min-h-0 flex-1">
-          <GridTable
-            columns={columns}
-            allColumns={data.table.columns}
-            columnOrder={columnOrder}
-            hiddenColumns={hiddenColumns}
-            columnWidths={columnWidths}
-            onViewChange={updateView}
-            data={data}
-            rows={rows}
-            selectedCells={selectedCells}
-            editingCell={editingCell}
-            setEditingCell={setEditingCell}
-            onCellPointerDown={onCellPointerDown}
-            booleanPressRef={booleanPressRef}
-            pendingRowId={pendingRowId}
-            refTableData={refTableData}
-            filter={filter}
-            readOnly={readOnly}
-            tableRef={tableRef}
-            onTableKeyDown={onTableKeyDown}
-            onTablePaste={onTablePaste}
-            onTableBlur={onTableBlur}
-            form={form}
-            OptionsEditor={OptionsEditor}
-          />
-        </ScrollArea>
-        {readOnly ? null : (
-          <Button
-            data-slot="docblocks/database-add-row"
-            variant="outline"
-            size="sm"
-            className={cn(
-              GRID_CHROME_FRAME,
-              `
-                h-auto cursor-pointer self-start px-2 py-1 text-(length:--docblocks-font-size) font-normal shadow-none
-                select-none
-              `,
-              "text-(--docblocks-placeholder-color) hover:bg-transparent",
-              "hover:text-(--docblocks-text-color) dark:hover:bg-transparent"
-            )}
-            onClick={insertEmptyRow}
-          >
-            {t("rows.add")}
-          </Button>
+        {data.table.columns.length === 0 ? (
+          <GridEmptyState form={form} OptionsEditor={OptionsEditor} readOnly={readOnly} />
+        ) : (
+          <ScrollArea ref={scrollerRef} data-slot="docblocks/database-grid" className="min-h-0 flex-1">
+            <GridTable
+              columns={columns}
+              allColumns={data.table.columns}
+              columnOrder={columnOrder}
+              hiddenColumns={hiddenColumns}
+              columnWidths={columnWidths}
+              onViewChange={updateView}
+              data={data}
+              rows={rows}
+              selectedCells={selectedCells}
+              pasteRange={pasteRange}
+              editingCell={editingCell}
+              setEditingCell={setEditingCell}
+              onCellPointerDown={onCellPointerDown}
+              booleanPressRef={booleanPressRef}
+              pendingRowId={pendingRowId}
+              refTableData={refTableData}
+              filter={effectiveFilter}
+              readOnly={readOnly}
+              headerHeight={resolvedHeaderHeight}
+              onHeaderHeightChange={onHeaderHeightChange}
+              onHeaderHeightReset={onHeaderHeightReset}
+              tableRef={tableRef}
+              onTableKeyDown={onTableKeyDown}
+              onTablePaste={onTablePaste}
+              onTableContextMenu={rangeMenu.onTableContextMenu}
+              onTableBlur={onTableBlur}
+              form={form}
+              OptionsEditor={OptionsEditor}
+              onDeleteColumn={deleteColumn}
+            />
+          </ScrollArea>
         )}
       </CardContent>
+      {/* The transient failures' surface (the write / the read's refusal):
+          an overlay, so the grid's layout stands untouched. */}
+      <GridErrorNote error={data.error} code={data.errorCode} />
+      <DatabaseRangeMenu
+        anchor={rangeMenu.anchor}
+        onOpenChange={rangeMenu.onOpenChange}
+        onClear={rangeMenu.clearRange}
+        onDelete={rangeMenu.deleteRows}
+      />
+      {blockId !== undefined && onHeightChange !== undefined && !readOnly && (
+        <DatabaseResizeHandle
+          height={blockHeight.currentHeight}
+          minHeight={blockHeight.minHeight}
+          onPointerDown={blockHeight.onPointerDown}
+          onPointerMove={blockHeight.onPointerMove}
+          onPointerUp={blockHeight.onPointerUp}
+          onPointerCancel={blockHeight.onPointerCancel}
+          onKeyDown={blockHeight.onKeyDown}
+        />
+      )}
     </Card>
   );
 }

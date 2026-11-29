@@ -194,4 +194,5 @@ export type {
   DatabaseFilterCondition,
   DatabaseFilterPayload,
   DatabaseSavedView,
+  DatabaseSortKey,
 } from "./database";

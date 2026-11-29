@@ -9,6 +9,7 @@ import type {
   BridgeTableDescription,
   Column,
   MutationContext,
+  RowWire,
   TableDescription,
 } from "../bridge";
 import type { DatabaseTableRow, RefCell } from "./models";
@@ -23,6 +24,17 @@ function cellValueEqual(current: unknown, next: unknown): boolean {
     return current.length === next.length && current.every((value, index) => value === next[index]);
   }
   return current === next;
+}
+
+/** The wire row over the grid's row stand (the cells + the row's system
+ *  instants; an absent instant stands the empty system column). */
+function rowOfWire(row: RowWire): DatabaseTableRow {
+  return {
+    rowId: row.id,
+    cells: { ...row.cells },
+    ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
+    ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
+  };
 }
 
 /** The wire column's grid stand: the reference relation maps to the
@@ -42,8 +54,13 @@ function columnToGrid(column: Column): BridgeColumn {
           ...(column.reference.displayColumnId !== undefined
             ? { refDisplayColumn: column.reference.displayColumnId }
             : {}),
+          ...(column.reference.colorColumnId !== undefined ? { refColorColumn: column.reference.colorColumnId } : {}),
+          ...(column.reference.junctionTableId !== undefined
+            ? { refJunctionTable: column.reference.junctionTableId }
+            : {}),
         }
       : {}),
+    ...(column.system !== undefined ? { system: column.system } : {}),
     ...(column.numberDisplay !== undefined
       ? {
           ...(column.numberDisplay.decimals !== undefined ? { decimals: column.numberDisplay.decimals } : {}),
@@ -111,4 +128,13 @@ function rowOf(
   return pending !== null && pending.rowId === rowId ? pending : undefined;
 }
 
-export { cellValueEqual, columnToGrid, descriptionToGrid, errorCodeOf, isFatalTableError, newMutationContext, rowOf };
+export {
+  cellValueEqual,
+  columnToGrid,
+  rowOfWire,
+  descriptionToGrid,
+  errorCodeOf,
+  isFatalTableError,
+  newMutationContext,
+  rowOf,
+};

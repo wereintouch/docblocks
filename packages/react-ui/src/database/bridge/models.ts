@@ -42,6 +42,10 @@ export type { BatchOp, DatabaseBridge } from "./mutation-types";
 export type {
   CellMap,
   Column,
+  ColumnCreateInput,
+  ColumnCreateReference,
+  ColumnSystem,
+  EnumOptionInput,
   FilterConditionInput,
   FilterInput,
   Id,

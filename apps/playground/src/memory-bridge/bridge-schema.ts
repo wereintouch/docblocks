@@ -6,27 +6,70 @@
  * stay in the rows), and the restore (the schema's re-insert over the
  * detached state). Every op stands the idempotent + the envelope's publish.
  */
-import type { Column, MutationContext, MutationReceipt } from "docblocks-react-ui";
+import type { Column, ColumnCreateInput, MutationContext, MutationReceipt } from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
+import { createEnumCatalog } from "./bridge-enum-catalog";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
-import { nextRevision } from "./rows";
+import { assertCas, nextRevision } from "./rows";
 import { reindexColumns, validateColumnSpec } from "./schema";
 import { clone, deepEqual } from "./utils";
 
 async function createColumn(
   core: MemoryBridgeCore,
   tableId: string,
-  input: { column: Omit<Column, "id" | "revision">; afterColumnId?: string },
+  input: ColumnCreateInput,
   ctx: MutationContext
 ): Promise<MutationReceipt<Column>> {
   const table = core.tableOf(tableId);
-  validateColumnSpec(core.tables, table, input.column);
+  const reference = input.column.reference;
+  // The options stand the enum column's CREATE (the reference kind "enum"
+  // without the tableId — the consumer creates the dictionary). Over an
+  // existing catalog they are a misuse (the options' edits write the
+  // dictionary's rows).
+  if (input.enumOptions !== undefined && !(reference?.kind === "enum" && reference.tableId === undefined)) {
+    throw new BridgeError(
+      "validation",
+      'The enumOptions stand the enum column\'s create (the reference kind "enum" without the tableId).'
+    );
+  }
+  // The enum catalog is the consumer's structure: the create's
+  // `enumOptions` stand the initial dictionary (the reference's ids are
+  // assigned here, never by the client). The column's own shape stands
+  // validated first (a bad name / position creates no catalog).
+  let catalog: Awaited<ReturnType<typeof createEnumCatalog>> | undefined;
+  if (input.enumOptions !== undefined && reference?.kind === "enum" && reference.tableId === undefined) {
+    validateColumnSpec(core.tables, table, { ...input.column, reference: undefined });
+    catalog = await createEnumCatalog(core, table, input.column.name, input.enumOptions, ctx);
+  }
+  const referenceTableId = reference?.tableId ?? catalog?.tableId;
+  if (reference !== undefined && referenceTableId === undefined) {
+    throw new BridgeError("validation", "The reference requires the tableId (or the enum create's enumOptions).");
+  }
+  const displayColumnId = reference?.displayColumnId ?? catalog?.displayColumnId;
+  const colorColumnId = reference?.colorColumnId ?? catalog?.colorColumnId;
+  const strictReference: NonNullable<Column["reference"]> | undefined =
+    reference === undefined || referenceTableId === undefined
+      ? undefined
+      : {
+          kind: reference.kind,
+          tableId: referenceTableId,
+          many: reference.many,
+          ...(displayColumnId === undefined ? {} : { displayColumnId }),
+          ...(colorColumnId === undefined ? {} : { colorColumnId }),
+          ...(reference.junctionTableId === undefined ? {} : { junctionTableId: reference.junctionTableId }),
+        };
+  const columnSpec: Omit<Column, "id" | "revision"> = {
+    ...input.column,
+    ...(strictReference === undefined ? { reference: undefined } : { reference: strictReference }),
+  };
+  validateColumnSpec(core.tables, table, columnSpec);
   const fingerprint = core.fingerprintOf("createColumn", {
     tableId,
-    column: input.column,
+    column: columnSpec,
     afterColumnId: input.afterColumnId ?? null,
+    enumOptions: input.enumOptions ?? null,
   });
   return core.idempotent(ctx, fingerprint, () => {
     let position: number;
@@ -36,18 +79,19 @@ async function createColumn(
         throw new BridgeError("invalid_column", `The anchor column "${input.afterColumnId}" is unknown.`);
       position = anchor + 1;
     } else {
-      position = Math.min(input.column.position, table.columns.length);
+      position = Math.min(columnSpec.position, table.columns.length);
     }
     const column: Column = {
       id: `c-${table.id}-${++table.nextColumnSeq}`,
-      name: input.column.name,
-      type: input.column.type,
+      name: columnSpec.name,
+      type: columnSpec.type,
       position,
-      nullable: input.column.nullable,
+      nullable: columnSpec.nullable,
       revision: nextRevision(table),
-      ...(input.column.operators !== undefined ? { operators: [...input.column.operators] } : {}),
-      ...(input.column.reference !== undefined ? { reference: clone(input.column.reference) } : {}),
-      ...(input.column.numberDisplay !== undefined ? { numberDisplay: clone(input.column.numberDisplay) } : {}),
+      ...(columnSpec.operators !== undefined ? { operators: [...columnSpec.operators] } : {}),
+      ...(columnSpec.system !== undefined ? { system: columnSpec.system } : {}),
+      ...(columnSpec.reference !== undefined ? { reference: clone(columnSpec.reference) } : {}),
+      ...(columnSpec.numberDisplay !== undefined ? { numberDisplay: clone(columnSpec.numberDisplay) } : {}),
     };
     table.columns.splice(position, 0, column);
     reindexColumns(table);
@@ -77,12 +121,23 @@ async function updateColumn(
     // / the position only and missed the numberDisplay / the operators
     // / the reference's contract), and the invalid spec stands no
     // partial apply (the patch's all-or-nothing stand).
+    // The CAS stand: the stale expectedRevision (a concurrent rename /
+    // patch) rejects with `conflict` — the client retries over the fresh
+    // read instead of silently overwriting.
+    assertCas(
+      column.revision,
+      ctx.expectedRevision,
+      (code, message) => {
+        throw new BridgeError(code, message);
+      },
+      `the column "${columnId}"`
+    );
     const spec: Record<string, unknown> = { ...column };
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined || key === "id" || key === "revision") continue;
       spec[key] = value;
     }
-    validateColumnSpec(core.tables, table, spec as Omit<Column, "id" | "revision">);
+    validateColumnSpec(core.tables, table, spec as Omit<Column, "id" | "revision">, columnId);
     let changed = false;
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined || key === "id" || key === "revision" || deepEqual(column[key as keyof Column], value))

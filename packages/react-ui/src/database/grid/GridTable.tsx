@@ -6,29 +6,26 @@
  * model (the cell / column selection — the native text selection over the
  * drag is suppressed).
  */
-import { useTranslation } from "react-i18next";
-
 import { useState } from "react";
-import type { ClipboardEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { ClipboardEvent, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import type { DatabaseFilterPayload } from "docblocks-core";
 
-import { Button } from "../../shared/ui/Button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/DropdownMenu";
 import { cn } from "../../shared/ui/cn";
-import { Plus } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
-import { AddColumnForm } from "./AddColumnForm";
+import { AddColumnCell } from "./AddColumnCell";
 import { GridRows } from "./GridRows";
 import { HeaderCell } from "./HeaderCell";
-import { columnTypeIcon } from "./column-type-icon";
-import { ADD_COLUMN_TYPES, GRID_CHROME_FRAME } from "./constants";
+import { HeaderResizeHandle } from "./HeaderResizeHandle";
+import { DEFAULT_DATABASE_COLUMN_WIDTH_PX, GRID_CHROME_FRAME } from "./constants";
 import type { useColumnForm } from "./use-column-form";
 import { useGridColumnDrag } from "./use-grid-column-drag";
+import { useGridHeaderResize } from "./use-grid-header-resize";
 import { useGridSeamResize } from "./use-grid-seam-resize";
 import type { RefTableDataMap } from "./use-ref-tables";
+import { useSingleLineHeaderHeight } from "./use-single-line-header-height";
 
 interface GridTableProps {
   columns: BridgeColumn[];
@@ -41,6 +38,7 @@ interface GridTableProps {
   data: ReturnType<typeof useDatabaseTable>;
   rows: DatabaseTableRow[];
   selectedCells: Set<string>;
+  pasteRange: Set<string>;
   editingCell: string | null;
   setEditingCell: (key: string | null) => void;
   onCellPointerDown: (
@@ -54,12 +52,26 @@ interface GridTableProps {
   refTableData: RefTableDataMap;
   filter?: DatabaseFilterPayload;
   readOnly?: boolean;
+  /** The resolved header-row height (the block's attr over the table
+   *  section's value); undefined = the auto height. */
+  headerHeight?: number;
+  /** The header resize's release commit (the block attr / the section
+   *  value — the caller's write stand). */
+  onHeaderHeightChange?: (height: number) => void;
+  /** The header's double-click's reset commit (the default height's
+   *  return — the block attr's removal / the section value's clear).
+   *  Absent = no reset stand (the read-only's parity). */
+  onHeaderHeightReset?: () => void;
   tableRef: { current: HTMLDivElement | null };
   onTableKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   onTablePaste: (event: ClipboardEvent<HTMLDivElement>) => void;
+  onTableContextMenu: (event: MouseEvent<HTMLDivElement>) => void;
   onTableBlur: (event: React.FocusEvent<HTMLDivElement>) => void;
   /** The add-column form's session (the create / the edit's stand). */
   form: ReturnType<typeof useColumnForm>;
+  /** The column's removal (the caller fixes the view's params before the
+   *  bridge call — the view's prune stands in `GridBody`). */
+  onDeleteColumn: (columnId: string) => void;
   OptionsEditor: React.ComponentType<{
     options: import("./models").EnumOptionDraft[];
     onChange: (next: import("./models").EnumOptionDraft[]) => void;
@@ -76,6 +88,7 @@ function GridTable({
   data,
   rows,
   selectedCells,
+  pasteRange,
   editingCell,
   setEditingCell,
   onCellPointerDown,
@@ -84,14 +97,18 @@ function GridTable({
   refTableData,
   filter,
   readOnly = false,
+  headerHeight,
+  onHeaderHeightChange,
+  onHeaderHeightReset,
   tableRef,
   onTableKeyDown,
   onTablePaste,
+  onTableContextMenu,
   onTableBlur,
   form,
   OptionsEditor,
+  onDeleteColumn,
 }: GridTableProps) {
-  const { t } = useTranslation("database");
   const [columnMenu, setColumnMenu] = useState<string | null>(null);
 
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel } =
@@ -106,6 +123,22 @@ function GridTable({
     updateView: onViewChange,
     tableRef,
   });
+
+  const commitHeaderHeight = onHeaderHeightChange ?? (() => undefined);
+  const { headerPreview, onHeaderPointerDown, onHeaderPointerMove, onHeaderPointerUp, onHeaderPointerCancel } =
+    useGridHeaderResize({ tableRef, headerHeight, onCommit: commitHeaderHeight });
+  const headerRowHeight = headerPreview ?? headerHeight;
+  // The stretch's stand: the name's wrap over the height's stand (the
+  // single-line's auto height is the floor — no wrap over it). The
+  // natural's stand is the live measurement's single-line's value
+  // (the current's wrap's suppression over the read).
+  const naturalHeaderHeight = useSingleLineHeaderHeight(tableRef);
+  const headerWrap = headerRowHeight !== undefined && headerRowHeight > naturalHeaderHeight;
+  // The double-click's reset (the default height's return): the editable's
+  // stand only (the read-only's modes' write path stands off).
+  const resetHeaderHeight = (): void => {
+    onHeaderHeightReset?.();
+  };
 
   // The parting preview: the stationary columns' shift (px) over the live
   // drop index (the dragged column's own cells stand the pointer's dx).
@@ -130,7 +163,7 @@ function GridTable({
   };
   const columnShow = (column: BridgeColumn) => () =>
     onViewChange({ hiddenColumns: (hiddenColumns ?? []).filter((entryId) => entryId !== column.id) });
-  const columnDelete = (column: BridgeColumn) => () => void data.deleteColumn(column.id).catch(() => undefined);
+  const columnDelete = (column: BridgeColumn) => () => onDeleteColumn(column.id);
   const columnPointerDown = (column: BridgeColumn) => (event: Parameters<typeof onColumnPointerDown>[1]) => {
     // The read-only stand (view / published): the column's drag's session is
     // off (the order's write stands no write).
@@ -150,30 +183,35 @@ function GridTable({
     <div
       ref={tableRef}
       data-slot="docblocks/database-table"
+      data-header-wrap={headerWrap ? "true" : undefined}
       tabIndex={0}
       // The grid's pointer model stands the cell / column selection —
       // the native text selection over the drag is suppressed (the
       // editable inputs stand the explicit `select-text`).
-      className="grid w-full outline-none select-none"
+      // The content width = the sum of the tracks: a wider table stands the
+      // ScrollArea's horizontal scroll, a narrower one never stretches to
+      // the container.
+      className={cn(GRID_CHROME_FRAME, "grid w-max outline-none select-none")}
       onKeyDown={onTableKeyDown}
       onPaste={onTablePaste}
+      onContextMenu={onTableContextMenu}
       onBlur={onTableBlur}
       // The fixed row track (the standard row height): every row —
       // over any column type mix — stands the one height (the header
-      // stands its own auto row; the enum's trigger fits the content
-      // box, so a new enum column grows no row). The multi-line's
-      // editor stands the portaled layer (no track's shift).
+      // stands its own row: the auto height, or the resized / the
+      // committed one; the enum's trigger fits the content box, so a new
+      // enum column grows no row). The multi-line's editor stands the
+      // portaled layer (no track's shift).
       style={{
-        gridTemplateRows: "auto",
+        gridTemplateRows: headerRowHeight !== undefined ? `${headerRowHeight}px` : "auto",
         gridAutoRows: "var(--docblocks-database-row-height)",
         gridTemplateColumns: `${columns
           .map((_, index) => {
-            // The session's locked width (every column — the flexible
-            // ones' live shrink is kept off) over the committed / the
-            // flexible track.
+            // The session's locked width over the committed / the fixed
+            // default track.
             const preview = resizePreview !== null ? resizePreview.widths[index] : undefined;
-            const width = preview ?? columnWidths?.[index];
-            return width !== undefined ? `${width}px` : "minmax(7rem, 1fr)";
+            const width = preview ?? columnWidths?.[index] ?? DEFAULT_DATABASE_COLUMN_WIDTH_PX;
+            return `${width}px`;
           })
           .join(" ")} 2.5rem`,
       }}
@@ -189,6 +227,10 @@ function GridTable({
           dragDx={drag !== null && drag.id === column.id ? drag.dx : dragShiftOf(index)}
           dragShifted={drag !== null && drag.id !== column.id}
           menuOpen={columnMenu === column.id}
+          // The double-click's reset (the default height's return) — the
+          // editable's stand (the block's attr / the section's value's
+          // write target's parity over the handle's render's stand).
+          onDoubleClickReset={!readOnly && onHeaderHeightReset !== undefined ? resetHeaderHeight : undefined}
           // The read-only stand (view / published): the column's menu
           // stands locked off (the rename / the options' / the
           // hide / show / the delete's paths stand no write).
@@ -208,72 +250,26 @@ function GridTable({
           onPointerUp={columnPointerUp(column)}
         />
       ))}
-      <div
-        data-slot="docblocks/database-add-column"
-        className="
-          relative flex items-center justify-center border-b-(length:--docblocks-table-border-width)
-          border-(--docblocks-table-border-color)
-        "
-      >
-        {!readOnly && (
-          <DropdownMenu modal={false} open={form.addingColumn} onOpenChange={form.setAddingColumn}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                data-slot="docblocks/database-add-column-trigger"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  GRID_CHROME_FRAME,
-                  "size-6 cursor-pointer p-1 text-(--docblocks-placeholder-color) hover:bg-transparent",
-                  "hover:text-(--docblocks-text-color) dark:hover:bg-transparent"
-                )}
-              >
-                <Plus className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-32">
-              {ADD_COLUMN_TYPES.map((entry) => {
-                const EntryIcon = columnTypeIcon(entry.type, entry.refKind, entry.refMany);
-                return (
-                  <DropdownMenuItem
-                    key={entry.key}
-                    data-column-entry={entry.key}
-                    onClick={() => form.openCreateForm(entry)}
-                  >
-                    <EntryIcon className="size-4 shrink-0 text-muted-foreground" />
-                    {t(entry.labelKey)}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        <AddColumnForm
-          open={form.columnFormOpen}
-          onOpenChange={form.onColumnFormOpenChange}
-          form={form.columnForm}
-          formNumber={form.columnFormNumber}
-          formRef={form.columnFormRef}
-          error={form.columnFormError}
-          bridgeTables={form.bridgeTables}
-          OptionsEditor={OptionsEditor}
-          onCommit={form.commitColumnForm}
-          onNameChange={form.onColumnNameChange}
-          onDecimalsChange={form.onColumnDecimalsChange}
-          onThousandsChange={form.onColumnThousandsChange}
-          onPrefixChange={form.onColumnPrefixChange}
-          onSuffixChange={form.onColumnSuffixChange}
-          onAllowNegativeChange={form.onColumnAllowNegativeChange}
-          onEnumOptionsChange={form.onColumnEnumOptionsChange}
-          onRefPickChange={form.onColumnRefPickChange}
-          onNewTableNameChange={form.onColumnNewTableNameChange}
+      {/* The handle stands only where a write target exists (the block's
+          attr / the section's settings) — the read-only modes' height
+          still applies. */}
+      {!readOnly && onHeaderHeightChange !== undefined && (
+        <HeaderResizeHandle
+          resizing={headerPreview !== null}
+          onDoubleClickReset={!readOnly && onHeaderHeightReset !== undefined ? resetHeaderHeight : undefined}
+          onPointerDown={onHeaderPointerDown}
+          onPointerMove={onHeaderPointerMove}
+          onPointerUp={onHeaderPointerUp}
+          onPointerCancel={onHeaderPointerCancel}
         />
-      </div>
+      )}
+      <AddColumnCell gridColumn={columns.length + 1} readOnly={readOnly} form={form} OptionsEditor={OptionsEditor} />
       <GridRows
         rows={rows}
         columns={columns}
         data={data}
         selectedCells={selectedCells}
+        pasteRange={pasteRange}
         editingCell={editingCell}
         setEditingCell={setEditingCell}
         onCellPointerDown={onCellPointerDown}

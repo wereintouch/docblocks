@@ -10,19 +10,20 @@
 import { useTranslation } from "react-i18next";
 
 import { useState } from "react";
-import type { ChangeEvent, FocusEvent, KeyboardEvent } from "react";
 
-import type { DatabaseFilterPayload } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import { Badge } from "../../shared/ui/Badge";
 import { Button } from "../../shared/ui/Button";
-import { Input } from "../../shared/ui/Input";
+import { InlineEditInput } from "../../shared/ui/InlineEditInput";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
 import { cn } from "../../shared/ui/cn";
 import type { BridgeTableDescription } from "../bridge";
 import { FilterBuilder, emptyFilter, filterIsComplete } from "../filter-builder";
 import { useDatabaseTable } from "../use-database-table";
 import { ColumnManager } from "./ColumnManager";
+import { GridHistoryButtons } from "./GridHistoryButtons";
+import { GridRowCount } from "./GridRowCount";
+import { GridSortMenu } from "./GridSortMenu";
 import { GRID_CHROME_FRAME } from "./constants";
 import type { RefTableDataMap } from "./use-ref-tables";
 
@@ -30,7 +31,13 @@ interface GridToolbarProps {
   tableId: string;
   table: BridgeTableDescription;
   data: ReturnType<typeof useDatabaseTable>;
+  /** The consumer's authoritative total; absent = the loaded row count. */
+  totalRows?: number;
   filter?: DatabaseFilterPayload;
+  /** The row sort (the view attr). */
+  sort?: DatabaseSortKey[];
+  /** The bridge's `serverSort` capability (the sort control's gate). */
+  sortSupported?: boolean;
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
@@ -47,7 +54,10 @@ function GridToolbar({
   tableId,
   table,
   data,
+  totalRows,
   filter,
+  sort,
+  sortSupported = true,
   columnOrder,
   hiddenColumns,
   columnWidths,
@@ -57,7 +67,7 @@ function GridToolbar({
   readOnly = false,
 }: GridToolbarProps) {
   const { t } = useTranslation("database");
-  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [nameEditing, setNameEditing] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterDraft, setFilterDraft] = useState<DatabaseFilterPayload | null>(filter ?? null);
 
@@ -65,13 +75,15 @@ function GridToolbar({
   //     table's attribute — every block over the tableId stands it live;
   //     the block's legacy `name` attr is ignored over the display).
   const displayName = data.table?.name ?? tableId;
+  const resolvedRowCount = totalRows ?? data.rows.length;
+  const hasActiveFilter = filter !== undefined && filter.conditions.length > 0;
   // The standalone's stand (the block's id's absence — the consumer's own
   // page's table): the table's name stands off — the standalone's grid is
   // the consumer's own visual element (the consumer's heading stands the
   // name), so the toolbar keeps no name display or rename over it.
 
   const commitName = (draft: string) => {
-    setNameDraft(null);
+    setNameEditing(false);
     const trimmed = draft.trim();
     if (trimmed === "" || trimmed === data.table?.name) return;
     // The rename is the bridge's (the table's attribute): every block over
@@ -79,13 +91,6 @@ function GridToolbar({
     // the grid's undo stack covers it.
     void data.renameTable(trimmed).catch(() => undefined);
   };
-  const onNameChange = (event: ChangeEvent<HTMLInputElement>) => setNameDraft(event.target.value);
-  const onNameBlur = (event: FocusEvent<HTMLInputElement>) => commitName(event.target.value);
-  const onNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-    if (event.key === "Escape") setNameDraft(null);
-  };
-  const beginNameEdit = () => setNameDraft(displayName);
   const undoStep = () => void data.undo().catch(() => undefined);
   const redoStep = () => void data.redo().catch(() => undefined);
   const applyFilter = () => {
@@ -97,23 +102,24 @@ function GridToolbar({
     if (open) setFilterDraft(filter ?? null);
   };
   const resetFilterDraft = () => setFilterDraft(emptyFilter());
+  const insertEmptyRow = () => void data.insertRow({}).catch(() => undefined);
 
   return (
     <div data-slot="docblocks/database-toolbar" className="flex flex-wrap items-center gap-2">
       {showName &&
-        (nameDraft !== null ? (
-          <Input
+        (nameEditing ? (
+          <InlineEditInput
             size="sm"
-            data-slot="docblocks/database-name-input"
+            initial={displayName}
+            selectOnMount
+            ariaLabel={t("renameTable.aria", { name: displayName })}
+            slot="docblocks/database-name-input"
             className={cn(
               GRID_CHROME_FRAME,
               `h-auto min-w-32 px-1 py-0.5 text-(length:--docblocks-font-size) font-(--docblocks-heading-font-weight)`
             )}
-            value={nameDraft}
-            autoFocus
-            onChange={onNameChange}
-            onBlur={onNameBlur}
-            onKeyDown={onNameKeyDown}
+            onCommit={commitName}
+            onCancel={() => setNameEditing(false)}
           />
         ) : readOnly ? (
           // The read-only stand (view / published): the name's display is
@@ -134,38 +140,26 @@ function GridToolbar({
               "font-(--docblocks-heading-font-weight) hover:bg-transparent hover:opacity-70 " +
               "hover:text-inherit dark:bg-transparent dark:hover:bg-transparent"
             }
-            onClick={beginNameEdit}
+            onClick={() => setNameEditing(true)}
           >
             {displayName}
           </Button>
         ))}
-      <Badge data-slot="docblocks/database-count" variant="secondary">
-        {data.rows.length} {t("rowCount", { count: data.rows.length })}
-      </Badge>
+      <GridRowCount total={resolvedRowCount} visible={data.rows.length} filtered={hasActiveFilter} />
+      {!readOnly && (
+        <Button
+          data-slot="docblocks/database-add-row"
+          variant="outline"
+          size="sm"
+          className="bg-accent text-accent-foreground select-none"
+          onClick={insertEmptyRow}
+        >
+          {t("rows.add")}
+        </Button>
+      )}
       <div className="ml-auto flex items-center gap-2">
         {readOnly ? null : (
-          <>
-            <Button
-              data-slot="docblocks/database-undo"
-              variant="outline"
-              size="sm"
-              data-disabled={data.canUndo ? undefined : true}
-              disabled={!data.canUndo}
-              onClick={undoStep}
-            >
-              {t("toolbar.undo")}
-            </Button>
-            <Button
-              data-slot="docblocks/database-redo"
-              variant="outline"
-              size="sm"
-              data-disabled={data.canRedo ? undefined : true}
-              disabled={!data.canRedo}
-              onClick={redoStep}
-            >
-              {t("toolbar.redo")}
-            </Button>
-          </>
+          <GridHistoryButtons canUndo={data.canUndo} canRedo={data.canRedo} onUndo={undoStep} onRedo={redoStep} />
         )}
         {readOnly ? null : (
           <ColumnManager
@@ -177,16 +171,21 @@ function GridToolbar({
           />
         )}
         {readOnly ? null : (
+          <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
+        )}
+        {readOnly ? null : (
           <Popover open={filterOpen} onOpenChange={onFilterOpenChange}>
             <PopoverTrigger asChild>
               <Button
                 data-slot="docblocks/database-filter"
                 variant="outline"
                 size="sm"
-                data-active={filter !== undefined && filter.conditions.length > 0 ? "true" : undefined}
+                data-active={hasActiveFilter ? "true" : undefined}
+                data-disabled={resolvedRowCount === 0 ? true : undefined}
+                disabled={resolvedRowCount === 0}
               >
                 {t("toolbar.filter")}
-                {filter !== undefined && filter.conditions.length > 0 ? " •" : ""}
+                {hasActiveFilter ? " •" : ""}
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-fit max-w-xl min-w-110">

@@ -26,35 +26,44 @@
  */
 import { useCallback, useRef, useState } from "react";
 
-import type { DatabaseFilterPayload } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
   DatabaseBridge,
+  FilterInput,
   ProtocolCapability,
+  SortInput,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
 import { toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
-import { PAGE_SIZE } from "./constants";
 import { useTableHistory } from "./history";
+import { createLoadMore } from "./load-more";
 import type { ColumnOpsContext, DatabaseTablePhase, DatabaseTableRow, RowOpsContext, UseDatabaseTable } from "./models";
 import { createRowBatchOps } from "./row-batch-ops";
 import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
-import { applySnapshotState, createLoadMore, useTableStream } from "./use-table-stream";
+import { applySnapshotState, useTableStream } from "./use-table-stream";
 import { errorCodeOf } from "./utils";
+import { viewOverSchema } from "./view-over-schema";
+import type { BlockView } from "./view-over-schema";
 
 /**
  * The external-form data provider for one `tableId` (per block
  * instance: each block has its own row store and its own undo stack, even
- * when several blocks reference the same table). The `filter` stands the
- * block's view state (the block's `filter` attr's payload — the contract
- * filter's input shape).
+ * when several blocks reference the same table). The `filter` and the `sort`
+ * stand the block's view state (the block's `filter` / `sort` attrs — the
+ * contract query's input shapes).
  */
-function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: DatabaseFilterPayload): UseDatabaseTable {
+function useDatabaseTable(
+  bridge: DatabaseBridge,
+  tableId: string,
+  filter?: DatabaseFilterPayload,
+  sort?: DatabaseSortKey[]
+): UseDatabaseTable {
   const [phase, setPhase] = useState<DatabaseTablePhase>("loading");
   const [table, setTable] = useState<BridgeTableDescription | null>(null);
   const [rows, setRows] = useState<DatabaseTableRow[]>([]);
@@ -64,6 +73,9 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
   const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
   const [loadVersion, setLoadVersion] = useState(0);
+  // The stale view's normalized stand (a column deleted outside the grid):
+  // the grid renders / edits over it and the caller repairs the doc attrs.
+  const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -95,6 +107,16 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
   const sameIdentity = (): boolean => identityRef.current.bridge === bridge && identityRef.current.tableId === tableId;
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
+  const sortKey = sort === undefined ? "" : JSON.stringify(sort);
+  // The wire query of a view (the block's `columnId` keys map to the
+  // contract's `fieldId`; an empty sort stands the physical order).
+  const wireQuery = (view: BlockView): { filter?: FilterInput; sort?: SortInput } => ({
+    filter: view.filter,
+    sort:
+      view.sort === undefined || view.sort.length === 0
+        ? undefined
+        : view.sort.map((key) => ({ fieldId: key.columnId, direction: key.direction })),
+  });
 
   /** The operation's error message: the unknown rejection stands the
    *  transport-level stand (the safe recovery is the same-operationId's
@@ -128,9 +150,21 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
     setError,
     setErrorCode,
     setPhase,
+    setNormalizedView,
   };
 
-  useTableStream({ bridge, tableId, filter, filterKey, loadVersion, state: streamState, noteError });
+  useTableStream({
+    bridge,
+    tableId,
+    filter,
+    sort,
+    wireQuery,
+    filterKey,
+    sortKey,
+    loadVersion,
+    state: streamState,
+    noteError,
+  });
 
   const refresh = useCallback(
     (onApplied?: (snapshot: TableSnapshot) => void) => {
@@ -141,7 +175,10 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
       void (async () => {
         const token = ++loadTokenRef.current;
         try {
-          const snapshot = await bridge.snapshotTable(tableId, { filter, limit: PAGE_SIZE });
+          const snapshot = await bridge.snapshotTable(
+            tableId,
+            wireQuery(viewOverSchema({ filter, sort }, descriptionRef.current?.columns))
+          );
           if (token !== loadTokenRef.current || !sameIdentity()) return;
           applySnapshotState(streamState, snapshot);
           onApplied?.(snapshot);
@@ -151,9 +188,9 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
         }
       })();
     },
-    // The filter by its serialized key (the store re-renders with a fresh
-    // object reference only when the block's JSON changed).
-    [bridge, tableId, filterKey]
+    // The filter / the sort by their serialized keys (the store re-renders
+    // with a fresh object reference only when the block's JSON changed).
+    [bridge, tableId, filterKey, sortKey]
   );
 
   // The row's live revision (the CAS's stand — the draft session's open
@@ -247,6 +284,7 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
     updateRows: rowBatch.updateRows,
     pasteRows: rowBatch.pasteRows,
     removeRow: rowStructure.removeRow,
+    removeRows: rowStructure.removeRows,
     moveRow: rowStructure.moveRow,
     addColumn: column.addColumn,
     updateColumn: column.updateColumn,
@@ -261,6 +299,7 @@ function useDatabaseTable(bridge: DatabaseBridge, tableId: string, filter?: Data
     canRedo: history.canRedo,
     errorCode,
     capabilities,
+    normalizedView,
   };
 }
 

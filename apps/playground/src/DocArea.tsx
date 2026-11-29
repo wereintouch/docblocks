@@ -19,6 +19,7 @@ import type { Doc } from "docblocks-core";
 import { attributeTypePickerDemo, renderAttributeDemo, useDocDescriptionDemo, useDocTagsDemo } from "./attribute-demos";
 import { blobStore, coverPresets } from "./blob-fixtures";
 import { databaseBridge } from "./database-seed";
+import { databaseTableSection } from "./database-table-section";
 import { PresenceShareControl } from "./inspect/PresenceShareControl";
 import { mentionInteractions } from "./mention-card";
 import { mentionProvider } from "./mention-provider";
@@ -101,6 +102,7 @@ function DocArea({
   mode,
   publishedDoc,
   publishedSeq,
+  publishedCopyable,
   runtime,
   syncEmbedResolver,
   catalog,
@@ -118,6 +120,8 @@ function DocArea({
   mode: EditorMode;
   publishedDoc: Doc | null;
   publishedSeq: number;
+  /** The published stand's selection policy (the provider's `publishedCopyable`). */
+  publishedCopyable: boolean;
   runtime: Runtime | null;
   syncEmbedResolver: SyncEmbedResolver | undefined;
   catalog: boolean;
@@ -208,12 +212,14 @@ function DocArea({
           blobLoading={blobLoading}
           scrollContainer={scrollContainer}
           databaseBridge={databaseBridge}
+          databaseTableSection={databaseTableSection}
           blockRenderers={BLOCK_RENDERERS}
           pdfPreview={PdfFirstPage}
           mentionProvider={mentionProvider}
           mentionInteractions={mentionInteractions}
           {...demos}
           accessLevel="viewer"
+          publishedCopyable={publishedCopyable}
         >
           <Editor view={view} />
           <CoverGlowReporter hostRef={docAreaRef} />
@@ -227,6 +233,7 @@ function DocArea({
             blobLoading={blobLoading}
             scrollContainer={scrollContainer}
             databaseBridge={databaseBridge}
+            databaseTableSection={databaseTableSection}
             blockRenderers={BLOCK_RENDERERS}
             syncEmbedResolver={syncEmbedResolver}
             pdfPreview={PdfFirstPage}
@@ -237,6 +244,7 @@ function DocArea({
             accessLevel={role}
             mode={mode}
             publishedDoc={publishedDoc}
+            publishedCopyable={publishedCopyable}
           >
             <Editor view={view} />
             <CoverGlowReporter hostRef={docAreaRef} />

@@ -44,13 +44,22 @@ interface DatabaseFilterPayload {
   groups?: DatabaseFilterPayload[] | null;
 }
 
-/** A saved view (a per-block snapshot of the filter + the column
- *  display state). */
+/** One sort key of the external form's view state: the column and the
+ *  direction; the keys' order is the priority (the first key is primary). */
+interface DatabaseSortKey {
+  /** The column id the key sorts by. */
+  columnId: string;
+  direction: "asc" | "desc";
+}
+
+/** A saved view (a per-block snapshot of the filter + the sort + the
+ *  column display state). */
 interface DatabaseSavedView {
   /** The view id (local to the block). */
   id: string;
   name: string;
   filter?: DatabaseFilterPayload;
+  sort?: DatabaseSortKey[];
   columnOrder?: string[];
   hiddenColumns?: string[];
 }
@@ -71,6 +80,11 @@ interface DatabaseAttrs {
    *  payload; the structure is checked by the validator's database
    *  branch. */
   filter?: DatabaseFilterPayload;
+  /** The row sort (the external-form view state): the ordered sort keys —
+   *  the first key is the primary one; absent or empty = the server's
+   *  physical order. The structure is checked by the validator's database
+   *  branch. */
+  sort?: DatabaseSortKey[];
   /** The column display order (the column ids; absent = the schema's
    *  order). */
   columnOrder?: string[];
@@ -81,6 +95,14 @@ interface DatabaseAttrs {
    *  reader's default width. The widths are positional over the visible
    *  sequence (the column-order / hidden-column changes re-base them). */
   columnWidths?: number[];
+  /** The header row's height in px (the external-form view state; absent =
+   *  the auto height). The auto height is the floor: the header's content
+   *  (the column names over the wrapped cells) never renders clipped. */
+  headerHeight?: number;
+  /** The block's height in px (the external-form view state; absent = the
+   *  auto height). The data level checks the positivity only — the auto
+   *  height is the rendering stand, not a stored bound. */
+  height?: number;
   /** The saved views (the per-block instance). */
   views?: DatabaseSavedView[];
   /** The current view type (the v1 set; an unknown value falls back to
@@ -108,4 +130,5 @@ export type {
   DatabaseFilterCondition,
   DatabaseFilterPayload,
   DatabaseSavedView,
+  DatabaseSortKey,
 };

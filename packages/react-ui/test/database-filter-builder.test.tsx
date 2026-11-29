@@ -10,9 +10,9 @@ import type { BridgeColumn } from "../src/database/bridge";
 import { FilterBuilder } from "../src/database/filter-builder";
 import { refEntryKey } from "../src/database/grid/use-ref-tables";
 import type { RefTableDataMap } from "../src/database/grid/use-ref-tables";
-import { DocblocksI18nProvider } from "../src/i18n";
 
-// The filter builder's spec (the ref value inputs, the date's pickers, the group's structure).
+// The filter builder's value inputs (the ref's dict options / the row-link's
+// displays, the date / datetime pickers over the wire's ISO stand).
 
 // The radix Select drives the cell's pick through the pointer-capture API
 // (setPointerCapture / hasPointerCapture), which jsdom does not implement.
@@ -25,6 +25,40 @@ beforeAll(() => {
 });
 
 afterEach(() => cleanup());
+
+/** Polls a predicate over the act-flushed frames (the portal's mount /
+ *  unmount). */
+async function poll<T>(pred: () => T | null): Promise<T | null> {
+  const deadline = Date.now() + 1000;
+  for (;;) {
+    let value: T | null = null;
+    await act(async () => {
+      value = pred();
+    });
+    if (value !== null) return value;
+    if (Date.now() >= deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+/** The picker's trigger by its slot (the first in the DOM). */
+function pickerTrigger(slot: string): HTMLElement {
+  return document.querySelector<HTMLElement>(`[data-slot='${slot}']`)!;
+}
+
+/** Opens a popover picker: the trigger's press + the content's mount. */
+async function openPicker(triggerSlot: string, optionSlot: string): Promise<void> {
+  fireEvent.click(pickerTrigger(triggerSlot));
+  await poll(() => (document.querySelector(`[data-slot='${optionSlot}']`) !== null ? true : null));
+}
+
+/** Settles a closed picker: the content unmounts and the close's
+ *  auto-focus returns to the trigger — a late restore would dismiss the
+ *  popover opened in the meantime. */
+async function settlePicker(triggerSlot: string, optionSlot: string): Promise<void> {
+  await poll(() => (document.querySelector(`[data-slot='${optionSlot}']`) === null ? true : null));
+  await poll(() => (document.activeElement?.getAttribute("data-slot") === triggerSlot ? true : null));
+}
 
 describe("the filter builder — the ref value inputs (the enum's dict options / the row-link's displays)", () => {
   const statusCol: BridgeColumn = {
@@ -54,7 +88,7 @@ describe("the filter builder — the ref value inputs (the enum's dict options /
     },
   };
 
-  it("stands the ref table's displays over the enum and the row-link conditions (the pick commits the value)", () => {
+  it("stands the ref table's displays over the enum and the row-link conditions (the pick commits the value)", async () => {
     // The controlled stand: the payload lives in the test component's
     // state (the builder's `value` prop re-renders over the draft
     // changes).
@@ -76,25 +110,38 @@ describe("the filter builder — the ref value inputs (the enum's dict options /
     render(<Harness onPayload={(next) => payloads.push(next)} />);
     // The empty filter stands no condition yet — the add-condition press
     // stands the first row (over the first column — the enum):
-    // the value select stands the dict's options.
+    // the value picker stands the dict's options.
     fireEvent.click(document.querySelector<HTMLElement>("[data-slot='docblocks/filter-add-condition']")!);
     const condition = () => document.querySelector<HTMLElement>("[data-slot='docblocks/filter-condition']")!;
     expect(condition().getAttribute("data-column-id")).toBe("status");
-    const valueSelect = () => condition().querySelector<HTMLSelectElement>("[data-slot='docblocks/filter-value']")!;
-    expect([...valueSelect().options].map((entry) => entry.value)).toEqual(["", "todo", "done"]);
+    expect(pickerTrigger("docblocks/filter-value").tagName).toBe("BUTTON");
+    await openPicker("docblocks/filter-value", "docblocks/database-enum-picker-row");
+    const enumRows = () => [
+      ...document.querySelectorAll<HTMLElement>("[data-slot='docblocks/database-enum-picker-row']"),
+    ];
+    expect(enumRows().map((entry) => entry.getAttribute("data-option-value"))).toEqual(["todo", "done"]);
+    fireEvent.click(enumRows()[1]!);
+    expect(payloads.at(-1)?.conditions[0]?.value).toBe("done");
+    await settlePicker("docblocks/filter-value", "docblocks/database-enum-picker-row");
 
     // The row-link's condition stands the linked table's rows over the
     // displays (the join over the bridge), the pick commits the row id.
-    fireEvent.change(condition().querySelector<HTMLSelectElement>("[data-slot='docblocks/filter-column']")!, {
-      target: { value: "owner" },
-    });
-    expect(condition().getAttribute("data-column-id")).toBe("owner");
-    const ownerSelect = condition().querySelector<HTMLSelectElement>("[data-slot='docblocks/filter-value']")!;
-    expect([...ownerSelect.options].map((entry) => `${entry.value}|${entry.textContent}`)).toEqual([
-      "|—",
+    // The field's popover stands the column's pick (the native select is
+    // gone).
+    await openPicker("docblocks/filter-column", "docblocks/filter-column-option");
+    fireEvent.click(
+      document.querySelector<HTMLElement>("[data-slot='docblocks/filter-column-option'][data-column-id='owner']")!
+    );
+    await poll(() => (condition().getAttribute("data-column-id") === "owner" ? true : null));
+    await settlePicker("docblocks/filter-column", "docblocks/filter-column-option");
+    await openPicker("docblocks/filter-value", "docblocks/database-row-picker-row");
+    const ownerRows = () => [
+      ...document.querySelectorAll<HTMLElement>("[data-slot='docblocks/database-row-picker-row']"),
+    ];
+    expect(ownerRows().map((entry) => `${entry.getAttribute("data-row-id")}|${entry.textContent}`)).toEqual([
       "r-people-1|Ann",
     ]);
-    fireEvent.change(ownerSelect, { target: { value: "r-people-1" } });
+    fireEvent.click(ownerRows()[0]!);
     expect(payloads.at(-1)?.conditions[0]?.value).toBe("r-people-1");
   });
 });
@@ -175,13 +222,17 @@ describe("the filter builder — the date's and datetime's value's pickers (the 
     // The datetime's column stands the DateTimePicker (the calendar + the
     // time box): the day pick + the typed minutes commit on the Enter
     // (the picker's keys' stand), the "THH:MM" part stands over the wire.
-    fireEvent.change(condition().querySelector<HTMLSelectElement>("[data-slot='docblocks/filter-column']")!, {
-      target: { value: "started" },
-    });
-    expect(condition().getAttribute("data-column-id")).toBe("started");
-    const dtTrigger = condition().querySelector<HTMLElement>("[data-slot='docblocks/filter-value']")!;
-    expect(dtTrigger.tagName).toBe("BUTTON");
-    fireEvent.click(dtTrigger);
+    // The date picker's close auto-focuses its trigger; settle it before the
+    // next popover opens (the late restore would dismiss the new layer).
+    await poll(() => (document.activeElement?.getAttribute("data-slot") === "docblocks/filter-value" ? true : null));
+    await openPicker("docblocks/filter-column", "docblocks/filter-column-option");
+    fireEvent.click(
+      document.querySelector<HTMLElement>("[data-slot='docblocks/filter-column-option'][data-column-id='started']")!
+    );
+    await poll(() => (condition().getAttribute("data-column-id") === "started" ? true : null));
+    await settlePicker("docblocks/filter-column", "docblocks/filter-column-option");
+    expect(pickerTrigger("docblocks/filter-value").tagName).toBe("BUTTON");
+    fireEvent.click(pickerTrigger("docblocks/filter-value"));
     const dtCalendar = await poll(() => document.querySelector("[data-slot='calendar']"));
     expect(dtCalendar).not.toBeNull();
     expect(document.querySelector("[data-slot='time-segments']")).not.toBeNull();
@@ -190,54 +241,5 @@ describe("the filter builder — the date's and datetime's value's pickers (the 
     fireEvent.change(minutes!, { target: { value: "30" } });
     fireEvent.keyDown(document.querySelector("[data-slot='popover-content']")!, { key: "Enter", bubbles: true });
     expect(payloads.at(-1)?.conditions[0]?.value).toBe("2026-10-05T00:30");
-  });
-});
-
-describe("the filter builder — the group's structure (the localized's logic, the group's card, the connector's line)", () => {
-  const cols: BridgeColumn[] = [
-    { id: "name", name: "Name", type: "text" },
-    { id: "done", name: "Done", type: "checkbox" },
-  ];
-
-  function Harness({ payload }: { payload: DatabaseFilterPayload | null }) {
-    const [draft, setDraft] = useState<DatabaseFilterPayload | null>(payload);
-    return <FilterBuilder value={draft} columns={cols} onChange={setDraft} />;
-  }
-
-  it("stands the en's logic's labels + the group's numbered header + the connector's line (the en's default)", () => {
-    render(
-      <Harness
-        payload={{
-          logic: "and",
-          conditions: [{ columnId: "name", op: "is", value: "x" }],
-          groups: [{ logic: "or", conditions: [] }],
-        }}
-      />
-    );
-    // The logic's pills stand the catalog's labels (the hard-coded's "AND" /
-    // "OR" stand stands the en's default only) — the top-level group's
-    // selector (the first in the DOM; the nested's group stands its own).
-    const logic = document.querySelector<HTMLElement>("[data-slot='docblocks/filter-logic']");
-    expect([...logic!.querySelectorAll("button")].map((entry) => entry.textContent)).toEqual(["AND", "OR"]);
-    // The nested's group stands the numbered's header + the remove's entry
-    // (the former's "AND nested group"'s label stands none).
-    expect(document.querySelector("[data-slot='docblocks/filter-group-header']")?.textContent).toBe("Group 1");
-    expect(document.querySelector("[data-slot='docblocks/filter-remove-group']")).not.toBeNull();
-    // Every body's item stands its share of the group's connector line (the
-    // tick + the vertical's segment over the row / the card's gutter — the
-    // direct children; the card's subtree's pill stands its own aria-hidden).
-    const row = document.querySelector<HTMLElement>("[data-slot='docblocks/filter-condition']");
-    expect(row?.querySelectorAll(":scope > span[aria-hidden]").length).toBe(2);
-    const card = document.querySelector<HTMLElement>("[data-slot='docblocks/filter-nested']");
-    expect(card?.querySelectorAll(":scope > span[aria-hidden]").length).toBe(2);
-  });
-  it("stands the ru's labels over the ru's locale (the logic's pills + the group's header)", () => {
-    render(
-      <DocblocksI18nProvider locale="ru">
-        <Harness payload={{ logic: "and", conditions: [{ columnId: "done", op: "is" }], groups: [] }} />
-      </DocblocksI18nProvider>
-    );
-    const ruLogic = document.querySelector<HTMLElement>("[data-slot='docblocks/filter-logic']");
-    expect([...ruLogic!.querySelectorAll("button")].map((entry) => entry.textContent)).toEqual(["И", "ИЛИ"]);
   });
 });

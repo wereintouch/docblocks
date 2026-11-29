@@ -20,5 +20,6 @@
   "access": {
     "notPublished": "This document has not been published yet.",
     "notPublishedHint": "Readers see the document only after it has been published."
-  }
+  },
+  "close": "Close"
 }

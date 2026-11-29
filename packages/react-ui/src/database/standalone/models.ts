@@ -1,11 +1,12 @@
-import type { DatabaseFilterPayload } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { BridgeError, TableRef } from "../bridge";
 
 /**
  * The database table's view settings — the standalone's `DatabaseTable`
- * stand over the block's view attrs: the `filter`, the `columnOrder`, the
- * `hiddenColumns`, the `columnWidths`, and the legacy `name` (the display
+ * stand over the block's view attrs: the `filter`, the `sort`, the
+ * `columnOrder`, the `hiddenColumns`, the `columnWidths`, and the legacy
+ * `name` (the display
  * stands the bridge's table name, as over the block — the `name` attr is
  * the persistence's parity, not a display override). The schema's
  * `views` / `viewType` attrs stand out of the UI's v1 (the view's kinds
@@ -16,6 +17,8 @@ interface DatabaseTableView {
   name?: string;
   /** The applied filter (the block's `filter` attr's payload shape). */
   filter?: DatabaseFilterPayload;
+  /** The applied sort (the block's `sort` attr's shape). */
+  sort?: DatabaseSortKey[];
   /** The visible columns' order (the drag's committed stand). */
   columnOrder?: string[];
   /** The hidden columns' ids (the column menu's toggle stand). */

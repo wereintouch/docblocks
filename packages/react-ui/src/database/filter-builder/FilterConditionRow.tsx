@@ -7,12 +7,14 @@ import { useTranslation } from "react-i18next";
 
 import type { DatabaseFilterPayload } from "docblocks-core";
 
-import { BareSelect, Button } from "../../shared/ui";
+import { Button } from "../../shared/ui";
 import { cn } from "../../shared/ui/cn";
 import { X } from "../../shared/ui/icons";
 import { columnAnnotation } from "../bridge";
 import type { BridgeColumn } from "../bridge";
+import { ColumnPicker } from "../grid/ColumnPicker";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
+import { FilterOperatorPicker } from "./FilterOperatorPicker";
 import { ValueInput } from "./ValueInput";
 
 interface FilterConditionRowProps {
@@ -34,17 +36,12 @@ function FilterConditionRow({ condition, columns, onChange, onRemove, refTableDa
   const firstOperator = annotation.operators[0] ?? "is";
   const operator = annotation.operators.includes(condition.op) ? condition.op : firstOperator;
   const needsValue = !annotation.valueless.has(operator);
-  const onColumnChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    const nextColumn = columns.find((entry) => entry.id === event.target.value);
-    if (nextColumn === undefined) return;
+  const onColumnPick = (nextColumn: BridgeColumn) =>
     onChange({
       columnId: nextColumn.id,
       op: columnAnnotation(nextColumn).operators[0] ?? "is",
       value: undefined,
     });
-  };
-  const onOperatorChange = (event: React.ChangeEvent<HTMLSelectElement>) =>
-    onChange({ ...condition, op: event.target.value, value: undefined });
   const onValueChange = (value: unknown) => onChange({ ...condition, op: operator, value });
 
   return (
@@ -60,27 +57,21 @@ function FilterConditionRow({ condition, columns, onChange, onRemove, refTableDa
        * the last row, which stops the line at its tick. */}
       <span aria-hidden className="absolute bottom-4 -left-5 h-px w-5 bg-border" />
       <span aria-hidden className={cn("absolute top-0 -left-5 w-px bg-border", isLast ? "bottom-4" : "-bottom-2")} />
-      {/* The field's select is capped (a very long column's name stands
+      {/* The field's picker is capped (a very long column's name stands
        * truncated, not a row overflow over the popover's max width). */}
-      <BareSelect
-        data-slot="docblocks/filter-column"
-        className="max-w-60 min-w-35"
+      <ColumnPicker
+        columns={columns}
         value={column.id}
-        onChange={onColumnChange}
-      >
-        {columns.map((entry) => (
-          <option key={entry.id} value={entry.id}>
-            {entry.name}
-          </option>
-        ))}
-      </BareSelect>
-      <BareSelect data-slot="docblocks/filter-operator" value={operator} onChange={onOperatorChange}>
-        {annotation.operators.map((entry) => (
-          <option key={entry} value={entry}>
-            {entry}
-          </option>
-        ))}
-      </BareSelect>
+        onPick={onColumnPick}
+        slot="docblocks/filter-column"
+        optionSlot="docblocks/filter-column-option"
+        className="max-w-60 min-w-35"
+      />
+      <FilterOperatorPicker
+        operators={annotation.operators}
+        value={operator}
+        onPick={(nextOperator) => onChange({ ...condition, op: nextOperator, value: undefined })}
+      />
       {needsValue && (
         <ValueInput
           column={column}

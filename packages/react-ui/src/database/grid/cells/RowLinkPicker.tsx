@@ -135,4 +135,4 @@ function RowLinkPicker({ rowIds, displays, current, open, onPick, onClear, onEdi
   );
 }
 
-export { RowLinkPicker };
+export { RowLinkPicker, RowLinkPickerList };

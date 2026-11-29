@@ -8,24 +8,29 @@
  * fatal codes' death, and the next page's continuation (the cursor + the
  * query's snapshot boundary).
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
-import type { DatabaseFilterPayload } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
   DatabaseBridge,
+  FilterInput,
   ProtocolCapability,
+  SortInput,
   SubscriptionHandle,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
-import { isBridgeError, validateProtocolDescriptor } from "../bridge";
-import { PAGE_SIZE, SEQ_DEDUP_WINDOW } from "./constants";
+import { validateProtocolDescriptor } from "../bridge";
+import { bootstrapSnapshotOf } from "./bootstrap-snapshot";
+import { SEQ_DEDUP_WINDOW } from "./constants";
 import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
-import { descriptionToGrid, isFatalTableError } from "./utils";
+import { descriptionToGrid, isFatalTableError, rowOfWire } from "./utils";
+import { viewOverSchema } from "./view-over-schema";
+import type { BlockView } from "./view-over-schema";
 
 interface TableStreamState {
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
@@ -42,6 +47,9 @@ interface TableStreamState {
   setError: (error: string | null) => void;
   setErrorCode: (code: BridgeErrorCode | null) => void;
   setPhase: (phase: DatabaseTablePhase) => void;
+  /** The stale view's normalized stand (the caller repairs the document's
+   *  view attrs over it; `undefined` clears the report). */
+  setNormalizedView: (view: BlockView | undefined) => void;
 }
 
 /** The snapshot state's apply (`clearError` = the full-load stand). */
@@ -62,7 +70,7 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
     revisionsRef.current.set(pendingBefore.rowId, pendingRevision);
   }
   setTable(descriptionToGrid(snapshot));
-  setRows(snapshot.page.rows.map((row) => ({ rowId: row.id, cells: { ...row.cells } })));
+  setRows(snapshot.page.rows.map((row) => rowOfWire(row)));
   setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
   setNextCursor(snapshot.page.nextCursor);
   if (clearError) {
@@ -75,8 +83,14 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
 interface TableStreamContext {
   bridge: DatabaseBridge;
   tableId: string;
+  /** The block's view (the fallback's normalization source). */
   filter?: DatabaseFilterPayload;
+  sort?: DatabaseSortKey[];
+  /** The wire query of a normalized view. */
+  wireQuery: (view: BlockView) => { filter?: FilterInput; sort?: SortInput };
   filterKey: string;
+  /** The sort's serialized key (the effect's identity). */
+  sortKey: string;
   loadVersion: number;
   state: TableStreamState;
   noteError: (operationError: unknown) => void;
@@ -84,15 +98,30 @@ interface TableStreamContext {
 
 /** The bootstrap + the live subscription over the stream's chain. */
 function useTableStream(ctx: TableStreamContext): void {
-  const { bridge, tableId, filter, filterKey, loadVersion, state, noteError } = ctx;
+  const { bridge, tableId, filter, sort, wireQuery, filterKey, sortKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef } = state;
+  // The view over the last known schema (the bootstrap's repair updates the
+  // schema before the retry; the refetches normalize against it).
+  const currentView = (): BlockView => viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns);
+  // Only an identity change replaces the ready surface with the loading
+  // card. A filter/rebaseline keeps the current rows until its snapshot arrives.
+  const loadedIdentityRef = useRef<{ bridge: DatabaseBridge; tableId: string } | null>(null);
   const applySnapshot = (snapshot: TableSnapshot, clearError = false) =>
     applySnapshotState(state, snapshot, clearError);
 
   // The bootstrap: the protocol negotiation, the snapshot (the `R`), then
   // the live subscription over `afterSeq: R`.
   useEffect(() => {
+    const loadedIdentity = loadedIdentityRef.current;
+    const sameIdentity = loadedIdentity?.bridge === bridge && loadedIdentity.tableId === tableId;
     state.setPendingRow(null);
+    state.setNextCursor(null);
+    if (!sameIdentity) {
+      loadedIdentityRef.current = null;
+      state.setTable(null);
+      state.setRows([]);
+      state.revisionsRef.current = new Map();
+    }
     let disposed = false;
     let handle: SubscriptionHandle | null = null;
     let lastSeenSeq: number | null = null;
@@ -107,6 +136,7 @@ function useTableStream(ctx: TableStreamContext): void {
       state.setNextCursor(null);
       state.revisionsRef.current = new Map();
       if (handle !== null) handle.unsubscribe();
+      loadedIdentityRef.current = null;
       state.setPhase("broken");
       noteError(operationError);
     };
@@ -116,7 +146,7 @@ function useTableStream(ctx: TableStreamContext): void {
       // the live subscription is NOT re-opened over it.
       const token = ++loadTokenRef.current;
       try {
-        const snapshot = await bridge.snapshotTable(tableId, { filter, limit: PAGE_SIZE });
+        const snapshot = await bridge.snapshotTable(tableId, wireQuery(currentView()));
         if (disposed || token !== loadTokenRef.current) return;
         applySnapshot(snapshot);
       } catch (refetchError) {
@@ -134,7 +164,7 @@ function useTableStream(ctx: TableStreamContext): void {
       const myGen = ++subGenRef.current; // the previous subscription's deliveries stand stale
       const token = ++loadTokenRef.current;
       handle?.unsubscribe();
-      if (!disposed) state.setPhase("loading");
+      if (!disposed && !sameIdentity) state.setPhase("loading");
       try {
         const descriptor = await bridge.describeProtocol();
         if (disposed || token !== loadTokenRef.current) return;
@@ -142,7 +172,19 @@ function useTableStream(ctx: TableStreamContext): void {
         // `protocol_mismatch` — the silent downgrade is not a stand.
         validateProtocolDescriptor(descriptor);
         state.setCapabilities(descriptor.capabilities);
-        const snapshot = await bridge.snapshotTable(tableId, { filter, limit: PAGE_SIZE });
+        // The stale view's repair resets over the fresh bootstrap (the
+        // caller's doc write echoes as the clean props).
+        state.setNormalizedView(undefined);
+        const snapshot = await bootstrapSnapshotOf({
+          bridge,
+          tableId,
+          filter,
+          sort,
+          wireQuery,
+          currentView,
+          descriptionRef: state.descriptionRef,
+          setNormalizedView: state.setNormalizedView,
+        });
         if (disposed || token !== loadTokenRef.current) return;
         // The chain's first link: the snapshot's `R` (the first replayed
         // envelope must chain to it; the null prevSeq stands the table's
@@ -150,6 +192,7 @@ function useTableStream(ctx: TableStreamContext): void {
         lastSeenSeq = snapshot.page.asOfSeq;
         seenSeqs.clear();
         applySnapshot(snapshot, true);
+        loadedIdentityRef.current = { bridge, tableId };
         // The subscription opens only AFTER the snapshot resolves (the
         // bootstrap's stand).
         handle = bridge.subscribeTable(
@@ -231,67 +274,10 @@ function useTableStream(ctx: TableStreamContext): void {
       loadTokenRef.current++;
       if (handle !== null) handle.unsubscribe();
     };
-    // The filter by its serialized key (the store re-renders with a fresh
-    // object reference only when the block's JSON changed).
-  }, [bridge, tableId, filterKey, loadVersion]);
+    // The filter / the sort by their serialized keys (the store re-renders
+    // with a fresh object reference only when the block's JSON changed).
+  }, [bridge, tableId, filterKey, sortKey, loadVersion]);
 }
 
-interface LoadMoreContext {
-  bridge: DatabaseBridge;
-  tableId: string;
-  nextCursor: string | null;
-  loadTokenRef: RefCell<number>;
-  pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
-  revisionsRef: RefCell<Map<string, string>>;
-  setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
-  setNextCursor: (cursor: string | null) => void;
-  noteError: (operationError: unknown) => void;
-  refresh: () => void;
-}
-
-/** The next page's continuation (the `nextCursor`'s stand over the
- *  cursor's snapshot boundary). */
-function createLoadMore(ctx: LoadMoreContext): () => Promise<void> {
-  const { bridge, tableId, nextCursor, loadTokenRef, pageRef, revisionsRef, setRows, setNextCursor } = ctx;
-  const { noteError, refresh } = ctx;
-  return async () => {
-    if (nextCursor === null) return;
-    // The token at the call's time: a fresh snapshot (the event refetch,
-    // the retry, the rebaseline) bumps it, so the stale page stands no
-    // state over the fresh one's rows + cursor.
-    const token = loadTokenRef.current;
-    const { asOfSeq, fingerprint } = pageRef.current;
-    try {
-      const page = await bridge.queryNextPage(tableId, {
-        cursor: nextCursor,
-        asOfSeq,
-        queryFingerprint: fingerprint,
-      });
-      if (token !== loadTokenRef.current) return; // a newer snapshot stands the rows + cursor
-      pageRef.current = { asOfSeq: page.asOfSeq, fingerprint: page.queryFingerprint };
-      // The appended rows' revisions stand the CAS (the same stand as the
-      // snapshot's page).
-      for (const row of page.rows) revisionsRef.current.set(row.id, row.revision);
-      setRows((rows) => {
-        const known = new Set(rows.map((row) => row.rowId));
-        const appended = page.rows
-          .filter((row) => !known.has(row.id))
-          .map((row) => ({ rowId: row.id, cells: { ...row.cells } }));
-        return [...rows, ...appended];
-      });
-      setNextCursor(page.nextCursor);
-    } catch (operationError) {
-      if (token !== loadTokenRef.current) return; // a stale failure stands no error
-      // The cursor's snapshot boundary advanced: the stand is the fresh
-      // page (the re-snapshot), not the error.
-      if (isBridgeError(operationError) && operationError.code === "cursor_expired") {
-        refresh();
-        return;
-      }
-      noteError(operationError);
-    }
-  };
-}
-
-export { applySnapshotState, createLoadMore, useTableStream };
-export type { LoadMoreContext, TableStreamContext, TableStreamState };
+export { applySnapshotState, useTableStream };
+export type { TableStreamContext, TableStreamState };

@@ -4,7 +4,7 @@ import type { BlockId, Doc } from "docblocks-core";
 
 import type { BlobStore } from "../../blob-store";
 import type { BlockRendererMap } from "../../blocks";
-import type { DatabaseBridge } from "../../database";
+import type { DatabaseBridge, DatabaseTableSection } from "../../database";
 import type { EditorStore } from "../../state";
 import type { AttributeTypePicker, RenderAttribute } from "./attributes";
 import type { MentionInteractions, MentionProvider } from "./mentions";
@@ -36,6 +36,10 @@ interface EditorContextValue {
    *  undefined when none was supplied — the external-form database blocks
    *  render the disconnected placeholder. */
   databaseBridge: DatabaseBridge | undefined;
+  /** The consumer's per-table section settings (the `databaseTableSection`
+   *  prop): the table-level values the grid reads as the block's fallback;
+   *  null when none was supplied. */
+  databaseTableSection: DatabaseTableSection | null;
   /** The sync-embed master-doc resolver; null when none was supplied. */
   syncEmbedResolver: SyncEmbedResolver | null;
   /** The consumer's PDF first-page preview renderer; null when none was supplied (the native iframe stands). */
@@ -70,6 +74,8 @@ interface EditorContextValue {
   accessLevel: AccessLevel;
   /** The effective document mode (resolved: a viewer stands "published" over any stand; a nested provider without its own `mode` inherits the enclosing one). */
   mode: EditorMode;
+  /** The published stand's selection policy (`publishedCopyable`): true makes the published snapshot's page text selectable and copyable — the `view` mode's parity; false (the default) keeps the reader's selection off. The canvas world keeps the no-select stand either way. */
+  publishedCopyable: boolean;
   /** True over the non-edit modes ("view" / "published"): every editing surface gates off (the read-only stand). */
   viewMode: boolean;
   /** The presence identity + cipher (the provider's `presence` prop); null when none was supplied (the legacy's anonymous stand). */
