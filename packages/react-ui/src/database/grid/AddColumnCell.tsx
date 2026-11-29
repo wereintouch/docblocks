@@ -19,9 +19,13 @@ function AddColumnCell({ gridColumn, readOnly, form, OptionsEditor }: AddColumnC
   return (
     <div
       data-slot="docblocks/database-add-column"
+      // The trailing rail stands pinned to the scroller's right edge over
+      // the header's own tint (the opaque `--docblocks-database-header-bg`
+      // stands the header's translucent fill over the card).
       className="
-        relative row-start-1 flex items-center justify-center rounded-tr-(--docblocks-radius)
+        sticky right-0 z-10 row-start-1 flex items-center justify-center rounded-tr-(--docblocks-radius)
         border-b-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)
+        bg-(--docblocks-database-header-bg)
       "
       style={{ gridColumn }}
     >

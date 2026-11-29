@@ -199,6 +199,36 @@ describe("the grid's cells (the type editors)", () => {
     expect(grid!.className).toContain("scrollbar-color:var(--border)_transparent");
     expect(grid!.className).toContain("overflow-auto");
   });
+  it("the columns stand the fixed default track (the content width = the sum — never the container's stretch)", async () => {
+    const { db } = await renderGrid();
+    const table = document.querySelector<HTMLElement>("[data-slot='docblocks/database-table']")!;
+    const columns = (document.querySelectorAll("[data-slot='docblocks/database-header-cell']") ?? []).length;
+    // The fixed default track per visible column + the trailing row-menu
+    // rail (2.5rem).
+    expect(table.style.gridTemplateColumns).toBe(`${Array(columns).fill("160px").join(" ")} 2.5rem`);
+    // The grid's content width is the tracks' sum: it never stretches to
+    // the container (a wider table stands the ScrollArea's horizontal
+    // scroll instead).
+    expect(table.className).toContain("w-max");
+    expect(table.className).not.toContain("w-full");
+    // The trailing rails (the rows' menu / the header's add-column) stand
+    // pinned to the scroller's right edge.
+    const rowMenu = document.querySelector<HTMLElement>("[data-slot='docblocks/database-row-menu']")!;
+    expect(rowMenu.className).toContain("sticky");
+    expect(rowMenu.className).toContain("right-0");
+    const addColumn = document.querySelector<HTMLElement>("[data-slot='docblocks/database-add-column']")!;
+    expect(addColumn.className).toContain("sticky");
+    expect(addColumn.className).toContain("right-0");
+    // The committed widths win over the default track.
+    void db;
+  });
+  it("the committed widths stand the tracks (the default applies only without them)", async () => {
+    await renderGrid({ columnWidths: [200, 90] });
+    const table = document.querySelector<HTMLElement>("[data-slot='docblocks/database-table']")!;
+    // The first two tracks stand the committed widths; the rest stand the
+    // fixed default.
+    expect(table.style.gridTemplateColumns).toBe("200px 90px 160px 160px 2.5rem");
+  });
   it("the header's right-edge seam resizes the column (the columnWidths attr; the no-op drag stands none)", async () => {
     const { doc, db } = await renderGrid();
     const dbAttrs = () => (doc.getBlock(db) as DatabaseBlock | null)?.attrs ?? {};
@@ -209,20 +239,19 @@ describe("the grid's cells (the type editors)", () => {
     // The drag past the threshold: the live preview is view state (the doc
     // stands until the release), the release commits the widths (one
     // updateBlock). The jsdom rects stand zero: the start width is the
-    // default, the delta stands the new width, the untouched columns stand
-    // the default. The preview locks every column over its rendered width
-    // (no 1fr over the session — the flexible columns' stand no live
-    // shrink).
+    // fixed default track (160), the delta stands the new width, the
+    // untouched columns stand the default. The preview locks every column
+    // over its rendered width (no flexible track over the session).
     fireEvent.pointerDown(seam()!, { clientX: 100, clientY: 5 });
     fireEvent.pointerMove(seam()!, { clientX: 160, clientY: 5 });
     expect(dbAttrs().columnWidths).toBeUndefined();
     const table = document.querySelector<HTMLElement>("[data-slot='docblocks/database-table']");
-    expect(table!.style.gridTemplateColumns).toContain("172px");
-    expect(table!.style.gridTemplateColumns).not.toContain("1fr");
+    expect(table!.style.gridTemplateColumns).toContain("220px");
+    expect(table!.style.gridTemplateColumns).toBe("220px 160px 160px 160px 2.5rem");
     fireEvent.pointerUp(seam()!, { clientX: 160, clientY: 5 });
     await settleGrid();
-    expect(dbAttrs().columnWidths).toEqual([172, 112, 112, 112]);
-    expect(table!.style.gridTemplateColumns).toContain("172px");
+    expect(dbAttrs().columnWidths).toEqual([220, 160, 160, 160]);
+    expect(table!.style.gridTemplateColumns).toContain("220px");
 
     // A 0 px drag stands a no-op (the attr stands no write).
     fireEvent.pointerDown(document.querySelector("[data-slot='docblocks/database-col-resize'][data-index='1']")!, {
@@ -238,6 +267,6 @@ describe("the grid's cells (the type editors)", () => {
       clientY: 5,
     });
     await settleGrid();
-    expect(dbAttrs().columnWidths).toEqual([172, 112, 112, 112]);
+    expect(dbAttrs().columnWidths).toEqual([220, 160, 160, 160]);
   });
 });

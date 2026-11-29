@@ -620,6 +620,16 @@ and reorders them by dragging their grips or pressing ArrowUp/ArrowDown on a
 focused grip. Header drag and the popover share one full column order, and
 visible column widths follow the moved column.
 
+Column widths are fixed: a column without a committed width stands the
+160 px default track (never a share of the container), and the table's
+content width is the sum of its tracks. A table wider than its container
+scrolls horizontally (the header and the rows share the grid's tracks, so
+they scroll together); a narrower table keeps its tracks and never stretches
+to fill the container. Dragging a column's right edge commits the visible
+widths as the block's `columnWidths` view attr (the standalone's view patch).
+The trailing rail — the rows' menu and the header's add-column cell — stays
+pinned at the scroller's right edge, with the columns scrolling under it.
+
 The header row's **height** is adjustable: dragging the lower edge of the
 header row (the full-width strip over its bottom border) sets the height of
 every header cell at once, with the live preview and one commit on the

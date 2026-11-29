@@ -154,8 +154,8 @@ function GridRows({
               data-filter-pending={row.rowId === pendingRowId ? "true" : undefined}
               className={cn(
                 `
-                  flex w-10 items-center justify-center border-l-(length:--docblocks-table-border-width)
-                  border-(--docblocks-table-border-color)
+                  sticky right-0 z-10 flex w-10 items-center justify-center
+                  border-l-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) bg-card
                 `,
                 row.rowId !== lastRowId && "border-b-(length:--docblocks-table-border-width)",
                 row.rowId === lastRowId && "rounded-br-(--docblocks-radius)"

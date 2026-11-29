@@ -19,7 +19,7 @@ import { AddColumnCell } from "./AddColumnCell";
 import { GridRows } from "./GridRows";
 import { HeaderCell } from "./HeaderCell";
 import { HeaderResizeHandle } from "./HeaderResizeHandle";
-import { GRID_CHROME_FRAME } from "./constants";
+import { DEFAULT_DATABASE_COLUMN_WIDTH_PX, GRID_CHROME_FRAME } from "./constants";
 import type { useColumnForm } from "./use-column-form";
 import { useGridColumnDrag } from "./use-grid-column-drag";
 import { useGridHeaderResize } from "./use-grid-header-resize";
@@ -188,7 +188,10 @@ function GridTable({
       // The grid's pointer model stands the cell / column selection —
       // the native text selection over the drag is suppressed (the
       // editable inputs stand the explicit `select-text`).
-      className={cn(GRID_CHROME_FRAME, "grid w-full overflow-hidden outline-none select-none")}
+      // The content width = the sum of the tracks: a wider table stands the
+      // ScrollArea's horizontal scroll, a narrower one never stretches to
+      // the container.
+      className={cn(GRID_CHROME_FRAME, "grid w-max outline-none select-none")}
       onKeyDown={onTableKeyDown}
       onPaste={onTablePaste}
       onContextMenu={onTableContextMenu}
@@ -204,12 +207,11 @@ function GridTable({
         gridAutoRows: "var(--docblocks-database-row-height)",
         gridTemplateColumns: `${columns
           .map((_, index) => {
-            // The session's locked width (every column — the flexible
-            // ones' live shrink is kept off) over the committed / the
-            // flexible track.
+            // The session's locked width over the committed / the fixed
+            // default track.
             const preview = resizePreview !== null ? resizePreview.widths[index] : undefined;
-            const width = preview ?? columnWidths?.[index];
-            return width !== undefined ? `${width}px` : "minmax(7rem, 1fr)";
+            const width = preview ?? columnWidths?.[index] ?? DEFAULT_DATABASE_COLUMN_WIDTH_PX;
+            return `${width}px`;
           })
           .join(" ")} 2.5rem`,
       }}

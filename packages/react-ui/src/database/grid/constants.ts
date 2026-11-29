@@ -30,9 +30,11 @@ const DRAG_START_THRESHOLD_PX = 4;
 // double press's dblclick stand over one gesture (the browser's
 // double-click window), not two toggles.
 const CHECKBOX_TOGGLE_GUARD_MS = 600;
-// The column widths (px): the fluid track's default (7rem — the grid's
-// `minmax(7rem, 1fr)`) and the resize floor (like the table block's seam).
-const DEFAULT_DATABASE_COLUMN_WIDTH_PX = 112;
+// The column widths (px): the fixed default track of a column without the
+// committed width (the sum of the tracks defines the grid's content width —
+// a wider table scrolls horizontally, a narrower one never stretches) and
+// the resize's unmeasured fallback.
+const DEFAULT_DATABASE_COLUMN_WIDTH_PX = 160;
 const MIN_DATABASE_COLUMN_WIDTH_PX = 50;
 // The header row's height (px): the resize clamp's floor when the auto
 // height stands unmeasured (the header's one-line stand) and the drag's
