@@ -32,6 +32,7 @@ import type {
   BridgeErrorCode,
   BridgeTableDescription,
   DatabaseBridge,
+  FilterInput,
   ProtocolCapability,
   SortInput,
   TableDescription,
@@ -47,6 +48,8 @@ import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
 import { applySnapshotState, useTableStream } from "./use-table-stream";
 import { errorCodeOf } from "./utils";
+import { viewOverSchema } from "./view-over-schema";
+import type { BlockView } from "./view-over-schema";
 
 /**
  * The external-form data provider for one `tableId` (per block
@@ -70,6 +73,9 @@ function useDatabaseTable(
   const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
   const [loadVersion, setLoadVersion] = useState(0);
+  // The stale view's normalized stand (a column deleted outside the grid):
+  // the grid renders / edits over it and the caller repairs the doc attrs.
+  const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -102,12 +108,15 @@ function useDatabaseTable(
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
   const sortKey = sort === undefined ? "" : JSON.stringify(sort);
-  // The wire's sort input (the block's `columnId` keys map to the
-  // contract's `fieldId`).
-  const wireSort: SortInput | undefined =
-    sort === undefined || sort.length === 0
-      ? undefined
-      : sort.map((key) => ({ fieldId: key.columnId, direction: key.direction }));
+  // The wire query of a view (the block's `columnId` keys map to the
+  // contract's `fieldId`; an empty sort stands the physical order).
+  const wireQuery = (view: BlockView): { filter?: FilterInput; sort?: SortInput } => ({
+    filter: view.filter,
+    sort:
+      view.sort === undefined || view.sort.length === 0
+        ? undefined
+        : view.sort.map((key) => ({ fieldId: key.columnId, direction: key.direction })),
+  });
 
   /** The operation's error message: the unknown rejection stands the
    *  transport-level stand (the safe recovery is the same-operationId's
@@ -141,13 +150,15 @@ function useDatabaseTable(
     setError,
     setErrorCode,
     setPhase,
+    setNormalizedView,
   };
 
   useTableStream({
     bridge,
     tableId,
     filter,
-    sort: wireSort,
+    sort,
+    wireQuery,
     filterKey,
     sortKey,
     loadVersion,
@@ -164,7 +175,10 @@ function useDatabaseTable(
       void (async () => {
         const token = ++loadTokenRef.current;
         try {
-          const snapshot = await bridge.snapshotTable(tableId, { filter, sort: wireSort });
+          const snapshot = await bridge.snapshotTable(
+            tableId,
+            wireQuery(viewOverSchema({ filter, sort }, descriptionRef.current?.columns))
+          );
           if (token !== loadTokenRef.current || !sameIdentity()) return;
           applySnapshotState(streamState, snapshot);
           onApplied?.(snapshot);
@@ -285,6 +299,7 @@ function useDatabaseTable(
     canRedo: history.canRedo,
     errorCode,
     capabilities,
+    normalizedView,
   };
 }
 

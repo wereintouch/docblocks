@@ -566,7 +566,11 @@ retries:
   `name-taken` code in the closed vocabulary).
 - schema: `createColumn`, `updateColumn`, `renameColumn` (the `name` key
   of `updateColumn`), `deleteColumn`, `restoreDeletedColumn` (the
-  soft-delete posture). An enum column's create carries the initial options
+  soft-delete posture). A column patch carries the column's revision as
+  `ctx.expectedRevision` (the CAS): a concurrent writer's change rejects
+  the stale patch with `conflict`, and the client re-reads the schema and
+  retries once over the fresh revision instead of silently overwriting
+  state it never saw. An enum column's create carries the initial options
   (`enumOptions`): the consumer creates the hidden dictionary (and, where it
   keeps one, the `many` junction) inside the one operation and returns the
   ids in the created column's `reference` — `tableId` (the dictionary),
@@ -694,6 +698,15 @@ back), so the delete's refetch — and every client over the doc sync — never
 sends the deleted column to the consumer. The rendered filter / sort also
 derive over the live schema, so a stale view's residue (a column deleted
 outside the grid) is never displayed or sent.
+
+A stale view heals on load too: a column deleted outside the grid (the
+consumer's own admin tools / another bridge client) leaves the block's
+filter / sort over an unknown column — the first read rejects, the client
+reads the schema, drops the columns the schema no longer has (the filter's
+conditions and the groups left empty, the sort keys), retries the read, and
+writes the normalized view back to the block (one repair write). The
+filter / sort the user sees follow the live schema, so an invalid column is
+never displayed nor sent.
 
 The toolbar's **Sort** control edits an ordered list of sort keys: each key
 stands a column picker, the ascending / descending toggle, and the remove.

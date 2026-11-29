@@ -12,7 +12,7 @@ import { BridgeError } from "docblocks-react-ui";
 import { createEnumCatalog } from "./bridge-enum-catalog";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
-import { nextRevision } from "./rows";
+import { assertCas, nextRevision } from "./rows";
 import { reindexColumns, validateColumnSpec } from "./schema";
 import { clone, deepEqual } from "./utils";
 
@@ -121,6 +121,17 @@ async function updateColumn(
     // / the position only and missed the numberDisplay / the operators
     // / the reference's contract), and the invalid spec stands no
     // partial apply (the patch's all-or-nothing stand).
+    // The CAS stand: the stale expectedRevision (a concurrent rename /
+    // patch) rejects with `conflict` — the client retries over the fresh
+    // read instead of silently overwriting.
+    assertCas(
+      column.revision,
+      ctx.expectedRevision,
+      (code, message) => {
+        throw new BridgeError(code, message);
+      },
+      `the column "${columnId}"`
+    );
     const spec: Record<string, unknown> = { ...column };
     for (const [key, value] of Object.entries(patch)) {
       if (value === undefined || key === "id" || key === "revision") continue;

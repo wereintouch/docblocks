@@ -6,7 +6,7 @@
  * client over the doc sync) never sends the unknown column. A failed
  * delete rolls the prune back.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
@@ -21,6 +21,12 @@ interface UseColumnViewOptions extends GridViewAttrs {
   schemaColumns: BridgeColumn[] | undefined;
   onViewChange: (patch: Record<string, unknown>) => void;
   deleteColumn: (columnId: string) => Promise<void>;
+  /** The bootstrap's normalized view (a column deleted outside the grid):
+   *  the block's attrs heal over it. */
+  normalizedView?: {
+    filter?: DatabaseFilterPayload;
+    sort?: DatabaseSortKey[];
+  };
 }
 
 interface ColumnView {
@@ -39,6 +45,7 @@ function useColumnView({
   schemaColumns,
   onViewChange,
   deleteColumn,
+  normalizedView,
 }: UseColumnViewOptions): ColumnView {
   // The schema stands unknown on the first render — the raw attrs stand.
   const effectiveFilter = useMemo(
@@ -49,6 +56,17 @@ function useColumnView({
     () => (schemaColumns === undefined ? sort : sortOverColumns(sort, schemaColumns)),
     [sort, schemaColumns]
   );
+
+  // The stale view's repair: the bootstrap normalized the view over the
+  // fresh schema (a column deleted outside the grid) — the attrs heal in
+  // one doc write, so the invalid columns never reach the consumer again.
+  useEffect(() => {
+    if (normalizedView === undefined) return;
+    onViewChange({
+      filter: normalizedView.filter ?? { logic: "and", conditions: [] },
+      sort: normalizedView.sort ?? [],
+    });
+  }, [normalizedView, onViewChange]);
 
   const removeColumn = (columnId: string) => {
     const attrs: GridViewAttrs = { filter, sort, columnOrder, hiddenColumns, columnWidths };

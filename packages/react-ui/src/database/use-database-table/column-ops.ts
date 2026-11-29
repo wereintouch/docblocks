@@ -6,8 +6,8 @@
  * capabilities (without `columnRestore` the `deleteColumn` destroys the
  * column's data: the removal is NOT undoable and never enters the stack).
  */
-import { toBridgeError } from "../bridge";
-import type { BridgeColumn, Column, EnumOptionInput } from "../bridge";
+import { isBridgeError, toBridgeError } from "../bridge";
+import type { BridgeColumn, Column, EnumOptionInput, MutationContext } from "../bridge";
 import { columnPatchOf, columnSpecOf } from "./column-spec";
 import type { ColumnOpsContext } from "./models";
 import { newMutationContext } from "./utils";
@@ -28,6 +28,37 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
   // history's own identity).
   const noteError = (operationError: unknown) => {
     if (sameIdentity()) ctx.noteError(operationError);
+  };
+
+  /** The column's live revision (the patch's CAS stand — the stale patch
+   *  rejects with `conflict` instead of silently overwriting). */
+  const revisionOf = (columnId: string): string | undefined =>
+    descriptionRef.current?.columns.find((column) => column.id === columnId)?.revision;
+
+  /** The patch's write context (the CAS over the live revision; the absent
+   *  revision stands the LWW default). */
+  const patchContext = (columnId: string): MutationContext => {
+    const context = newMutationContext();
+    const revision = revisionOf(columnId);
+    return revision === undefined ? context : { ...context, expectedRevision: revision };
+  };
+
+  /** The patch's write over the CAS: a concurrent writer's `conflict`
+   *  stands the fresh schema read + one retry over the new revision (the
+   *  user's patch lands on top of the concurrent state, never silently
+   *  overwriting it unseen). */
+  const updateColumnWithCas = async (
+    columnId: string,
+    patch: Partial<Omit<Column, "id" | "revision">>
+  ): Promise<void> => {
+    try {
+      await bridge.updateColumn(tableId, columnId, patch, patchContext(columnId));
+      return;
+    } catch (operationError) {
+      if (!isBridgeError(operationError) || operationError.code !== "conflict") throw operationError;
+    }
+    descriptionRef.current = await bridge.describeTable(tableId);
+    await bridge.updateColumn(tableId, columnId, patch, patchContext(columnId));
   };
 
   const addColumn = async (
@@ -102,12 +133,13 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
       ...(current.numberDisplay !== undefined ? { numberDisplay: { ...current.numberDisplay } } : {}),
     };
     try {
-      await bridge.updateColumn(tableId, columnId, wirePatch, newMutationContext());
+      await updateColumnWithCas(columnId, wirePatch);
       pushUndo(
         {
           label: `update column ${columnId}`,
           forward: async () => {
-            await bridge.updateColumn(tableId, columnId, wirePatch, newMutationContext());
+            // The CAS stands the live revision (the previous write bumped it).
+            await updateColumnWithCas(columnId, wirePatch);
           },
           inverse: async () => {
             const restore: Partial<Omit<Column, "id" | "revision">> = {};
@@ -115,7 +147,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
               const value = previous[key];
               if (value !== undefined) (restore as Record<string, unknown>)[key] = value;
             }
-            await bridge.updateColumn(tableId, columnId, restore, newMutationContext());
+            await updateColumnWithCas(columnId, restore);
           },
         },
         bridge,
@@ -159,15 +191,15 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     const current = descriptionRef.current?.columns.find((entry) => entry.id === columnId);
     if (current === undefined || current.name === name) return;
     try {
-      await bridge.updateColumn(tableId, columnId, { name }, newMutationContext());
+      await updateColumnWithCas(columnId, { name });
       pushUndo(
         {
           label: `rename column ${columnId}`,
           forward: async () => {
-            await bridge.updateColumn(tableId, columnId, { name }, newMutationContext());
+            await updateColumnWithCas(columnId, { name });
           },
           inverse: async () => {
-            await bridge.updateColumn(tableId, columnId, { name: current.name }, newMutationContext());
+            await updateColumnWithCas(columnId, { name: current.name });
           },
         },
         bridge,

@@ -8,6 +8,8 @@
  */
 import type { Dispatch, SetStateAction } from "react";
 
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+
 import type {
   BridgeColumn,
   BridgeErrorCode,
@@ -112,6 +114,14 @@ interface UseDatabaseTable {
   redo(): Promise<void>;
   canUndo: boolean;
   canRedo: boolean;
+  /** The stale view's normalized stand (a column deleted outside the grid /
+   *  a changed operator catalog): the grid renders and edits over it, and
+   *  the caller repairs the document's view attrs over it (`undefined` = no
+   *  repair stands). */
+  normalizedView?: {
+    filter?: DatabaseFilterPayload;
+    sort?: DatabaseSortKey[];
+  };
 }
 
 export type {

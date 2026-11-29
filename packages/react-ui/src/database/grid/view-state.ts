@@ -7,10 +7,14 @@
  */
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import type { BridgeColumn } from "../bridge";
+/** The schema's id-bearing column stand (the grid's `BridgeColumn` / the
+ *  wire `Column` both fit). */
+interface ColumnId {
+  id: string;
+}
 
 /** The column ids the view accepts (the live schema). */
-function knownColumnIds(columns: BridgeColumn[]): Set<string> {
+function knownColumnIds(columns: ReadonlyArray<ColumnId>): Set<string> {
   return new Set(columns.map((column) => column.id));
 }
 
@@ -36,7 +40,7 @@ function normalizeFilter(filter: DatabaseFilterPayload, known: Set<string>): Dat
 /** The filter attr's normalized stand (undefined = no filter). */
 function filterOverColumns(
   filter: DatabaseFilterPayload | undefined,
-  columns: BridgeColumn[]
+  columns: ReadonlyArray<ColumnId>
 ): DatabaseFilterPayload | undefined {
   if (filter === undefined) return undefined;
   return normalizeFilter(filter, knownColumnIds(columns)) ?? undefined;
@@ -44,7 +48,10 @@ function filterOverColumns(
 
 /** The sort attr's normalized stand (the unknown columns' keys drop;
  *  undefined / empty = the physical order). */
-function sortOverColumns(sort: DatabaseSortKey[] | undefined, columns: BridgeColumn[]): DatabaseSortKey[] | undefined {
+function sortOverColumns(
+  sort: DatabaseSortKey[] | undefined,
+  columns: ReadonlyArray<ColumnId>
+): DatabaseSortKey[] | undefined {
   if (sort === undefined) return undefined;
   const known = knownColumnIds(columns);
   const keys = sort.filter((key) => known.has(key.columnId));
@@ -68,7 +75,11 @@ interface GridViewAttrs {
  * empty stands the canonical empty payload (the `and` logic matches
  * everything).
  */
-function pruneColumnFromView(attrs: GridViewAttrs, columnId: string, columns: BridgeColumn[]): Partial<GridViewAttrs> {
+function pruneColumnFromView(
+  attrs: GridViewAttrs,
+  columnId: string,
+  columns: ReadonlyArray<ColumnId>
+): Partial<GridViewAttrs> {
   const patch: Partial<GridViewAttrs> = {};
   const remaining = columns.filter((column) => column.id !== columnId);
   if (attrs.filter !== undefined) {
@@ -94,4 +105,4 @@ function pruneColumnFromView(attrs: GridViewAttrs, columnId: string, columns: Br
 }
 
 export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns };
-export type { GridViewAttrs };
+export type { ColumnId, GridViewAttrs };

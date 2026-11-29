@@ -61,4 +61,35 @@ describe("the schema — the column lifecycle", () => {
     const description = await bridge.describeTable(system.result.id);
     expect(description.table.system).toBe(true);
   });
+
+  it("stands the column patch's CAS (a stale expectedRevision rejects with conflict)", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId } = await seedTable(bridge);
+    const added = await bridge.createColumn(
+      tableId,
+      { column: { name: "Note", type: "text", position: 2, nullable: true } },
+      ctx()
+    );
+    const columnId = added.result.id;
+    const current = added.result.revision;
+    // The live revision stands the write.
+    const updated = await bridge.updateColumn(
+      tableId,
+      columnId,
+      { name: "Notes" },
+      {
+        ...ctx(),
+        expectedRevision: current,
+      }
+    );
+    expect(updated.result.name).toBe("Notes");
+    expect(updated.result.revision).not.toBe(current);
+    // The stale revision stands the conflict (no silent overwrite).
+    await expect(
+      bridge.updateColumn(tableId, columnId, { name: "Stale" }, { ...ctx(), expectedRevision: current })
+    ).rejects.toSatisfy((error: unknown) => (error as { code?: string }).code === "conflict");
+    // The column stands the last committed name.
+    const description = await bridge.describeTable(tableId);
+    expect(description.columns.find((column) => column.id === columnId)?.name).toBe("Notes");
+  });
 });

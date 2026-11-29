@@ -142,6 +142,7 @@ function GridBody({
     schemaColumns: data.table?.columns,
     onViewChange,
     deleteColumn: (columnId) => data.deleteColumn(columnId),
+    normalizedView: data.normalizedView,
   });
 
   const resolvedHeaderHeight = resolveDatabaseHeaderHeight(headerHeight, sectionHeaderHeight);

@@ -11,12 +11,13 @@
 import { useEffect, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
-import type { DatabaseFilterPayload } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
   DatabaseBridge,
+  FilterInput,
   ProtocolCapability,
   SortInput,
   SubscriptionHandle,
@@ -24,9 +25,12 @@ import type {
   TableSnapshot,
 } from "../bridge";
 import { validateProtocolDescriptor } from "../bridge";
+import { bootstrapSnapshotOf } from "./bootstrap-snapshot";
 import { SEQ_DEDUP_WINDOW } from "./constants";
 import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
 import { descriptionToGrid, isFatalTableError, rowOfWire } from "./utils";
+import { viewOverSchema } from "./view-over-schema";
+import type { BlockView } from "./view-over-schema";
 
 interface TableStreamState {
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
@@ -43,6 +47,9 @@ interface TableStreamState {
   setError: (error: string | null) => void;
   setErrorCode: (code: BridgeErrorCode | null) => void;
   setPhase: (phase: DatabaseTablePhase) => void;
+  /** The stale view's normalized stand (the caller repairs the document's
+   *  view attrs over it; `undefined` clears the report). */
+  setNormalizedView: (view: BlockView | undefined) => void;
 }
 
 /** The snapshot state's apply (`clearError` = the full-load stand). */
@@ -76,9 +83,11 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
 interface TableStreamContext {
   bridge: DatabaseBridge;
   tableId: string;
+  /** The block's view (the fallback's normalization source). */
   filter?: DatabaseFilterPayload;
-  /** The wire's sort input (the block's sort view state). */
-  sort?: SortInput;
+  sort?: DatabaseSortKey[];
+  /** The wire query of a normalized view. */
+  wireQuery: (view: BlockView) => { filter?: FilterInput; sort?: SortInput };
   filterKey: string;
   /** The sort's serialized key (the effect's identity). */
   sortKey: string;
@@ -89,8 +98,11 @@ interface TableStreamContext {
 
 /** The bootstrap + the live subscription over the stream's chain. */
 function useTableStream(ctx: TableStreamContext): void {
-  const { bridge, tableId, filter, sort, filterKey, sortKey, loadVersion, state, noteError } = ctx;
+  const { bridge, tableId, filter, sort, wireQuery, filterKey, sortKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef } = state;
+  // The view over the last known schema (the bootstrap's repair updates the
+  // schema before the retry; the refetches normalize against it).
+  const currentView = (): BlockView => viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns);
   // Only an identity change replaces the ready surface with the loading
   // card. A filter/rebaseline keeps the current rows until its snapshot arrives.
   const loadedIdentityRef = useRef<{ bridge: DatabaseBridge; tableId: string } | null>(null);
@@ -134,7 +146,7 @@ function useTableStream(ctx: TableStreamContext): void {
       // the live subscription is NOT re-opened over it.
       const token = ++loadTokenRef.current;
       try {
-        const snapshot = await bridge.snapshotTable(tableId, { filter, sort });
+        const snapshot = await bridge.snapshotTable(tableId, wireQuery(currentView()));
         if (disposed || token !== loadTokenRef.current) return;
         applySnapshot(snapshot);
       } catch (refetchError) {
@@ -160,7 +172,19 @@ function useTableStream(ctx: TableStreamContext): void {
         // `protocol_mismatch` — the silent downgrade is not a stand.
         validateProtocolDescriptor(descriptor);
         state.setCapabilities(descriptor.capabilities);
-        const snapshot = await bridge.snapshotTable(tableId, { filter, sort });
+        // The stale view's repair resets over the fresh bootstrap (the
+        // caller's doc write echoes as the clean props).
+        state.setNormalizedView(undefined);
+        const snapshot = await bootstrapSnapshotOf({
+          bridge,
+          tableId,
+          filter,
+          sort,
+          wireQuery,
+          currentView,
+          descriptionRef: state.descriptionRef,
+          setNormalizedView: state.setNormalizedView,
+        });
         if (disposed || token !== loadTokenRef.current) return;
         // The chain's first link: the snapshot's `R` (the first replayed
         // envelope must chain to it; the null prevSeq stands the table's
