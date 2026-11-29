@@ -22,12 +22,6 @@ import { ENUM_OPTION_COLOR_COLUMN, isBridgeError } from "../bridge";
 import type { BridgeColumn } from "../bridge";
 import type { Column, DatabaseBridge, RowWire, SubscriptionHandle } from "../bridge";
 
-/** The page size the ref table loads (the dict options / the picker's
- *  rows): the cursor's continuation runs over every page (the catalog
- *  stands complete — the truncated option list / the picker's rows are
- *  not a stand). */
-const REF_PAGE_SIZE = 200;
-
 /** The cursor's continuation's retry bound (the `cursor_expired` over
  *  the concurrent commit stands the fresh snapshot; the bound stands the
  *  churn's livelock — over it the partial page set stands the lenient
@@ -51,7 +45,7 @@ interface FullPages {
 async function loadFullPages(bridge: DatabaseBridge, tableId: string): Promise<FullPages> {
   let partial: FullPages = { rows: [], asOfSeq: 0, columns: [] };
   for (let attempt = 0; attempt < REF_LOAD_ATTEMPTS; attempt += 1) {
-    const snapshot = await bridge.snapshotTable(tableId, { limit: REF_PAGE_SIZE });
+    const snapshot = await bridge.snapshotTable(tableId, {});
     const rows = [...snapshot.page.rows];
     const columns = snapshot.columns;
     let cursor = snapshot.page.nextCursor;
@@ -218,7 +212,7 @@ function useRefTables(bridge: DatabaseBridge, entries: RefTableEntry[]): RefTabl
         // The snapshot's `R` stands the replay cursor (the snapshot's
         // first page — the full page set's continuation stands no
         // subscription's cursor).
-        const snapshot = await bridge.snapshotTable(tableId, { limit: REF_PAGE_SIZE });
+        const snapshot = await bridge.snapshotTable(tableId, {});
         if (!live) return;
         let handle: SubscriptionHandle | null = null;
         handle = bridge.subscribeTable(

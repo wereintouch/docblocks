@@ -558,7 +558,12 @@ retries:
   limits) — the client negotiates it before any use; a version /
   baseline-capability mismatch stands the `protocol_mismatch`, not a
   silent downgrade
-- catalog: `listTables`, `createTable`, `renameTable`, `describeTable`
+- catalog: `listTables`, `createTable`, `renameTable`, `describeTable`.
+  The table name is a display label, never the identity: the consumer
+  assigns the id and duplicate names are legal — the package derives
+  nothing from a name. A consumer may reject a name by its own policy
+  (a `validation` rejection with its own localized message; there is no
+  `name-taken` code in the closed vocabulary).
 - schema: `createColumn`, `updateColumn`, `renameColumn` (the `name` key
   of `updateColumn`), `deleteColumn`, `restoreDeletedColumn` (the
   soft-delete posture). An enum column's create carries the initial options
@@ -574,7 +579,10 @@ retries:
 - reads: `snapshotTable` (the sole initial load: the schema + the first
   page from one read), `queryNextPage` (the opaque keyset cursor — the
   cursor is signed by the server), `resolveRowDisplay` (the row-link
-  cells' join)
+  cells' join). The page chunk size is the consumer's: the client sends no
+  `limit` (the query's `limit` is optional — absent = the consumer's
+  default page; `limits.maxPageSize` stands its ceiling), and paginates to
+  the tail over the opaque cursor
 - writes: the atomic mixed `batchRows` (the ordered `ops[]` commit as one
   transaction — the insert / update / remove / move / append stand the
   op's kinds), `undeleteRows` (one atomic operation, independent of the

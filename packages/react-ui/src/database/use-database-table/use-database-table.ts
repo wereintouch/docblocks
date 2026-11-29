@@ -39,7 +39,6 @@ import type {
 } from "../bridge";
 import { toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
-import { PAGE_SIZE } from "./constants";
 import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
 import type { ColumnOpsContext, DatabaseTablePhase, DatabaseTableRow, RowOpsContext, UseDatabaseTable } from "./models";
@@ -165,7 +164,7 @@ function useDatabaseTable(
       void (async () => {
         const token = ++loadTokenRef.current;
         try {
-          const snapshot = await bridge.snapshotTable(tableId, { filter, sort: wireSort, limit: PAGE_SIZE });
+          const snapshot = await bridge.snapshotTable(tableId, { filter, sort: wireSort });
           if (token !== loadTokenRef.current || !sameIdentity()) return;
           applySnapshotState(streamState, snapshot);
           onApplied?.(snapshot);

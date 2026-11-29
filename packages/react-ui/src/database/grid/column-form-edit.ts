@@ -40,7 +40,7 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
       // The option's columns stand by their names (the bridge assigns
       // the ids); the cell's keys read the ids. The full page set's
       // stand (the cursor's continuation to the tail): the single
-      // page's limit would truncate the catalog over 200 options (the
+      // page's chunk would truncate the catalog over one page (the
       // diff's delete set over the truncated rows stands the
       // silent-ignored delete of the truncated option).
       // The full page set (the cursor's churn over the retry bound lands

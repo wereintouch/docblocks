@@ -9,6 +9,7 @@ import type { DatabaseFilterPayload } from "docblocks-core";
 import type { BridgeColumn } from "../src/database/bridge";
 import { FilterBuilder } from "../src/database/filter-builder";
 import { refEntryKey } from "../src/database/grid/use-ref-tables";
+import type { RefTableDataMap } from "../src/database/grid/use-ref-tables";
 import { DocblocksI18nProvider } from "../src/i18n";
 
 // The filter's field and value pickers: the popovers over the column's
@@ -176,7 +177,7 @@ describe("the filter's ref value pickers (the enum's options / the row-link's ro
     refTableId: "t-status",
   };
   const ownerCol: BridgeColumn = { id: "owner", name: "Owner", type: "text", refKind: "row", refTableId: "t-people" };
-  const refTableData = {
+  const refTableData: RefTableDataMap = {
     [refEntryKey({ tableId: "t-status" })]: {
       rowIds: ["todo", "done"],
       displays: { todo: "todo", done: "done" },

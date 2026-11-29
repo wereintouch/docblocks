@@ -147,10 +147,15 @@ interface ColumnCreateInput {
 /** The sort input: the ordered sort keys (the null ordering per key). */
 type SortInput = { fieldId: Id; direction: "asc" | "desc"; nulls?: "first" | "last" }[];
 
-/** The page query (the filter + the sort + the page size). */
+/** The page query: the filter + the sort + the optional chunk size. The
+ *  client sends no `limit` — the returned chunk is the consumer's default
+ *  (its `limits.maxPageSize` stands the ceiling); the cursor continues the
+ *  query the snapshot was taken with. */
 interface PageQuery {
   filter?: FilterInput;
   sort?: SortInput;
+  /** The requested chunk size (optional): absent = the consumer's default
+   *  page. */
   limit?: number;
 }
 

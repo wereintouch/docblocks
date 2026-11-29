@@ -24,7 +24,7 @@ import type {
   TableSnapshot,
 } from "../bridge";
 import { validateProtocolDescriptor } from "../bridge";
-import { PAGE_SIZE, SEQ_DEDUP_WINDOW } from "./constants";
+import { SEQ_DEDUP_WINDOW } from "./constants";
 import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
 import { descriptionToGrid, isFatalTableError, rowOfWire } from "./utils";
 
@@ -134,7 +134,7 @@ function useTableStream(ctx: TableStreamContext): void {
       // the live subscription is NOT re-opened over it.
       const token = ++loadTokenRef.current;
       try {
-        const snapshot = await bridge.snapshotTable(tableId, { filter, sort, limit: PAGE_SIZE });
+        const snapshot = await bridge.snapshotTable(tableId, { filter, sort });
         if (disposed || token !== loadTokenRef.current) return;
         applySnapshot(snapshot);
       } catch (refetchError) {
@@ -160,7 +160,7 @@ function useTableStream(ctx: TableStreamContext): void {
         // `protocol_mismatch` — the silent downgrade is not a stand.
         validateProtocolDescriptor(descriptor);
         state.setCapabilities(descriptor.capabilities);
-        const snapshot = await bridge.snapshotTable(tableId, { filter, sort, limit: PAGE_SIZE });
+        const snapshot = await bridge.snapshotTable(tableId, { filter, sort });
         if (disposed || token !== loadTokenRef.current) return;
         // The chain's first link: the snapshot's `R` (the first replayed
         // envelope must chain to it; the null prevSeq stands the table's
