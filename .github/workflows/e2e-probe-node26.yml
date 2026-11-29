@@ -9,6 +9,11 @@
 name: E2E probe (node 26)
 
 on:
+  # The push's trigger over the probe's branch: the workflow's dispatch's
+  # stand requires the default branch, so the probe runs over its own
+  # branch's push (the one-shot's stand).
+  push:
+    branches: [e2e-probe-26]
   workflow_dispatch:
 
 jobs:
