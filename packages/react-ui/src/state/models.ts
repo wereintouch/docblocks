@@ -13,7 +13,9 @@
  * editor, not doc data, no wire; `null` when empty). The internal write
  * functions (called by the EditorProvider subscriptions): applyChange
  * (re-reads the blocks a doc change touched, keeping stable references
- * for the unchanged ones), setPresence (replaces the presence slice),
+ * for the unchanged ones), resync (re-reads the whole snapshot once the
+ * subscription stands — the changes the mount window missed), setPresence
+ * (replaces the presence slice),
  * setSelection (replaces the selection slice), setCollapsed (sets the
  * collapsed state of one list item — view state, no doc command),
  * setCanvasClipboard (replaces the canvas clipboard slice — the copy / the
@@ -166,6 +168,12 @@ interface EditorState {
 interface EditorActions {
   /** Re-reads the blocks a doc change touched, keeping stable references for the unchanged ones. */
   applyChange: (change: Change) => void;
+  /**
+   * Re-reads the doc's whole snapshot into the store (the mount resync) —
+   * the changes committed before the doc subscription existed. An unmoved
+   * doc stands a no-op; every unchanged block keeps its reference.
+   */
+  resync: () => void;
   /** Replaces the presence slice. */
   setPresence: (peers: PresenceState[]) => void;
   /** Sets the local sharing grant. */

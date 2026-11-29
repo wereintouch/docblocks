@@ -2,7 +2,10 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { useState } from "react";
+
 import { createDoc, openDoc } from "docblocks-core";
+import type { Doc } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
 import { EditorProvider } from "../src/editor-provider";
@@ -23,6 +26,20 @@ function serverState() {
   const second = doc.insertBlock("heading", { level: 2 });
   doc.insertText(second, 0, "Existing heading");
   return doc;
+}
+
+/**
+ * Apply the state during the provider's render — the mount window a socket
+ * frame lands in: the store is already seeded from the pre-state doc, the
+ * doc subscription does not exist yet. The consumer's mount effect must
+ * resync over what the subscription now covers.
+ */
+function ApplyDuringRender({ doc, state }: { doc: Doc; state: Uint8Array }) {
+  const [applied] = useState(() => {
+    doc.applyUpdate(state);
+    return true;
+  });
+  return applied ? null : null;
 }
 
 describe("openDoc over the editor", () => {
@@ -62,5 +79,26 @@ describe("openDoc over the editor", () => {
     expect(doc.toJSON()).toEqual({ v: 1, id: "doc-1", title: "", createdAt: "", blocks: {} });
     // The page stands no rows; the editor's own empty stand renders.
     expect(screen.queryByText("existing text")).toBeNull();
+  });
+  it("renders a state committed between the render and the mount subscription", () => {
+    const doc = createDoc({ id: "doc-1", createdAt: CREATED_AT });
+    const first = doc.insertBlock("paragraph");
+    doc.insertText(first, 0, "seeded before mount");
+
+    const arriving = createDoc({ id: "doc-1", createdAt: CREATED_AT });
+    const early = arriving.insertBlock("paragraph");
+    arriving.insertText(early, 0, "arrived in the mount window");
+
+    render(
+      <EditorProvider doc={doc}>
+        <ApplyDuringRender doc={doc} state={arriving.encode()} />
+        <Editor />
+      </EditorProvider>
+    );
+
+    // The store was seeded before the state landed; only the mount resync
+    // brings it in (the change itself is invisible to the subscription).
+    expect(screen.getByText("arrived in the mount window")).toBeDefined();
+    expect(screen.getByText("seeded before mount")).toBeDefined();
   });
 });

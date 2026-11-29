@@ -85,6 +85,11 @@ function EditorProviderStand({
     const view = createSelection(doc);
     selectionRef.current.view = view;
     const unsubscribeDoc = doc.onChange((change) => store.getState().applyChange(change));
+    // The store was seeded in render, this subscription lands after it: a
+    // doc change committed in between reached no listener, so the mount
+    // resyncs over the snapshot it now stands subscribed to (an unchanged
+    // block keeps its reference — the re-render contract).
+    store.getState().resync();
     const unsubscribeSelection = view.onChange((selection) => store.getState().setSelection(selection));
 
     // Initial sync: seed the selection slice from the view's current state.

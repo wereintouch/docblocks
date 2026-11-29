@@ -1,10 +1,23 @@
 import { createStore } from "zustand/vanilla";
 
-import type { BlockId, Doc } from "docblocks-core";
+import type { Block, BlockId, Doc } from "docblocks-core";
 
 import { sequenceContainerOf, subtreeSegmentOf } from "../blocks";
 import type { EditorActions, EditorState, EditorStore } from "./models";
 import { deepEqual, knownBlocks } from "./utils";
+
+/**
+ * Whether a block's chrome fields (every field but the text content) moved.
+ * The content-only change (a figure's text) stands no chrome re-render —
+ * the chrome digest's contract.
+ */
+function chromeFieldsMoved(prev: Block, fresh: Block): boolean {
+  const prevRest = { ...prev } as Record<string, unknown>;
+  const freshRest = { ...fresh } as Record<string, unknown>;
+  delete prevRest.content;
+  delete freshRest.content;
+  return !deepEqual(prevRest, freshRest);
+}
 
 function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
   const { blocks: allBlocks, ...initialMeta } = doc.toJSON();
@@ -61,15 +74,11 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
           blocksChanged = true;
           if (prev === undefined) {
             chromeChanged = true;
-          } else if (fresh !== null) {
+          } else if (chromeFieldsMoved(prev, fresh)) {
             // The content-only change (the content's fields moved, the
             // chrome's stood): the figure's text stands no line / dots /
             // defs re-render (the digest's contract preserved).
-            const prevRest = { ...prev } as Record<string, unknown>;
-            const freshRest = { ...fresh } as Record<string, unknown>;
-            delete prevRest.content;
-            delete freshRest.content;
-            if (!deepEqual(prevRest, freshRest)) chromeChanged = true;
+            chromeChanged = true;
           }
         }
         if (prev !== undefined && fresh !== null && rootChildIds.has(id)) {
@@ -196,6 +205,52 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
     }
   };
 
+  // The mount resync: the store is seeded in render while the doc
+  // subscription lands in the mount effect, so a change committed in
+  // between reaches no `applyChange`. The provider resyncs right after
+  // subscribing: the same per-block diff over the doc's full snapshot, so
+  // an unmoved doc stands a no-op and every unchanged block keeps its
+  // reference (the re-render contract).
+  const resync: EditorActions["resync"] = () => {
+    const state = store.getState();
+    const fresh = knownBlocks(doc.toJSON().blocks);
+    const blocks: Record<BlockId, Block> = {};
+    let blocksChanged = false;
+    let chromeChanged = false;
+    for (const [id, block] of Object.entries(fresh)) {
+      const prev = state.blocks[id];
+      const next = prev !== undefined && deepEqual(prev, block) ? prev : block;
+      blocks[id] = next;
+      if (next === prev) continue;
+      blocksChanged = true;
+      if (prev === undefined || chromeFieldsMoved(prev, next)) chromeChanged = true;
+    }
+    // A vanished block changed the set even when every survivor matched.
+    if (!blocksChanged && Object.keys(state.blocks).length !== Object.keys(blocks).length) {
+      blocksChanged = true;
+      chromeChanged = true;
+    }
+    const patch: Partial<EditorState> = {};
+    if (blocksChanged) patch.blocks = blocks;
+    const reads = blocksChanged ? blocks : state.blocks;
+    if (isDocRoot) {
+      const children = doc.getChildren(entryRootId);
+      if (!deepEqual(state.rootChildren, children)) patch.rootChildren = children;
+    } else {
+      container = sequenceContainerOf(reads, entryRootId);
+      const segment = subtreeSegmentOf(reads, container, entryRootId);
+      if (!deepEqual(state.rootChildren, segment)) patch.rootChildren = segment;
+    }
+    const meta = doc.meta;
+    if (!deepEqual(state.meta, meta)) patch.meta = meta;
+
+    if (patch.blocks === undefined && patch.rootChildren === undefined && patch.meta === undefined) return;
+    patch.changeStamp = state.changeStamp + 1;
+    if (patch.rootChildren !== undefined) patch.seqStamp = state.seqStamp + 1;
+    if (chromeChanged) patch.chromeStamp = state.chromeStamp + 1;
+    store.setState(patch);
+  };
+
   const store = createStore<EditorState & EditorActions>(() => ({
     blocks: initialBlocks,
     rootChildren: initialRootChildren,
@@ -211,6 +266,7 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
     changeStamp: 0,
     chromeStamp: 0,
     applyChange,
+    resync,
     setPresence: (peers) => store.setState({ presence: peers }),
     setSharing: (mode) => store.setState({ sharing: mode }),
     setSelection: (selection) => store.setState({ selection }),
