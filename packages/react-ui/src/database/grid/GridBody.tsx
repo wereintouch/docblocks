@@ -26,6 +26,7 @@ import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
 import { resolveDatabaseHeaderHeight } from "./header-height";
 import { useColumnForm } from "./use-column-form";
+import { useColumnView } from "./use-column-view";
 import { useDatabaseBlockHeight } from "./use-database-block-height";
 import { useEnumOptionsMotion } from "./use-enum-options-motion";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
@@ -128,6 +129,21 @@ function GridBody({
 
   const columns = visibleColumns(data.table?.columns, columnOrder, hiddenColumns);
 
+  // The view over the live schema + the column's removal's prune (the
+  // params stand fixed before the bridge call; a failed delete rolls the
+  // prune back).
+  const { effectiveFilter, effectiveSort, deleteColumn } = useColumnView({
+    filter,
+    sort,
+    columnOrder,
+    hiddenColumns,
+    columnWidths,
+    columns,
+    schemaColumns: data.table?.columns,
+    onViewChange,
+    deleteColumn: (columnId) => data.deleteColumn(columnId),
+  });
+
   const resolvedHeaderHeight = resolveDatabaseHeaderHeight(headerHeight, sectionHeaderHeight);
   const blockHeight = useDatabaseBlockHeight({
     enabled: blockId !== undefined && onHeightChange !== undefined,
@@ -200,8 +216,8 @@ function GridBody({
           table={data.table}
           data={data}
           totalRows={sectionRowCount}
-          filter={filter}
-          sort={sort}
+          filter={effectiveFilter}
+          sort={effectiveSort}
           sortSupported={data.capabilities.includes("serverSort")}
           columnOrder={columnOrder}
           hiddenColumns={hiddenColumns}
@@ -232,7 +248,7 @@ function GridBody({
               booleanPressRef={booleanPressRef}
               pendingRowId={pendingRowId}
               refTableData={refTableData}
-              filter={filter}
+              filter={effectiveFilter}
               readOnly={readOnly}
               headerHeight={resolvedHeaderHeight}
               onHeaderHeightChange={onHeaderHeightChange}
@@ -244,6 +260,7 @@ function GridBody({
               onTableBlur={onTableBlur}
               form={form}
               OptionsEditor={OptionsEditor}
+              onDeleteColumn={deleteColumn}
             />
           </ScrollArea>
         )}

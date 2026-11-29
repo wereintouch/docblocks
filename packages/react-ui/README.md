@@ -676,6 +676,15 @@ commits the draft as the view's `filter` attr (the block's write stand);
 new snapshot arrives; loading and empty states remain limited to the initial
 load and the arrived result.
 
+Deleting a column drops it from the block's view before the bridge call: the
+filter's conditions over it (and the nested groups left empty), the sort keys,
+the `columnOrder` / `hiddenColumns` entries and the positional width all leave
+the view in the same action (one doc write; a failed delete rolls the prune
+back), so the delete's refetch — and every client over the doc sync — never
+sends the deleted column to the consumer. The rendered filter / sort also
+derive over the live schema, so a stale view's residue (a column deleted
+outside the grid) is never displayed or sent.
+
 The toolbar's **Sort** control edits an ordered list of sort keys: each key
 stands a column picker, the ascending / descending toggle, and the remove.
 The keys' order is the priority (the first key is the primary one), changed by

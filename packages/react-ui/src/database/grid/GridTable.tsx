@@ -69,6 +69,9 @@ interface GridTableProps {
   onTableBlur: (event: React.FocusEvent<HTMLDivElement>) => void;
   /** The add-column form's session (the create / the edit's stand). */
   form: ReturnType<typeof useColumnForm>;
+  /** The column's removal (the caller fixes the view's params before the
+   *  bridge call — the view's prune stands in `GridBody`). */
+  onDeleteColumn: (columnId: string) => void;
   OptionsEditor: React.ComponentType<{
     options: import("./models").EnumOptionDraft[];
     onChange: (next: import("./models").EnumOptionDraft[]) => void;
@@ -104,6 +107,7 @@ function GridTable({
   onTableBlur,
   form,
   OptionsEditor,
+  onDeleteColumn,
 }: GridTableProps) {
   const [columnMenu, setColumnMenu] = useState<string | null>(null);
 
@@ -159,7 +163,7 @@ function GridTable({
   };
   const columnShow = (column: BridgeColumn) => () =>
     onViewChange({ hiddenColumns: (hiddenColumns ?? []).filter((entryId) => entryId !== column.id) });
-  const columnDelete = (column: BridgeColumn) => () => void data.deleteColumn(column.id).catch(() => undefined);
+  const columnDelete = (column: BridgeColumn) => () => onDeleteColumn(column.id);
   const columnPointerDown = (column: BridgeColumn) => (event: Parameters<typeof onColumnPointerDown>[1]) => {
     // The read-only stand (view / published): the column's drag's session is
     // off (the order's write stands no write).

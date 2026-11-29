@@ -1,0 +1,97 @@
+/**
+ * The grid's view state over the live schema: the deleted column's
+ * residue drops from the filter / the sort / the column view attrs. The
+ * normalization runs before every query (a stale view never sends an
+ * unknown column to the consumer) and on a column's delete (the attrs
+ * heal in the document).
+ */
+import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+
+import type { BridgeColumn } from "../bridge";
+
+/** The column ids the view accepts (the live schema). */
+function knownColumnIds(columns: BridgeColumn[]): Set<string> {
+  return new Set(columns.map((column) => column.id));
+}
+
+/**
+ * The filter over the known columns: a condition whose column stands
+ * unknown drops (the deleted column's residue); the nested groups recurse
+ * and a group left with no conditions drops whole — an empty OR group
+ * matches nothing over the consumer's evaluation. The root left with no
+ * conditions and no groups stands `null` (the "no filter" stand: the
+ * caller writes the canonical empty filter, whose `and` logic matches
+ * everything).
+ */
+function normalizeFilter(filter: DatabaseFilterPayload, known: Set<string>): DatabaseFilterPayload | null {
+  const conditions = filter.conditions.filter((condition) => known.has(condition.columnId));
+  const groups = (filter.groups ?? []).flatMap((group) => {
+    const normalized = normalizeFilter(group, known);
+    return normalized === null ? [] : [normalized];
+  });
+  if (conditions.length === 0 && groups.length === 0) return null;
+  return { logic: filter.logic, conditions, ...(groups.length > 0 ? { groups } : {}) };
+}
+
+/** The filter attr's normalized stand (undefined = no filter). */
+function filterOverColumns(
+  filter: DatabaseFilterPayload | undefined,
+  columns: BridgeColumn[]
+): DatabaseFilterPayload | undefined {
+  if (filter === undefined) return undefined;
+  return normalizeFilter(filter, knownColumnIds(columns)) ?? undefined;
+}
+
+/** The sort attr's normalized stand (the unknown columns' keys drop;
+ *  undefined / empty = the physical order). */
+function sortOverColumns(sort: DatabaseSortKey[] | undefined, columns: BridgeColumn[]): DatabaseSortKey[] | undefined {
+  if (sort === undefined) return undefined;
+  const known = knownColumnIds(columns);
+  const keys = sort.filter((key) => known.has(key.columnId));
+  return keys.length === 0 ? undefined : keys;
+}
+
+/** The view attrs the delete's prune reads. */
+interface GridViewAttrs {
+  filter?: DatabaseFilterPayload;
+  sort?: DatabaseSortKey[];
+  columnOrder?: string[];
+  hiddenColumns?: string[];
+  columnWidths?: number[];
+}
+
+/**
+ * The view patch that drops a deleted column: the filter conditions and
+ * the sort keys over it, the column-order / hidden entries, and the
+ * positional width entry of the visible column. Only the changed keys
+ * stand in the patch (an untouched key writes nothing); the filter left
+ * empty stands the canonical empty payload (the `and` logic matches
+ * everything).
+ */
+function pruneColumnFromView(attrs: GridViewAttrs, columnId: string, columns: BridgeColumn[]): Partial<GridViewAttrs> {
+  const patch: Partial<GridViewAttrs> = {};
+  const remaining = columns.filter((column) => column.id !== columnId);
+  if (attrs.filter !== undefined) {
+    const normalized = normalizeFilter(attrs.filter, knownColumnIds(remaining));
+    patch.filter = normalized ?? { logic: "and", conditions: [] };
+  }
+  if (attrs.sort !== undefined) {
+    patch.sort = sortOverColumns(attrs.sort, remaining) ?? [];
+  }
+  if (attrs.columnOrder !== undefined && attrs.columnOrder.includes(columnId)) {
+    patch.columnOrder = attrs.columnOrder.filter((id) => id !== columnId);
+  }
+  if (attrs.hiddenColumns !== undefined && attrs.hiddenColumns.includes(columnId)) {
+    patch.hiddenColumns = attrs.hiddenColumns.filter((id) => id !== columnId);
+  }
+  if (attrs.columnWidths !== undefined) {
+    const visibleIndex = columns.findIndex((column) => column.id === columnId);
+    if (visibleIndex >= 0 && visibleIndex < attrs.columnWidths.length) {
+      patch.columnWidths = attrs.columnWidths.filter((_, index) => index !== visibleIndex);
+    }
+  }
+  return patch;
+}
+
+export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns };
+export type { GridViewAttrs };
