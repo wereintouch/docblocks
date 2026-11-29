@@ -272,16 +272,22 @@ test("the header's cursor stands the grab zone (the Ellipsis's pointer; the seam
   // The header's sweep stands the grab over the cells + the Ellipsis's
   // pointer + the col-resize's stand over the seams only (the auto stands
   // off the header's zone — the block's edge + the add-column's column
-  // keep their own).
+  // keep their own). The fixed-width tracks may overflow the grid's
+  // visible box (the last cell's rect extends past the edge and the
+  // sticky add-column's zone stands over the overflow), so the sweep's
+  // end stands the visible box and the add-column's zone is skipped
+  // (its cursor stands the affordance's own).
   const sweep = await a.evaluate(() => {
     const grid = document.querySelector("[data-slot='docblocks/database-grid']") as HTMLElement;
     const cells = Array.from(grid.querySelectorAll<HTMLElement>("[data-slot='docblocks/database-header-cell']"));
     const first = cells[0]!.getBoundingClientRect();
     const last = cells[cells.length - 1]!.getBoundingClientRect();
+    const endX = Math.min(last.right, grid.getBoundingClientRect().right) - 1;
     const set = new Set<string>();
-    for (let x = first.left + 1; x <= last.right - 1; x += 2) {
+    for (let x = first.left + 1; x <= endX; x += 2) {
       const el = document.elementFromPoint(x, first.top + first.height / 2);
-      if (el !== null) set.add(getComputedStyle(el).cursor);
+      if (el === null || el.closest("[data-slot='docblocks/database-add-column']") !== null) continue;
+      set.add(getComputedStyle(el).cursor);
     }
     return Array.from(set);
   });
