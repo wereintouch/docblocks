@@ -1,5 +1,50 @@
 # docblocks-react-ui
 
+## 0.29.0
+
+### Minor Changes
+
+- ec77e46: The enum catalog is the consumer's structure: `createColumn` carries the
+  column's initial `enumOptions`, and the consumer creates the hidden
+  dictionary (plus the `many` junction where it keeps one) inside that one
+  operation, returning the ids in the column's reference (`tableId` /
+  `displayColumnId` / `colorColumnId` / `junctionTableId`). The client no
+  longer creates, names, or slug-derives catalog tables, and reads the
+  catalog's label / color columns by the declared ids instead of the `name` /
+  `color` convention.
+- 8fc81cd: The grid surfaces failed writes: the bridge's typed rejection stands an
+  overlay note with the consumer's localized message (the reader closes it
+  with the ×; no auto-hide), and the machine code stays on the `data-code`
+  hook. `useDatabaseTable`'s `error` / `errorCode` remain the same state for
+  consumer-owned surfaces.
+- 2bb955f: Add the database view's multi-key sort (`sort` block attr, the toolbar's sort control, the server-sorted reads over the bridge's `SortInput`) and the consumer-declarable system columns (the `Column.system` role `id` / `created` / `updated` over the row wire's instants: read-only, copyable, monospace id, localized instants, pinned last).
+- 8b40d24: Replace the database filter's native selects with the package's popover pickers: the condition's field, the enum and row-link values (the cell editors' option and row lists, the display label on the trigger and the ref's id in the payload), and the boolean value — two options with no empty entry. The boolean column's catalog keeps the `is` / `is not` operators only, and its create spec sends the column non-nullable.
+
+### Patch Changes
+
+- 844d473: Column patches carry the column's live revision as `ctx.expectedRevision`:
+  a concurrent writer's change rejects the stale patch with `conflict` and the
+  client re-reads the schema and retries once over the fresh revision. A stale
+  view (a column deleted outside the grid) heals on load: the first read's
+  `invalid_*` rejection stands a schema read, the filter / sort are normalized
+  over it, the read retries, and the block's attrs are repaired.
+- ee977ec: Deleting a column prunes the block's view before the bridge call: the filter
+  conditions (and the groups left empty), the sort keys, the column-order /
+  hidden entries and the positional width leave the view in the same action (a
+  failed delete rolls the prune back), so the delete's refetch never sends the
+  deleted column. The rendered filter / sort also derive over the live schema.
+- cd2d3f2: The page chunk size is the consumer's default: the grid no longer sends a
+  hardcoded `limit` on its reads — the query's optional `limit` stays absent
+  (the consumer's default page applies; the negotiated `maxPageSize` remains
+  its ceiling) and the client paginates to the tail over the opaque cursor.
+- 16eb238: The grid's column widths are fixed: a column without a committed width
+  stands the 160 px default track (the content width is the tracks' sum — a
+  wider table scrolls horizontally, a narrower one never stretches), and the
+  trailing rail (the rows' menu / the add-column cell) stays pinned at the
+  scroller's right edge while the columns scroll under it.
+- Updated dependencies [2bb955f]
+  - docblocks-core@0.12.0
+
 ## 0.28.0
 
 ### Minor Changes
