@@ -39,9 +39,16 @@ interface BridgeColumn {
   refKind?: "enum" | "row";
   /** The many cardinality (the cell value is an array). */
   refMany?: boolean;
-  /** The display column of the linked table (the row-link display; the
-   *  default is the first text column / the pk). */
+  /** The display column of the referenced table (the enum option's label /
+   *  the row-link display; the default is the consumer's first text column
+   *  / the pk). */
   refDisplayColumn?: string;
+  /** The enum's chip color column (the consumer's, a hex text column;
+   *  absent = the neutral chip). */
+  refColorColumn?: string;
+  /** The `many` junction table (the consumer-owned link table behind the
+   *  array cell; absent = the consumer keeps no junction). */
+  refJunctionTable?: string;
   /** The number's digit count after the point (default 0 = integer). */
   decimals?: number;
   /** The thousands' separator (the space grouping: `1 000 000`). */

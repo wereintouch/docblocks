@@ -1,8 +1,10 @@
 /**
  * The ref-table data provider for the grid: one page of the ref table's
  * rows + the row displays (`resolveRowDisplay` — the join stands in the
- * consumer backend) + the option colors (the ref table's `color` column —
- * the enum's option's chip color; the absent column / value stands none).
+ * consumer backend) + the option colors (the reference's declared
+ * `colorColumnId`; the legacy `color` column's name stands the fallback
+ * over an undeclared catalog — the enum's option's chip color; the absent
+ * column / value stands none).
  * The enum columns read the option labels from it (the option's row id
  * stands the value, the display stands the label), the row-link columns
  * read the display text over the row ids (the column's declared
@@ -17,6 +19,7 @@
 import { useEffect, useState } from "react";
 
 import { ENUM_OPTION_COLOR_COLUMN, isBridgeError } from "../bridge";
+import type { BridgeColumn } from "../bridge";
 import type { Column, DatabaseBridge, RowWire, SubscriptionHandle } from "../bridge";
 
 /** The page size the ref table loads (the dict options / the picker's
@@ -90,29 +93,42 @@ interface RefTableData {
   displays: Record<string, string>;
   colors: Record<string, string>;
 }
-/** The ref entry (the table + the column's declared display column —
- *  the row-link's `refDisplayColumn`; the absent stand is the bridge's
- *  default resolution). */
+/** The ref entry (the table + the column's declared display / color
+ *  columns — the reference's `displayColumnId` / `colorColumnId`; an
+ *  absent display stands the bridge's default resolution, an absent color
+ *  stands the legacy `name` / `color` catalog convention). */
 interface RefTableEntry {
   tableId: string;
   displayColumn?: string;
+  colorColumn?: string;
 }
 /** The ref-table data keyed by the entry's key (`refEntryKey`). */
 type RefTableDataMap = Record<string, RefTableData>;
 
-/** The entry's map key (the table + the declared display column — two
- *  columns over one table with different displays stand distinct
+/** The ref entry of a column's reference (undefined = the column stands no
+ *  reference). */
+function refEntryOf(column: BridgeColumn): RefTableEntry | undefined {
+  if (column.refTableId === undefined) return undefined;
+  return {
+    tableId: column.refTableId,
+    displayColumn: column.refDisplayColumn,
+    colorColumn: column.refColorColumn,
+  };
+}
+
+/** The entry's map key (the table + the declared display / color columns —
+ *  two columns over one table with different displays stand distinct
  *  entries). */
 function refEntryKey(entry: RefTableEntry): string {
-  return `${entry.tableId}\u0000${entry.displayColumn ?? ""}`;
+  return `${entry.tableId}\u0000${entry.displayColumn ?? ""}\u0000${entry.colorColumn ?? ""}`;
 }
 
 /**
- * Loads the ref tables' data (the rows + the displays) and keeps it live
- * over the tables' own events. `entries` — the distinct ref entries (the
- * caller dedups — the serialized key stands the fetch + the
+ * Loads the ref tables' data (the rows + the displays + the colors) and
+ * keeps it live over the tables' own events. `entries` — the distinct ref
+ * entries (the caller dedups — the serialized key stands the fetch + the
  * subscription set); the displays resolve over each entry's declared
- * display column (the row-link's `refDisplayColumn`).
+ * display column, the colors over the declared color column.
  */
 function useRefTables(bridge: DatabaseBridge, entries: RefTableEntry[]): RefTableDataMap {
   // The outer join stands a delimiter distinct from the entry key's own
@@ -137,11 +153,12 @@ function useRefTables(bridge: DatabaseBridge, entries: RefTableEntry[]): RefTabl
     const inFlight = new Set<string>();
     const pending = new Set<string>();
     const runEntry = async (entryKey: string): Promise<void> => {
-      const [tableId, displayColumn] = entryKey.split("\u0000");
+      const [tableId, displayColumn, colorColumn] = entryKey.split("\u0000");
       try {
         // The full page set (the cursor's continuation to the tail — the
         // catalog stands complete) + the schema stand the entry's data;
-        // the color stands the named `color` column's id.
+        // the color stands the consumer-declared column's id (the legacy
+        // `color` name's fallback over a catalog without the declaration).
         const pageSet = await loadFullPages(bridge, tableId!);
         const rows = pageSet.rows;
         const rowIds = rows.map((row) => row.id);
@@ -156,7 +173,10 @@ function useRefTables(bridge: DatabaseBridge, entries: RefTableEntry[]): RefTabl
         for (const [rowId, display] of Object.entries(rawDisplays)) {
           if (display !== null) displays[rowId] = display;
         }
-        const colorColumnId = pageSet.columns.find((column) => column.name === ENUM_OPTION_COLOR_COLUMN)?.id;
+        const colorColumnId =
+          colorColumn !== undefined && colorColumn !== ""
+            ? colorColumn
+            : pageSet.columns.find((column) => column.name === ENUM_OPTION_COLOR_COLUMN)?.id;
         const colors: Record<string, string> = Object.create(null);
         for (const row of rows) {
           const color = colorColumnId !== undefined ? row.cells[colorColumnId] : undefined;
@@ -236,5 +256,5 @@ function useRefTables(bridge: DatabaseBridge, entries: RefTableEntry[]): RefTabl
   return data;
 }
 
-export { loadFullPages, refEntryKey, useRefTables };
+export { loadFullPages, refEntryKey, refEntryOf, useRefTables };
 export type { RefTableData, RefTableDataMap, RefTableEntry };

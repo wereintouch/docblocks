@@ -13,6 +13,7 @@ import type {
   BridgeErrorCode,
   BridgeTableDescription,
   DatabaseBridge,
+  EnumOptionInput,
   ProtocolCapability,
   Revision,
   TableDescription,
@@ -94,7 +95,7 @@ interface UseDatabaseTable {
   moveRow(rowId: string, beforeRowId: string | null): Promise<void>;
   /** Creates the column over the bridge → the bridge-assigned column id
    *  (the view state the caller appends to the block's `columnOrder`). */
-  addColumn(column: BridgeColumn, afterColumnId?: string): Promise<string>;
+  addColumn(column: BridgeColumn, enumOptions?: EnumOptionInput[], afterColumnId?: string): Promise<string>;
   updateColumn(columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>): Promise<void>;
   deleteColumn(columnId: string): Promise<void>;
   renameColumn(columnId: string, name: string): Promise<void>;

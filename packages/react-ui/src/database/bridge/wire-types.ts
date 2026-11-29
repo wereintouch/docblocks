@@ -42,14 +42,26 @@ interface Column {
   operators?: string[];
   /** The reference relation over the plain column: the cell holds the
    *  referenced row's stable id (an option row id for the enum, a linked
-   *  row id for the row link); `many` = the cell holds the array. */
+   *  row id for the row link); `many` = the cell holds the array. The
+   *  consumer creates the relation's own structures: the enum's hidden
+   *  dictionary (the create's `enumOptions`) and, for a junction-based
+   *  consumer, the `many` junction — the ids come back here. */
   reference?: {
     kind: "enum" | "row";
+    /** The enum: the hidden dictionary table; the row link: the linked
+     *  table. */
     tableId: Id;
     many: boolean;
-    /** The display column of the linked table (the row-link's stand; the
-     *  default is the first text column / the pk). */
+    /** The display column of the referenced table (the enum option's
+     *  label / the linked row's display; the default is the consumer's
+     *  first text column / the pk). */
     displayColumnId?: Id;
+    /** The enum's chip color column (a text column of the dictionary
+     *  holding a hex; absent = the neutral chip). */
+    colorColumnId?: Id;
+    /** The `many` junction table (the consumer-owned link table behind
+     *  the array cell; absent = the consumer keeps no junction). */
+    junctionTableId?: Id;
   };
   /** The system role (the consumer's id / created / updated column): the
    *  cell value is the row's `id` / `createdAt` / `updatedAt`, never a
@@ -108,6 +120,30 @@ interface FilterInput {
   groups?: FilterInput[] | null;
 }
 
+/** The enum catalog's initial option (the column create's stand). */
+interface EnumOptionInput {
+  name: string;
+  color?: string;
+}
+
+/** The create's reference: an enum column may omit the catalog's ids —
+ *  the consumer creates the dictionary (and the `many` junction) from the
+ *  create's `enumOptions` and returns them in the created column's
+ *  `reference`. */
+type ColumnReference = NonNullable<Column["reference"]>;
+type ColumnCreateReference = Omit<ColumnReference, "tableId"> & { tableId?: Id };
+
+/** The column create's input: the wire column (the ids are bridge-owned) +
+ *  the enum's initial options. */
+interface ColumnCreateInput {
+  column: Omit<Column, "id" | "revision" | "reference"> & { reference?: ColumnCreateReference };
+  afterColumnId?: Id;
+  /** The enum column's initial catalog: the consumer creates the hidden
+   *  dictionary (and the `many` junction where it keeps one), assigns the
+   *  ids, and returns them in the created column's `reference`. */
+  enumOptions?: EnumOptionInput[];
+}
+
 /** The sort input: the ordered sort keys (the null ordering per key). */
 type SortInput = { fieldId: Id; direction: "asc" | "desc"; nulls?: "first" | "last" }[];
 
@@ -157,7 +193,10 @@ type TableSnapshot = TableDescription & { page: PageSnapshot };
 export type {
   CellMap,
   Column,
+  ColumnCreateInput,
+  ColumnCreateReference,
   ColumnSystem,
+  EnumOptionInput,
   FilterConditionInput,
   FilterInput,
   Id,

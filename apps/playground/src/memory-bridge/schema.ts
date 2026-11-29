@@ -61,6 +61,38 @@ function reindexColumns(table: MemoryTable): void {
   });
 }
 
+/** The column's reference relation (the linked table + the declared
+ *  display / color columns + the `many` junction table). */
+function validateReference(tables: Map<string, MemoryTable>, spec: Omit<Column, "id" | "revision">): void {
+  const reference = spec.reference;
+  if (reference === undefined) return;
+  if (reference.kind !== "enum" && reference.kind !== "row") {
+    throw new BridgeError("validation", 'The column reference kind must be "enum" or "row".');
+  }
+  if (typeof reference.many !== "boolean") {
+    throw new BridgeError("validation", "The column reference cardinality must be a boolean.");
+  }
+  const linked = tables.get(reference.tableId);
+  if (linked === undefined) {
+    throw new BridgeError("not_found", `The referenced table "${reference.tableId}" is unknown.`);
+  }
+  for (const [key, label] of [
+    ["displayColumnId", "display"],
+    ["colorColumnId", "color"],
+  ] as const) {
+    const columnId = reference[key];
+    if (columnId !== undefined && !linked.columns.some((column) => column.id === columnId)) {
+      throw new BridgeError(
+        "invalid_column",
+        `The reference ${label} column "${columnId}" is unknown in the linked table.`
+      );
+    }
+  }
+  if (reference.junctionTableId !== undefined && !tables.has(reference.junctionTableId)) {
+    throw new BridgeError("not_found", `The reference junction table "${reference.junctionTableId}" is unknown.`);
+  }
+}
+
 function validateColumnSpec(
   tables: Map<string, MemoryTable>,
   table: MemoryTable,
@@ -93,28 +125,7 @@ function validateColumnSpec(
   if (spec.operators !== undefined && !spec.operators.every((op) => typeof op === "string")) {
     throw new BridgeError("validation", "The column operators must be strings.");
   }
-  const reference = spec.reference;
-  if (reference !== undefined) {
-    if (reference.kind !== "enum" && reference.kind !== "row") {
-      throw new BridgeError("validation", 'The column reference kind must be "enum" or "row".');
-    }
-    if (typeof reference.many !== "boolean") {
-      throw new BridgeError("validation", "The column reference cardinality must be a boolean.");
-    }
-    const linked = tables.get(reference.tableId);
-    if (linked === undefined) {
-      throw new BridgeError("not_found", `The referenced table "${reference.tableId}" is unknown.`);
-    }
-    if (
-      reference.displayColumnId !== undefined &&
-      !linked.columns.some((column) => column.id === reference.displayColumnId)
-    ) {
-      throw new BridgeError(
-        "invalid_column",
-        `The reference display column "${reference.displayColumnId}" is unknown in the linked table.`
-      );
-    }
-  }
+  validateReference(tables, spec);
   if (spec.numberDisplay !== undefined) {
     const display = spec.numberDisplay;
     if (
@@ -136,5 +147,5 @@ function validateColumnSpec(
   }
 }
 
-export { cloneTableCheckpoint, reindexColumns, restoreTableCheckpoint, validateColumnSpec };
+export { cloneTableCheckpoint, reindexColumns, restoreTableCheckpoint, validateColumnSpec, validateReference };
 export type { TableCheckpoint };

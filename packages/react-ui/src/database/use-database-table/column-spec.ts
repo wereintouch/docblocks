@@ -6,14 +6,15 @@
  * number fields merge over the CURRENT column's values (the patch never
  * removes an attribute).
  */
-import type { BridgeColumn, Column } from "../bridge";
+import type { BridgeColumn, Column, ColumnCreateInput } from "../bridge";
 
 /** The fresh column's wire spec: the flat reference / number fields map to
  *  the wire's nested shapes. The fresh id is bridge-assigned (the grid's
  *  draft id stands the form's local stand, never the wire's identity), so
- *  the spec carries no id / revision. */
-function columnSpecOf(column: BridgeColumn, position: number): Omit<Column, "id" | "revision"> {
-  const spec: Omit<Column, "id" | "revision"> = {
+ *  the spec carries no id / revision; an enum's catalog ids stand absent
+ *  (the create's `enumOptions` create them). */
+function columnSpecOf(column: BridgeColumn, position: number): ColumnCreateInput["column"] {
+  const spec: ColumnCreateInput["column"] = {
     name: column.name,
     type: column.type,
     position,
@@ -22,11 +23,16 @@ function columnSpecOf(column: BridgeColumn, position: number): Omit<Column, "id"
     ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
   };
   if (column.refKind !== undefined) {
+    // The enum catalog's ids are consumer-assigned (the create's
+    // `enumOptions` create the dictionary): the reference stands no tableId
+    // until the consumer returns one.
     spec.reference = {
       kind: column.refKind,
-      tableId: column.refTableId ?? "",
+      ...(column.refTableId !== undefined ? { tableId: column.refTableId } : {}),
       many: column.refMany === true,
       ...(column.refDisplayColumn !== undefined ? { displayColumnId: column.refDisplayColumn } : {}),
+      ...(column.refColorColumn !== undefined ? { colorColumnId: column.refColorColumn } : {}),
+      ...(column.refJunctionTable !== undefined ? { junctionTableId: column.refJunctionTable } : {}),
     };
   }
   const numberDisplay: NonNullable<Column["numberDisplay"]> = {};
@@ -70,7 +76,9 @@ function columnPatchOf(
     patch.refKind !== undefined ||
     patch.refTableId !== undefined ||
     patch.refMany !== undefined ||
-    patch.refDisplayColumn !== undefined
+    patch.refDisplayColumn !== undefined ||
+    patch.refColorColumn !== undefined ||
+    patch.refJunctionTable !== undefined
   ) {
     wirePatch.reference = {
       kind: patch.refKind ?? current.reference?.kind ?? "row",
@@ -78,6 +86,12 @@ function columnPatchOf(
       many: patch.refMany ?? current.reference?.many ?? false,
       ...(patch.refDisplayColumn !== undefined || current.reference?.displayColumnId !== undefined
         ? { displayColumnId: patch.refDisplayColumn ?? current.reference?.displayColumnId }
+        : {}),
+      ...(patch.refColorColumn !== undefined || current.reference?.colorColumnId !== undefined
+        ? { colorColumnId: patch.refColorColumn ?? current.reference?.colorColumnId }
+        : {}),
+      ...(patch.refJunctionTable !== undefined || current.reference?.junctionTableId !== undefined
+        ? { junctionTableId: patch.refJunctionTable ?? current.reference?.junctionTableId }
         : {}),
     };
   }

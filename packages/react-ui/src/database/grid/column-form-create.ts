@@ -1,16 +1,16 @@
 /**
  * The column form's create commit (the button's press only): the name over
- * the input, the type-specific block over the draft; the ref's new-table
- * creation stands before the column's (the `createTable` → the `refTableId`
- * data). The enum stands its own hidden system table (the options' rows
- * over the `name` / the `color` columns — the table's name is derived over
- * the data table + the column's name, so the two tabs' seeds share one
- * table). The failures stand the form open (the retry is the form's own
- * create press) with the cause over the form's error line; the catalog
- * re-reads over the partial's stand.
+ * the input, the type-specific block over the draft. An enum's catalog
+ * (the hidden dictionary, and the junction where the consumer keeps one)
+ * is the consumer's structure: the create stands ONE `createColumn` whose
+ * `enumOptions` the consumer turns into the catalog — the client neither
+ * creates nor names it. The row-link's new table stands the consumer's
+ * visible table (the user's explicit pick). The failures stand the form
+ * open (the retry is the form's own create press) with the cause over the
+ * form's error line; the catalog re-reads over the partial's stand.
  */
-import type { BridgeColumn, DatabaseBridge } from "../bridge";
-import { ENUM_OPTION_COLOR_COLUMN, ENUM_OPTION_NAME_COLUMN, toBridgeError } from "../bridge";
+import type { BridgeColumn, DatabaseBridge, EnumOptionInput } from "../bridge";
+import { toBridgeError } from "../bridge";
 import { newMutationContext } from "../use-database-table";
 import { NEW_TABLE_PICK } from "./constants";
 import type { AddColumnFormDraft } from "./models";
@@ -20,7 +20,7 @@ interface ColumnFormCreateContext {
   tableId: string;
   data: {
     table: { columns: readonly BridgeColumn[] } | null;
-    addColumn(column: BridgeColumn): Promise<string>;
+    addColumn(column: BridgeColumn, enumOptions?: EnumOptionInput[]): Promise<string>;
   };
   readColumnOrder: () => string[] | undefined;
   onViewChange: (patch: Record<string, unknown>) => void;
@@ -32,11 +32,11 @@ interface ColumnFormCreateContext {
 }
 
 function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFormDraft): void {
-  const { bridge, tableId, data, readColumnOrder, onViewChange, bumpCatalogRefresh, close, onError } = ctx;
+  const { bridge, data, readColumnOrder, onViewChange, bumpCatalogRefresh, close, onError } = ctx;
   if (draft.name.trim() === "") return;
   const name = draft.name.trim();
 
-  const commitRef = async (refTableId: string | undefined): Promise<void> => {
+  const commitRef = async (refTableId: string | undefined, enumOptions?: EnumOptionInput[]): Promise<void> => {
     const columnSuffix = String((data.table?.columns.length ?? 0) + 1);
     const column: BridgeColumn = { id: `col${columnSuffix}`, name, type: draft.type };
     if (draft.numberKind !== undefined) {
@@ -49,10 +49,10 @@ function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFo
     if (draft.refKind !== undefined) {
       column.refKind = draft.refKind;
       if (draft.refMany) column.refMany = true;
-      column.refTableId = refTableId;
+      if (refTableId !== undefined) column.refTableId = refTableId;
     }
     try {
-      const liveColumnId = await data.addColumn(column);
+      const liveColumnId = await data.addColumn(column, enumOptions);
       // The create commit keeps the view's column order complete: the
       // block's explicit `columnOrder` (a previous drag committed it)
       // stands the visible order, so the new column is appended to its
@@ -87,59 +87,15 @@ function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFo
   };
 
   if (draft.refKind === "enum") {
-    void (async () => {
-      try {
-        // The system table + its two named columns (the option's label +
-        // the chip's color); the cell's keys stand the created columns'
-        // ids (the bridge assigns them).
-        const enumTableId = (
-          await bridge.createTable(
-            {
-              name: `${tableId}-enum-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-              system: true,
-            },
-            newMutationContext()
-          )
-        ).result.id;
-        const nameColumnId = (
-          await bridge.createColumn(
-            enumTableId,
-            { column: { name: ENUM_OPTION_NAME_COLUMN, type: "text", position: 0, nullable: true } },
-            newMutationContext()
-          )
-        ).result.id;
-        const colorColumnId = (
-          await bridge.createColumn(
-            enumTableId,
-            { column: { name: ENUM_OPTION_COLOR_COLUMN, type: "text", position: 1, nullable: true } },
-            newMutationContext()
-          )
-        ).result.id;
-        for (const option of draft.enumOptions ?? []) {
-          if (option.name.trim() === "") continue;
-          // The cell's keys stand the bridge's column ids (the data's
-          // stand — a hostile id stands the inert own entry, not the
-          // prototype's write): the null-prototype's map.
-          const cells = Object.create(null) as Record<string, unknown>;
-          cells[nameColumnId] = option.name.trim();
-          if (option.color !== null) cells[colorColumnId] = option.color;
-          await bridge.batchRows(
-            enumTableId,
-            { ops: [{ op: "create", row: cells, beforeRowId: null }] },
-            newMutationContext()
-          );
-        }
-        bumpCatalogRefresh();
-        await commitRef(enumTableId);
-      } catch (error) {
-        // The system table's create failure (the partial sequence — the
-        // created rows over the failed column stand a residue): the form
-        // stands open with the cause (the retry is the form's own press),
-        // the catalog re-reads (the partial's stand).
-        onError(toBridgeError(error).message);
-        bumpCatalogRefresh();
-      }
-    })();
+    // The enum's options' draft over the consumer's catalog create: the
+    // empty names drop (the form's own stand), the color's absent stand is
+    // the neutral chip.
+    const enumOptions = (draft.enumOptions ?? []).flatMap((option) =>
+      option.name.trim() === ""
+        ? []
+        : [{ name: option.name.trim(), ...(option.color !== null ? { color: option.color } : {}) }]
+    );
+    void commitRef(undefined, enumOptions);
     return;
   }
   if (draft.refKind === undefined) {

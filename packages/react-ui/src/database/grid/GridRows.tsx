@@ -23,7 +23,7 @@ import { DatabaseCell, RowMenuCell } from "./cells";
 import { GRID_CHROME_FRAME } from "./constants";
 import { cellValueOf, isSystemColumn } from "./system-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
-import { refEntryKey } from "./use-ref-tables";
+import { refEntryKey, refEntryOf } from "./use-ref-tables";
 import { cellKeyOf } from "./utils";
 
 /** The column drag's live preview (the hook's stand — the dragged
@@ -140,11 +140,7 @@ function GridRows({
                 onChange={cellChange(row, column)}
                 onPointerDown={onCellPointerDown(row.rowId, column.id, rowIndex, index)}
                 onEditStart={cellEditStart(key, column)}
-                refTableData={
-                  column.refTableId !== undefined
-                    ? refTableData[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })]
-                    : undefined
-                }
+                refTableData={refTableData[refEntryKey(refEntryOf(column) ?? { tableId: "" })]}
                 onEditEnd={cellEditEnd}
                 booleanPress={booleanPressRef}
               />

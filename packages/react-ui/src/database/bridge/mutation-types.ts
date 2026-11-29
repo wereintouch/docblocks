@@ -14,6 +14,7 @@ import type {
 import type {
   CellMap,
   Column,
+  ColumnCreateInput,
   Id,
   PageQuery,
   PageSnapshot,
@@ -72,12 +73,13 @@ interface DatabaseBridge {
     tableId: Id,
     input: { cursor: string; asOfSeq: number; queryFingerprint: string }
   ): Promise<PageSnapshot>;
-  /** Add a column (after `afterColumnId`, or at the end). */
-  createColumn(
-    tableId: Id,
-    input: { column: Omit<Column, "id" | "revision">; afterColumnId?: Id },
-    ctx: MutationContext
-  ): Promise<MutationReceipt<Column>>;
+  /** Add a column (after `afterColumnId`, or at the end). An enum column's
+   *  `enumOptions` stand the initial catalog: the consumer creates the
+   *  hidden dictionary (and the `many` junction where it keeps one) inside
+   *  the one operation and returns the ids in the created column's
+   *  `reference` — the client never creates the catalog's structures nor
+   *  names them. */
+  createColumn(tableId: Id, input: ColumnCreateInput, ctx: MutationContext): Promise<MutationReceipt<Column>>;
   /** Patch the column's attributes (the rename stands the `name` key —
    *  the name is an attribute). */
   updateColumn(

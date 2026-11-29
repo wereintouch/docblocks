@@ -7,13 +7,13 @@
  * column's data: the removal is NOT undoable and never enters the stack).
  */
 import { toBridgeError } from "../bridge";
-import type { BridgeColumn, Column } from "../bridge";
+import type { BridgeColumn, Column, EnumOptionInput } from "../bridge";
 import { columnPatchOf, columnSpecOf } from "./column-spec";
 import type { ColumnOpsContext } from "./models";
 import { newMutationContext } from "./utils";
 
 interface ColumnOps {
-  addColumn: (column: BridgeColumn, afterColumnId?: string) => Promise<string>;
+  addColumn: (column: BridgeColumn, enumOptions?: EnumOptionInput[], afterColumnId?: string) => Promise<string>;
   updateColumn: (columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>) => Promise<void>;
   deleteColumn: (columnId: string) => Promise<void>;
   renameColumn: (columnId: string, name: string) => Promise<void>;
@@ -30,7 +30,11 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     if (sameIdentity()) ctx.noteError(operationError);
   };
 
-  const addColumn = async (column: BridgeColumn, afterColumnId?: string): Promise<string> => {
+  const addColumn = async (
+    column: BridgeColumn,
+    enumOptions?: EnumOptionInput[],
+    afterColumnId?: string
+  ): Promise<string> => {
     const spec = columnSpecOf(column, descriptionRef.current?.columns.length ?? 0);
     // The identity cell stands the column the inverse addresses: the
     // redo re-creates with a FRESH bridge-assigned id (a fresh logical
@@ -41,11 +45,18 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
         tableId,
         {
           column: spec,
+          ...(enumOptions !== undefined ? { enumOptions } : {}),
           ...(afterColumnId !== undefined ? { afterColumnId } : {}),
         },
         newMutationContext()
       );
       liveColumnId = receipt.result.id;
+      // The consumer's catalog ids stand the spec (the redo re-creates the
+      // column over the same dictionary / junction; the catalog's options
+      // stand the first create's).
+      if (receipt.result.reference !== undefined) {
+        spec.reference = { ...receipt.result.reference };
+      }
     } catch (operationError) {
       noteError(operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision

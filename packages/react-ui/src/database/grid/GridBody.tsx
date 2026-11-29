@@ -30,7 +30,7 @@ import { useDatabaseBlockHeight } from "./use-database-block-height";
 import { useEnumOptionsMotion } from "./use-enum-options-motion";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
 import { useGridPendingRow } from "./use-grid-pending-row";
-import { refEntryKey, useRefTables } from "./use-ref-tables";
+import { refEntryKey, refEntryOf, useRefTables } from "./use-ref-tables";
 import type { RefTableEntry } from "./use-ref-tables";
 import { visibleColumns } from "./utils";
 
@@ -111,11 +111,8 @@ function GridBody({
   const refTableEntries = useMemo(() => {
     const map = new Map<string, RefTableEntry>();
     for (const column of data.table?.columns ?? []) {
-      if (column.refTableId === undefined) continue;
-      const entry: RefTableEntry = {
-        tableId: column.refTableId,
-        displayColumn: column.refDisplayColumn,
-      };
+      const entry = refEntryOf(column);
+      if (entry === undefined) continue;
       map.set(refEntryKey(entry), entry);
     }
     return [...map.values()];

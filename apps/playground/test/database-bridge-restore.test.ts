@@ -74,8 +74,12 @@ describe("the harness's restore — the system columns' fidelity", () => {
   it("stands the not_found over an unknown row's instants' write-back", async () => {
     const bridge = createMemoryDatabaseBridge();
     const table = await bridge.createTable({ name: "Audit" }, ctx());
-    expect(() =>
-      bridge.setRowInstants(table.result.id, "r-unknown-1", { createdAt: "2026-10-05T12:30:00.000Z" })
-    ).toThrowError(expect.objectContaining({ code: "not_found" }));
+    let thrown: unknown;
+    try {
+      bridge.setRowInstants(table.result.id, "r-unknown-1", { createdAt: "2026-10-05T12:30:00.000Z" });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: "not_found" });
   });
 });

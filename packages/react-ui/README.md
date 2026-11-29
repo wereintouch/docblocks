@@ -561,7 +561,16 @@ retries:
 - catalog: `listTables`, `createTable`, `renameTable`, `describeTable`
 - schema: `createColumn`, `updateColumn`, `renameColumn` (the `name` key
   of `updateColumn`), `deleteColumn`, `restoreDeletedColumn` (the
-  soft-delete posture)
+  soft-delete posture). An enum column's create carries the initial options
+  (`enumOptions`): the consumer creates the hidden dictionary (and, where it
+  keeps one, the `many` junction) inside the one operation and returns the
+  ids in the created column's `reference` — `tableId` (the dictionary),
+  `displayColumnId` (the option label), `colorColumnId` (the chip's color),
+  `junctionTableId` (the link table). The client creates and names no
+  catalog structures; the options' edits write the returned dictionary's
+  rows through the ordinary batch ops. Deleting the column leaves the
+  consumer's dictionary standing (the catalog is the consumer's data — its
+  cleanup is the consumer's own operation).
 - reads: `snapshotTable` (the sole initial load: the schema + the first
   page from one read), `queryNextPage` (the opaque keyset cursor — the
   cursor is signed by the server), `resolveRowDisplay` (the row-link

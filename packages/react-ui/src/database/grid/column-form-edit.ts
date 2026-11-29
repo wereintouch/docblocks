@@ -1,6 +1,6 @@
 /**
- * The column form's edit commit (the enum's options over the existing
- * system table): the diff over the table's current rows (the matched's
+ * The column form's edit commit (the enum's options over the consumer's
+ * dictionary table): the diff over the table's current rows (the matched's
  * name / color's updates, the removed's removals, the added's inserts, the
  * order's stand over the `moveRow`'s ops) + the column's name over the
  * `renameColumn` (the undo entry's stand). The bridge's calls stand direct
@@ -47,8 +47,14 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
       // the partial set — the lenient read; the catalog's refresh re-reads
       // it over the next event).
       const snapshot = await loadFullPages(bridge, refTableId);
-      const nameColumnId = snapshot.columns.find((entry) => entry.name === ENUM_OPTION_NAME_COLUMN)?.id;
-      const colorColumnId = snapshot.columns.find((entry) => entry.name === ENUM_OPTION_COLOR_COLUMN)?.id;
+      // The consumer-declared catalog columns (the reference's
+      // `displayColumnId` / `colorColumnId`) over the legacy `name` /
+      // `color` convention's fallback (a catalog created before the
+      // declaration).
+      const nameColumnId =
+        column.refDisplayColumn ?? snapshot.columns.find((entry) => entry.name === ENUM_OPTION_NAME_COLUMN)?.id;
+      const colorColumnId =
+        column.refColorColumn ?? snapshot.columns.find((entry) => entry.name === ENUM_OPTION_COLOR_COLUMN)?.id;
       const current: { rowId: string; name: string; color: string | null }[] = snapshot.rows.map((row) => ({
         rowId: row.id,
         name:

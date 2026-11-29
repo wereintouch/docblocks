@@ -9,7 +9,15 @@
  * implementation (the consumer's stand) — the package ships the contract
  * and the UI only; the `databaseBridge` prop stands the consumer's bridge.
  */
-export { columnAnnotation, conditionMatches, parseCellValue, TEXT_TYPES, ENUM_OPTION_PALETTE } from "./bridge";
+export {
+  columnAnnotation,
+  conditionMatches,
+  parseCellValue,
+  TEXT_TYPES,
+  ENUM_OPTION_COLOR_COLUMN,
+  ENUM_OPTION_NAME_COLUMN,
+  ENUM_OPTION_PALETTE,
+} from "./bridge";
 export type {
   BatchOp,
   BridgeColumn,
@@ -20,7 +28,10 @@ export type {
   CellMap,
   CellValueParse,
   Column,
+  ColumnCreateInput,
+  ColumnCreateReference,
   ColumnSystem,
+  EnumOptionInput,
   DatabaseBridge,
   DomainEvent,
   FilterConditionInput,

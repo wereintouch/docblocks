@@ -8,6 +8,7 @@ import type { DatabaseFilterPayload } from "docblocks-core";
 
 import type { BridgeColumn } from "../src/database/bridge";
 import { FilterBuilder } from "../src/database/filter-builder";
+import { refEntryKey } from "../src/database/grid/use-ref-tables";
 import { DocblocksI18nProvider } from "../src/i18n";
 
 // The filter's field and value pickers: the popovers over the column's
@@ -176,8 +177,16 @@ describe("the filter's ref value pickers (the enum's options / the row-link's ro
   };
   const ownerCol: BridgeColumn = { id: "owner", name: "Owner", type: "text", refKind: "row", refTableId: "t-people" };
   const refTableData = {
-    "t-status\u0000": { rowIds: ["todo", "done"], displays: { todo: "todo", done: "done" }, colors: {} },
-    "t-people\u0000": { rowIds: ["r-1"], displays: { "r-1": "Ann" }, colors: {} },
+    [refEntryKey({ tableId: "t-status" })]: {
+      rowIds: ["todo", "done"],
+      displays: { todo: "todo", done: "done" },
+      colors: {},
+    },
+    [refEntryKey({ tableId: "t-people" })]: {
+      rowIds: ["r-1"],
+      displays: { "r-1": "Ann" },
+      colors: {},
+    },
   };
 
   function renderRefHarness(column: BridgeColumn, payload: DatabaseFilterPayload) {

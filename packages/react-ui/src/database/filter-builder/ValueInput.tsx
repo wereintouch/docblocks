@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { DatePicker, DateTimePicker, Input } from "../../shared/ui";
 import { columnAnnotation } from "../bridge";
 import type { BridgeColumn } from "../bridge";
-import { refEntryKey } from "../grid/use-ref-tables";
+import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
 import { formatCellDateTime, parseCellDateTime } from "../grid/utils";
 import { FilterValuePicker } from "./FilterValuePicker";
@@ -103,10 +103,8 @@ function ValueInput({ column, operator, value, onChange, refTableData }: ValueIn
       // options / rows — the many cardinality's `is` / `is not` take the
       // SINGLE value: the match stands over the containment in the cell's
       // array). The display stands the ref table's label, the wire the id.
-      const refTable =
-        column.refTableId !== undefined
-          ? refTableData?.[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })]
-          : undefined;
+      const refEntry = refEntryOf(column);
+      const refTable = refEntry === undefined ? undefined : refTableData?.[refEntryKey(refEntry)];
       return <FilterValuePicker kind={annotation.valueInput} value={value} onChange={onChange} refTable={refTable} />;
     }
     default:

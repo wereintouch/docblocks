@@ -54,6 +54,10 @@ function columnToGrid(column: Column): BridgeColumn {
           ...(column.reference.displayColumnId !== undefined
             ? { refDisplayColumn: column.reference.displayColumnId }
             : {}),
+          ...(column.reference.colorColumnId !== undefined ? { refColorColumn: column.reference.colorColumnId } : {}),
+          ...(column.reference.junctionTableId !== undefined
+            ? { refJunctionTable: column.reference.junctionTableId }
+            : {}),
         }
       : {}),
     ...(column.system !== undefined ? { system: column.system } : {}),

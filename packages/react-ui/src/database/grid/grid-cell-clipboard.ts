@@ -3,7 +3,7 @@ import { columnAnnotation, parseCellValue } from "../bridge";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import { cellValueOf, systemCellText } from "./system-columns";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
-import { refEntryKey } from "./use-ref-tables";
+import { refEntryKey, refEntryOf } from "./use-ref-tables";
 import type { RefTableData, RefTableDataMap } from "./use-ref-tables";
 import { cellTextOf } from "./utils";
 
@@ -27,8 +27,8 @@ interface BuildGridClipboardContext {
 }
 
 function refDataOf(column: BridgeColumn, refs: RefTableDataMap): RefTableData | undefined {
-  if (column.refTableId === undefined) return undefined;
-  return refs[refEntryKey({ tableId: column.refTableId, displayColumn: column.refDisplayColumn })];
+  const entry = refEntryOf(column);
+  return entry === undefined ? undefined : refs[refEntryKey(entry)];
 }
 
 function displayTextOf(column: BridgeColumn, value: unknown, refs: RefTableDataMap, locale: string): string {
