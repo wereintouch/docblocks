@@ -1,5 +1,21 @@
 # docblocks-react-ui
 
+## 0.29.2
+
+### Patch Changes
+
+- 0caf66d: The editor store resyncs over the document's snapshot right after the mount
+  subscription: a change committed between the render (the store's seed) and
+  `doc.onChange` was invisible to the store, so an editor mounted over a
+  document whose state lands in that window could stay blank. An unmoved
+  document stands a no-op, and an unchanged block keeps its reference.
+- 03c20c7: The trailing-paragraph guard writes nothing when a remote change leaves the
+  page empty: the empty page is the editor's own stand, so a document opened
+  without content (or emptied by a peer) is not edited by the guard on
+  arrival. The non-empty sequence with a non-text tail keeps its paragraph.
+- Updated dependencies [49aaea5]
+  - docblocks-core@0.13.0
+
 ## 0.29.1
 
 ### Patch Changes
