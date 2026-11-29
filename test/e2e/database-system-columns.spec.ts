@@ -111,3 +111,38 @@ test("the system columns pin last, render read-only (the id monospace, the insta
     await context.close();
   }
 });
+
+test("the system columns' labels follow the UI locale in the header and the column list", async ({ browser }) => {
+  const context = await editorContext(browser);
+  const a = await context.newPage();
+  try {
+    await openPane(a, "a", `db-system-labels-${Math.random().toString(36).slice(2, 8)}`, { light: true });
+    const audit = await bridgeAuditTable(a);
+    const blockId = (await a.evaluate(
+      (tableId) => window.__paneDocs!.a!.insertBlock("database", { tableId }),
+      audit.id
+    ))!;
+    const grid = a.locator(`[data-block-id='${blockId}']`);
+    const headerNames = grid.locator("[data-slot='docblocks/database-header-name']");
+    await expect(grid.locator("[data-slot='docblocks/database-grid']")).toBeVisible(SETTLE);
+    await expect(headerNames).toHaveText(["Name", "ID", "Created", "Updated"], SETTLE);
+
+    // The consumer's wire names stay the schema's identity; the labels
+    // follow the UI locale.
+    await a.evaluate(() => document.documentElement.setAttribute("lang", "ru"));
+    await expect(headerNames).toHaveText(["Name", "ID", "Создано", "Обновлено"], SETTLE);
+
+    // The column list stands the same labels (the visible text and the
+    // grip's accessible name).
+    await a.locator("[data-slot='docblocks/database-columns']").click();
+    const columnsContent = a.locator("[data-slot='docblocks/database-columns-content']");
+    await expect(columnsContent).toContainText("Создано", SETTLE);
+    await expect(columnsContent).toContainText("Обновлено");
+    const systemMove = columnsContent
+      .locator("[data-slot='docblocks/database-column-move'][data-pinned='true']")
+      .first();
+    await expect(systemMove).toHaveAttribute("aria-label", "Переместить ID");
+  } finally {
+    await context.close();
+  }
+});

@@ -13,6 +13,7 @@ import { Ellipsis } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
 import { columnTypeIcon } from "./column-type-icon";
 import { GRID_DRAG_TRANSITION, PICKER_SIDE_OFFSET_PX } from "./constants";
+import { columnDisplayName } from "./system-columns";
 
 interface HeaderCellProps {
   /** The read-only stand renders the column label without editing affordances. */
@@ -88,6 +89,9 @@ function HeaderCell({
   // definition stands read-only (the rename / the delete / the type change
   // are the consumer's), the column stands pinned last (no drag).
   const isSystem = column.system !== undefined;
+  // The header's label (the system column's stands the package's localized
+  // label — the consumer's wire name is the schema's identity).
+  const label = columnDisplayName(column, t);
   // The header's name stands next to the type's icon (the uniform gap over
   // all the column's types — the align's stand is the value's, the header's
   // label stands off the icon, not the value's edge).
@@ -163,7 +167,7 @@ function HeaderCell({
           font-(--docblocks-heading-font-weight)
         `}
       >
-        {column.name}
+        {label}
       </span>
       {!readOnly && (
         <div className="ml-auto flex shrink-0 items-center" onDoubleClick={stopDoubleClick}>
@@ -193,7 +197,7 @@ function HeaderCell({
                   // schema owns the definition — no rename, no delete, no
                   // type change).
                   <span data-slot="docblocks/database-system-name" className="px-2 py-1 text-sm text-foreground">
-                    {column.name}
+                    {label}
                   </span>
                 ) : (
                   <InlineEditInput

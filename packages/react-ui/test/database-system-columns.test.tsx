@@ -1,16 +1,21 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { act } from "react";
 
-import { createDoc } from "docblocks-core";
-
-import { Editor } from "../src/Editor";
-import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
-import { newMutationContext } from "../src/database/use-database-table";
-import { EditorProvider } from "../src/editor-provider";
+import type { DatabaseBridge } from "../src/database/bridge";
+import {
+  cellOf,
+  headerIds,
+  headerLabels,
+  openHeaderMenu,
+  renderGrid,
+  seedAudit,
+  stubPointerApi,
+  until,
+} from "./database-system-columns.helpers";
 
 // The system columns' contract (the consumer's id / created / updated): the
 // value comes from the row's own system fields (the id / the instants), the
@@ -18,104 +23,9 @@ import { EditorProvider } from "../src/editor-provider";
 // session, no clear, no paste), the id renders in the monospace, the
 // instants over the UI locale and the browser's time zone.
 
-// The header menu's open gesture and the columns popover drive the poppers
-// through the pointer API, which jsdom does not implement.
-beforeAll(() => {
-  Element.prototype.hasPointerCapture = vi.fn(() => false);
-  Element.prototype.setPointerCapture = vi.fn();
-  Element.prototype.releasePointerCapture = vi.fn();
-  Element.prototype.scrollIntoView = vi.fn();
-});
+beforeAll(stubPointerApi);
 
 afterEach(() => cleanup());
-
-const CREATED_AT = "2026-10-10T00:00:00.000Z";
-
-function ctx(): MutationContext {
-  return newMutationContext();
-}
-
-/** Polls the condition over the settled frames (the bridge's async writes). */
-async function until(condition: () => unknown | Promise<unknown>, label: string): Promise<void> {
-  const deadline = Date.now() + 2000;
-  for (;;) {
-    if (await condition()) return;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for: ${label}`);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    });
-  }
-}
-
-type TestBridge = ReturnType<typeof createMemoryDatabaseBridge>;
-
-/** Seeds the audit table: the user's Name column + the three system columns
- *  (pinned last by the seed's order) + one row. */
-async function seedAudit(bridge: TestBridge) {
-  const table = await bridge.createTable({ name: "Audit" }, ctx());
-  const tableId = table.result.id;
-  const name = await bridge.createColumn(
-    tableId,
-    { column: { name: "Name", type: "text", position: 0, nullable: true } },
-    ctx()
-  );
-  const idColumn = await bridge.createColumn(
-    tableId,
-    { column: { name: "ID", type: "uuid", position: 1, nullable: false, system: "id" } },
-    ctx()
-  );
-  const created = await bridge.createColumn(
-    tableId,
-    { column: { name: "Created", type: "timestamptz", position: 2, nullable: false, system: "created" } },
-    ctx()
-  );
-  const updated = await bridge.createColumn(
-    tableId,
-    { column: { name: "Updated", type: "timestamptz", position: 3, nullable: false, system: "updated" } },
-    ctx()
-  );
-  const row = await bridge.batchRows(
-    tableId,
-    { ops: [{ op: "create", row: { [name.result.id]: "one" }, beforeRowId: null }] },
-    ctx()
-  );
-  return {
-    tableId,
-    rowId: row.result.rows[0]!.id,
-    columns: {
-      name: name.result.id,
-      id: idColumn.result.id,
-      created: created.result.id,
-      updated: updated.result.id,
-    },
-  };
-}
-
-/** Renders the editor's database block over the table. */
-function renderGrid(bridge: DatabaseBridge, tableId: string, columnOrder?: string[]) {
-  const doc = createDoc({ id: "doc-system-columns", createdAt: CREATED_AT });
-  const blockId = doc.insertBlock("database", {
-    tableId,
-    ...(columnOrder === undefined ? {} : { columnOrder }),
-  });
-  render(
-    <EditorProvider doc={doc} databaseBridge={bridge}>
-      <Editor />
-    </EditorProvider>
-  );
-  return { doc, blockId };
-}
-
-/** The headers' column ids in the DOM order. */
-function headerIds(): string[] {
-  return [...document.querySelectorAll<HTMLElement>("[data-slot='docblocks/database-header-cell']")].map(
-    (cell) => cell.getAttribute("data-column-id") ?? ""
-  );
-}
-
-function cellOf(columnId: string): HTMLElement {
-  return document.querySelector<HTMLElement>(`[data-slot='docblocks/database-cell'][data-column-id='${columnId}']`)!;
-}
 
 describe("the system columns (the consumer's id / created / updated contract)", () => {
   it("pins the system columns last, renders the id in the monospace and the instants over the locale, and keeps the cells read-only", async () => {
@@ -123,12 +33,9 @@ describe("the system columns (the consumer's id / created / updated contract)", 
     const seeded = await seedAudit(bridge);
     // The stored order stands the ID first — the derivation pins the system
     // columns last regardless.
-    const { doc, blockId } = renderGrid(bridge, seeded.tableId, [
-      seeded.columns.id,
-      seeded.columns.name,
-      seeded.columns.created,
-      seeded.columns.updated,
-    ]);
+    const { doc, blockId } = renderGrid(bridge, seeded.tableId, {
+      columnOrder: [seeded.columns.id, seeded.columns.name, seeded.columns.created, seeded.columns.updated],
+    });
     await until(() => document.querySelector("[data-slot='docblocks/database-grid']") !== null, "the grid");
     await until(() => headerIds().length === 4, "the headers");
 
@@ -138,6 +45,9 @@ describe("the system columns (the consumer's id / created / updated contract)", 
       seeded.columns.created,
       seeded.columns.updated,
     ]);
+    // The default locale's labels: the wire names stand the same English
+    // text here, so the system columns' labels follow the catalog.
+    expect(headerLabels()).toEqual(["Name", "ID", "Created", "Updated"]);
     // The stored order keeps the consumer's write (the pin is the read's stand).
     expect((doc.getBlock(blockId) as { attrs: { columnOrder?: string[] } }).attrs.columnOrder).toEqual([
       seeded.columns.id,
@@ -205,17 +115,11 @@ describe("the system columns (the consumer's id / created / updated contract)", 
     await until(() => document.querySelector("[data-slot='docblocks/database-grid']") !== null, "the grid");
     await until(() => headerIds().length === 4, "the headers");
 
-    const header = document.querySelector<HTMLElement>(
-      `[data-slot='docblocks/database-header-cell'][data-column-id='${seeded.columns.id}']`
-    )!;
-    const menuTrigger = header.querySelector<HTMLElement>("[data-slot='docblocks/database-column-menu']")!;
-    fireEvent.pointerDown(menuTrigger, { clientX: 10, clientY: 10, button: 0 });
-    fireEvent.pointerUp(menuTrigger, { clientX: 10, clientY: 10 });
-    fireEvent.click(menuTrigger);
-    await until(() => document.querySelector("[data-slot='docblocks/database-system-name']") !== null, "the menu");
+    await openHeaderMenu(seeded.columns.id);
     // The name stands read-only; no rename input / no delete / no options'
     // edit in the menu.
     expect(document.querySelector("[data-slot='docblocks/database-rename-input']")).toBeNull();
+    expect(document.querySelector("[data-slot='docblocks/database-system-name']")).not.toBeNull();
     expect(document.querySelector("[data-slot='docblocks/database-column-edit-options']")).toBeNull();
     const items = [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].map((item) => item.textContent);
     expect(items.some((text) => text?.toLowerCase().includes("delete"))).toBe(false);
