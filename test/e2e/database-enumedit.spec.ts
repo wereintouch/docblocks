@@ -1,9 +1,10 @@
 // The enum's edit form's stand (the options' diff: the value's identity
-// over the rename, the picker's list's stand), and the enum cell's
+// over the rename, the picker's list's stand, the diff's no-grid-undo
+// stand over the consumer's catalog), and the enum cell's
 // double-click's regression (no format toolbar / no chrome's selection).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, editorContext, openPane, twoPanes } from "./helpers";
+import { SETTLE, editorContext, expectStays, openPane, twoPanes } from "./helpers";
 
 /**
  * The pane's default-bridge demo table (the playground seeds it per page at
@@ -68,7 +69,7 @@ async function statusOptionId(page: Page, label: string): Promise<string> {
   return id;
 }
 
-test("the enum's edit form (the options' diff: the values stand; the names / the order / the colors update)", async ({
+test("the enum's edit form (the options' diff: the values stand; the names / the order / the colors update; the diff stands no grid's undo)", async ({
   browser,
 }) => {
   const context = await editorContext(browser);
@@ -90,6 +91,24 @@ test("the enum's edit form (the options' diff: the values stand; the names / the
     );
     await expect(statusChip).toHaveText("todo", SETTLE);
 
+    // The "doing"'s reference over the demo's rows stands cleared over
+    // the bridge's direct write (the hook's write surface's outside — the
+    // grid's undo's stack stands untouched, and the delete's
+    // `enum.option_in_use`'s refusal stands lifted).
+    const doingId = await statusOptionId(a, "doing");
+    await a.evaluate(
+      async ({ tableId, statusColId, doingId }) => {
+        const bridge = window.__bridge!;
+        const ctx = () => ({ operationId: crypto.randomUUID(), issuedAt: new Date().toISOString() });
+        const snapshot = await bridge.snapshotTable(tableId, {});
+        const ops = snapshot.page.rows
+          .filter((row) => row.cells[statusColId] === doingId)
+          .map((row) => ({ op: "update" as const, rowId: row.id, cells: { [statusColId]: null } }));
+        if (ops.length > 0) await bridge.batchRows(tableId, { ops }, ctx());
+      },
+      { tableId: demo.id, statusColId, doingId }
+    );
+
     // The edit's open (the column menu's "Edit options" entry — the
     // Ellipsis's press opens the menu): the draft prefills from the system
     // table (the order's stand, the names, the colors).
@@ -107,12 +126,14 @@ test("the enum's edit form (the options' diff: the values stand; the names / the
     const nameInput = form.locator("[data-slot='docblocks/database-add-column-name']");
     expect(await nameInput.inputValue()).toBe("Status");
 
-    // The diff: the rename (todo → planned), the option's add (stalled),
-    // the reorder (stalled stands last).
+    // The diff: the rename (todo → planned), the option's delete
+    // (the "doing"'s row's X control — the diff's delete set), the
+    // option's add (stalled stands last).
     await optionNames.nth(0).fill("planned");
+    await form.locator("[data-slot='docblocks/database-enum-option-delete']").nth(1).click();
     await form.locator("[data-slot='docblocks/database-enum-option-add']").click();
     const inputs = form.locator("[data-slot='docblocks/database-enum-option-name']");
-    await inputs.nth(3).fill("stalled");
+    await inputs.nth(2).fill("stalled");
     // The save's commit (the "Save" stand over the edit's mode).
     await form.locator("[data-slot='docblocks/database-add-column-create']").click();
     await expect(form).toBeHidden(SETTLE);
@@ -123,17 +144,37 @@ test("the enum's edit form (the options' diff: the values stand; the names / the
     await expect(statusChip).toHaveText("planned", SETTLE);
 
     // The picker's list stands the new stand (the planned's rename,
-    // the stalled's stand at the end; the old name is gone). The order
+    // the deleted's absence, the stalled's stand at the end). The order
     // stands the table's row order (the rename keeps the row in place —
-    // the draft's order stands no reorder in this diff).
+    // the draft's order stands no reorder over this diff).
     await gridA.locator(`[data-column-id='${statusColId}'][data-row='1']`).dblclick();
     await a.waitForTimeout(150);
     const rows = a.locator("[data-slot='docblocks/database-enum-picker-row']");
-    expect(await rows.count()).toBe(4);
+    expect(await rows.count()).toBe(3);
     expect(await rows.nth(0).textContent()).toContain("planned");
-    expect(await rows.nth(1).textContent()).toContain("doing");
-    expect(await rows.nth(2).textContent()).toContain("done");
-    expect(await rows.nth(3).textContent()).toContain("stalled");
+    expect(await rows.nth(1).textContent()).toContain("done");
+    expect(await rows.nth(2).textContent()).toContain("stalled");
+
+    // The options' diff stands no grid's undo (the direct bridge's stand
+    // over the consumer's catalog — the system table's rows keep no
+    // per-block undo; the column's name stood unchanged, so the commit
+    // pushed no entry over the table's stack). The undo reverts nothing:
+    // the diff's stand (the rename + the delete + the add) stays intact
+    // over the settle's window.
+    await a.keyboard.press("Escape");
+    const enumCell0 = gridA.locator(`[data-column-id='${statusColId}'][data-row='0']`);
+    await enumCell0.click();
+    await a.keyboard.press("Control+Z");
+    await gridA.locator(`[data-column-id='${statusColId}'][data-row='1']`).dblclick();
+    await a.waitForTimeout(150);
+    const rowsAfterUndo = a.locator("[data-slot='docblocks/database-enum-picker-row']");
+    await expect(rowsAfterUndo).toHaveCount(3, SETTLE);
+    await expectStays(async () => {
+      const texts = await rowsAfterUndo.evaluateAll((elements) => elements.map((element) => element.textContent ?? ""));
+      expect(texts[0]!).toContain("planned");
+      expect(texts[2]!).toContain("stalled");
+      expect(texts.some((text) => text.includes("doing"))).toBe(false);
+    });
   } finally {
     await context.close();
   }
