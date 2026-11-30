@@ -1,5 +1,53 @@
 # docblocks-react-ui
 
+## 0.31.0
+
+### Minor Changes
+
+- 957bb52: The connectors bend: the line's toolbar adds a waypoint at the route's
+  middle segment, the waypoint's dot drags the route's corner (one
+  `updateBlock` on the release — the endpoints stay the block refs, the route
+  re-derives through the stored points), and the dot's double-click removes
+  the point (an empty route drops the attr). The route stands the stored
+  `points`, so it persists over the wire, the reload and the undo.
+- 858d145: The canvas containers read as one visual language: the group box stands the
+  frame's own ring token and the ring's width, so a container's border is a
+  single 2 px muted line (previously a 1 px table line on the group and a
+  fainter one on the frame — both lost among brightly stroked figures at a
+  low zoom). The title chips carry the same resting border. Rendering only:
+  the document data is untouched.
+- ef0baf9: The canvas's floating toolbars stay inside the canvas's visible area: the
+  shape, canvas-text and container toolbars flip below the box when the box
+  stands too close to the canvas's top edge (the above-the-box stand left the
+  canvas and landed under the consumer's header, where no press reached it)
+  and clamp inside the canvas's width. The toolbars themselves render
+  unpositioned — the canvas view owns their placement.
+
+### Patch Changes
+
+- f555207: The canvas marquee no longer takes a container's box for its contents: a
+  container or frame is swept by the marquee's border band only (its interior
+  stands transparent, the press hit's parity), so a rubber band drawn inside
+  a frame takes the figures it crosses; a container whose members stand in
+  the marquee yields to them.
+- c07c522: The link popover opens at the selection without moving the document: the
+  popover's box stands at the anchor from its first frame (it no longer lays
+  out at the editor content's end, where the native focus scroll pulled the
+  whole page) and the address input takes the focus without scrolling. A long
+  article keeps the reader's position over the open.
+- 4e35a36: The link popover's close restores the text selection: the address input's
+  focus collapsed the browser selection, so the Escape (and every other close
+  of the popover) left the reader without the highlight and without the copy
+  payload. The close now re-seats the DOM selection from the editor's own
+  selection, and the focus park takes no scroll.
+- 63474c0: The paste's caret-block tail keeps its run structure: a paste into the
+  middle of a line re-inserts the text after the caret with its marks
+  (`link`, `bold`, `italic`, …), so the tail no longer degrades to plain
+  text. Both paste branches (the plain-text markdown materialization and the
+  rich html one) read the tail's runs before the caret block is split and
+  re-insert them through the per-run insertion; the single transaction and
+  the single undo step stand.
+
 ## 0.30.0
 
 ### Minor Changes
