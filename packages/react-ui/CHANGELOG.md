@@ -1,5 +1,37 @@
 # docblocks-react-ui
 
+## 0.30.0
+
+### Minor Changes
+
+- 52822ae: The empty page's input stand: a full-document empty page (the edit mode)
+  stands a visible, focusable caret home (the command-palette placeholder's
+  affordance) while the root holds no blocks, so a newly created or peer-emptied
+  document is editable again. The arrival stands nothing — the untouched doc
+  gains no block and no version (the no-phantom-version invariant holds). The
+  first gesture (the click over the stand, or the first input over a pure
+  container position) materializes the first paragraph: a fresh id (the
+  reserved `${docId}-tail` stays free for the trailing-paragraph guarantee, so
+  a later non-text tail still stands its editable trailing line) and seats the
+  caret in it; the stand unmounts over the real block's row. The read-only
+  empty page stands no stand.
+- 1459e60: The table's auto-sizing stand: a table with no stored `columnWidths`
+  (the import / the paste / the slash insert's stand) renders its columns
+  over the first row's text (one line without the wrap, the 50 px minimum
+  floor), stretched proportionally to the page column's content width — the
+  table spans the content. A sum over the container stands un-stretched
+  (the overflow scrolls). The first seam resize (the pointer's drag or the
+  keyboard's step) materializes the layout: the commit stores the full width
+  array in one transaction, and the undo reverts to the auto stand. A table
+  with stored `columnWidths` stands them un-stretched (the explicit stand's
+  priority). The slash's Table insert now stands a widthless table (the auto
+  stand) instead of the fixed 100 px default widths.
+
+### Patch Changes
+
+- Updated dependencies [d7807c7]
+  - docblocks-core@0.14.0
+
 ## 0.29.2
 
 ### Patch Changes
