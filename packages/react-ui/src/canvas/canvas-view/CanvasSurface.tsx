@@ -18,6 +18,7 @@ import type {
 import type { Block, BlockId, Selection } from "docblocks-core";
 
 import { BlockGroups } from "../../blocks/BlockView";
+import { useDevicePixelRatio } from "../../shared/hooks/use-device-pixel-ratio";
 import { BlockContext } from "../../shared/providers/block-context";
 import type { BlockContextValue } from "../../shared/providers/block-context";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
@@ -31,6 +32,7 @@ import { ConnectorLabelEdit } from "./ConnectorLabelEdit";
 import { SurfaceLayer } from "./SurfaceLayer";
 import { CANVAS_SELECTION_OUTLINE } from "./constants";
 import type { useCanvasTargets } from "./use-canvas-targets";
+import { worldSnapOf } from "./world-snap";
 
 type Targets = Pick<
   ReturnType<typeof useCanvasTargets>,
@@ -108,6 +110,11 @@ function CanvasSurface({
   onFit: () => void;
 }) {
   const { t } = useTranslation("canvas");
+  // The world's device-pixel snap (the container's centre over the display's
+  // ratio) and the viewport's culling keep their reads here: the surface's
+  // own re-render stands over the zoom / pan only.
+  const devicePixelRatio = useDevicePixelRatio();
+  const worldSnap = worldSnapOf(viewport.pan, containerSize, devicePixelRatio);
   const {
     handleTarget,
     displayBox,
@@ -179,7 +186,13 @@ function CanvasSurface({
         )}
         style={
           {
-            transform: `translate(${viewport.pan.x}px, ${viewport.pan.y}px) scale(${viewport.zoom})`,
+            // The raster-grid snap: the container's centre (the transform's
+            // origin) lands on a whole device pixel, so a stroke's edges sit
+            // on the grid instead of antialiasing over two rows at partial
+            // alpha (an odd container size, a fractional device ratio, or a
+            // fractional pan would otherwise soften every line — the more
+            // so the higher the zoom). The shift is under one device pixel.
+            transform: `translate(${viewport.pan.x + worldSnap.x}px, ${viewport.pan.y + worldSnap.y}px) scale(${viewport.zoom})`,
             transformOrigin: "center",
             // The inverse zoom (the min-screen stroke's stand — the 1/zoom's
             // compensation over the world-space strokes: the line / the
