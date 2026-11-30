@@ -52,11 +52,14 @@ function LinkPopover({ rootRef, state, onClose }: LinkPopoverProps) {
   const canRemove = state.prefilledHref !== null || uniformLinkHrefOf(doc, state.target) !== null;
 
   // The input's focus + the selection (the prefill's edit's stand) over the
-  // mount (the first frame stands hidden over the position's measure).
+  // mount (the first frame stands hidden over the position's measure). The
+  // focus never scrolls: the popover's box would otherwise pull the
+  // document to itself (the editor root's overflow box jumps the whole
+  // page away from the selection).
   useLayoutEffect(() => {
     const input = inputRef.current;
     if (input === null) return;
-    input.focus();
+    input.focus({ preventScroll: true });
     input.select();
   }, []);
 
@@ -139,7 +142,11 @@ function LinkPopover({ rootRef, state, onClose }: LinkPopoverProps) {
       )}
       style={
         position === null
-          ? { width: POPOVER_WIDTH_PX }
+          ? // The first frame stands at the anchor (the open's point is
+            // root-relative): the box never lays out at the editor
+            // content's end. The measure's effect below supplies the
+            // clamped and flipped coordinates before the paint.
+            { width: POPOVER_WIDTH_PX, left: state.anchor.x, top: state.anchor.y + ANCHOR_OFFSET_PX }
           : { width: POPOVER_WIDTH_PX, left: position.left, top: position.top }
       }
       onMouseDown={handleMouseDown}

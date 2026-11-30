@@ -5,10 +5,12 @@
  * write + the open's stand), the removal's write, and the close's stands
  * (the Escape's no-write's close, the outside's press's close, the
  * document's Escape over the input's no-focus's stand) + the input's
- * mousedown's default's stand (the focus's stand over the other's suppress).
+ * mousedown's default's stand (the focus's stand over the other's suppress)
+ * + the open's anchoring (the first frame's box stands at the anchor and the
+ * input's focus takes no scroll).
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { act, createRef } from "react";
 
@@ -45,6 +47,16 @@ function renderPopover(f: Fixture) {
     <EditorProvider doc={f.doc}>
       <div ref={rootRef} />
       <LinkPopover rootRef={rootRef} state={f.state} onClose={() => f.closes.push("close")} />
+    </EditorProvider>
+  );
+}
+
+/** The popover over a detached root ref (the measure's effect bails — the
+ *  first frame's stand is the DOM's). */
+function renderUnmeasured(f: Fixture) {
+  render(
+    <EditorProvider doc={f.doc}>
+      <LinkPopover rootRef={createRef<HTMLDivElement>()} state={f.state} onClose={() => f.closes.push("close")} />
     </EditorProvider>
   );
 }
@@ -168,5 +180,24 @@ describe("LinkPopover", () => {
     const chromeEvent = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     popoverEl.dispatchEvent(chromeEvent);
     expect(chromeEvent.defaultPrevented).toBe(true);
+  });
+
+  it("the first frame stands at the anchor (the box never lays out at the editor content's end)", () => {
+    const f = fixture(false);
+    f.state.anchor = { x: 40, y: 120 };
+    renderUnmeasured(f);
+
+    const popoverEl = document.querySelector("[data-slot='docblocks/link-popover']") as HTMLElement;
+    expect(popoverEl.style.left).toBe("40px");
+    expect(popoverEl.style.top).toBe("128px");
+  });
+
+  it("the input's focus takes no scroll (the document keeps the reader's position)", () => {
+    const focus = vi.spyOn(HTMLInputElement.prototype, "focus");
+    const f = fixture(true);
+    renderPopover(f);
+
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
   });
 });
