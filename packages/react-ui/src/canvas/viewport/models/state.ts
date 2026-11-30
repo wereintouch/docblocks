@@ -174,6 +174,29 @@ interface CanvasViewportState {
   endConnectorEndpoint: (releaseClientX?: number, releaseClientY?: number) => void;
   /** Cancels the in-flight endpoint session without a commit (the Escape / pointercancel path). */
   cancelConnectorEndpoint: () => void;
+  /**
+   * Opens the connector's waypoint drag (a stored waypoint's handle press):
+   * the line re-draws live through the preview point; the release commits
+   * the waypoint's new position (one updateBlock). `pointer` is the
+   * container-space, center-relative point (the screenToCanvas input).
+   */
+  beginConnectorWaypoint: (
+    connectorId: string,
+    index: number,
+    pointer: ScreenPoint,
+    startClientX: number,
+    startClientY: number
+  ) => void;
+  /** Feeds the waypoint drag with a pointer move (the live re-draw). */
+  moveConnectorWaypoint: (pointer: ScreenPoint) => void;
+  /** Closes the waypoint drag: commits the new route (one updateBlock) or cancels. */
+  endConnectorWaypoint: (releaseClientX?: number, releaseClientY?: number) => void;
+  /** Cancels the in-flight waypoint drag without a commit. */
+  cancelConnectorWaypoint: () => void;
+  /** Adds a waypoint at the route's middle segment's midpoint (one updateBlock). */
+  addConnectorWaypoint: (connectorId: string) => void;
+  /** Removes the stored waypoint (one updateBlock; the empty route drops the attr). */
+  removeConnectorWaypoint: (connectorId: string, index: number) => void;
   /** The pen stroke commit (the released drag). */
   onPen: (stroke: PenStroke) => void;
   /**

@@ -64,6 +64,12 @@ const CONNECTOR_HANDLE_RADIUS_PX = 4;
  * screen px). */
 const CONNECTOR_HANDLE_HIT_RADIUS_PX = 8;
 
+/** The connector waypoint dot's radius (the visible stand, screen px). */
+const CONNECTOR_WAYPOINT_RADIUS_PX = 4;
+
+/** The connector waypoint dot's hit radius (screen px). */
+const CONNECTOR_WAYPOINT_HIT_RADIUS_PX = 8;
+
 /** The shape toolbar's offset above the box top edge (screen px — the
  * clearance over the box edge and the resize handles' zone). */
 const TOOLBAR_OFFSET_PX = 48;
@@ -85,6 +91,8 @@ const SCROLLBAR_GUARD_PX = 12;
 export {
   CONNECTOR_HANDLE_HIT_RADIUS_PX,
   CONNECTOR_HANDLE_RADIUS_PX,
+  CONNECTOR_WAYPOINT_HIT_RADIUS_PX,
+  CONNECTOR_WAYPOINT_RADIUS_PX,
   PORT_PICK_RADIUS_PX,
   PLACE_TOOLS,
   RESIZE_HANDLE_POSITIONS,

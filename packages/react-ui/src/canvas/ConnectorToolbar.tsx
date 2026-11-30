@@ -34,6 +34,7 @@ import {
 } from "../shared/ui";
 import { Separator } from "../shared/ui/Separator";
 import { ArrowRight, Circle, Curve, Dashed, Diagonal, Elbow, Minus, Stroke } from "../shared/ui/icons";
+import { ConnectorBendButton } from "./ConnectorBendButton";
 import { ZOrderMenu } from "./ZOrderMenu";
 import { ColorSection } from "./shape-toolbar/ColorSection";
 import { BORDER_WIDTH_POINTS } from "./shape-toolbar/constants";
@@ -60,6 +61,7 @@ function ConnectorToolbar({
   arrowStart,
   zStand,
   style,
+  onAddWaypoint,
 }: {
   id: BlockId;
   variant: "straight" | "orthogonal" | "curved" | undefined;
@@ -73,6 +75,8 @@ function ConnectorToolbar({
   zStand: { position: number; count: number } | null;
   /** The positioned style (the left/top at the line's midpoint). */
   style: CSSProperties;
+  /** The add-bend-point action (the route's middle segment's middle). */
+  onAddWaypoint?: () => void;
 }) {
   const { t } = useTranslation("canvas");
   const { doc } = useEditorContext();
@@ -232,6 +236,7 @@ function ConnectorToolbar({
         {option("straight", "connector.straight", <Diagonal className="size-4" />)}
         {option("orthogonal", "connector.orthogonal", <Elbow className="size-4" />)}
         {option("curved", "connector.curved", <Curve className="size-4" />)}
+        {onAddWaypoint !== undefined && <ConnectorBendButton onPress={onAddWaypoint} />}
         <Separator orientation="vertical" className="h-5" />
         {/* The stroke color (the palette + the custom hex + the none
             entry — the absent stand is the theme's token). */}

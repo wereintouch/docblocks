@@ -127,6 +127,7 @@ function CanvasView() {
     onPointerCancel,
     dropCanvasSessions,
     beginEndpointDrag,
+    beginWaypointDrag,
     onContentDoubleClick,
     onChipPress,
     onChipDoubleClick,
@@ -231,6 +232,8 @@ function CanvasView() {
             hoverSnapPoint,
           }}
           beginEndpointDrag={beginEndpointDrag}
+          beginWaypointDrag={beginWaypointDrag}
+          addConnectorWaypoint={viewport.addConnectorWaypoint}
           onResetZoom={() => viewport.setZoom(1)}
           onFit={onFit}
         />

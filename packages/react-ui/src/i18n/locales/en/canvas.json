@@ -43,6 +43,8 @@
     "straight": "Straight line",
     "orthogonal": "Orthogonal line",
     "curved": "Curved line",
+    "bend": "Add bend point",
+    "bendTitle": "Add a bend point (drag it to bend the line; double-click it to remove)",
     "lineColor": "Line color",
     "lineWidth": "Line width",
     "lineWidthTitle": "Line width (1–4 px)",

@@ -12,6 +12,7 @@ export {
   canvasItemStyle,
   connectorHandlePoints,
   connectorMidpoint,
+  connectorWaypointPoints,
   connectorPath,
   connectorPathPoints,
   edgeAnchor,

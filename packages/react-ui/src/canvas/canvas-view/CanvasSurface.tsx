@@ -66,6 +66,8 @@ function CanvasSurface({
   viewMode,
   targets,
   beginEndpointDrag,
+  beginWaypointDrag,
+  addConnectorWaypoint,
   onResetZoom,
   onFit,
 }: {
@@ -98,6 +100,10 @@ function CanvasSurface({
   viewMode: boolean;
   targets: Targets;
   beginEndpointDrag: (id: BlockId, which: "start" | "end", pointerId: number, clientX: number, clientY: number) => void;
+  /** The waypoint dot's drag (the container keeps the pointer, the release commits). */
+  beginWaypointDrag: (id: BlockId, index: number, pointerId: number, clientX: number, clientY: number) => void;
+  /** The line's add-bend-point action (one updateBlock). */
+  addConnectorWaypoint: (id: BlockId) => void;
   onResetZoom: () => void;
   onFit: () => void;
 }) {
@@ -117,18 +123,6 @@ function CanvasSurface({
     previewEnd,
     hoverSnapPoint,
   } = targets;
-  // The press is prevented (the same contract as the resize handle's
-  // branch): the compatibility mousedown's default stands no caret /
-  // native text selection — the re-anchor drag over the connector's label
-  // chip (or the shape's text / the canvas's text) stands no selection.
-  // The world layer's user-select none (the shared drag session's stand)
-  // backstops it.
-  const onEndpointPointerDown = (which: "start" | "end") => (event: ReactPointerEvent<SVGCircleElement>) => {
-    if (connectorToolbarTarget === null) return;
-    event.stopPropagation();
-    event.preventDefault();
-    beginEndpointDrag(connectorToolbarTarget.id, which, event.pointerId, event.clientX, event.clientY);
-  };
   // The viewport's culling (the off-viewport items' stand — no DOM of
   // their own) stands the SurfaceLayer's `visibleIds` (the rendered
   // wrappers' stand only): the SurfaceLayer's siblings' context keeps the
@@ -279,7 +273,9 @@ function CanvasSurface({
           textToolbarTarget,
           arrangeToolbarTarget,
         }}
-        onEndpointPointerDown={onEndpointPointerDown}
+        beginEndpointDrag={beginEndpointDrag}
+        beginWaypointDrag={beginWaypointDrag}
+        addConnectorWaypoint={addConnectorWaypoint}
         onResetZoom={onResetZoom}
         onFit={onFit}
       />

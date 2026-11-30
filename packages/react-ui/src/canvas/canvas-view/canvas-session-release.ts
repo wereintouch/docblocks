@@ -61,6 +61,7 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     ctx.viewport.cancelMove();
     ctx.viewport.cancelResize();
     ctx.viewport.cancelConnectorEndpoint();
+    ctx.viewport.cancelConnectorWaypoint();
     ctx.viewport.setMarquee(null);
     ctx.viewport.setPenPoints([]);
   };
@@ -72,10 +73,14 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     // or the free point; one updateBlock) or the no-op (a press-release
     // under the threshold).
     if (ctx.viewport.connectorEndpoint !== null) {
-      // The endpoint's drag owns the gesture: the item press's pending
+      // The handle's drag owns the gesture: the item press's pending
       // drill-down step stands off (a later release must not apply it).
       ctx.cycleStepRef.current = null;
-      ctx.viewport.endConnectorEndpoint(event.clientX, event.clientY);
+      if (ctx.viewport.connectorEndpoint.which === "waypoint") {
+        ctx.viewport.endConnectorWaypoint(event.clientX, event.clientY);
+      } else {
+        ctx.viewport.endConnectorEndpoint(event.clientX, event.clientY);
+      }
       return;
     }
 

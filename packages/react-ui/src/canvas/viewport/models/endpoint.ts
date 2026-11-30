@@ -27,10 +27,26 @@ interface EndpointSession {
   direction: CanvasPort | null;
 }
 
-/** The rendered endpoint drag target (the handles' live preview). */
+/** The rendered handle drag target (the endpoint handles' / the
+ *  waypoint's live preview): the line's endpoint, or one of its stored
+ *  waypoints (the index over the connector's `points`). */
 interface EndpointDrag {
   connectorId: string;
-  which: "start" | "end";
+  which: "start" | "end" | "waypoint";
+  index?: number;
+}
+
+/** The in-flight waypoint drag (one connector, one stored waypoint). The
+ *  point stands in the surface-local canvas space (the `points`' own). */
+interface WaypointSession {
+  connectorId: string;
+  index: number;
+  /** The press's client point (the release threshold anchor). */
+  startClientX: number;
+  startClientY: number;
+  dragging: boolean;
+  /** The last preview point (canvas px), fed by the move. */
+  point: CanvasPoint;
 }
 
 /** The endpoint drag's edge snap (the sibling block, the side, and the
@@ -47,4 +63,4 @@ interface EndpointPreview {
   snap: EndpointSnap | null;
 }
 
-export type { EndpointDrag, EndpointPreview, EndpointSession, EndpointSnap };
+export type { EndpointDrag, EndpointPreview, EndpointSession, EndpointSnap, WaypointSession };

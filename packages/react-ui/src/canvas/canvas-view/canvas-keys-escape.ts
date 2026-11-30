@@ -41,9 +41,11 @@ function handleCanvasEscape({ viewport, selection, doc, sessionRef }: CanvasEsca
     return "stop";
   }
   if (viewport.connectorEndpoint !== null) {
-    // The in-flight endpoint drag's cancel (the same contract as the
-    // move's: the preview is dropped, nothing is written).
-    viewport.cancelConnectorEndpoint();
+    // The in-flight handle drag's cancel (the endpoint's / the waypoint's —
+    // the same contract as the move's: the preview is dropped, nothing is
+    // written).
+    if (viewport.connectorEndpoint.which === "waypoint") viewport.cancelConnectorWaypoint();
+    else viewport.cancelConnectorEndpoint();
     return "stop";
   }
   if (viewport.resizePreview !== null) {

@@ -153,9 +153,16 @@ function connectorLineGeometryOf(
   };
   const startPoly = polyPoint(attrs.start, startDraw, startBox, "start");
   const endPoly = polyPoint(attrs.end, endDraw, endBox, "end");
+  // The waypoint's drag stands the live point in the route's own order (the
+  // line follows the handle — the release commits the same position).
+  const points = (attrs.points ?? []).map(([x, y], index): [number, number] => {
+    if (!dragging || endpointDrag === null || endpointDrag.which !== "waypoint") return [x, y];
+    if (endpointDrag.index !== index || endpointPreview === null) return [x, y];
+    return [endpointPreview.point.x, endpointPreview.point.y];
+  });
   const path =
-    attrs.points !== undefined && attrs.points.length > 0
-      ? `M ${startPoly.x} ${startPoly.y} L ${attrs.points.map(([x, y]) => `${x} ${y}`).join(" L ")} L ${endPoly.x} ${endPoly.y}`
+    points.length > 0
+      ? `M ${startPoly.x} ${startPoly.y} L ${points.map(([x, y]) => `${x} ${y}`).join(" L ")} L ${endPoly.x} ${endPoly.y}`
       : legacy
         ? connectorPath(startBox, endBox, attrs.variant ?? "straight").d
         : connectorPathPoints(startDraw, endDraw, attrs.variant ?? "straight", obstacleBoxes).d;

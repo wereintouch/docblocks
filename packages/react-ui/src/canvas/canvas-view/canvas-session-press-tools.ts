@@ -36,6 +36,33 @@ function beginEndpointDrag(
   );
 }
 
+/** The waypoint handle's press (the selected line's bend dot): the endpoint
+ * handle's contract — the container keeps the pointer, the release reads the
+ * session. */
+function beginWaypointDrag(
+  ctx: CanvasSessionContext,
+  connectorId: string,
+  index: number,
+  pointerId: number,
+  clientX: number,
+  clientY: number
+): void {
+  const container = ctx.containerRef.current;
+  if (container === null) return;
+  container.setPointerCapture?.(pointerId);
+  const rect = container.getBoundingClientRect();
+  ctx.viewport.beginConnectorWaypoint(
+    connectorId,
+    index,
+    {
+      x: clientX - rect.left - rect.width / 2,
+      y: clientY - rect.top - rect.height / 2,
+    },
+    clientX,
+    clientY
+  );
+}
+
 /** The pen's press: the live stroke's begin (the first point is the press's canvas point). */
 function penPress(
   ctx: CanvasSessionContext,
@@ -182,4 +209,4 @@ function panPress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDivEle
   return true;
 }
 
-export { beginEndpointDrag, connectorToolPress, panPress, penPress, toolPress };
+export { beginEndpointDrag, beginWaypointDrag, connectorToolPress, panPress, penPress, toolPress };

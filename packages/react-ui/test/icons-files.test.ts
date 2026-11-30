@@ -107,6 +107,7 @@ const ICON_SET = [
   "Underline",
   "Undo",
   "User",
+  "Waypoints",
   "X",
   "Zap",
 ] as const;

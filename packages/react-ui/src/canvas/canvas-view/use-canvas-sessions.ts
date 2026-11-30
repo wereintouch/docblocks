@@ -23,7 +23,14 @@ import {
   marqueePress,
   pageCardPress,
 } from "./canvas-session-press-items";
-import { beginEndpointDrag, connectorToolPress, panPress, penPress, toolPress } from "./canvas-session-press-tools";
+import {
+  beginEndpointDrag,
+  beginWaypointDrag,
+  connectorToolPress,
+  panPress,
+  penPress,
+  toolPress,
+} from "./canvas-session-press-tools";
 import { createReleaseHandlers } from "./canvas-session-release";
 import { isShapeTool } from "./utils";
 
@@ -111,7 +118,13 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
     ctx.viewport.moveDrag(event.clientX, event.clientY);
     ctx.viewport.resizeDrag(event.clientX, event.clientY, event.shiftKey);
     if (ctx.viewport.connectorEndpoint !== null) {
-      ctx.viewport.moveConnectorEndpoint(ctx.centerRelativePoint(event));
+      // The waypoint's drag feeds its own session (the line re-draws through
+      // the preview point); the endpoints feed the endpoint's.
+      if (ctx.viewport.connectorEndpoint.which === "waypoint") {
+        ctx.viewport.moveConnectorWaypoint(ctx.centerRelativePoint(event));
+      } else {
+        ctx.viewport.moveConnectorEndpoint(ctx.centerRelativePoint(event));
+      }
     }
     const session = ctx.sessionRef.current;
     if (session === null) return;
@@ -171,6 +184,8 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
       clientX: number,
       clientY: number
     ) => beginEndpointDrag(ctx, connectorId, which, pointerId, clientX, clientY),
+    beginWaypointDrag: (connectorId: string, index: number, pointerId: number, clientX: number, clientY: number) =>
+      beginWaypointDrag(ctx, connectorId, index, pointerId, clientX, clientY),
     onContentDoubleClick,
     onChipPress: (id: string, event: ReactPointerEvent<HTMLDivElement>) => chipPress(ctx, event, id),
     onChipDoubleClick: (id: string, event: ReactMouseEvent<HTMLDivElement>) => chipDoubleClick(ctx, id, event),
