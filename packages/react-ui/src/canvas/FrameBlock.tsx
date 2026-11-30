@@ -53,7 +53,7 @@ function FrameBlock({
     // selection's color on the selection). The box is transparent: the
     // canvas's own figures stand behind it (the frame is a region marker,
     // not a window's content).
-    boxShadow: `inset 0 0 0 1px ${ringColor}`,
+    boxShadow: `inset 0 0 0 var(--docblocks-canvas-group-border-width) ${ringColor}`,
     // The selection's outline (the token's width — the shared stand over
     // the canvas items' outlines).
     outline: selected ? `var(--docblocks-canvas-selection-border-width) solid ${selectedColor}` : undefined,

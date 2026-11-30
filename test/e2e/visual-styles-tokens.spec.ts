@@ -186,7 +186,10 @@ test("the canvas surfaces read the zone-4 tokens", async ({ page }) => {
         [styleName, value]
       );
   expect(boundaryStyle["box-shadow"]).toBe(
-    await tokenProbe("box-shadow", "inset 0 0 0 1px var(--docblocks-canvas-group-border-color)")
+    await tokenProbe(
+      "box-shadow",
+      "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)"
+    )
   );
   expect(boundaryStyle["border-radius"]).toBe(await tokenProbe("border-radius", "var(--docblocks-radius)"));
 });

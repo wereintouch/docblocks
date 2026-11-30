@@ -37,7 +37,7 @@ function GroupBlock({
   const title = block.attrs?.title ?? "";
 
   const selectedColor = "var(--docblocks-canvas-selection-border-color)";
-  const borderColor = selected ? selectedColor : "var(--docblocks-table-border-color)";
+  const borderColor = selected ? selectedColor : "var(--docblocks-canvas-group-border-color)";
 
   // The border's wide hit band's half (px): each of the four strips stands
   // the edge straddled (the half in, the half out).
@@ -52,7 +52,7 @@ function GroupBlock({
         className="absolute rounded-(--docblocks-radius)"
         style={{
           inset: 0,
-          boxShadow: `inset 0 0 0 1px ${borderColor}`,
+          boxShadow: `inset 0 0 0 var(--docblocks-canvas-group-border-width) ${borderColor}`,
           outline: selected ? `1px solid ${selectedColor}` : undefined,
           outlineOffset: 1,
         }}
@@ -115,7 +115,7 @@ function GroupBlock({
           selected={selected}
           slot="group"
           ariaLabel={t("titleChip.containerTitle")}
-          restBorderColor="var(--docblocks-table-border-color)"
+          restBorderColor="var(--docblocks-canvas-group-border-color)"
           interactive={chipMode !== "inert"}
         />
       )}

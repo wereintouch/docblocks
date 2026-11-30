@@ -174,7 +174,8 @@ function FramePageWindow({
         style={{
           width: winW,
           height: winH,
-          boxShadow: "inset 0 0 0 1px var(--docblocks-canvas-group-border-color)",
+          boxShadow:
+            "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)",
         }}
       >
         {/* The frame's own box (the unscaled coordinates), scaled down to

@@ -299,10 +299,12 @@
   /* The connect indicator (the endpoint drag's port snap: the badge's
      green + the snapped port dot). */
   --docblocks-canvas-connect-color: #16a34a;
-  /* The canvas group's resting outline (the flat marker's dashed
-     border): the muted line. Declared once, theme-independent (the
-     color-mix follows the theme flip). */
-  --docblocks-canvas-group-border-color: color-mix(in srgb, var(--muted-foreground, #afb8c1) 55%, transparent);
+  /* The canvas container's resting outline (the group / the frame box):
+     the muted line, strong enough to read over brightly stroked figures
+     at a low zoom. Declared once, theme-independent (the color-mix
+     follows the theme flip); the width stands the box's ring. */
+  --docblocks-canvas-group-border-color: color-mix(in srgb, var(--muted-foreground, #afb8c1) 85%, transparent);
+  --docblocks-canvas-group-border-width: 2px;
 
   /* The floating format toolbar (the selection's formatting layer). */
   --docblocks-formatbar-background: var(--popover, #ffffff);
