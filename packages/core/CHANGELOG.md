@@ -1,5 +1,32 @@
 # docblocks-core
 
+## 0.14.0
+
+### Minor Changes
+
+- d7807c7: The table's `columnWidths` read stands the widthless case: a table with no
+  stored width entries (the import / the paste / the widthless insert's stand)
+  reads no `columnWidths` attr (absent in the snapshot and in `toJSON`)
+  instead of the default-filled positional array (absent key = the 100 px
+  `DEFAULT_TABLE_COLUMN_WIDTH`). A stored entry keeps the full derived array
+  (absent keys = the 100 px default). `insertBlock("table")` without
+  `columnWidths` and `insertTableColumn` / `removeTableColumn` write no width
+  entries — a widthless table stays widthless over column adds / removals.
+  `setTableColumnWidth` with an equal value remains a zero-byte no-op.
+
+## 0.13.0
+
+### Minor Changes
+
+- 49aaea5: Add `openDoc({ id })` for opening an existing document: the doc starts with a
+  completely unwritten CRDT state, so `attach` sends no bootstrap and an
+  unchanged document gains no version on the server. Until the first sync the
+  reads are empty and `doc.meta.id` reports the opened id — a JS-side stand, not
+  document data, which the incoming `meta.id` supersedes. The document belongs to
+  the synced state: a local write before it arrives is rejected with
+  `InvalidOperationError`. `createDoc` keeps seeding a new document, and its
+  session still bootstraps with the full local state.
+
 ## 0.12.0
 
 ### Minor Changes

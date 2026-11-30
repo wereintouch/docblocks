@@ -23,7 +23,7 @@ import { connectorPath } from "./route";
 interface ConnectorPreviews {
   movePreview: { ids: readonly string[]; dx: number; dy: number } | null;
   resizePreview: { id: string; box: Box } | null;
-  endpointDrag: { connectorId: string; which: "start" | "end" } | null;
+  endpointDrag: { connectorId: string; which: "start" | "end" | "waypoint"; index?: number } | null;
   endpointPreview: {
     point: { x: number; y: number };
     snap: { blockId: string; port: CanvasPort; t: number } | null;
@@ -244,8 +244,29 @@ function connectorMidpoint(
     if (item === undefined || item.type === "connector" || item.type === "group") continue;
     obstacleBoxes.push(effectiveGeometry(item));
   }
-  return connectorPathPoints(startDraw, endDraw, attrs.variant ?? "straight", obstacleBoxes).mid;
+  return connectorPathPoints(startDraw, endDraw, attrs.variant ?? "straight", { obstacles: obstacleBoxes }).mid;
 }
 
-export { connectorHandlePoints, connectorMidpoint };
+/**
+ * The connector's STORED waypoints (the bend dots' stand): the attrs'
+ * `points` in the route's own order, the in-flight waypoint drag's point
+ * substituted at its index (the dot follows the handle — the release
+ * commits the same position). The surface-local px (the line's own space).
+ */
+function connectorWaypointPoints(
+  block: Block | undefined,
+  previews: ConnectorPreviews | null
+): { x: number; y: number }[] {
+  if (block === undefined || block.type !== "connector" || block.attrs === undefined) return [];
+  const drag = previews?.endpointDrag ?? null;
+  const preview = previews?.endpointPreview ?? null;
+  if (drag === null || drag.which !== "waypoint" || preview === null || drag.index === undefined) {
+    return (block.attrs.points ?? []).map(([x, y]) => ({ x, y }));
+  }
+  const index = drag.index;
+  const live = preview.point;
+  return (block.attrs.points ?? []).map(([x, y], i) => (i === index ? { x: live.x, y: live.y } : { x, y }));
+}
+
+export { connectorHandlePoints, connectorMidpoint, connectorWaypointPoints };
 export type { ConnectorPreviews };

@@ -57,7 +57,12 @@ export default defineConfig({
     baseURL: BASE_URL,
   },
   webServer: {
-    command: "npm run dev -w apps/playground",
+    // The vite 8.4's command lock refuses a second dev process over the same
+    // project root + config + mode (the port is not part of the identity) —
+    // the sharded runner stands several dev servers per run, so the check is
+    // bypassed (the strict-port's stand is unchanged: an occupied port fails
+    // the start).
+    command: "npm run dev -w apps/playground -- --bypass-lock",
     url: BASE_URL,
     // Reuse of an already-running :5173 is an explicit local opt-in
     // (PLAYWRIGHT_REUSE_SERVER=true) — the default stands the run's own

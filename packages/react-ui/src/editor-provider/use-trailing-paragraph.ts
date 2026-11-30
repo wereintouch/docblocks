@@ -51,6 +51,11 @@ function useTrailingParagraph(doc: Doc, rootBlockId: BlockId | undefined, editin
     if (rootBlockId === undefined && editingStandRef.current) {
       unsubscribeTail = doc.onRemoteChange(() => {
         void queueMicrotask(() => {
+          // An empty sequence stands no trailing paragraph (the mount
+          // stand's parity): the empty page is the editor's own stand, and
+          // a paragraph written here would edit a document nobody touched
+          // (an opened doc arriving empty would stand a phantom version).
+          if (doc.getChildren(doc.meta.id).length === 0) return;
           ensureTrailingParagraph(doc, doc.meta.id);
         });
       });

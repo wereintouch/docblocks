@@ -99,11 +99,7 @@ function CanvasTitleChips({
                 selected={selected}
                 slot={block.type}
                 ariaLabel={block.type === "group" ? t("titleChip.containerTitle") : t("titleChip.frameTitle")}
-                restBorderColor={
-                  block.type === "group"
-                    ? "var(--docblocks-table-border-color)"
-                    : "var(--docblocks-canvas-group-border-color)"
-                }
+                restBorderColor="var(--docblocks-canvas-group-border-color)"
                 interactive={!viewMode}
               />
             </div>

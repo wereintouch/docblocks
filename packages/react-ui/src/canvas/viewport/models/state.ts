@@ -2,7 +2,7 @@
  *  (the hook's returned surface). */
 import type { Box, CanvasPort } from "../../geometry";
 import type { CycleIndicator, CycleSession } from "./cycle";
-import type { EndpointDrag, EndpointPreview, EndpointSnap } from "./endpoint";
+import type { ConnectorSegmentDrag, EndpointDrag, EndpointPreview, EndpointSnap } from "./endpoint";
 import type { CanvasPoint, PenStroke, ResizeHandle, ScreenPoint, ScreenRect } from "./points";
 import type { DropIndicator, MarqueeState, MovePreview, PlacePreview } from "./sessions";
 import type { CanvasMode, CanvasTool } from "./tools";
@@ -70,6 +70,8 @@ interface CanvasViewportState {
   connectorEndpoint: EndpointDrag | null;
   /** The endpoint drag's live preview (the point + the port snap); null outside a drag. */
   connectorEndpointPreview: EndpointPreview | null;
+  /** The in-flight orthogonal segment drag (the run's parallel move); null outside a drag. */
+  connectorSegment: ConnectorSegmentDrag | null;
   /** The shape in the inline text edit (the double-click's target); null outside an edit. */
   shapeTextEditing: string | null;
   /** The canvas-text in the edit session (the double-click's target / the
@@ -174,6 +176,43 @@ interface CanvasViewportState {
   endConnectorEndpoint: (releaseClientX?: number, releaseClientY?: number) => void;
   /** Cancels the in-flight endpoint session without a commit (the Escape / pointercancel path). */
   cancelConnectorEndpoint: () => void;
+  /**
+   * Opens the connector's waypoint drag (a stored waypoint's handle press):
+   * the line re-draws live through the preview point; the release commits
+   * the waypoint's new position (one updateBlock). `pointer` is the
+   * container-space, center-relative point (the screenToCanvas input).
+   */
+  beginConnectorWaypoint: (
+    connectorId: string,
+    index: number,
+    pointer: ScreenPoint,
+    startClientX: number,
+    startClientY: number
+  ) => void;
+  /** Feeds the waypoint drag with a pointer move (the live re-draw). */
+  moveConnectorWaypoint: (pointer: ScreenPoint) => void;
+  /** Closes the waypoint drag: commits the new route (one updateBlock) or cancels. */
+  endConnectorWaypoint: (releaseClientX?: number, releaseClientY?: number) => void;
+  /** Cancels the in-flight waypoint drag without a commit. */
+  cancelConnectorWaypoint: () => void;
+  /**
+   * Opens the orthogonal SEGMENT drag (a press on the selected line's straight
+   * run): the run moves parallel to itself in the stepped canvas-px offsets
+   * (the live re-draw), the release commits the adjusted route as the
+   * connector's stored bends (one updateBlock — the route stands CUSTOM, the
+   * automatic avoidance off) or clears the bends when the route flattens.
+   */
+  beginConnectorSegment: (connectorId: string, index: number, axis: "x" | "y", pointer: ScreenPoint) => void;
+  /** Feeds the segment drag with a pointer move (the stepped parallel delta). */
+  moveConnectorSegment: (pointer: ScreenPoint) => void;
+  /** Closes the segment drag: commits the adjusted route (one updateBlock) or cancels. */
+  endConnectorSegment: () => void;
+  /** Cancels the in-flight segment drag without a commit. */
+  cancelConnectorSegment: () => void;
+  /** Adds a waypoint at the route's middle segment's midpoint (one updateBlock). */
+  addConnectorWaypoint: (connectorId: string) => void;
+  /** Removes the stored waypoint (one updateBlock; the empty route drops the attr). */
+  removeConnectorWaypoint: (connectorId: string, index: number) => void;
   /** The pen stroke commit (the released drag). */
   onPen: (stroke: PenStroke) => void;
   /**

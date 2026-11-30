@@ -1,7 +1,17 @@
+import * as Y from "yjs";
+
 import type { Doc } from "@docblocks-core/core";
 import { localOriginOf, undoManagerOf } from "@docblocks-core/core";
 
 import type { SyncProvider } from "./models";
+
+/**
+ * Whether the doc holds any CRDT state. An untouched doc's state vector
+ * carries the lone zero varUint of the empty client count.
+ */
+function hasState(ydoc: Y.Doc): boolean {
+  return Y.encodeStateVector(ydoc).length > 1;
+}
 
 /**
  * A sync session: routes one document to one provider.
@@ -44,6 +54,10 @@ interface SyncSession {
  * prefix, and the consumer can resync through `getLocalStateVector`. Escaped
  * commits via `doc.raw` (non-guaranteed origin) are not synced.
  *
+ * The bootstrap sends the doc's full state only when the doc holds state at
+ * attach time: an opened doc (`openDoc`) starts unwritten, so a session over
+ * it pushes nothing and the server's state is the only source.
+ *
  * The no-throw contract over `provider.sendUpdate` (its docstring): the
  * local-origin update event fires inside the originating transaction, so a
  * provider's throw stands the transaction's failure — the committed batch
@@ -63,6 +77,13 @@ function attach(doc: Doc, provider: SyncProvider): SyncSession {
   };
   ydoc.on("update", onUpdate);
 
+  // Whether the session has a local state to bootstrap. Captured before the
+  // subscription: a synchronous provider reply (the accumulated-state
+  // contract) lands at subscribe time, and echoing that state back would be
+  // a no-op frame. An unwritten doc — an opened one (`openDoc`) — has
+  // nothing to send either way: its state is the server's.
+  const bootstrap = hasState(ydoc);
+
   // Subscribe BEFORE the bootstrap send: a synchronous provider reply to
   // the send would stand lost over a send-first order. The provider's
   // accumulated state (if any) stands delivered right here, at subscribe
@@ -78,8 +99,10 @@ function attach(doc: Doc, provider: SyncProvider): SyncSession {
   // the initial layout is written before attach: incremental updates alone
   // reference client clocks and items the session has never seen, which
   // Yjs cannot integrate (they stay pending and never enter any state
-  // vector).
-  provider.sendUpdate(doc.encode());
+  // vector). A doc with no state at all (an opened doc, `openDoc`) has
+  // nothing to bootstrap: the session's first incoming update stands the
+  // whole state.
+  if (bootstrap) provider.sendUpdate(doc.encode());
 
   return {
     detach() {

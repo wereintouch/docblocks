@@ -100,6 +100,7 @@ export { Type } from "./Type";
 export { Underline } from "./Underline";
 export { Undo } from "./Undo";
 export { User } from "./User";
+export { Waypoints } from "./Waypoints";
 export { X } from "./X";
 export { Zap } from "./Zap";
 

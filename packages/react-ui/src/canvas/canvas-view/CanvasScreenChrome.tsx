@@ -12,27 +12,16 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent }
 
 import type { Block, BlockId, Selection } from "docblocks-core";
 
-import {
-  CanvasDock,
-  CanvasTextToolbar,
-  ConnectorToolbar,
-  ShapeToolbar,
-  ZOrderToolbar,
-  canvasToScreen,
-} from "../../canvas";
+import { CanvasDock, CanvasTextToolbar, ShapeToolbar, ZOrderToolbar, canvasToScreen } from "../../canvas";
 import { cn } from "../../shared/ui/cn";
 import type { CanvasViewportState } from "../viewport";
+import { CanvasConnectorChrome } from "./CanvasConnectorChrome";
 import { CanvasCycleIndicator } from "./CanvasCycleIndicator";
 import { CanvasSelectionOverlay } from "./CanvasSelectionOverlay";
 import { CanvasTitleChips } from "./CanvasTitleChips";
+import { CanvasToolbarAnchor } from "./CanvasToolbarAnchor";
 import { ZoomControls } from "./ZoomControls";
-import {
-  CONNECTOR_HANDLE_HIT_RADIUS_PX,
-  CONNECTOR_HANDLE_RADIUS_PX,
-  RESIZE_HANDLE_POSITIONS,
-  SURFACE_BG,
-  TOOLBAR_OFFSET_PX,
-} from "./constants";
+import { RESIZE_HANDLE_POSITIONS } from "./constants";
 import type { useCanvasTargets } from "./use-canvas-targets";
 
 type Targets = Pick<
@@ -48,6 +37,7 @@ type Targets = Pick<
 >;
 
 function CanvasScreenChrome({
+  containerSize,
   viewport,
   blocks,
   surfaces,
@@ -57,10 +47,14 @@ function CanvasScreenChrome({
   targets,
   onChipPress,
   onChipDoubleClick,
-  onEndpointPointerDown,
+  beginEndpointDrag,
+  beginWaypointDrag,
+  addConnectorWaypoint,
   onResetZoom,
   onFit,
 }: {
+  /** The canvas container's measured size (screen px; zero over the unmeasured stand). */
+  containerSize: { width: number; height: number };
   viewport: CanvasViewportState;
   blocks: Record<BlockId, Block>;
   surfaces: { id: BlockId; children: BlockId[] }[];
@@ -70,7 +64,12 @@ function CanvasScreenChrome({
   targets: Targets;
   onChipPress: (id: BlockId, event: ReactPointerEvent<HTMLDivElement>) => void;
   onChipDoubleClick: (id: BlockId, event: ReactMouseEvent<HTMLDivElement>) => void;
-  onEndpointPointerDown: (which: "start" | "end") => (event: ReactPointerEvent<SVGCircleElement>) => void;
+  /** The endpoint handle's drag (the container keeps the pointer; the release commits). */
+  beginEndpointDrag: (id: BlockId, which: "start" | "end", pointerId: number, clientX: number, clientY: number) => void;
+  /** The waypoint dot's drag (the container keeps the pointer; the release commits). */
+  beginWaypointDrag: (id: BlockId, index: number, pointerId: number, clientX: number, clientY: number) => void;
+  /** The line's add-bend-point action (one updateBlock). */
+  addConnectorWaypoint: (id: BlockId) => void;
   onResetZoom: () => void;
   onFit: () => void;
 }) {
@@ -84,12 +83,32 @@ function CanvasScreenChrome({
     textToolbarTarget,
     arrangeToolbarTarget,
   } = targets;
-  // The toolbar's top edge: the box top edge over the on-screen offset
-  // (the box's screen-space half height over the zoom, the token's gap).
-  const toolbarTop = (box: { x: number; y: number; h: number }) =>
-    canvasToScreen({ x: box.x, y: box.y }, viewport.zoom, viewport.pan).y -
-    (box.h / 2) * viewport.zoom -
-    TOOLBAR_OFFSET_PX;
+  // The box's own edges over the canvas's center (screen px): the floating
+  // toolbars' placement's inputs (`CanvasToolbarAnchor`).
+  const boxTop = (box: { x: number; y: number; h: number }) =>
+    canvasToScreen({ x: box.x, y: box.y }, viewport.zoom, viewport.pan).y - (box.h / 2) * viewport.zoom;
+  const boxBottom = (box: { x: number; y: number; h: number }) =>
+    canvasToScreen({ x: box.x, y: box.y }, viewport.zoom, viewport.pan).y + (box.h / 2) * viewport.zoom;
+  // The connector chrome's handlers: the handle drags bind the selected
+  // line (the press stands off the canvas sessions and the text selection).
+  const connectorId = connectorToolbarTarget?.id ?? null;
+  const onEndpointPress = (which: "start" | "end", event: ReactPointerEvent<SVGCircleElement>) => {
+    if (connectorId === null) return;
+    event.stopPropagation();
+    event.preventDefault();
+    beginEndpointDrag(connectorId, which, event.pointerId, event.clientX, event.clientY);
+  };
+  const onWaypointPress = (id: BlockId, index: number, event: ReactPointerEvent<SVGCircleElement>) => {
+    event.stopPropagation();
+    event.preventDefault();
+    beginWaypointDrag(id, index, event.pointerId, event.clientX, event.clientY);
+  };
+  const onAddWaypoint = () => {
+    if (connectorId === null) return;
+    addConnectorWaypoint(connectorId);
+  };
+  const boxCenterX = (box: { x: number; y: number }) =>
+    canvasToScreen({ x: box.x, y: box.y }, viewport.zoom, viewport.pan).x;
   return (
     <>
       <CanvasSelectionOverlay viewport={viewport} blocks={blocks} multiSelectionBox={multiSelectionBox} />
@@ -128,96 +147,45 @@ function CanvasScreenChrome({
           </div>
         )}
       {connectorToolbarTarget !== null && (
-        // The connector's type toolbar (the single `connector`
-        // selection): the three line types above the line's midpoint.
-        <ConnectorToolbar
-          id={connectorToolbarTarget.id}
-          variant={connectorToolbarTarget.variant}
-          strokeColor={connectorToolbarTarget.strokeColor}
-          strokeWidth={connectorToolbarTarget.strokeWidth}
-          strokeStyle={connectorToolbarTarget.strokeStyle}
-          arrowHead={connectorToolbarTarget.arrowHead}
-          arrowStart={connectorToolbarTarget.arrowStart}
-          zStand={connectorToolbarTarget.zStand}
-          style={{
-            left: `calc(50% + ${canvasToScreen(connectorToolbarTarget.mid, viewport.zoom, viewport.pan).x}px)`,
-            top: `calc(50% + ${canvasToScreen(connectorToolbarTarget.mid, viewport.zoom, viewport.pan).y - TOOLBAR_OFFSET_PX}px)`,
-          }}
+        // The connector's chrome (the type toolbar over the line's midpoint,
+        // the endpoint handles, the waypoint dots).
+        <CanvasConnectorChrome
+          viewport={viewport}
+          blocks={blocks}
+          target={connectorToolbarTarget}
+          handles={selectedConnectorHandles}
+          onEndpointPress={onEndpointPress}
+          onWaypointPress={onWaypointPress}
+          onAddWaypoint={onAddWaypoint}
         />
-      )}
-      {selectedConnectorHandles !== null && connectorToolbarTarget !== null && (
-        // The selected line's endpoint handles (the screen-space
-        // overlay over the world and the other chrome, z-50). The line's
-        // OWN options toolbar stands above them (the topmost chrome,
-        // z-60) — in the overlap zone the menu wins (the port stands
-        // hidden and non-interactive there; the press hits the menu),
-        // and the port keeps its stand where the menu does not cover it.
-        // The invisible wider hit circle stands the pointerdown; the
-        // visible circle stands the selection's cyan (the handles stand
-        // only over the selected line).
-        <div data-slot="docblocks/connector-handles" className="pointer-events-none absolute inset-0 z-50">
-          {(["start", "end"] as const).map((which) => {
-            const point = canvasToScreen(selectedConnectorHandles[which], viewport.zoom, viewport.pan);
-            return (
-              <svg
-                key={which}
-                data-connector-endpoint={which}
-                data-connector-endpoint-id={connectorToolbarTarget.id}
-                width={CONNECTOR_HANDLE_HIT_RADIUS_PX * 2}
-                height={CONNECTOR_HANDLE_HIT_RADIUS_PX * 2}
-                style={{
-                  position: "absolute",
-                  left: `calc(50% + ${point.x}px - ${CONNECTOR_HANDLE_HIT_RADIUS_PX}px)`,
-                  top: `calc(50% + ${point.y}px - ${CONNECTOR_HANDLE_HIT_RADIUS_PX}px)`,
-                }}
-              >
-                <circle
-                  cx={CONNECTOR_HANDLE_HIT_RADIUS_PX}
-                  cy={CONNECTOR_HANDLE_HIT_RADIUS_PX}
-                  r={CONNECTOR_HANDLE_HIT_RADIUS_PX}
-                  fill="transparent"
-                  pointerEvents="all"
-                  className="cursor-grab"
-                  onPointerDown={onEndpointPointerDown(which)}
-                />
-                <circle
-                  cx={CONNECTOR_HANDLE_HIT_RADIUS_PX}
-                  cy={CONNECTOR_HANDLE_HIT_RADIUS_PX}
-                  r={CONNECTOR_HANDLE_RADIUS_PX}
-                  fill={SURFACE_BG}
-                  strokeWidth={1.5}
-                  pointerEvents="none"
-                  className="stroke-(--docblocks-canvas-selected-stroke)"
-                />
-              </svg>
-            );
-          })}
-        </div>
       )}
       {shapeToolbarTarget !== null && displayBox !== null && (
         // The shape's color toolbar (the single `shape` selection): the
         // fill/stroke sections above the box top edge. Hidden for the
         // non-shape blocks, the multi selection, an active tool, and the
         // in-flight sessions (the box is stale then).
-        <ShapeToolbar
-          id={shapeToolbarTarget.id}
-          fill={shapeToolbarTarget.fill}
-          stroke={shapeToolbarTarget.stroke}
-          strokeWidth={shapeToolbarTarget.strokeWidth}
-          strokeStyle={shapeToolbarTarget.strokeStyle}
-          variant={shapeToolbarTarget.variant}
-          text={shapeToolbarTarget.text}
-          fontSize={shapeToolbarTarget.fontSize}
-          fontFamily={shapeToolbarTarget.fontFamily}
-          textColor={shapeToolbarTarget.textColor}
-          textStyle={shapeToolbarTarget.textStyle}
-          textAlign={shapeToolbarTarget.textAlign}
-          zStand={shapeToolbarTarget.zStand}
-          style={{
-            left: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).x}px)`,
-            top: `calc(50% + ${toolbarTop(displayBox)}px)`,
-          }}
-        />
+        <CanvasToolbarAnchor
+          centerX={boxCenterX(displayBox)}
+          boxTop={boxTop(displayBox)}
+          boxBottom={boxBottom(displayBox)}
+          container={containerSize}
+        >
+          <ShapeToolbar
+            id={shapeToolbarTarget.id}
+            fill={shapeToolbarTarget.fill}
+            stroke={shapeToolbarTarget.stroke}
+            strokeWidth={shapeToolbarTarget.strokeWidth}
+            strokeStyle={shapeToolbarTarget.strokeStyle}
+            variant={shapeToolbarTarget.variant}
+            text={shapeToolbarTarget.text}
+            fontSize={shapeToolbarTarget.fontSize}
+            fontFamily={shapeToolbarTarget.fontFamily}
+            textColor={shapeToolbarTarget.textColor}
+            textStyle={shapeToolbarTarget.textStyle}
+            textAlign={shapeToolbarTarget.textAlign}
+            zStand={shapeToolbarTarget.zStand}
+          />
+        </CanvasToolbarAnchor>
       )}
       {textToolbarTarget !== null && displayBox !== null && (
         // The canvas-text's text toolbar (the single `canvas-text`
@@ -225,34 +193,40 @@ function CanvasScreenChrome({
         // top edge (the shape toolbar's position's stand). Hidden for the
         // non-text blocks, the multi selection, an active tool, and the
         // in-flight sessions (the box is stale then).
-        <CanvasTextToolbar
-          id={textToolbarTarget.id}
-          fontFamily={textToolbarTarget.fontFamily}
-          textColor={textToolbarTarget.textColor}
-          textStyle={textToolbarTarget.textStyle}
-          fontSize={textToolbarTarget.fontSize}
-          textAlign={textToolbarTarget.textAlign}
-          zStand={textToolbarTarget.zStand}
-          style={{
-            left: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).x}px)`,
-            top: `calc(50% + ${toolbarTop(displayBox)}px)`,
-          }}
-        />
+        <CanvasToolbarAnchor
+          centerX={boxCenterX(displayBox)}
+          boxTop={boxTop(displayBox)}
+          boxBottom={boxBottom(displayBox)}
+          container={containerSize}
+        >
+          <CanvasTextToolbar
+            id={textToolbarTarget.id}
+            fontFamily={textToolbarTarget.fontFamily}
+            textColor={textToolbarTarget.textColor}
+            textStyle={textToolbarTarget.textStyle}
+            fontSize={textToolbarTarget.fontSize}
+            textAlign={textToolbarTarget.textAlign}
+            zStand={textToolbarTarget.zStand}
+          />
+        </CanvasToolbarAnchor>
       )}
       {arrangeToolbarTarget !== null && displayBox !== null && (
         // The container's z-order toolbar (the single `group` / `frame`
         // selection): the unified's arrange's stand over the shapes (the
         // same position over the box's top edge; the menu is the bar's
         // whole content).
-        <ZOrderToolbar
-          id={arrangeToolbarTarget.id}
-          kind={arrangeToolbarTarget.kind}
-          zStand={arrangeToolbarTarget.zStand}
-          style={{
-            left: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).x}px)`,
-            top: `calc(50% + ${toolbarTop(displayBox)}px)`,
-          }}
-        />
+        <CanvasToolbarAnchor
+          centerX={boxCenterX(displayBox)}
+          boxTop={boxTop(displayBox)}
+          boxBottom={boxBottom(displayBox)}
+          container={containerSize}
+        >
+          <ZOrderToolbar
+            id={arrangeToolbarTarget.id}
+            kind={arrangeToolbarTarget.kind}
+            zStand={arrangeToolbarTarget.zStand}
+          />
+        </CanvasToolbarAnchor>
       )}
       <ZoomControls zoom={viewport.zoom} onStep={viewport.stepZoom} onReset={onResetZoom} onFit={onFit} />
       <CanvasCycleIndicator />

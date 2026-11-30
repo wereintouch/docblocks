@@ -151,16 +151,19 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
 
     // The columnWidths stand positional in the JSON, derived from the
     // identity-keyed storage (a Y.Map of columnId → width) in the
-    // columnOrder order; an absent key stands the default width. The
-    // derivation makes the read always the full array (the validator's
-    // length rule stands).
+    // columnOrder order. The derivation stands only over a non-empty
+    // storage — an empty storage stands no attr (the default width stands
+    // at use time); a partial storage stands the full array (an absent key
+    // stands the default width), so the validator's length rule stands.
     const storedWidths = yblock.get("attrs");
     const widthsMap = storedWidths instanceof Y.Map ? storedWidths.get("columnWidths") : undefined;
-    const derived = block.columnOrder.map((columnId) => {
-      const value = widthsMap instanceof Y.Map ? widthsMap.get(columnId) : undefined;
-      return typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_TABLE_COLUMN_WIDTH;
-    });
-    block.attrs = { ...(block.attrs ?? {}), columnWidths: derived };
+    if (widthsMap instanceof Y.Map && widthsMap.size > 0) {
+      const derived = block.columnOrder.map((columnId) => {
+        const value = widthsMap.get(columnId);
+        return typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_TABLE_COLUMN_WIDTH;
+      });
+      block.attrs = { ...(block.attrs ?? {}), columnWidths: derived };
+    }
   }
 
   // Additive top-level fields of a future minor on a KNOWN type: preserved

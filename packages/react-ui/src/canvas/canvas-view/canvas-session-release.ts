@@ -8,8 +8,26 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { BlockId } from "docblocks-core";
 
 import { MOVE_THRESHOLD_PX, marqueeRect, penStroke, placeDragBox, rectsIntersect, screenToCanvas } from "../../canvas";
+import { BORDER_HIT_PX } from "./canvas-hit-config";
 import type { CanvasSessionContext } from "./canvas-session-context";
 import { applyPendingCycleStep } from "./canvas-session-press-hit";
+
+/** Whether the marquee's rect reaches the container's border band: the
+ * box's own rect minus the inset band (the press hit's parity — a
+ * container's interior stands transparent to what lies beneath, so a
+ * marquee drawn in the interior selects the contents, never the box). */
+function sweepsBorderBand(
+  rect: { left: number; top: number; width: number; height: number },
+  box: { left: number; top: number; width: number; height: number }
+): boolean {
+  if (!rectsIntersect(rect, box)) return false;
+  const insideInterior =
+    rect.left >= box.left + BORDER_HIT_PX &&
+    rect.left + rect.width <= box.left + box.width - BORDER_HIT_PX &&
+    rect.top >= box.top + BORDER_HIT_PX &&
+    rect.top + rect.height <= box.top + box.height - BORDER_HIT_PX;
+  return !insideInterior;
+}
 
 interface CanvasReleaseHandlers {
   onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -43,6 +61,8 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     ctx.viewport.cancelMove();
     ctx.viewport.cancelResize();
     ctx.viewport.cancelConnectorEndpoint();
+    ctx.viewport.cancelConnectorWaypoint();
+    ctx.viewport.cancelConnectorSegment();
     ctx.viewport.setMarquee(null);
     ctx.viewport.setPenPoints([]);
   };
@@ -53,11 +73,23 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     // The connector endpoint's drag release: the commit (the port snap
     // or the free point; one updateBlock) or the no-op (a press-release
     // under the threshold).
+    // The orthogonal line's segment drag: the release commits the adjusted
+    // route (one updateBlock) or stands the no-op over a zero delta.
+    if (ctx.viewport.connectorSegment !== null) {
+      ctx.cycleStepRef.current = null;
+      ctx.viewport.endConnectorSegment();
+      return;
+    }
+
     if (ctx.viewport.connectorEndpoint !== null) {
-      // The endpoint's drag owns the gesture: the item press's pending
+      // The handle's drag owns the gesture: the item press's pending
       // drill-down step stands off (a later release must not apply it).
       ctx.cycleStepRef.current = null;
-      ctx.viewport.endConnectorEndpoint(event.clientX, event.clientY);
+      if (ctx.viewport.connectorEndpoint.which === "waypoint") {
+        ctx.viewport.endConnectorWaypoint(event.clientX, event.clientY);
+      } else {
+        ctx.viewport.endConnectorEndpoint(event.clientX, event.clientY);
+      }
       return;
     }
 
@@ -166,14 +198,30 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
           width: box.width,
           height: box.height,
         };
-        if (rectsIntersect(rect, itemRect)) ids.push(id);
+        // The container / the frame stands the press hit's parity: their
+        // interiors are transparent, so a marquee drawn inside takes the
+        // contents, and only the swept border band takes the box.
+        const type = ctx.blocks[id]?.type;
+        const banded = type === "group" || type === "frame";
+        if (banded ? sweepsBorderBand(rect, itemRect) : rectsIntersect(rect, itemRect)) ids.push(id);
       }
+      // The container's box never takes its own contents' selection: a
+      // container whose member stands in the marquee's result yields to the
+      // member (the box is the members' outline, not their sibling — a
+      // marquee drawn inside a container selects the figures, not the box).
+      // A container whose members stay out of the marquee (its border swept
+      // alone) keeps its own stand.
+      const swept = new Set(ids);
+      const picked = ids.filter((id) => {
+        const members = ctx.blocks[id]?.type === "group" ? (ctx.blocks[id]?.attrs?.members ?? []) : [];
+        return !members.some((member) => member !== id && swept.has(member));
+      });
       if (additive) {
         // The shift-marquee's union: the pre-marquee selection stands first
         // (the marquee extends it — an empty union keeps the selection).
         const sel = ctx.selection.view?.get();
         const base = sel?.kind === "blocks" ? sel.ids : [];
-        const merged = [...base, ...ids.filter((id) => !base.includes(id))];
+        const merged = [...base, ...picked.filter((id) => !base.includes(id))];
         ctx.selection.view?.set(
           merged.length > 0
             ? {
@@ -184,7 +232,9 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
             : { kind: "none" }
         );
       } else {
-        ctx.selection.view?.set(ids.length > 0 ? { kind: "blocks", ids, anchorId: ids[0]! } : { kind: "none" });
+        ctx.selection.view?.set(
+          picked.length > 0 ? { kind: "blocks", ids: picked, anchorId: picked[0]! } : { kind: "none" }
+        );
       }
       // The focus parks on the canvas container (the Delete keydown has to
       // bubble through it — the editor-root focus would skip the container

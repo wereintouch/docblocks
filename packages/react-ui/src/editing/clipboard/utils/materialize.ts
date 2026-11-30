@@ -7,7 +7,8 @@
  * first pasted block merges into it (the same text type — the block's own
  * type and attrs stand) or follows it, the text after the original caret
  * (the suffix) lands in the last pasted text block (a trailing paragraph
- * when the last block is not text). An empty caret block converts in place
+ * when the last block is not text) with its own run structure — the marks
+ * over the tail stand. An empty caret block converts in place
  * to the first pasted block. Every block the target parent does not accept
  * is demoted (the list/quote → paragraph; the table → one paragraph per
  * row, the cells joined by ` | `) — the paste never throws on legitimate
@@ -29,6 +30,7 @@ import {
   insertNative,
   insertRuns,
   isTextType,
+  sliceRuns,
 } from "./insertion";
 
 function materializePaste(
@@ -49,6 +51,9 @@ function materializePaste(
   const seatText = doc.getText(seatId);
   const prefix = seatText.slice(0, from);
   const suffix = seatText.slice(to);
+  // The tail keeps its run structure: the marks over it are read before the
+  // delete and re-inserted with the text.
+  const suffixRuns = sliceRuns(doc.getRuns(seatId), to);
   const seatIndent = indentOf(doc, seatId);
 
   // The demotion check: the target parent's childrenTypes (the root = the
@@ -191,13 +196,12 @@ function materializePaste(
       // paragraph (a new trailing paragraph when the last block is not one).
       if (suffix !== "") {
         if (lastTextId !== null && lastTextType === "paragraph") {
-          doc.insertText(lastTextId, lastTextLen, suffix);
-          lastTextLen += suffix.length;
+          lastTextLen = insertRuns(doc, lastTextId, lastTextLen, suffixRuns);
         } else {
           const indent = clamp(material[material.length - 1]!.indent, prevIndent);
           prevId = insertBlockWithIndent(doc, "paragraph", parentId, prevId, indent);
           prevIndent = indent;
-          doc.insertText(prevId, 0, suffix);
+          insertRuns(doc, prevId, 0, suffixRuns);
         }
       }
 

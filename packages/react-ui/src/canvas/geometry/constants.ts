@@ -26,11 +26,15 @@ const PORT_NORMAL: Record<CanvasPort, { nx: number; ny: number }> = {
  * and the frame window's background grid share the one phase. */
 const DOT_GRID_STEP_PX = 24;
 
-const ORTHO_STUB_PX = 12;
+/** The orthogonal endpoint's stub: the straight run along the port's
+ * outward normal before the route's first bend. The run clears the
+ * endpoint's arrowhead (11 px drawn back from the tip) with half the
+ * arrow's base to spare (7 px), so the line visibly leaves the arrow's
+ * base centre and only then turns. */
+const ORTHO_STUB_PX = 18;
 /** The orthogonal detour's offset beyond the endpoints' span (canvas px). */
 const ORTHO_DETOUR_PX = 24;
-/** The obstacle detour's clearance from the obstacle's edge (canvas px —
- * the parity with the stub's offset). */
+/** The obstacle detour's clearance from the obstacle's edge (canvas px). */
 const ORTHO_AVOID_MARGIN_PX = 12;
 /** The route-avoidance's boundary tolerance (canvas px — a route 0.5px
  * off a figure's edge stands clear of it). */

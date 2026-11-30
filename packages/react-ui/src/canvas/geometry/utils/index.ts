@@ -1,6 +1,6 @@
-export { connectorHandlePoints, connectorMidpoint } from "./connector-preview";
+export { connectorHandlePoints, connectorMidpoint, connectorWaypointPoints } from "./connector-preview";
 export type { ConnectorPreviews } from "./connector-preview";
-export { connectorPathPoints } from "./connector";
+export { connectorPathPoints, routePathOf } from "./connector";
 export { frameDotBackground, frameWindowOffset } from "./frame-window";
 export {
   boxContains,

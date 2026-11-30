@@ -2,7 +2,6 @@
  *  scope's hold across the rebuild, the table's first-cell read, and the typed
  *  command insertion (the plan and the apply both stand on them). */
 import type { Block, BlockId, Doc, InsertBlockPosition } from "docblocks-core";
-import { DEFAULT_TABLE_COLUMN_WIDTH } from "docblocks-core";
 
 import { UnknownSlashCommandError } from "../../shared/errors";
 import type { SlashCommand } from "./models";
@@ -59,13 +58,10 @@ function insertCommand(doc: Doc, command: SlashCommand, at?: InsertBlockPosition
     case "divider":
       return doc.insertBlock("divider", ind.indent === undefined ? undefined : { ...ind }, at);
     case "table": {
-      // A 2×2 table with the default column widths; the cells stand empty
-      // (no child paragraph until the first input activates one).
-      const tableId = doc.insertBlock(
-        "table",
-        { cols: 2, columnWidths: [DEFAULT_TABLE_COLUMN_WIDTH, DEFAULT_TABLE_COLUMN_WIDTH], ...ind },
-        at
-      );
+      // A widthless 2×2 table: the renderer's auto stand sizes the columns
+      // over the header text (the content's width stand — no narrow
+      // default), the first seam gesture materializes the layout.
+      const tableId = doc.insertBlock("table", { cols: 2, ...ind }, at);
       for (let row = 0; row < 2; row++) {
         const rowId = doc.insertBlock("table-row", undefined, { parent: tableId });
         for (let col = 0; col < 2; col++) {

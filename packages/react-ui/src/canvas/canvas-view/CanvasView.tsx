@@ -15,7 +15,7 @@ import { useEditorContext } from "../../editor-provider";
 import { useBlock } from "../../hooks";
 import { CanvasTextEditProvider } from "../canvas-text-edit-context";
 import { CanvasSurface } from "./CanvasSurface";
-import { useCanvasCulling } from "./culling";
+import { useCanvasCulling, useContainerSize } from "./culling";
 import type { CanvasPointerSession, PendingCycleStep } from "./models";
 import { useCanvasFit } from "./use-canvas-fit";
 import { useCanvasKeys } from "./use-canvas-keys";
@@ -107,7 +107,10 @@ function CanvasView() {
   // referentially stable stand over the unchanged content (the pan's
   // re-render holds the surfaces' memo). The page miniature stands
   // un-culled (the card is the document's stand, not a surface's item).
-  const culling = useCanvasCulling(containerRef, viewport, surfaces, blocks);
+  // The container's measured size: the culling's band and the floating
+  // toolbars' placement (the flip below the box near the canvas's top edge).
+  const containerSize = useContainerSize(containerRef);
+  const culling = useCanvasCulling(containerSize, viewport, surfaces, blocks);
 
   if (root === undefined) return null;
 
@@ -124,6 +127,7 @@ function CanvasView() {
     onPointerCancel,
     dropCanvasSessions,
     beginEndpointDrag,
+    beginWaypointDrag,
     onContentDoubleClick,
     onChipPress,
     onChipDoubleClick,
@@ -187,6 +191,7 @@ function CanvasView() {
       >
         <CanvasSurface
           containerRef={containerRef}
+          containerSize={containerSize}
           cursor={cursor}
           viewport={viewport}
           handlers={{
@@ -227,6 +232,8 @@ function CanvasView() {
             hoverSnapPoint,
           }}
           beginEndpointDrag={beginEndpointDrag}
+          beginWaypointDrag={beginWaypointDrag}
+          addConnectorWaypoint={viewport.addConnectorWaypoint}
           onResetZoom={() => viewport.setZoom(1)}
           onFit={onFit}
         />

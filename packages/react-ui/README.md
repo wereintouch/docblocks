@@ -207,6 +207,14 @@ document data, never on the wire):
   off); the read-only gestures keep (scroll, the embed pan / zoom, the
   canvas wheel zoom / pan). Consecutive empty text blocks render as one
   over the read-only modes (the document data is untouched).
+- **The empty page's input stand (the `edit` mode only):** a full-document
+  empty page (the root holds no blocks) stands a visible, focusable caret
+  home (the command-palette placeholder's affordance) so a newly created or
+  peer-emptied document is editable. The arrival stands nothing — the
+  untouched doc gains no block and no version; the first gesture (the click
+  over the stand, or the first input over a pure container position)
+  materializes the first paragraph and seats the caret in it, and the stand
+  unmounts over the real block. The read-only empty page stands no stand.
 - Copy: the `view` mode's text stands selectable and copyable (the
   editor's payload keeps the marks, the mentions, and the cross-block
   ranges); a native table block copies as a spreadsheet's grid (the
@@ -309,6 +317,12 @@ attach(doc, provider);
   span the grid fits; the parse never throws and the same payload always
   imports the same document. The markdown path carries no merged cells (GFM
   cannot express them);
+- a table imported from markdown / HTML stores no `columnWidths` — the
+  renderer auto-sizes a table with no stored widths: the columns stand the
+  first row's text (one line, the 50 px minimum) stretched proportionally
+  to the page column's content width, and the first seam resize
+  materializes the layout (the stored `columnWidths` from then on). A table
+  with stored `columnWidths` stands them un-stretched;
 - an empty or whitespace-only payload is a no-op (no transaction);
 - a non-fresh document (the root has children) throws the typed
   `ImportDocumentError` — the import fills the root, it never appends;
@@ -337,7 +351,7 @@ import { useEffect, useMemo } from "react";
 
 import { WsSyncProvider, attach, createDoc } from "docblocks-core";
 
-const doc = createDoc({ id: "room-1" }); // or restore it (the Persistence section)
+const doc = createDoc({ id: "room-1" }); // a new document; an existing one — openDoc({ id })
 
 function App() {
   const provider = useMemo(() => new WsSyncProvider("ws://my-server:5199/room-1"), []);
@@ -359,7 +373,11 @@ function App() {
 
 - `attach` bootstraps the session (it sends the full local state first,
   then routes local transactions out and remote updates in); detach it on
-  unmount.
+  unmount. A doc with no state at all — one opened with `openDoc({ id })` —
+  sends no bootstrap: opening an existing document is the server's state
+  arriving, not a local seed pushed into the room, so an unchanged document
+  gains no version. The opened doc's reads are empty and its writes throw
+  until that state lands.
 - `WsSyncProvider` speaks standard y-protocols over WebSocket (the
   y-websocket wire, wire-compatible with a standard y-websocket server);
   `options: { token?, webSocketImpl?, maxPendingBytes?, maxFrameBytes? }`

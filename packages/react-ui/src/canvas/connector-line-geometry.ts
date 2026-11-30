@@ -9,6 +9,7 @@
 import type { Block, BlockId, ConnectorBlock } from "docblocks-core";
 
 import type { Box } from "../canvas";
+import { moveSegmentRoute } from "./connector-segment";
 import type { EndpointPoint } from "./geometry";
 import {
   PORT_NORMAL,
@@ -18,7 +19,9 @@ import {
   effectiveGeometry,
   endpointBoxOf,
   endpointPointOf,
+  routePathOf,
 } from "./geometry";
+import type { ConnectorPath } from "./geometry";
 import type { CanvasSession } from "./viewport";
 
 /** The line's resolved geometry (the caller's content's input). */
@@ -31,6 +34,10 @@ interface ConnectorLineGeometry {
   endDraw: EndpointPoint;
   /** Whether this line's endpoint drag stands in flight. */
   dragging: boolean;
+  /** The route's vertices (the orthogonal polyline — the segment editing's
+   *  pick space); [] over the straight / curved variants and the legacy box
+   *  path. */
+  points: { x: number; y: number }[];
 }
 
 function connectorLineGeometryOf(
@@ -43,7 +50,12 @@ function connectorLineGeometryOf(
   const attrs = block.attrs;
   if (attrs === undefined) return null; // lenient data without attrs: no line
 
-  const { movePreview, resizePreview, endpointDrag, endpointPreview } = session;
+  const { movePreview, resizePreview, endpointDrag, endpointPreview, segmentDrag } = session;
+  // The live segment drag of THIS line (the orthogonal run's parallel move).
+  const segment =
+    segmentDrag !== null && segmentDrag.connectorId === connectorId
+      ? { index: segmentDrag.index, delta: segmentDrag.delta }
+      : null;
   // The live geometry: the in-flight move / resize previews stand the
   // endpoint resolution (the lines follow the items mid-drag — the
   // release commit stands the same geometry in the doc; the line and
@@ -153,14 +165,44 @@ function connectorLineGeometryOf(
   };
   const startPoly = polyPoint(attrs.start, startDraw, startBox, "start");
   const endPoly = polyPoint(attrs.end, endDraw, endBox, "end");
-  const path =
-    attrs.points !== undefined && attrs.points.length > 0
-      ? `M ${startPoly.x} ${startPoly.y} L ${attrs.points.map(([x, y]) => `${x} ${y}`).join(" L ")} L ${endPoly.x} ${endPoly.y}`
-      : legacy
-        ? connectorPath(startBox, endBox, attrs.variant ?? "straight").d
-        : connectorPathPoints(startDraw, endDraw, attrs.variant ?? "straight", obstacleBoxes).d;
+  // The waypoint's drag stands the live point in the route's own order (the
+  // line follows the handle — the release commits the same position).
+  const points = (attrs.points ?? []).map(([x, y], index): [number, number] => {
+    if (!dragging || endpointDrag === null || endpointDrag.which !== "waypoint") return [x, y];
+    if (endpointDrag.index !== index || endpointPreview === null) return [x, y];
+    return [endpointPreview.point.x, endpointPreview.point.y];
+  });
+  const variant = attrs.variant ?? "straight";
+  // The stored bends stand per variant: the straight line's waypoints, the
+  // orthogonal line's custom route (the reader's own — the automatic
+  // avoidance stands off); the curved line carries none (the variant switch
+  // drops them).
+  const custom = variant === "curved" ? [] : points;
+  const resolved = ((): ConnectorPath => {
+    if (custom.length > 0) {
+      return variant === "straight"
+        ? // The straight line's waypoints: the polyline through them (the
+          // endpoints stand the legacy box centers, the look preserved).
+          connectorPathPoints({ ...startPoly, nx: 0, ny: 0 }, { ...endPoly, nx: 0, ny: 0 }, "straight", { custom })
+        : // The orthogonal line's reader-set route (the avoidance off; the
+          // legacy pair keeps its stub-less attachment).
+          connectorPathPoints(startDraw, endDraw, variant, { custom, segment, noStub: legacy });
+    }
+    if (legacy) {
+      // The legacy box path (the plain-ref pair — the pre-variant look
+      // preserved): the live segment drag stands over its own vertices.
+      const base = connectorPath(startBox, endBox, variant);
+      return segment === null
+        ? base
+        : routePathOf(
+            moveSegmentRoute(base.points, segment.index, segment.delta, { first: false, last: false }),
+            base.end
+          );
+    }
+    return connectorPathPoints(startDraw, endDraw, variant, { obstacles: obstacleBoxes, segment });
+  })();
 
-  return { path, startDraw, endDraw, dragging };
+  return { path: resolved.d, startDraw, endDraw, dragging, points: resolved.points };
 }
 
 export { connectorLineGeometryOf };

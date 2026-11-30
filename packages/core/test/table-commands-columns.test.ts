@@ -96,7 +96,8 @@ describe("the table column commands", () => {
     const doc = newDoc();
     const { table, rowIds } = buildTable(doc, 2, 2);
     doc.insertTableColumn(table);
-    expect(tableAttrs(doc, table)).toMatchObject({ columnWidths: [100, 100, 100] });
+    // No width entry is written: the attr stays absent (the default stands).
+    expect(tableColumnWidths(doc, table)).toBeUndefined();
     expect(cellsOf(doc, rowIds[0]!)).toHaveLength(3);
   });
 
@@ -234,7 +235,9 @@ describe("the table column commands", () => {
     const bytes = doc.encode().byteLength;
     doc.setTableColumnWidth(table, 0, 100);
     expect(doc.encode().byteLength).toBe(bytes);
-    expect(tableColumnWidths(doc, table)).toEqual([100, 100]);
+    // The equal-value set stands no write: the storage stays empty (the
+    // default stands at read time, no attr).
+    expect(tableColumnWidths(doc, table)).toBeUndefined();
   });
 
   it("every column command is one undo step", () => {

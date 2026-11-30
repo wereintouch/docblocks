@@ -7,7 +7,7 @@
 /** Stable package marker (useful for diagnostics). */
 const PACKAGE = "docblocks-core" as const;
 
-export { Doc, createDoc, fromJSON, loadDoc } from "./core";
+export { Doc, createDoc, fromJSON, loadDoc, openDoc } from "./core";
 export {
   DEFAULT_TABLE_COLUMN_WIDTH,
   DetachedBlockError,
@@ -38,6 +38,7 @@ export type {
   InsertBlockArgs,
   InsertBlockPosition,
   MarkInput,
+  OpenDocOptions,
   Selection,
   TableGridPoint,
   TextPoint,

@@ -1,5 +1,12 @@
 // The layout's cross-unit surface.
-export { localTransact, rootBlockIdOf, rootOrderOf } from "./layout";
+export {
+  assertOpenedStateArrived,
+  docIdStandOf,
+  localTransact,
+  rootBlockIdOf,
+  rootOrderOf,
+  setDocIdStand,
+} from "./layout";
 export { loadOriginOf, localOriginOf } from "./origins";
 export type { WritableBlock } from "./models";
 export { LAYOUT_BLOCK_KEYS, layoutDoc, writeBlock, writeDocument } from "./write";

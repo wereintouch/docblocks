@@ -299,10 +299,12 @@
   /* The connect indicator (the endpoint drag's port snap: the badge's
      green + the snapped port dot). */
   --docblocks-canvas-connect-color: #16a34a;
-  /* The canvas group's resting outline (the flat marker's dashed
-     border): the muted line. Declared once, theme-independent (the
-     color-mix follows the theme flip). */
-  --docblocks-canvas-group-border-color: color-mix(in srgb, var(--muted-foreground, #afb8c1) 55%, transparent);
+  /* The canvas container's resting outline (the group / the frame box):
+     the muted line, strong enough to read over brightly stroked figures
+     at a low zoom. Declared once, theme-independent (the color-mix
+     follows the theme flip); the width stands the box's ring. */
+  --docblocks-canvas-group-border-color: color-mix(in srgb, var(--muted-foreground, #afb8c1) 85%, transparent);
+  --docblocks-canvas-group-border-width: 2px;
 
   /* The floating format toolbar (the selection's formatting layer). */
   --docblocks-formatbar-background: var(--popover, #ffffff);
@@ -498,23 +500,29 @@
 /* The empty-block hint: rendered into an empty text block's content box
    only while the block holds the caret (the pseudo-element content is not
    text content — the input layer and the run rendering ignore it); the
-   attribute carries the provider's placeholder text. */
+   attribute carries the provider's placeholder text. The empty page's
+   input stand shows its hint over its :empty stand (the page holds no
+   blocks, so the stand is the page's only affordance — it stands visible
+   before the first focus, inviting the first input). */
 [data-slot="docblocks/block-content"]:empty:focus::before,
-[data-slot="docblocks/block-content"]:empty[data-caret-inside]::before {
+[data-slot="docblocks/block-content"]:empty[data-caret-inside]::before,
+[data-slot="docblocks/empty-page"]:empty::before {
   content: attr(data-placeholder);
   color: var(--docblocks-placeholder-color);
   pointer-events: none;
 }
 
-/* The zero-width caret seat: an empty editable (the text block's inner and
-   the empty-cell activation layer) renders a zero-width space while it
+/* The zero-width caret seat: an empty editable (the text block's inner, the
+   empty-cell activation layer, and the empty page's input stand) renders a
+   zero-width space while it
    stands :empty, so the browser can seat the caret on focus (an empty
    contenteditable has no box to take a caret). Structural — a utility
    arbitrary-value class cannot carry the CSS escape (the component
    source is compiled before the class attribute stands, and the escape
    is eaten as a JS octal literal). */
 [data-slot="docblocks/block-content"]:empty::after,
-[data-slot="docblocks/cell-activation"]:empty::after {
+[data-slot="docblocks/cell-activation"]:empty::after,
+[data-slot="docblocks/empty-page"]:empty::after {
   content: "\200b";
 }
 

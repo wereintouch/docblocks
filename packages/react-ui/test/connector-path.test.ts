@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { connectorPathPoints } from "../src/canvas/geometry";
+import { ORTHO_STUB_PX } from "../src/canvas/geometry/constants";
 
 describe("connectorPathPoints", () => {
   const A_POINT = { x: -200, y: -100, nx: 1, ny: 0 };
@@ -28,23 +29,32 @@ describe("connectorPathPoints", () => {
     expect(vertical.d).toBe("M 0 -300 L 0 0 L 0 300");
   });
 
-  it("orthogonal: the port endpoints stand the right-angle approach (the 12-px stub along the outward normal)", () => {
+  it("orthogonal: the port endpoints stand the right-angle approach (the 18-px stub along the outward normal)", () => {
     // The side approach: the line arrives at the NORTH port along the
     // edge's line (the old shape ran along the edge and merged into it).
-    // The fix: it runs parallel to the edge at the 12-px offset OUTSIDE
-    // the block (y = 100 - 12 = 88, the port's outward side) and turns
-    // into the port at a right angle.
+    // The stub runs parallel to the edge at the offset OUTSIDE the block
+    // (y = 100 - 18 = 82, the port's outward side) and turns into the
+    // port at a right angle. The run clears the arrowhead's 11-px body
+    // with 7 px to spare, so the line leaves the arrow's base centre.
     const side = connectorPathPoints({ x: 0, y: 100, nx: 0, ny: 0 }, { x: 200, y: 100, nx: 0, ny: -1 }, "orthogonal");
-    expect(side.d).toBe("M 0 100 L 100 100 L 100 88 L 200 88 L 200 100");
-    // Both anchored (the east / west ports): the stubs stand 12px OUTSIDE
+    expect(side.d).toBe("M 0 100 L 100 100 L 100 82 L 200 82 L 200 100");
+    // Both anchored (the east / west ports): the stubs stand 18px OUTSIDE
     // the edges (the approach leaves / enters along the normal).
     const anchored = connectorPathPoints(
       { x: -200, y: -100, nx: 1, ny: 0 },
       { x: 200, y: 100, nx: -1, ny: 0 },
       "orthogonal"
     );
-    expect(anchored.d).toBe("M -200 -100 L -188 -100 L 0 -100 L 0 100 L 188 100 L 200 100");
+    expect(anchored.d).toBe("M -200 -100 L -182 -100 L 0 -100 L 0 100 L 182 100 L 200 100");
     expect(anchored.mid).toEqual({ x: 0, y: 0 });
+  });
+
+  it("orthogonal: the stub clears the endpoint's arrowhead (the line leaves the arrow's base centre)", () => {
+    // The arrowhead's body is 11 canvas px drawn back from the tip
+    // (ARROW_SIZE); the stub must leave at least half the arrow's base
+    // (5.5 px) of a visible straight run behind it, or the first bend
+    // reads as the line leaving the arrow's side corner.
+    expect(ORTHO_STUB_PX).toBeGreaterThanOrEqual(11 + 11 / 2);
   });
 
   it("orthogonal: the bend line runs around the obstacles (the first clear candidate; the fallback stands the default)", () => {
@@ -52,18 +62,18 @@ describe("connectorPathPoints", () => {
     // candidates stand the Y coords — a box in the corridor stands the
     // route around it (the L at the start's own line is the first clear
     // candidate here).
-    const vDom = connectorPathPoints({ x: 0, y: -100, nx: 0, ny: 0 }, { x: 50, y: 100, nx: 0, ny: 0 }, "orthogonal", [
-      { x: 0, y: 0, w: 100, h: 100 },
-    ]);
+    const vDom = connectorPathPoints({ x: 0, y: -100, nx: 0, ny: 0 }, { x: 50, y: 100, nx: 0, ny: 0 }, "orthogonal", {
+      obstacles: [{ x: 0, y: 0, w: 100, h: 100 }],
+    });
     expect(vDom.d).toBe("M 0 -100 L 50 -100 L 50 100");
 
     // The default elbow's vertical bend at x = 200 crosses the box
     // (200, 0, 100x100): the route reroutes over the box (the box's top
     // edge offset by the 12-px margin: y = -50 - 12 = -62) — the line
     // never crosses the figure when a clear route stands.
-    const blocked = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 400, y: 0, nx: 0, ny: 0 }, "orthogonal", [
-      { x: 200, y: 0, w: 100, h: 100 },
-    ]);
+    const blocked = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 400, y: 0, nx: 0, ny: 0 }, "orthogonal", {
+      obstacles: [{ x: 200, y: 0, w: 100, h: 100 }],
+    });
     expect(blocked.d).toBe("M 0 0 L 0 -62 L 400 -62 L 400 0");
 
     // The box between the endpoints' own lines (the L-shape's clear
@@ -75,7 +85,7 @@ describe("connectorPathPoints", () => {
       { x: 0, y: -100, nx: 0, ny: 0 },
       { x: 400, y: 100, nx: 0, ny: 0 },
       "orthogonal",
-      [{ x: 200, y: 0, w: 100, h: 100 }]
+      { obstacles: [{ x: 200, y: 0, w: 100, h: 100 }] }
     );
     // H t = 400 (the L at b): the horizontal at y = -100 (clear of the
     // box's y -50..50), the vertical at x = 400 (clear of the box's
@@ -84,16 +94,16 @@ describe("connectorPathPoints", () => {
 
     // No clear candidate (the obstacles cover every route): the DEFAULT
     // elbow stands (the best effort — the crossing stands).
-    const sealed = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 100, y: 100, nx: 0, ny: 0 }, "orthogonal", [
-      { x: 0, y: 0, w: 400, h: 400 },
-    ]);
+    const sealed = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 100, y: 100, nx: 0, ny: 0 }, "orthogonal", {
+      obstacles: [{ x: 0, y: 0, w: 400, h: 400 }],
+    });
     expect(sealed.d).toBe("M 0 0 L 50 0 L 50 100 L 100 100");
     // The V-dominant fallback stands its OWN axis' midpoint (the Y
     // midpoint — the cross-axis X midpoint stood the old defect's
     // far-off bend).
-    const sealedV = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 50, y: 100, nx: 0, ny: 0 }, "orthogonal", [
-      { x: 0, y: 0, w: 400, h: 400 },
-    ]);
+    const sealedV = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 50, y: 100, nx: 0, ny: 0 }, "orthogonal", {
+      obstacles: [{ x: 0, y: 0, w: 400, h: 400 }],
+    });
     expect(sealedV.d).toBe("M 0 0 L 0 50 L 50 50 L 50 100");
 
     // The SEALED corridor (the endpoint boxes nearly touch — no single
@@ -104,13 +114,15 @@ describe("connectorPathPoints", () => {
       { x: -569.50390625, y: -157.51171875, nx: 1, ny: 0 },
       { x: -666.703125, y: -59.33984375, nx: -1, ny: 0 },
       "orthogonal",
-      [
-        { x: -669.50390625, y: -157.51171875, w: 200, h: 100 },
-        { x: -566.703125, y: -59.33984375, w: 200, h: 100 },
-      ]
+      {
+        obstacles: [
+          { x: -669.50390625, y: -157.51171875, w: 200, h: 100 },
+          { x: -566.703125, y: -59.33984375, w: 200, h: 100 },
+        ],
+      }
     );
     expect(sealedCorridor.d).toBe(
-      "M -569.50390625 -157.51171875 L -557.50390625 -157.51171875 L -557.50390625 -219.51171875 L -781.50390625 -219.51171875 L -781.50390625 -59.33984375 L -678.703125 -59.33984375 L -666.703125 -59.33984375"
+      "M -569.50390625 -157.51171875 L -551.50390625 -157.51171875 L -551.50390625 -219.51171875 L -781.50390625 -219.51171875 L -781.50390625 -59.33984375 L -684.703125 -59.33984375 L -666.703125 -59.33984375"
     );
   });
 
@@ -126,14 +138,14 @@ describe("connectorPathPoints", () => {
     const side = { x: -372.63671875, y: -610.10546875, w: 200, h: 100 };
     const a = { x: start.x + start.w / 2, y: start.y, nx: 1, ny: 0 };
     const b = { x: end.x - end.w / 2, y: end.y, nx: -1, ny: 0 };
-    const withSide = connectorPathPoints(a, b, "orthogonal", [side, start, end]);
-    const withoutSide = connectorPathPoints(a, b, "orthogonal", [start, end]);
+    const withSide = connectorPathPoints(a, b, "orthogonal", { obstacles: [side, start, end] });
+    const withoutSide = connectorPathPoints(a, b, "orthogonal", { obstacles: [start, end] });
     // The side shape stands no effect: the route stands byte-for-byte.
     expect(withSide.d).toBe(withoutSide.d);
     // The route detours the end's bottom (the start's bottom edge + the
     // 12-px margin) — NOT over the side shape's top edge.
     expect(withSide.d).toBe(
-      "M 525.9049479166666 -247.91731770833334 L 537.9049479166666 -247.91731770833334 L 537.9049479166666 -166.85677083333334 L 258.1484375 -166.85677083333334 L 258.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
+      "M 525.9049479166666 -247.91731770833334 L 543.9049479166666 -247.91731770833334 L 543.9049479166666 -166.85677083333334 L 252.1484375 -166.85677083333334 L 252.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
     );
     // The clear scene stands the default elbow byte-for-byte (the pool's
     // first entry — the elbow is the shortest clear candidate).
@@ -141,7 +153,7 @@ describe("connectorPathPoints", () => {
       { x: 0, y: 0, nx: 0, ny: 0 },
       { x: 100, y: 60, nx: 0, ny: 0 },
       "orthogonal",
-      [{ x: 0, y: 0, w: 100, h: 100 }]
+      { obstacles: [{ x: 0, y: 0, w: 100, h: 100 }] }
     );
     expect(clearElbow.d).toBe("M 0 0 L 50 0 L 50 60 L 100 60");
   });
@@ -161,13 +173,13 @@ describe("connectorPathPoints", () => {
     // box). The route goes over C's top (C's top edge -40 offset by the
     // 12-px margin: y = -40 - 12 = -52), NOT the straight line (which
     // crosses C).
-    const fixed = connectorPathPoints(a, b, "orthogonal", [A, B, C]);
-    expect(fixed.d).toBe("M -60 0 L -48 0 L -48 -52 L 48 -52 L 48 0 L 60 0");
+    const fixed = connectorPathPoints(a, b, "orthogonal", { obstacles: [A, B, C] });
+    expect(fixed.d).toBe("M -60 0 L -42 0 L -42 -52 L 42 -52 L 42 0 L 60 0");
     // The BUG (the container's box as an obstacle): every inside route hits
     // the enclosing box -> the pool is empty -> the fallback elbow crosses C.
     const G = { x: 0, y: 0, w: 400, h: 300 };
-    const bugged = connectorPathPoints(a, b, "orthogonal", [G, A, B, C]);
-    expect(bugged.d).toBe("M -60 0 L -48 0 L 0 0 L 48 0 L 60 0");
+    const bugged = connectorPathPoints(a, b, "orthogonal", { obstacles: [G, A, B, C] });
+    expect(bugged.d).toBe("M -60 0 L -42 0 L 0 0 L 42 0 L 60 0");
   });
 
   it("orthogonal: the equal-length tie prefers the FEWER bends (the obstacle scene only)", () => {
@@ -176,9 +188,9 @@ describe("connectorPathPoints", () => {
     // Manhattan span). A far obstacle keeps the scene's avoid flag (the
     // actual lengths stand), so the 1-bend L-shape wins over the 2-bend
     // elbow (the list order picks the earliest of the equal set — t = 100).
-    const withObs = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 100, y: 60, nx: 0, ny: 0 }, "orthogonal", [
-      { x: 500, y: 500, w: 100, h: 100 },
-    ]);
+    const withObs = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 100, y: 60, nx: 0, ny: 0 }, "orthogonal", {
+      obstacles: [{ x: 500, y: 500, w: 100, h: 100 }],
+    });
     expect(withObs.d).toBe("M 0 0 L 100 0 L 100 60");
     // The obstacle-free scene (the equal lengths stand 0) keeps the list
     // order — the default elbow byte-for-byte (the bend tiebreaker stands off).

@@ -60,9 +60,11 @@ function setTableRowColor(ydoc: Y.Doc, tableId: BlockId, rowId: BlockId, color: 
 }
 
 /**
- * Inserts an empty column (100 px wide) into a table at `at` (0 = the
- * first column, the column count = the last; appended when omitted);
- * `cols` and `columnWidths` stay in sync.
+ * Inserts an empty column (a fresh column id, cells without content
+ * blocks) at `at` (0 = the first column, the column count = the last;
+ * appended when omitted). No width entry is written: a widthless table
+ * stays widthless (the read's absent key stands the default width over
+ * a stored one).
  */
 function insertTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: BlockId, at?: number): void {
   insertTableColumnCommand(ydoc, generateId, tableId, at);

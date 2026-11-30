@@ -58,7 +58,14 @@ silently.
 
 `createDoc(options?)` builds a document with only the root block (an empty
 page — no auto first paragraph; the react-ui editor guarantees the trailing
-editable paragraph). The other entry points:
+editable paragraph). `openDoc({ id })` opens an EXISTING document instead:
+the state is the server's and arrives over sync, so the doc starts with a
+completely unwritten CRDT state, the `attach` bootstrap sends nothing, and
+an unchanged document gains no version on the server. Until the first sync
+its reads are empty and `doc.meta.id` reports the opened id (a JS-side
+stand, not document data); the document belongs to that state, so a local
+write before it arrives is rejected with `InvalidOperationError`. The other
+entry points:
 
 - `fromJSON(json)` — build a `Doc` from a JSON snapshot.
 - `loadDoc(bytes)` — build a `Doc` from an encoded full state (a base

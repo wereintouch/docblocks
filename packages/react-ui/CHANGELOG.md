@@ -1,5 +1,131 @@
 # docblocks-react-ui
 
+## 0.32.0
+
+### Minor Changes
+
+- 4bf27c8: The connector's bending follows the line's variant: the waypoint dots stand
+  the straight line only (the orthogonal and curved routes drop the stored
+  bends on the variant switch), and the orthogonal line stands the
+  drawio-style segment editing instead — a press on a straight run drags it
+  parallel to itself in 10-px steps, and the release commits the reader's
+  route as the line's stored bends (one updateBlock). A route the reader
+  adjusted stands custom: the automatic obstacle avoidance is off, and the
+  parallel runs aligned into one line merge into one piece (an empty route
+  falls back to the automatic stand).
+
+## 0.31.1
+
+### Patch Changes
+
+- 0478534: The canvas world snaps to the device pixel grid: the container's centre (the
+  world transform's origin) gains a sub-device-pixel compensation, so strokes
+  sit on whole pixels instead of antialiasing across two rows at partial alpha.
+  An odd container size (an arbitrary consumer height), a fractional device
+  ratio, or a fractional pan no longer soften every figure's edge and every
+  connector line — the effect that read as a scaled raster at a high zoom.
+- 6eec500: The orthogonal connector clears its own arrowhead before the first bend: the
+  stub along the port's normal now runs 18 canvas px (the arrow's 11 px body
+  plus 7 px of straight line), so a route that turns right at the figure no
+  longer reads as leaving the arrow's side corner — the line comes out of the
+  arrow's base centre and only then bends.
+
+## 0.31.0
+
+### Minor Changes
+
+- 957bb52: The connectors bend: the line's toolbar adds a waypoint at the route's
+  middle segment, the waypoint's dot drags the route's corner (one
+  `updateBlock` on the release — the endpoints stay the block refs, the route
+  re-derives through the stored points), and the dot's double-click removes
+  the point (an empty route drops the attr). The route stands the stored
+  `points`, so it persists over the wire, the reload and the undo.
+- 858d145: The canvas containers read as one visual language: the group box stands the
+  frame's own ring token and the ring's width, so a container's border is a
+  single 2 px muted line (previously a 1 px table line on the group and a
+  fainter one on the frame — both lost among brightly stroked figures at a
+  low zoom). The title chips carry the same resting border. Rendering only:
+  the document data is untouched.
+- ef0baf9: The canvas's floating toolbars stay inside the canvas's visible area: the
+  shape, canvas-text and container toolbars flip below the box when the box
+  stands too close to the canvas's top edge (the above-the-box stand left the
+  canvas and landed under the consumer's header, where no press reached it)
+  and clamp inside the canvas's width. The toolbars themselves render
+  unpositioned — the canvas view owns their placement.
+
+### Patch Changes
+
+- f555207: The canvas marquee no longer takes a container's box for its contents: a
+  container or frame is swept by the marquee's border band only (its interior
+  stands transparent, the press hit's parity), so a rubber band drawn inside
+  a frame takes the figures it crosses; a container whose members stand in
+  the marquee yields to them.
+- c07c522: The link popover opens at the selection without moving the document: the
+  popover's box stands at the anchor from its first frame (it no longer lays
+  out at the editor content's end, where the native focus scroll pulled the
+  whole page) and the address input takes the focus without scrolling. A long
+  article keeps the reader's position over the open.
+- 4e35a36: The link popover's close restores the text selection: the address input's
+  focus collapsed the browser selection, so the Escape (and every other close
+  of the popover) left the reader without the highlight and without the copy
+  payload. The close now re-seats the DOM selection from the editor's own
+  selection, and the focus park takes no scroll.
+- 63474c0: The paste's caret-block tail keeps its run structure: a paste into the
+  middle of a line re-inserts the text after the caret with its marks
+  (`link`, `bold`, `italic`, …), so the tail no longer degrades to plain
+  text. Both paste branches (the plain-text markdown materialization and the
+  rich html one) read the tail's runs before the caret block is split and
+  re-insert them through the per-run insertion; the single transaction and
+  the single undo step stand.
+
+## 0.30.0
+
+### Minor Changes
+
+- 52822ae: The empty page's input stand: a full-document empty page (the edit mode)
+  stands a visible, focusable caret home (the command-palette placeholder's
+  affordance) while the root holds no blocks, so a newly created or peer-emptied
+  document is editable again. The arrival stands nothing — the untouched doc
+  gains no block and no version (the no-phantom-version invariant holds). The
+  first gesture (the click over the stand, or the first input over a pure
+  container position) materializes the first paragraph: a fresh id (the
+  reserved `${docId}-tail` stays free for the trailing-paragraph guarantee, so
+  a later non-text tail still stands its editable trailing line) and seats the
+  caret in it; the stand unmounts over the real block's row. The read-only
+  empty page stands no stand.
+- 1459e60: The table's auto-sizing stand: a table with no stored `columnWidths`
+  (the import / the paste / the slash insert's stand) renders its columns
+  over the first row's text (one line without the wrap, the 50 px minimum
+  floor), stretched proportionally to the page column's content width — the
+  table spans the content. A sum over the container stands un-stretched
+  (the overflow scrolls). The first seam resize (the pointer's drag or the
+  keyboard's step) materializes the layout: the commit stores the full width
+  array in one transaction, and the undo reverts to the auto stand. A table
+  with stored `columnWidths` stands them un-stretched (the explicit stand's
+  priority). The slash's Table insert now stands a widthless table (the auto
+  stand) instead of the fixed 100 px default widths.
+
+### Patch Changes
+
+- Updated dependencies [d7807c7]
+  - docblocks-core@0.14.0
+
+## 0.29.2
+
+### Patch Changes
+
+- 0caf66d: The editor store resyncs over the document's snapshot right after the mount
+  subscription: a change committed between the render (the store's seed) and
+  `doc.onChange` was invisible to the store, so an editor mounted over a
+  document whose state lands in that window could stay blank. An unmoved
+  document stands a no-op, and an unchanged block keeps its reference.
+- 03c20c7: The trailing-paragraph guard writes nothing when a remote change leaves the
+  page empty: the empty page is the editor's own stand, so a document opened
+  without content (or emptied by a peer) is not edited by the guard on
+  arrival. The non-empty sequence with a non-text tail keeps its paragraph.
+- Updated dependencies [49aaea5]
+  - docblocks-core@0.13.0
+
 ## 0.29.1
 
 ### Patch Changes

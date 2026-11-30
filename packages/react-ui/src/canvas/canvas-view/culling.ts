@@ -202,12 +202,11 @@ function computeCulling(
  * change (an item enters / leaves the viewport band).
  */
 function useCanvasCulling(
-  containerRef: RefObject<HTMLElement | null>,
+  size: { width: number; height: number },
   viewport: CanvasViewportState,
   surfaces: readonly { id: BlockId; children: BlockId[] }[],
   blocks: Record<BlockId, Block>
 ): Set<BlockId> | null {
-  const size = useContainerSize(containerRef);
   // The unknown size's stand (the first frame / the jsdom): the fallback
   // size's rect (the conservative cull — the heavy doc's full mount stands
   // no DOM of its own before the first layout's measure).
@@ -236,4 +235,4 @@ function useCanvasCulling(
   return next;
 }
 
-export { CULL_MARGIN_PX, computeCulling, useCanvasCulling, visibleWorldRectOf };
+export { CULL_MARGIN_PX, computeCulling, useCanvasCulling, useContainerSize, visibleWorldRectOf };

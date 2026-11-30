@@ -59,6 +59,22 @@ function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouse
     // stand (the ghost's text's, the canvas-text's edit's, the shape's
     // text's, the label's) stands off.
     if (ctx.viewMode) return;
+    // The waypoint dot's double-click stands the point's removal (the dot's
+    // press opens the drag session, whose pointer capture retargets the
+    // double-click to THIS container — the point's element is the read).
+    const waypointDot =
+      pointElementOf(event) instanceof Element
+        ? (pointElementOf(event) as Element).closest<SVGElement>("[data-connector-waypoint]")
+        : null;
+    if (waypointDot !== null) {
+      const connectorId = waypointDot.getAttribute("data-connector-waypoint-id");
+      const index = Number(waypointDot.getAttribute("data-connector-waypoint"));
+      if (connectorId !== null && Number.isInteger(index)) {
+        event.preventDefault();
+        ctx.viewport.removeConnectorWaypoint(connectorId, index);
+        return;
+      }
+    }
     // The Alt press belongs to the drill-down: it never enters an inline
     // edit (a fast Alt+double-click would open the editor inside the cycle's
     // session).

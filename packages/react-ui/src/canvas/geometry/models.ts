@@ -51,6 +51,9 @@ interface ConnectorPath {
   end: { x: number; y: number };
   /** The line's midpoint (the label's seat). */
   mid: { x: number; y: number };
+  /** The route's vertices (the orthogonal polyline — the segment editing's
+   *  pick space); [] over the straight / curved variants. */
+  points: RoutePoint[];
 }
 
 /** A point of the computed route (the orthogonal's bend space). */

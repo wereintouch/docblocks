@@ -36,7 +36,9 @@ describe("the window's render (the offset's stand + the world's parity)", () => 
     // The box's chrome: the container's border on the window's box, the
     // canvas's own background + the dot grid's phase over the frame's
     // world top-left (-50, -50) on the frame's own 1:1 box inside it.
-    expect(box.style.boxShadow).toBe("inset 0 0 0 1px var(--docblocks-canvas-group-border-color)");
+    expect(box.style.boxShadow).toBe(
+      "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)"
+    );
     expect(box.className).toContain("overflow-hidden");
     const inner = box.firstElementChild as HTMLElement;
     expect(inner.style.width).toBe("300px");

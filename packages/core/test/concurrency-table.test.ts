@@ -8,7 +8,8 @@ import type { DocJSON } from "../src/schema";
 /**
  *acceptance: the table's `columnOrder` (the shared CRDT array of
  * column ids) is the single source of the column set; the `columnWidths`
- * mirror it (materialized at table creation, element-level ops).
+ * mirror it (element-level LWW ops, stored on demand — an unset table
+ * stands no stored widths).
  * Concurrent column inserts / removes / moves and row inserts converge to
  * a consistent grid: every row holds exactly `columnOrder.length` cells,
  * each cell bound to its column in order; the snapshot after each merge
@@ -32,8 +33,9 @@ describe("concurrent table column edits keep the grid consistent", () => {
   /** The grid is consistent: every row holds AT MOST the merged column count (a
    * short row is the concurrent row×column race residue — the read/UI stand
    * the missing cells as placeholders), no cell is bound twice to one column,
-   * and every binding stands a column of the merged columnOrder. The
-   * derived columnWidths is always the full array. */
+   * and every binding stands a column of the merged columnOrder. A set width
+   * stands the full derived array (the widthless table's storage stands no
+   * attr — the ops write no width entries). */
   const expectConsistentGrid = (json: DocJSON, tableId: string): void => {
     const table = json.blocks[tableId] as {
       columnOrder: string[];
@@ -41,7 +43,8 @@ describe("concurrent table column edits keep the grid consistent", () => {
       attrs?: { columnWidths?: number[] };
     };
     const columns = table.columnOrder;
-    expect(table.attrs?.columnWidths).toHaveLength(columns.length);
+    const widths = table.attrs?.columnWidths;
+    if (widths !== undefined) expect(widths).toHaveLength(columns.length);
     const columnSet = new Set(columns);
     for (const rowId of table.children) {
       const row = json.blocks[rowId] as { children: string[] };

@@ -109,7 +109,7 @@ const HTML_GOLDEN = {
     b017: {
       type: "table",
       columnOrder: ["b018", "b019"],
-      attrs: { columnWidths: [100, 100], indent: 0 },
+      attrs: { indent: 0 },
       children: ["b020", "b025"],
     },
     b020: { type: "table-row", children: ["b021", "b023"] },

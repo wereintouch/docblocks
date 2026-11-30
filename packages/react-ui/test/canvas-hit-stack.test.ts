@@ -200,6 +200,7 @@ describe("the connector's stroke band", () => {
         resizePreview: null,
         endpointDrag: null,
         endpointPreview: null,
+        segmentDrag: null,
       })!.path;
       const points = flattenPath(path);
       // A route vertex stands the hit; the bounding box's corner stands off

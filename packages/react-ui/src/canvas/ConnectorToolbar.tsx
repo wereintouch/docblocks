@@ -34,7 +34,9 @@ import {
 } from "../shared/ui";
 import { Separator } from "../shared/ui/Separator";
 import { ArrowRight, Circle, Curve, Dashed, Diagonal, Elbow, Minus, Stroke } from "../shared/ui/icons";
+import { ConnectorBendButton } from "./ConnectorBendButton";
 import { ZOrderMenu } from "./ZOrderMenu";
+import { setConnectorVariant } from "./connector-variant";
 import { ColorSection } from "./shape-toolbar/ColorSection";
 import { BORDER_WIDTH_POINTS } from "./shape-toolbar/constants";
 import { TOOLTIP_SIDE_OFFSET_PX } from "./viewport/constants";
@@ -60,6 +62,7 @@ function ConnectorToolbar({
   arrowStart,
   zStand,
   style,
+  onAddWaypoint,
 }: {
   id: BlockId;
   variant: "straight" | "orthogonal" | "curved" | undefined;
@@ -73,6 +76,8 @@ function ConnectorToolbar({
   zStand: { position: number; count: number } | null;
   /** The positioned style (the left/top at the line's midpoint). */
   style: CSSProperties;
+  /** The add-bend-point action (the route's middle segment's middle). */
+  onAddWaypoint?: () => void;
 }) {
   const { t } = useTranslation("canvas");
   const { doc } = useEditorContext();
@@ -89,9 +94,11 @@ function ConnectorToolbar({
     });
   };
 
+  // The variant switch: the orthogonal / the curved route carries no
+  // waypoints — the stored bends drop in the same transaction.
   const applyVariant = (next: "straight" | "orthogonal" | "curved") => {
     if (next === variant) return;
-    apply({ variant: next });
+    setConnectorVariant(doc, id, next);
   };
 
   const applyWidth = (index: number) => {
@@ -232,6 +239,11 @@ function ConnectorToolbar({
         {option("straight", "connector.straight", <Diagonal className="size-4" />)}
         {option("orthogonal", "connector.orthogonal", <Elbow className="size-4" />)}
         {option("curved", "connector.curved", <Curve className="size-4" />)}
+        {/* The bend point stands the STRAIGHT line only: the orthogonal
+            route's runs stand the segment drag instead. */}
+        {onAddWaypoint !== undefined && (variant ?? "straight") === "straight" && (
+          <ConnectorBendButton onPress={onAddWaypoint} />
+        )}
         <Separator orientation="vertical" className="h-5" />
         {/* The stroke color (the palette + the custom hex + the none
             entry — the absent stand is the theme's token). */}

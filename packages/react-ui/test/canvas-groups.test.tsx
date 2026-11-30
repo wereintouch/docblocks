@@ -59,6 +59,17 @@ describe("the container's render (the reworked group)", () => {
     expect(r.view.querySelector("[data-slot='docblocks/group-title']")).toBeNull();
   });
 
+  it("stands the container's resting line over the unified token (the frame's own ring)", () => {
+    const r = renderCanvas(true);
+    const wrapper = r.view.querySelector<HTMLElement>(
+      `[data-slot="docblocks/canvas-item"][data-block-id="${r.group}"]:not([data-slot="docblocks/row"])`
+    );
+    const ring = wrapper!.firstElementChild!.firstElementChild as HTMLElement;
+    expect(ring.style.boxShadow).toBe(
+      "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)"
+    );
+  });
+
   it("stands the title chip when the title is set (the empty string stands off)", () => {
     const r = renderCanvas(true);
     act(() => {

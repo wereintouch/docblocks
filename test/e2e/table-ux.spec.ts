@@ -118,7 +118,9 @@ async function seedTable(
 
 const tableEl = (page: Page) => page.locator('table[data-slot="docblocks/table"]');
 
-test("the slash Table stands a 2×2 table in both panes (the empty cells, the default widths)", async ({ browser }) => {
+test("the slash Table stands a 2×2 table in both panes (the empty cells, the widthless auto stand)", async ({
+  browser,
+}) => {
   const { a, b, close } = await twoPanes(browser, "tbl-slash");
   const inner = a.locator('[data-testid="doc-a"] [data-slot="docblocks/block-content"]').first();
   try {
@@ -136,13 +138,14 @@ test("the slash Table stands a 2×2 table in both panes (the empty cells, the de
     await expect(a.locator('td [data-slot="docblocks/cell-activation"]')).toHaveCount(4);
 
     // B: the same over the wire (polled — the sync lags), and the JSON's
-    // attrs (cols 2, the default 100 px widths) with the empty cells.
+    // attrs (cols 2, no stored widths — the widthless auto stand: the
+    // renderer sizes the columns over the header text over the content).
     await expect.poll(async () => findTableId(b, "b"), SETTLE).not.toBeNull();
     const tableId = await findTableId(b, "b");
     await expect.poll(async () => (await tableSnapshot(b, "b", tableId!))?.rows.length, SETTLE).toBe(2);
     const snap = await tableSnapshot(b, "b", tableId!);
     expect(snap?.cols).toBe(2);
-    expect(snap?.widths).toEqual([100, 100]);
+    expect(snap?.widths).toBeUndefined();
     expect(snap?.rows[0]?.length).toBe(2);
     expect(snap?.rows[0]?.[0]?.blocks).toBe(0);
     expect(snap?.rows[0]?.[0]?.text).toBe("");

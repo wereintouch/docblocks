@@ -13,7 +13,7 @@ async function insertTable(page: Page, client: "a" | "b"): Promise<string> {
   return page.evaluate((who) => {
     const doc = who === "a" ? (window.__paneDocs?.a ?? null) : (window.__paneDocs?.b ?? null);
     if (doc === null) throw new Error("the pane's doc is not mounted");
-    const tableId = doc.insertBlock("table", { cols: 3 });
+    const tableId = doc.insertBlock("table", { cols: 3, columnWidths: [100, 100, 100] });
     for (let row = 0; row < 3; row += 1) {
       const rowId = doc.insertBlock("table-row", undefined, { parent: tableId });
       for (let col = 0; col < 3; col += 1) doc.insertBlock("table-cell", undefined, { parent: rowId });

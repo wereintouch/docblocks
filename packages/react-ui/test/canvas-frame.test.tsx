@@ -25,7 +25,9 @@ describe("canvas: frame (the viewport window)", () => {
     expect(box.style.backgroundImage).toBe("");
     // The container's thin rounded border: the 1px inset ring (the resting
     // stand over the canvas group's border token).
-    expect(box.style.boxShadow).toBe("inset 0 0 0 1px var(--docblocks-canvas-group-border-color)");
+    expect(box.style.boxShadow).toBe(
+      "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)"
+    );
     // The frame is childless: the boundary stands no nested content.
     expect(doc.getChildren(IDS.frame)).toEqual([]);
     expect(frame.querySelector("h1")).toBeNull();
@@ -55,7 +57,9 @@ describe("canvas: frame (the viewport window)", () => {
     expect(box.style.outline).toBe(
       "var(--docblocks-canvas-selection-border-width) solid var(--docblocks-canvas-selection-border-color)"
     );
-    expect(box.style.boxShadow).toBe("inset 0 0 0 1px var(--docblocks-canvas-selection-border-color)");
+    expect(box.style.boxShadow).toBe(
+      "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-selection-border-color)"
+    );
   });
 
   it("stands the title chip (the chip's stand, the empty's removed stand)", () => {

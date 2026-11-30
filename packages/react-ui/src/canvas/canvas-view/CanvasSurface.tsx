@@ -18,6 +18,7 @@ import type {
 import type { Block, BlockId, Selection } from "docblocks-core";
 
 import { BlockGroups } from "../../blocks/BlockView";
+import { useDevicePixelRatio } from "../../shared/hooks/use-device-pixel-ratio";
 import { BlockContext } from "../../shared/providers/block-context";
 import type { BlockContextValue } from "../../shared/providers/block-context";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
@@ -31,6 +32,7 @@ import { ConnectorLabelEdit } from "./ConnectorLabelEdit";
 import { SurfaceLayer } from "./SurfaceLayer";
 import { CANVAS_SELECTION_OUTLINE } from "./constants";
 import type { useCanvasTargets } from "./use-canvas-targets";
+import { worldSnapOf } from "./world-snap";
 
 type Targets = Pick<
   ReturnType<typeof useCanvasTargets>,
@@ -51,6 +53,7 @@ type Targets = Pick<
 
 function CanvasSurface({
   containerRef,
+  containerSize,
   cursor,
   viewport,
   handlers,
@@ -65,10 +68,14 @@ function CanvasSurface({
   viewMode,
   targets,
   beginEndpointDrag,
+  beginWaypointDrag,
+  addConnectorWaypoint,
   onResetZoom,
   onFit,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
+  /** The canvas container's measured size (screen px; zero over the unmeasured stand). */
+  containerSize: { width: number; height: number };
   cursor: string;
   viewport: CanvasViewportState & { store: CanvasViewportStore };
   handlers: {
@@ -95,10 +102,19 @@ function CanvasSurface({
   viewMode: boolean;
   targets: Targets;
   beginEndpointDrag: (id: BlockId, which: "start" | "end", pointerId: number, clientX: number, clientY: number) => void;
+  /** The waypoint dot's drag (the container keeps the pointer, the release commits). */
+  beginWaypointDrag: (id: BlockId, index: number, pointerId: number, clientX: number, clientY: number) => void;
+  /** The line's add-bend-point action (one updateBlock). */
+  addConnectorWaypoint: (id: BlockId) => void;
   onResetZoom: () => void;
   onFit: () => void;
 }) {
   const { t } = useTranslation("canvas");
+  // The world's device-pixel snap (the container's centre over the display's
+  // ratio) and the viewport's culling keep their reads here: the surface's
+  // own re-render stands over the zoom / pan only.
+  const devicePixelRatio = useDevicePixelRatio();
+  const worldSnap = worldSnapOf(viewport.pan, containerSize, devicePixelRatio);
   const {
     handleTarget,
     displayBox,
@@ -114,18 +130,6 @@ function CanvasSurface({
     previewEnd,
     hoverSnapPoint,
   } = targets;
-  // The press is prevented (the same contract as the resize handle's
-  // branch): the compatibility mousedown's default stands no caret /
-  // native text selection — the re-anchor drag over the connector's label
-  // chip (or the shape's text / the canvas's text) stands no selection.
-  // The world layer's user-select none (the shared drag session's stand)
-  // backstops it.
-  const onEndpointPointerDown = (which: "start" | "end") => (event: ReactPointerEvent<SVGCircleElement>) => {
-    if (connectorToolbarTarget === null) return;
-    event.stopPropagation();
-    event.preventDefault();
-    beginEndpointDrag(connectorToolbarTarget.id, which, event.pointerId, event.clientX, event.clientY);
-  };
   // The viewport's culling (the off-viewport items' stand — no DOM of
   // their own) stands the SurfaceLayer's `visibleIds` (the rendered
   // wrappers' stand only): the SurfaceLayer's siblings' context keeps the
@@ -182,7 +186,13 @@ function CanvasSurface({
         )}
         style={
           {
-            transform: `translate(${viewport.pan.x}px, ${viewport.pan.y}px) scale(${viewport.zoom})`,
+            // The raster-grid snap: the container's centre (the transform's
+            // origin) lands on a whole device pixel, so a stroke's edges sit
+            // on the grid instead of antialiasing over two rows at partial
+            // alpha (an odd container size, a fractional device ratio, or a
+            // fractional pan would otherwise soften every line — the more
+            // so the higher the zoom). The shift is under one device pixel.
+            transform: `translate(${viewport.pan.x + worldSnap.x}px, ${viewport.pan.y + worldSnap.y}px) scale(${viewport.zoom})`,
             transformOrigin: "center",
             // The inverse zoom (the min-screen stroke's stand — the 1/zoom's
             // compensation over the world-space strokes: the line / the
@@ -257,6 +267,7 @@ function CanvasSurface({
         />
       </div>
       <CanvasScreenChrome
+        containerSize={containerSize}
         viewport={viewport}
         blocks={blocks}
         surfaces={surfaces}
@@ -275,7 +286,9 @@ function CanvasSurface({
           textToolbarTarget,
           arrangeToolbarTarget,
         }}
-        onEndpointPointerDown={onEndpointPointerDown}
+        beginEndpointDrag={beginEndpointDrag}
+        beginWaypointDrag={beginWaypointDrag}
+        addConnectorWaypoint={addConnectorWaypoint}
         onResetZoom={onResetZoom}
         onFit={onFit}
       />

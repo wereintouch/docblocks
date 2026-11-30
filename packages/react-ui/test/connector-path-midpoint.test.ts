@@ -80,8 +80,9 @@ describe("connectorMidpoint", () => {
     const mid = connectorMidpoint(CONN, ["a", "b"], blocks);
     // The endpoints' straight mid (the former buggy stand — in the air).
     expect(mid).not.toEqual({ x: 25, y: 125 });
-    // The seat stands on the polyline (the longest run's mid — (0, 131)).
-    expect(mid).toEqual({ x: 0, y: 131 });
+    // The seat stands on the polyline (the longest run's mid — (0, 134);
+    // the endpoints sit on the stubs' offset — 50 / 218).
+    expect(mid).toEqual({ x: 0, y: 134 });
   });
 
   it("the curved port-pair's seat stands on the curve (the chip was in the air)", () => {

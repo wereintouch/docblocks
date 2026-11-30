@@ -30,7 +30,12 @@ import type {
 
 import type { BlockId, Doc } from "docblocks-core";
 
-import { containerCaretNeedsReseat, reseatContainerCaret, surfaceInnerOf } from "./page-surface-dom";
+import {
+  containerCaretNeedsReseat,
+  materializeEmptyPageParagraph,
+  reseatContainerCaret,
+  surfaceInnerOf,
+} from "./page-surface-dom";
 
 /** The one inner-scoped handler set the surface registry holds per block. */
 interface PageSurfaceHandlers {
@@ -102,7 +107,12 @@ interface PageSurfaceHandlersBinding {
 function usePageSurfaceDispatch(
   containerRef: RefObject<HTMLDivElement | null>,
   doc: Doc,
-  handlers: Map<BlockId, PageSurfaceHandlers>
+  handlers: Map<BlockId, PageSurfaceHandlers>,
+  /** The empty page's input stand's eligibility (the full document's edit
+   *  mode): over it the container-position's first input / paste materializes
+   *  the first paragraph (the stand's parity over the mousedown) instead of
+   *  the re-seat. */
+  emptyStand: boolean
 ): PageSurfaceHandlersBinding {
   const dispatch = useCallback(
     (event: { target: EventTarget | null }, kind: "keydown" | "paste" | "input") => {
@@ -134,11 +144,16 @@ function usePageSurfaceDispatch(
       if (containerCaretNeedsReseat(container, selection?.anchorNode ?? null) === false) return;
       event.preventDefault();
       const scope = container.closest<HTMLElement>('[data-slot="docblocks/editor"]') ?? document;
+      // The empty page's first input (the stand's parity over the mousedown):
+      // the root holds no blocks, so the re-seat stands nothing — materialize
+      // the first paragraph with the input's text instead (the paste's
+      // `insertFromPaste` beforeinput stands its plain text in `data`).
+      if (emptyStand && materializeEmptyPageParagraph(doc, scope, event.data ?? "") !== null) return;
       reseatContainerCaret(container, scope, doc);
     };
     container.addEventListener("beforeinput", onBeforeInput);
     return () => container.removeEventListener("beforeinput", onBeforeInput);
-  }, [containerRef, doc]);
+  }, [containerRef, doc, emptyStand]);
 
   return useMemo(
     () => ({
