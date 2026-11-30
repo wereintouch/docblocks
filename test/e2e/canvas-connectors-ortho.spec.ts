@@ -1,5 +1,5 @@
 // The orthogonal route's shape: the port's right-angle approach (the
-// 12-px parallel run, not along the edge, the L-shape's tiebreaker)
+// 18-px parallel run, not along the edge, the L-shape's tiebreaker)
 // and the obstacle's avoidance (the corridor's clear route — the line
 // never crosses a figure when a clear route stands).
 import { type Page, expect, test } from "@playwright/test";
@@ -54,7 +54,7 @@ async function lineD(page: Page, client: "a" | "b", id: string): Promise<string 
 }
 
 test.describe("the connector arrows", () => {
-  test("the orthogonal variant approaches the port at a right angle (the 12-px parallel run, not along the edge)", async ({
+  test("the orthogonal variant approaches the port at a right angle (the 18-px parallel run, not along the edge)", async ({
     browser,
   }) => {
     const { a, close } = await twoPanes(browser, "cvs-conn-ortho");
@@ -80,15 +80,16 @@ test.describe("the connector arrows", () => {
         { left, right }
       );
       // The side approach: the line runs parallel to the top edge at the
-      // 12-px offset OUTSIDE the box (y = 50 - 12 = 38) and turns into
-      // the port at a right angle (the last segment (300, 38) ->
-      // (300, 50) is vertical). The start stands the east port's 12-px
-      // stub off the left box's edge (-200 + 12 = -188). The route's
+      // 18-px offset OUTSIDE the box (y = 50 - 18 = 32) and turns into
+      // the port at a right angle (the last segment (300, 32) ->
+      // (300, 50) is vertical — the run clears the arrowhead's 11 px with
+      // 7 px to spare). The start stands the east port's 18-px stub off
+      // the left box's edge (-200 + 18 = -182). The route's
       // middle bend: the default elbow (3 bends) and the L-shape at the
       // end's own line (1 bend) stand the same length — the (length, bends)
       // tiebreaker picks the straighter L-shape.
       const d = (await lineD(a, "a", connId))!;
-      expect(d).toBe("M -200 -100 L -188 -100 L 300 -100 L 300 38 L 300 50");
+      expect(d).toBe("M -200 -100 L -182 -100 L 300 -100 L 300 32 L 300 50");
     } finally {
       await close();
     }
@@ -131,7 +132,7 @@ test.describe("the connector arrows", () => {
       // blocker; the first clear candidate stands (the L at the end's
       // own line: x = 300) — the line never crosses the figure.
       const d = (await lineD(a, "a", connId))!;
-      expect(d).toBe("M -200 -100 L -188 -100 L 300 -100 L 300 38 L 300 50");
+      expect(d).toBe("M -200 -100 L -182 -100 L 300 -100 L 300 32 L 300 50");
     } finally {
       await close();
     }

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { connectorPathPoints } from "../src/canvas/geometry";
+import { ORTHO_STUB_PX } from "../src/canvas/geometry/constants";
 
 describe("connectorPathPoints", () => {
   const A_POINT = { x: -200, y: -100, nx: 1, ny: 0 };
@@ -28,23 +29,32 @@ describe("connectorPathPoints", () => {
     expect(vertical.d).toBe("M 0 -300 L 0 0 L 0 300");
   });
 
-  it("orthogonal: the port endpoints stand the right-angle approach (the 12-px stub along the outward normal)", () => {
+  it("orthogonal: the port endpoints stand the right-angle approach (the 18-px stub along the outward normal)", () => {
     // The side approach: the line arrives at the NORTH port along the
     // edge's line (the old shape ran along the edge and merged into it).
-    // The fix: it runs parallel to the edge at the 12-px offset OUTSIDE
-    // the block (y = 100 - 12 = 88, the port's outward side) and turns
-    // into the port at a right angle.
+    // The stub runs parallel to the edge at the offset OUTSIDE the block
+    // (y = 100 - 18 = 82, the port's outward side) and turns into the
+    // port at a right angle. The run clears the arrowhead's 11-px body
+    // with 7 px to spare, so the line leaves the arrow's base centre.
     const side = connectorPathPoints({ x: 0, y: 100, nx: 0, ny: 0 }, { x: 200, y: 100, nx: 0, ny: -1 }, "orthogonal");
-    expect(side.d).toBe("M 0 100 L 100 100 L 100 88 L 200 88 L 200 100");
-    // Both anchored (the east / west ports): the stubs stand 12px OUTSIDE
+    expect(side.d).toBe("M 0 100 L 100 100 L 100 82 L 200 82 L 200 100");
+    // Both anchored (the east / west ports): the stubs stand 18px OUTSIDE
     // the edges (the approach leaves / enters along the normal).
     const anchored = connectorPathPoints(
       { x: -200, y: -100, nx: 1, ny: 0 },
       { x: 200, y: 100, nx: -1, ny: 0 },
       "orthogonal"
     );
-    expect(anchored.d).toBe("M -200 -100 L -188 -100 L 0 -100 L 0 100 L 188 100 L 200 100");
+    expect(anchored.d).toBe("M -200 -100 L -182 -100 L 0 -100 L 0 100 L 182 100 L 200 100");
     expect(anchored.mid).toEqual({ x: 0, y: 0 });
+  });
+
+  it("orthogonal: the stub clears the endpoint's arrowhead (the line leaves the arrow's base centre)", () => {
+    // The arrowhead's body is 11 canvas px drawn back from the tip
+    // (ARROW_SIZE); the stub must leave at least half the arrow's base
+    // (5.5 px) of a visible straight run behind it, or the first bend
+    // reads as the line leaving the arrow's side corner.
+    expect(ORTHO_STUB_PX).toBeGreaterThanOrEqual(11 + 11 / 2);
   });
 
   it("orthogonal: the bend line runs around the obstacles (the first clear candidate; the fallback stands the default)", () => {
@@ -110,7 +120,7 @@ describe("connectorPathPoints", () => {
       ]
     );
     expect(sealedCorridor.d).toBe(
-      "M -569.50390625 -157.51171875 L -557.50390625 -157.51171875 L -557.50390625 -219.51171875 L -781.50390625 -219.51171875 L -781.50390625 -59.33984375 L -678.703125 -59.33984375 L -666.703125 -59.33984375"
+      "M -569.50390625 -157.51171875 L -551.50390625 -157.51171875 L -551.50390625 -219.51171875 L -781.50390625 -219.51171875 L -781.50390625 -59.33984375 L -684.703125 -59.33984375 L -666.703125 -59.33984375"
     );
   });
 
@@ -133,7 +143,7 @@ describe("connectorPathPoints", () => {
     // The route detours the end's bottom (the start's bottom edge + the
     // 12-px margin) — NOT over the side shape's top edge.
     expect(withSide.d).toBe(
-      "M 525.9049479166666 -247.91731770833334 L 537.9049479166666 -247.91731770833334 L 537.9049479166666 -166.85677083333334 L 258.1484375 -166.85677083333334 L 258.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
+      "M 525.9049479166666 -247.91731770833334 L 543.9049479166666 -247.91731770833334 L 543.9049479166666 -166.85677083333334 L 252.1484375 -166.85677083333334 L 252.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
     );
     // The clear scene stands the default elbow byte-for-byte (the pool's
     // first entry — the elbow is the shortest clear candidate).
@@ -162,12 +172,12 @@ describe("connectorPathPoints", () => {
     // 12-px margin: y = -40 - 12 = -52), NOT the straight line (which
     // crosses C).
     const fixed = connectorPathPoints(a, b, "orthogonal", [A, B, C]);
-    expect(fixed.d).toBe("M -60 0 L -48 0 L -48 -52 L 48 -52 L 48 0 L 60 0");
+    expect(fixed.d).toBe("M -60 0 L -42 0 L -42 -52 L 42 -52 L 42 0 L 60 0");
     // The BUG (the container's box as an obstacle): every inside route hits
     // the enclosing box -> the pool is empty -> the fallback elbow crosses C.
     const G = { x: 0, y: 0, w: 400, h: 300 };
     const bugged = connectorPathPoints(a, b, "orthogonal", [G, A, B, C]);
-    expect(bugged.d).toBe("M -60 0 L -48 0 L 0 0 L 48 0 L 60 0");
+    expect(bugged.d).toBe("M -60 0 L -42 0 L 0 0 L 42 0 L 60 0");
   });
 
   it("orthogonal: the equal-length tie prefers the FEWER bends (the obstacle scene only)", () => {
