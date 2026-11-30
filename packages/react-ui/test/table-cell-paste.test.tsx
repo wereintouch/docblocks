@@ -135,7 +135,9 @@ describe("the slash Table command", () => {
     const tableBlock = doc.getBlock(tableBlockId!);
     const tableTable = tableBlock as { columnOrder?: string[]; attrs?: { columnWidths?: number[] } };
     expect(tableTable.columnOrder).toHaveLength(2);
-    expect(tableTable.attrs?.columnWidths).toEqual([100, 100]);
+    // The slash table insert stands widthless (no stored columnWidths): the
+    // renderer sizes the columns over the header text.
+    expect(tableTable.attrs?.columnWidths).toBeUndefined();
     const rows = doc.getChildren(tableBlockId!);
     expect(rows).toHaveLength(2);
     for (const rowId of rows) {
