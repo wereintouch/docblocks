@@ -1,5 +1,21 @@
 # docblocks-react-ui
 
+## 0.31.1
+
+### Patch Changes
+
+- 0478534: The canvas world snaps to the device pixel grid: the container's centre (the
+  world transform's origin) gains a sub-device-pixel compensation, so strokes
+  sit on whole pixels instead of antialiasing across two rows at partial alpha.
+  An odd container size (an arbitrary consumer height), a fractional device
+  ratio, or a fractional pan no longer soften every figure's edge and every
+  connector line — the effect that read as a scaled raster at a high zoom.
+- 6eec500: The orthogonal connector clears its own arrowhead before the first bend: the
+  stub along the port's normal now runs 18 canvas px (the arrow's 11 px body
+  plus 7 px of straight line), so a route that turns right at the figure no
+  longer reads as leaving the arrow's side corner — the line comes out of the
+  arrow's base centre and only then bends.
+
 ## 0.31.0
 
 ### Minor Changes
