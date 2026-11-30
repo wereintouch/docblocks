@@ -47,6 +47,7 @@ const EMPTY_SESSION: CanvasSession = {
   resizePreview: null,
   endpointDrag: null,
   endpointPreview: null,
+  segmentDrag: null,
 };
 
 /** Whether the point stands inside the box (the optional tolerance widens

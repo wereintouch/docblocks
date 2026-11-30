@@ -117,6 +117,9 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
     // re-draw (the preview point in the surface-local space).
     ctx.viewport.moveDrag(event.clientX, event.clientY);
     ctx.viewport.resizeDrag(event.clientX, event.clientY, event.shiftKey);
+    if (ctx.viewport.connectorSegment !== null) {
+      ctx.viewport.moveConnectorSegment(ctx.centerRelativePoint(event));
+    }
     if (ctx.viewport.connectorEndpoint !== null) {
       // The waypoint's drag feeds its own session (the line re-draws through
       // the preview point); the endpoints feed the endpoint's.

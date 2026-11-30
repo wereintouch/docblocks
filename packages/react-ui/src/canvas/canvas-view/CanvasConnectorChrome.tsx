@@ -13,12 +13,7 @@ import type { Block, BlockId } from "docblocks-core";
 import { ConnectorToolbar, canvasToScreen, connectorWaypointPoints } from "../../canvas";
 import type { CanvasViewportState } from "../viewport";
 import { CanvasWaypointHandles } from "./CanvasWaypointHandles";
-import {
-  CONNECTOR_HANDLE_HIT_RADIUS_PX,
-  CONNECTOR_HANDLE_RADIUS_PX,
-  SURFACE_BG,
-  TOOLBAR_OFFSET_PX,
-} from "./constants";
+import { CONNECTOR_HANDLE_HIT_RADIUS_PX, CONNECTOR_HANDLE_RADIUS_PX, SURFACE_BG, TOOLBAR_OFFSET_PX } from "./constants";
 
 type ConnectorTarget = {
   id: BlockId;
@@ -55,14 +50,19 @@ function CanvasConnectorChrome({
   onAddWaypoint: () => void;
 }) {
   const mid = canvasToScreen(target.mid, viewport.zoom, viewport.pan);
-  // The stored waypoints (the route's own order; the in-flight drag stands
-  // the live point — the dot follows the handle).
-  const waypointPoints = connectorWaypointPoints(blocks[target.id], {
-    movePreview: viewport.movePreview,
-    resizePreview: viewport.resizePreview,
-    endpointDrag: viewport.connectorEndpoint,
-    endpointPreview: viewport.connectorEndpointPreview,
-  });
+  // The stored waypoints stand the STRAIGHT line only (the orthogonal route's
+  // runs stand the segment drag; the curved line carries none). The in-flight
+  // drag stands the live point — the dot follows the handle.
+  const line = blocks[target.id];
+  const straight = line?.type !== "connector" || (line.attrs?.variant ?? "straight") === "straight";
+  const waypointPoints = straight
+    ? connectorWaypointPoints(line, {
+        movePreview: viewport.movePreview,
+        resizePreview: viewport.resizePreview,
+        endpointDrag: viewport.connectorEndpoint,
+        endpointPreview: viewport.connectorEndpointPreview,
+      })
+    : [];
   const screenOf = (point: { x: number; y: number }) => canvasToScreen(point, viewport.zoom, viewport.pan);
   return (
     <>

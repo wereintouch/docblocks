@@ -36,6 +36,16 @@ interface EndpointDrag {
   index?: number;
 }
 
+/** The in-flight orthogonal SEGMENT drag (the drawio-parity move): the run's
+ *  index over the line's route vertices + the stepped parallel delta. */
+interface ConnectorSegmentDrag {
+  connectorId: string;
+  /** The route's segment index (between the vertices `index` and `index + 1`). */
+  index: number;
+  /** The stepped parallel offset (canvas px). */
+  delta: number;
+}
+
 /** The in-flight waypoint drag (one connector, one stored waypoint). The
  *  point stands in the surface-local canvas space (the `points`' own). */
 interface WaypointSession {
@@ -63,4 +73,4 @@ interface EndpointPreview {
   snap: EndpointSnap | null;
 }
 
-export type { EndpointDrag, EndpointPreview, EndpointSession, EndpointSnap, WaypointSession };
+export type { ConnectorSegmentDrag, EndpointDrag, EndpointPreview, EndpointSession, EndpointSnap, WaypointSession };

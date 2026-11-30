@@ -40,6 +40,12 @@ function handleCanvasEscape({ viewport, selection, doc, sessionRef }: CanvasEsca
     viewport.cancelMove();
     return "stop";
   }
+  if (viewport.connectorSegment !== null) {
+    // The in-flight segment drag's cancel (the move's contract: the preview
+    // is dropped, nothing is written).
+    viewport.cancelConnectorSegment();
+    return "stop";
+  }
   if (viewport.connectorEndpoint !== null) {
     // The in-flight handle drag's cancel (the endpoint's / the waypoint's —
     // the same contract as the move's: the preview is dropped, nothing is

@@ -244,7 +244,7 @@ function connectorMidpoint(
     if (item === undefined || item.type === "connector" || item.type === "group") continue;
     obstacleBoxes.push(effectiveGeometry(item));
   }
-  return connectorPathPoints(startDraw, endDraw, attrs.variant ?? "straight", obstacleBoxes).mid;
+  return connectorPathPoints(startDraw, endDraw, attrs.variant ?? "straight", { obstacles: obstacleBoxes }).mid;
 }
 
 /**

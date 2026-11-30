@@ -9,7 +9,7 @@ import { useStore } from "zustand";
 import { useRef } from "react";
 
 import type { Box } from "../geometry";
-import type { EndpointDrag, EndpointPreview, MovePreview } from "./models";
+import type { ConnectorSegmentDrag, EndpointDrag, EndpointPreview, MovePreview } from "./models";
 import { useCanvasViewportStore } from "./viewport-store";
 import type { CanvasSession } from "./viewport-store";
 
@@ -24,6 +24,7 @@ const EMPTY_LINE_SESSION: CanvasSession = {
   resizePreview: null,
   endpointDrag: null,
   endpointPreview: null,
+  segmentDrag: null,
 };
 
 /** The preview's no-op stand (the stable object: the label chips'
@@ -84,6 +85,7 @@ function useLineSession(id: string, startBlockId: string | null, endBlockId: str
     rp: { id: string; box: Box } | null;
     ed: EndpointDrag | null;
     ep: EndpointPreview | null;
+    sd: ConnectorSegmentDrag | null;
     value: CanvasSession;
   } | null>(null);
   return useStore(store, (s) => {
@@ -91,8 +93,9 @@ function useLineSession(id: string, startBlockId: string | null, endBlockId: str
     const rp = s.resizePreview;
     const ed = s.connectorEndpoint;
     const ep = s.connectorEndpointPreview;
+    const sd = s.connectorSegment;
     const cache = cacheRef.current;
-    if (cache !== null && cache.mv === mv && cache.rp === rp && cache.ed === ed && cache.ep === ep) {
+    if (cache !== null && cache.mv === mv && cache.rp === rp && cache.ed === ed && cache.ep === ep && cache.sd === sd) {
       return cache.value;
     }
     const mvTouches =
@@ -100,16 +103,18 @@ function useLineSession(id: string, startBlockId: string | null, endBlockId: str
       ((startBlockId !== null && mv.idSet.has(startBlockId)) || (endBlockId !== null && mv.idSet.has(endBlockId)));
     const rpTouches = rp !== null && (rp.id === startBlockId || rp.id === endBlockId);
     const edTouches = ed !== null && ed.connectorId === id;
+    const sdTouches = sd !== null && sd.connectorId === id;
     const value =
-      !mvTouches && !rpTouches && !edTouches
+      !mvTouches && !rpTouches && !edTouches && !sdTouches
         ? EMPTY_LINE_SESSION
         : {
             movePreview: mvTouches ? mv : null,
             resizePreview: rpTouches ? rp : null,
             endpointDrag: edTouches ? ed : null,
             endpointPreview: edTouches ? ep : null,
+            segmentDrag: sdTouches ? sd : null,
           };
-    cacheRef.current = { mv, rp, ed, ep, value };
+    cacheRef.current = { mv, rp, ed, ep, sd, value };
     return value;
   });
 }
@@ -125,6 +130,7 @@ function useChipsPreviews(): CanvasSession {
     rp: { id: string; box: Box } | null;
     ed: EndpointDrag | null;
     ep: EndpointPreview | null;
+    sd: ConnectorSegmentDrag | null;
     value: CanvasSession;
   } | null>(null);
   return useStore(store, (s) => {
@@ -132,20 +138,22 @@ function useChipsPreviews(): CanvasSession {
     const rp = s.resizePreview;
     const ed = s.connectorEndpoint;
     const ep = s.connectorEndpointPreview;
+    const sd = s.connectorSegment;
     const cache = cacheRef.current;
-    if (cache !== null && cache.mv === mv && cache.rp === rp && cache.ed === ed && cache.ep === ep) {
+    if (cache !== null && cache.mv === mv && cache.rp === rp && cache.ed === ed && cache.ep === ep && cache.sd === sd) {
       return cache.value;
     }
     const value =
-      mv === null && rp === null && ed === null
+      mv === null && rp === null && ed === null && sd === null
         ? EMPTY_PREVIEWS
         : {
             movePreview: mv,
             resizePreview: rp,
             endpointDrag: ed,
             endpointPreview: ep,
+            segmentDrag: sd,
           };
-    cacheRef.current = { mv, rp, ed, ep, value };
+    cacheRef.current = { mv, rp, ed, ep, sd, value };
     return value;
   });
 }

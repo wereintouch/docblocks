@@ -53,14 +53,14 @@ function connectorPath(start: Box, end: Box, variant: ConnectorVariant): Connect
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 
   if (variant === "straight") {
-    return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, end: { x: b.x, y: b.y }, mid };
+    return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, end: { x: b.x, y: b.y }, mid, points: [] };
   }
 
   if (variant === "orthogonal") {
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     if (dx === 0 && dy === 0) {
-      return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, end: { x: b.x, y: b.y }, mid };
+      return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, end: { x: b.x, y: b.y }, mid, points: [] };
     }
     if (Math.abs(dx) >= Math.abs(dy)) {
       // The horizontal dominant: out of the east/west mid-edges, the
@@ -68,20 +68,34 @@ function connectorPath(start: Box, end: Box, variant: ConnectorVariant): Connect
       const sx = start.x + (dx > 0 ? start.w / 2 : -start.w / 2);
       const ex = end.x - (dx > 0 ? end.w / 2 : -end.w / 2);
       const bendX = (sx + ex) / 2;
+      const points = [
+        { x: sx, y: start.y },
+        { x: bendX, y: start.y },
+        { x: bendX, y: end.y },
+        { x: ex, y: end.y },
+      ];
       return {
-        d: `M ${sx} ${start.y} L ${bendX} ${start.y} L ${bendX} ${end.y} L ${ex} ${end.y}`,
+        d: points.map((point, i) => `${i === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" "),
         end: { x: ex, y: end.y },
         mid: { x: bendX, y: (start.y + end.y) / 2 },
+        points,
       };
     }
     // The vertical dominant (the symmetric case).
     const sy = start.y + (dy > 0 ? start.h / 2 : -start.h / 2);
     const ey = end.y - (dy > 0 ? end.h / 2 : -end.h / 2);
     const bendY = (sy + ey) / 2;
+    const points = [
+      { x: start.x, y: sy },
+      { x: start.x, y: bendY },
+      { x: end.x, y: bendY },
+      { x: end.x, y: ey },
+    ];
     return {
-      d: `M ${start.x} ${sy} L ${start.x} ${bendY} L ${end.x} ${bendY} L ${end.x} ${ey}`,
+      d: points.map((point, i) => `${i === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" "),
       end: { x: end.x, y: ey },
       mid: { x: (start.x + end.x) / 2, y: bendY },
+      points,
     };
   }
 
@@ -98,6 +112,7 @@ function connectorPath(start: Box, end: Box, variant: ConnectorVariant): Connect
     d: `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`,
     end: { x: b.x, y: b.y },
     mid: cubicMid(a, c1, c2, b),
+    points: [],
   };
 }
 

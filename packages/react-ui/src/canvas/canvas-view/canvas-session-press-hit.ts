@@ -25,6 +25,7 @@ import {
   CYCLE_WINDOW_PLAIN_MS,
   CYCLE_WRAP,
 } from "./canvas-hit-config";
+import { beginSegmentPress } from "./canvas-segment-press";
 import type { CanvasSessionContext } from "./canvas-session-context";
 import { hitStackAt, pressHitAt } from "./hit-stack";
 import type { HitCandidate } from "./hit-stack";
@@ -176,6 +177,10 @@ function surfacePress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDi
     panY: ctx.viewport.pan.y,
     pointerType: event.pointerType,
   });
+  // The orthogonal line's straight run stands the segment drag (the press
+  // keeps the pointer for the release's commit; the endpoint bands and the
+  // port attachment runs stand the plain select).
+  if (candidate.type === "connector" && beginSegmentPress(ctx, event, id, world)) return true;
   beginItemPress(ctx, event, ids, candidate.type);
   return true;
 }

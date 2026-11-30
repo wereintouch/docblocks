@@ -35,6 +35,7 @@ const EMPTY_SESSION: CanvasSession = {
   resizePreview: null,
   endpointDrag: null,
   endpointPreview: null,
+  segmentDrag: null,
 };
 
 function routeOf(doc: TestDoc, connector: string, session: CanvasSession = EMPTY_SESSION): string {

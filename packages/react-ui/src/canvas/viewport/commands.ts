@@ -12,6 +12,7 @@ import type { Doc } from "docblocks-core";
 import type { CanvasPoint, ScreenPoint } from "./models";
 import { type StandPointRef, createConnectorSessions } from "./session-connector";
 import { createPlaceCommands } from "./session-place";
+import { createSegmentSessions } from "./session-segment";
 import { createShapeSessions } from "./session-shape";
 import { createWaypointSessions } from "./session-waypoint";
 import type { CanvasViewportStore } from "./viewport-store";
@@ -86,6 +87,7 @@ function createCanvasViewportCommands(store: CanvasViewportStore, doc: Doc) {
     ...createShapeSessions(store, doc),
     ...createConnectorSessions(store, doc, standPoint),
     ...createWaypointSessions(store, doc),
+    ...createSegmentSessions(store, doc),
     ...createPlaceCommands(store, doc),
     stepZoom: step,
     zoomAt,

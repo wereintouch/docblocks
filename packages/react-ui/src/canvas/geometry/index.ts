@@ -15,6 +15,7 @@ export {
   connectorWaypointPoints,
   connectorPath,
   connectorPathPoints,
+  routePathOf,
   edgeAnchor,
   edgePointOf,
   effectiveGeometry,
@@ -28,5 +29,14 @@ export {
   portOfNormal,
   portsOf,
 } from "./utils";
-export type { Box, CanvasPort, ConnectorPath, ConnectorVariant, EndpointPoint, Ports, ShapeBlockView } from "./models";
+export type {
+  Box,
+  CanvasPort,
+  ConnectorPath,
+  ConnectorVariant,
+  EndpointPoint,
+  Ports,
+  RoutePoint,
+  ShapeBlockView,
+} from "./models";
 export type { ConnectorPreviews } from "./utils";

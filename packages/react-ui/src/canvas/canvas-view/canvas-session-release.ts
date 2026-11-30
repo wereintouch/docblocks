@@ -62,6 +62,7 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     ctx.viewport.cancelResize();
     ctx.viewport.cancelConnectorEndpoint();
     ctx.viewport.cancelConnectorWaypoint();
+    ctx.viewport.cancelConnectorSegment();
     ctx.viewport.setMarquee(null);
     ctx.viewport.setPenPoints([]);
   };
@@ -72,6 +73,14 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     // The connector endpoint's drag release: the commit (the port snap
     // or the free point; one updateBlock) or the no-op (a press-release
     // under the threshold).
+    // The orthogonal line's segment drag: the release commits the adjusted
+    // route (one updateBlock) or stands the no-op over a zero delta.
+    if (ctx.viewport.connectorSegment !== null) {
+      ctx.cycleStepRef.current = null;
+      ctx.viewport.endConnectorSegment();
+      return;
+    }
+
     if (ctx.viewport.connectorEndpoint !== null) {
       // The handle's drag owns the gesture: the item press's pending
       // drill-down step stands off (a later release must not apply it).

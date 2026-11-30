@@ -22,6 +22,7 @@ import type {
   CanvasMode,
   CanvasPoint,
   CanvasTool,
+  ConnectorSegmentDrag,
   CycleIndicator,
   CycleSession,
   DropIndicator,
@@ -44,6 +45,8 @@ interface CanvasSession {
   resizePreview: { id: string; box: Box } | null;
   endpointDrag: EndpointDrag | null;
   endpointPreview: EndpointPreview | null;
+  /** The in-flight orthogonal segment drag (the run's parallel move). */
+  segmentDrag: ConnectorSegmentDrag | null;
 }
 
 /** The viewport's render slices (the volatile view state per canvas view
@@ -72,6 +75,8 @@ interface CanvasViewportStoreState {
   connectorHoverSnap: EndpointSnap | null;
   connectorEndpoint: EndpointDrag | null;
   connectorEndpointPreview: EndpointPreview | null;
+  /** The in-flight orthogonal segment drag (the run's parallel move). */
+  connectorSegment: ConnectorSegmentDrag | null;
   shapeTextEditing: string | null;
   canvasTextEditing: string | null;
   connectorLabelEditing: string | null;
@@ -97,6 +102,7 @@ interface CanvasViewportStoreState {
   setConnectorHoverSnap: (snap: EndpointSnap | null) => void;
   setConnectorEndpoint: (endpoint: EndpointDrag | null) => void;
   setConnectorEndpointPreview: (preview: EndpointPreview | null) => void;
+  setConnectorSegment: (segment: ConnectorSegmentDrag | null) => void;
   setShapeTextEditing: (id: string | null) => void;
   setCanvasTextEditing: (id: string | null) => void;
   setConnectorLabelEditing: (id: string | null) => void;
@@ -139,6 +145,7 @@ function createViewportStore(initial: { zoom: number; pan: ScreenPoint }) {
     connectorHoverSnap: null,
     connectorEndpoint: null,
     connectorEndpointPreview: null,
+    connectorSegment: null,
     shapeTextEditing: null,
     canvasTextEditing: null,
     connectorLabelEditing: null,
@@ -166,6 +173,7 @@ function createViewportStore(initial: { zoom: number; pan: ScreenPoint }) {
     setConnectorHoverSnap: (connectorHoverSnap) => set({ connectorHoverSnap }),
     setConnectorEndpoint: (connectorEndpoint) => set({ connectorEndpoint }),
     setConnectorEndpointPreview: (connectorEndpointPreview) => set({ connectorEndpointPreview }),
+    setConnectorSegment: (connectorSegment) => set({ connectorSegment }),
     setShapeTextEditing: (shapeTextEditing) => set({ shapeTextEditing }),
     setCanvasTextEditing: (canvasTextEditing) => set({ canvasTextEditing }),
     setConnectorLabelEditing: (connectorLabelEditing) => set({ connectorLabelEditing }),
