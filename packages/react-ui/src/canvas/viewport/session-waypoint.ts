@@ -45,8 +45,6 @@ function createWaypointSessions(store: CanvasViewportStore, doc: Doc) {
     }
   };
 
-  /** The round point (the 2-decimal stand — the endpoints' own). */
-
   // The waypoint's drag session (a stored point's handle): the press opens
   // the session (the line re-draws live through the preview — pure render
   // state, no doc write until the release), the release commits the point's
