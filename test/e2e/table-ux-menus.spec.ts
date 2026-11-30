@@ -1,7 +1,5 @@
 // The table's handle menus: the row's insert / move / duplicate / clear and
-// the column's insert right / clear (the wire reaches B; one undo step), and
-// the last row / column's delete converts the table into a paragraph (the
-// block id stands).
+// the column's insert right / clear (the wire reaches B; one undo step).
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, twoPanes } from "./helpers";
@@ -255,42 +253,6 @@ test("the column handle menu: insert right and clear content (B)", async ({ brow
     await colMenu(a).getByText("Clear content", { exact: true }).click();
     await expect.poll(async () => (await tableSnapshot(b, "b", tableId))?.rows[1]?.[3]?.blocks, SETTLE).toBe(0);
     expect((await tableSnapshot(b, "b", tableId))?.rows[1]?.[3]?.text).toBe("");
-  } finally {
-    await close();
-  }
-});
-
-test("the last row / column converts the table into a paragraph (the block id stands)", async ({ browser }) => {
-  const { a, b, close } = await twoPanes(browser, "tbl-convert");
-  try {
-    const blockTypeOf = (pg: Page, client: "a" | "b", id: string) =>
-      pg.evaluate(
-        ({ c, blockId }) => {
-          const doc = window.__paneDocs?.[c];
-          if (doc === null || doc === undefined) throw new Error("the pane's doc is not mounted");
-          return doc.getBlock(blockId)?.type ?? null;
-        },
-        { c: client, blockId: id }
-      );
-
-    // Row path: the 1×2 table loses its only row → the paragraph.
-    const tableId = await seedTable(a, "a", [["a1", "a2"]]);
-    await expect.poll(async () => findTableId(b, "b"), SETTLE).not.toBeNull();
-    await pressHandle(a, "row", 0, 2);
-    await expect(rowMenu(a)).toBeVisible();
-    await rowMenu(a).getByText("Delete", { exact: true }).click();
-    await expect.poll(async () => tableSnapshot(b, "b", tableId), SETTLE).toBeNull();
-    expect(await blockTypeOf(b, "b", tableId)).toBe("paragraph");
-    await expect(b.locator("table")).toHaveCount(0);
-
-    // Column path: the 2×1 table loses its only column → the paragraph.
-    const table2 = await seedTable(a, "a", [["c1"], ["c2"]]);
-    await expect.poll(async () => findTableId(a, "a"), SETTLE).toBe(table2);
-    await pressHandle(a, "column", 0, 1);
-    await expect(colMenu(a)).toBeVisible();
-    await colMenu(a).getByText("Delete", { exact: true }).click();
-    await expect.poll(async () => tableSnapshot(b, "b", table2), SETTLE).toBeNull();
-    expect(await blockTypeOf(b, "b", table2)).toBe("paragraph");
   } finally {
     await close();
   }

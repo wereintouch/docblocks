@@ -64,7 +64,7 @@ describe("the add row / add column chips", () => {
     expect(doc.getChildren(tableId).length).toBe(2);
   });
 
-  it("the add-column chip appends a 100 px column (one command, one undo step)", () => {
+  it("the add-column chip appends a default-width column (one command, one undo step)", () => {
     const { doc, tableId } = renderTableDoc(2);
     const block = doc.getBlock(tableId);
     expect(block !== null && block.type === "table").toBe(true);
@@ -74,7 +74,9 @@ describe("the add row / add column chips", () => {
     expect(after !== null && after.type === "table").toBe(true);
     if (after === null || after.type !== "table") return;
     expect(after.columnOrder.length).toBe(3);
-    expect(after.attrs?.columnWidths).toEqual([100, 100, 100]);
+    // The no-width stand: the add writes no width entry (the default stands
+    // at read time, the attr stays absent).
+    expect(after.attrs?.columnWidths).toBeUndefined();
     for (const rowId of doc.getChildren(tableId)) {
       expect(doc.getChildren(rowId).length).toBe(3);
     }

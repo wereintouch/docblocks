@@ -1,5 +1,6 @@
 /** The table block segment's public API (the original export surface). */
 export { TableBlock } from "./TableBlock";
+export { autoTableWidths, headerColumnTexts } from "./table-auto-widths";
 export {
   cellPlainText,
   clampColumnWidth,

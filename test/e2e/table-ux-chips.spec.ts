@@ -199,10 +199,17 @@ test("the add-column chip's drag appends / removes several columns (the ghosts s
 }) => {
   const { a, b, close } = await twoPanes(browser, "tbl-coldrag");
   try {
-    const tableId = await seedTable(a, "a", [
-      ["a1", "a2"],
-      ["b1", "b2"],
-    ]);
+    // The explicit widths stand the drag's step predictable (the widthless
+    // auto stand's column width is the container's, not a fixed base).
+    const tableId = await seedTable(
+      a,
+      "a",
+      [
+        ["a1", "a2"],
+        ["b1", "b2"],
+      ],
+      [100, 100]
+    );
     await expect.poll(async () => findTableId(b, "b"), SETTLE).not.toBeNull();
 
     // The size stand (the resulting size) is hidden at rest — it stands

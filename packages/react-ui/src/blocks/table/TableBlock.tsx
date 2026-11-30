@@ -8,8 +8,12 @@
  *
  * Layout: the width is the sum of the column widths (the `columnWidths`
  * attr; an absent entry falls back to the default) under `table-fixed`; a
- * wider-than-the-page table scrolls horizontally. The cell background is
- * the column color over the row color (the column wins).
+ * wider-than-the-page table scrolls horizontally. A widthless table (no
+ * stored widths — the import / the paste's stand) auto-sizes: the columns
+ * stand the header text (the minimum's floor) over the container's content
+ * width (`use-table-auto-widths` — no doc write; the first seam gesture
+ * materializes the layout). The cell background is the column color over
+ * the row color (the column wins).
  *
  * The chrome stands over the gesture modules: the handles' reorder drag +
  * the menu (`TableHandles` + `use-table-handle-drag` +
@@ -38,6 +42,7 @@ import type { AddChipSession, ColumnResizeSession, HandleKind, TableHandleSessio
 import { columnCentersOf, columnDragTransformOf, rowDragTransformOf, seamXsOf } from "./table-drag-transforms";
 import { TableCellRangeContext } from "./table-range-context";
 import { useTableAddChips } from "./use-table-add-chips";
+import { useTableAutoWidths } from "./use-table-auto-widths";
 import { useTableCellMenu } from "./use-table-cell-menu";
 import { useTableCellRangeWiring } from "./use-table-cell-range";
 import { useTableHandleActions } from "./use-table-handle-actions";
@@ -49,7 +54,7 @@ import { useTableSeamResize } from "./use-table-seam-resize";
 import { useTableStructureGuard } from "./use-table-structure-guard";
 
 function TableBlock({ id, block }: { id: BlockId; block: TableBlockType }) {
-  const { doc, viewMode } = useEditorContext();
+  const { doc, viewMode, store } = useEditorContext();
   const palette = useFormatPalette();
   const rows = block.children ?? EMPTY_IDS;
   const contextValue = useBlockContextValue(id, rows, "table");
@@ -60,20 +65,25 @@ function TableBlock({ id, block }: { id: BlockId; block: TableBlockType }) {
     { length: block.columnOrder.length },
     (_, index) => block.attrs?.columnWidths?.[index] ?? DEFAULT_TABLE_COLUMN_WIDTH
   );
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  // The auto-sized widths (the widthless table's stand — the header text
+  // over the container's content width; null over an explicit-widths table
+  // or the unmeasured stand — the doc's widths stand there).
+  const autoWidths = useTableAutoWidths({ store, id, block, rootRef: frameRef });
+  const baseWidths = autoWidths ?? docWidths;
   // The column-seam's resize session (shared with the add chip's + the
   // handle's guards — a press starts at most one session at a time).
   const resizeSessionRef = useRef<ColumnResizeSession | null>(null);
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel, onSeamKeyDown } =
-    useTableSeamResize({ docWidths, doc, id, resizeSessionRef });
+    useTableSeamResize({ widths: baseWidths, doc, id, resizeSessionRef });
   const widths =
     resizePreview !== null
-      ? docWidths.map((width, i) => (i === resizePreview.col - 1 ? resizePreview.width : width))
-      : docWidths;
+      ? baseWidths.map((width, i) => (i === resizePreview.col - 1 ? resizePreview.width : width))
+      : baseWidths;
   const tableWidth = widths.reduce((sum, width) => sum + width, 0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [menu, setMenu] = useState<{ kind: HandleKind; index: number } | null>(null);
   const sessionRef = useRef<TableHandleSession | null>(null);
-  const frameRef = useRef<HTMLDivElement | null>(null);
   // The add chip's drag session + the live count's preview (positive = the
   // ghost rows / columns, negative = the dimmed last ones) — view state:
   // the doc stands the commit on the release only.
@@ -119,7 +129,7 @@ function TableBlock({ id, block }: { id: BlockId; block: TableBlockType }) {
   const { hover, onContentPointerMove, setHover } = useTableHover({ doc, tableId: id });
 
   const { preview, onHandlePointerDown, onHandlePointerMove, onHandlePointerUp, onHandlePointerCancel } =
-    useTableHandleDrag({ sessionRef, setHover, setMenu, tableEl, doc, rows, block, id });
+    useTableHandleDrag({ sessionRef, setHover, setMenu, tableEl, doc, rows, block, widths: baseWidths, id });
 
   // The cell range's grip session (the merge / split gesture's stand).
   const { rangeHandlers } = useTableCellRangeWiring({ doc, tableId: id, tableEl });

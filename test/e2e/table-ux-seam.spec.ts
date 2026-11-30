@@ -220,10 +220,15 @@ test("the keyboard path: the handle's focus + the Enter open + the keyboard pick
 }) => {
   const { a, b, close } = await twoPanes(browser, "tbl-kbd");
   try {
-    const tableId = await seedTable(a, "a", [
-      ["a1", "a2"],
-      ["b1", "b2"],
-    ]);
+    const tableId = await seedTable(
+      a,
+      "a",
+      [
+        ["a1", "a2"],
+        ["b1", "b2"],
+      ],
+      [100, 150]
+    );
     await expect.poll(async () => findTableId(b, "b"), SETTLE).not.toBeNull();
 
     // The row handle stands a focusable button (the tab path lands on it):

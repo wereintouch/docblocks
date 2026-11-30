@@ -5,7 +5,9 @@
  * against the table's edges), the release (a non-drag press opens the
  * handle's menu; a drag commits the move after validating the live doc
  * against the press-time snapshot — a concurrent structural change stands,
- * no command, the rows resync from the doc), and the cancel. The preview's
+ * no command, the rows resync from the doc), and the cancel. The drop's
+ * widths stand the rendered stand (the doc's or the auto-sized ones — the
+ * on-screen geometry's truth). The preview's
  * state stands in the hook (the view reads the dragged row/column's live
  * position + the parting shift). */
 import { useState } from "react";
@@ -29,13 +31,26 @@ interface TableHandleDragDeps {
   doc: Doc;
   /** The table's row ids (the press-time snapshot). */
   rows: BlockId[];
-  /** The table block (the column order + the column widths' snapshot). */
+  /** The table block (the column order + the stored widths' snapshot). */
   block: TableBlockType;
+  /** The table's final widths (the rendered stand — the doc's widths or the
+   * auto-sized ones; the chip's base + the drop's measurement). */
+  widths: number[];
   /** The table's id (the move's commit). */
   id: BlockId;
 }
 
-function useTableHandleDrag({ sessionRef, setHover, setMenu, tableEl, doc, rows, block, id }: TableHandleDragDeps) {
+function useTableHandleDrag({
+  sessionRef,
+  setHover,
+  setMenu,
+  tableEl,
+  doc,
+  rows,
+  block,
+  widths,
+  id,
+}: TableHandleDragDeps) {
   const [preview, setPreview] = useState<TableDragPreview | null>(null);
 
   const onHandlePointerDown = (kind: HandleKind, index: number) => (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -45,7 +60,7 @@ function useTableHandleDrag({ sessionRef, setHover, setMenu, tableEl, doc, rows,
     const table = tableEl();
     const startSize =
       kind === "column"
-        ? (block.attrs?.columnWidths?.[index] ?? DEFAULT_TABLE_COLUMN_WIDTH)
+        ? (widths[index] ?? DEFAULT_TABLE_COLUMN_WIDTH)
         : (table?.querySelectorAll<HTMLTableRowElement>("tbody > tr")[index]?.offsetHeight ?? 0);
     sessionRef.current = {
       kind,
@@ -66,17 +81,16 @@ function useTableHandleDrag({ sessionRef, setHover, setMenu, tableEl, doc, rows,
    * pre-move doc index of the landing slot) for a pointer x: the
    * stationary columns' widths (the dragged column's own width is
    * excluded) against the table's left edge — the release's commit and
-   * the live parting preview share the measurement.
+   * the live parting preview share the measurement. A structural change
+   * (the column count) stands the no-drop.
    */
   const columnToIndexAt = (clientX: number, excludeIndex: number): number | null => {
     const table = tableEl();
     if (table === null) return null;
     const live = doc.getBlock(id);
-    if (live === null || live.type !== "table") return null;
+    if (live === null || live.type !== "table" || live.columnOrder.length !== widths.length) return null;
     const rect = table.getBoundingClientRect();
-    const resolved =
-      live.attrs?.columnWidths ?? Array.from({ length: live.columnOrder.length }, () => DEFAULT_TABLE_COLUMN_WIDTH);
-    const stationary = resolved.filter((_, i) => i !== excludeIndex);
+    const stationary = widths.filter((_, i) => i !== excludeIndex);
     const position = columnDropPosition(stationary, clientX - rect.left);
     return position;
   };

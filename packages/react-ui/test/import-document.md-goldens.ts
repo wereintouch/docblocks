@@ -128,7 +128,7 @@ const MD_GOLDEN = {
     b016: {
       type: "table",
       columnOrder: ["b017", "b018"],
-      attrs: { columnWidths: [100, 100], indent: 0 },
+      attrs: { indent: 0 },
       children: ["b019", "b024", "b029"],
     },
     b019: { type: "table-row", children: ["b020", "b022"] },

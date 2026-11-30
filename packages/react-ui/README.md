@@ -309,6 +309,12 @@ attach(doc, provider);
   span the grid fits; the parse never throws and the same payload always
   imports the same document. The markdown path carries no merged cells (GFM
   cannot express them);
+- a table imported from markdown / HTML stores no `columnWidths` — the
+  renderer auto-sizes a table with no stored widths: the columns stand the
+  first row's text (one line, the 50 px minimum) stretched proportionally
+  to the page column's content width, and the first seam resize
+  materializes the layout (the stored `columnWidths` from then on). A table
+  with stored `columnWidths` stands them un-stretched;
 - an empty or whitespace-only payload is a no-op (no transaction);
 - a non-fresh document (the root has children) throws the typed
   `ImportDocumentError` — the import fills the root, it never appends;
