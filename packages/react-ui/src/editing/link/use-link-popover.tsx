@@ -10,6 +10,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import type { Doc, Selection } from "docblocks-core";
 
 import { useEditorContext } from "../../editor-provider";
+import { reseatHistorySelection } from "../block-commands";
 import { caretOffsetIn } from "../dom-offset";
 import { RESEAT_WINDOW_MS } from "../editor-root/history-reseat";
 import { toolbarRangeOf } from "../format-range";
@@ -70,7 +71,9 @@ function useLinkPopover(rootRef: RefObject<HTMLElement | null>): LinkPopoverHand
   // leaves the body focused, and the next gesture's keys (mod+k, typing)
   // would miss the root's handlers. The park stands the commit's effect —
   // a frame's deferral leaves the keys on the body for a whole frame, and
-  // a fast next key is lost under load.
+  // a fast next key is lost under load. The same effect re-seats the DOM
+  // selection from the view: the input's focus took it (the removal
+  // collapses it), while the view's selection outlives the close.
   const parkFocusRef = useRef(false);
   const closeAll = useCallback(() => {
     setPopover(null);
@@ -95,7 +98,13 @@ function useLinkPopover(rootRef: RefObject<HTMLElement | null>): LinkPopoverHand
     if (!parkFocusRef.current) return;
     parkFocusRef.current = false;
     const active = document.activeElement;
-    if (active === null || active === document.body) rootRef.current?.focus();
+    if (active === null || active === document.body) {
+      // A foreign focus owner (the outside's press on the consumer's
+      // chrome) keeps its focus and its own selection stand.
+      rootRef.current?.focus({ preventScroll: true });
+      const view = selectionRef.view;
+      if (view !== null) reseatHistorySelection(doc, view, rootRef.current ?? document);
+    }
   });
 
   const open = useCallback(

@@ -8,7 +8,7 @@
 // mode: the open + the copy only — the read-only's stand).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, twoPanes } from "./helpers";
+import { SETTLE, interceptClipboardWrites, readClipboardPayload, twoPanes } from "./helpers";
 
 const HREF = "https://example.org/page";
 // The "world"'s run (the link's range over the text).
@@ -138,7 +138,9 @@ test("the toolbar's link button edits the uniform link (the prefill's stand)", a
 });
 
 test("the mod+k opens the popover over the selection; the Escape closes without a write", async ({ browser }) => {
-  const { a, close } = await twoPanes(browser, "link-editor-shortcut");
+  const { a, close } = await twoPanes(browser, "link-editor-shortcut", {
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
   try {
     await seedText(a, "a");
     await selectAll(a);
@@ -156,8 +158,15 @@ test("the mod+k opens the popover over the selection; the Escape closes without 
     const runs = await runsOf(a, "a");
     expect(linkRuns(runs)).toEqual([]);
 
-    // The selection stands the close (the toolbar's re-show's stand).
+    // The selection stands the close (the toolbar's re-show's stand) — the
+    // DOM selection included: the input's focus collapsed it, and the close
+    // re-seats it from the view (the highlight stands, the copy keeps the
+    // selected text).
     await expect(toolbar(a)).toBeVisible(SETTLE);
+    await expect.poll(() => a.evaluate(() => window.getSelection()?.toString() ?? "")).toBe(TEXT);
+    await interceptClipboardWrites(a);
+    await a.keyboard.press("Control+c");
+    await expect.poll(async () => (await readClipboardPayload(a)).plain ?? "", SETTLE).toContain(TEXT);
 
     // The mod+k's re-open over the closed's popover (the editor root's
     // parked focus's stand — the second gesture's reach).
