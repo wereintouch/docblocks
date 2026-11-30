@@ -8,6 +8,41 @@ import type { BlockId, Doc } from "docblocks-core";
 import { focusCaretIn } from "./block-commands";
 
 /**
+ * Materializes the empty page's first paragraph (the empty page's input
+ * stand — the full document's edit mode): while the root holds no blocks,
+ * stands a fresh first paragraph with `content` (one undo step, one wire
+ * update) and seats the caret at its end on the next frame. A concurrently
+ * stood block (a peer's first gesture) stands nothing. Returns the
+ * materialized block's id, or null when the page is not empty.
+ *
+ * The fresh id (not the reserved `${docId}-tail`): the reserved id is the
+ * trailing-paragraph guarantee's own stand — consuming it here would leave a
+ * later non-text tail without its editable paragraph (the guarantee is a
+ * no-op once the reserved block stands).
+ */
+function materializeEmptyPageParagraph(doc: Doc, scope: ParentNode, content: string): BlockId | null {
+  const rootId = doc.meta.id;
+  if (doc.getChildren(rootId).length !== 0) return null;
+  // The seat target survives the transact via a property (a closure-
+  // assigned variable is not flow-narrowed past the call).
+  const seat: { blockId: BlockId | null } = { blockId: null };
+  try {
+    doc.transact(() => {
+      // Re-check inside the transaction (the transact's frame may have
+      // outlived the empty stand over a concurrent write).
+      if (doc.getChildren(rootId).length !== 0) return;
+      seat.blockId = doc.insertBlock("paragraph", undefined, { parent: rootId });
+      if (content !== "") doc.insertText(seat.blockId, 0, content);
+    });
+  } catch {
+    return null;
+  }
+  if (seat.blockId === null) return null;
+  focusCaretIn(seat.blockId, content.length, scope);
+  return seat.blockId;
+}
+
+/**
  * Whether the inner is a PAGE-SURFACE text block of its own editor scope:
  * not inside a contenteditable="false" island of the same scope (the
  * island's cells stand their own focused inner). An island OUTSIDE the
@@ -165,4 +200,11 @@ function parkEditorFocus(anchor: HTMLElement): void {
   root.focus();
 }
 
-export { containerCaretNeedsReseat, isPageSurfaceInner, parkEditorFocus, reseatContainerCaret, surfaceInnerOf };
+export {
+  containerCaretNeedsReseat,
+  isPageSurfaceInner,
+  materializeEmptyPageParagraph,
+  parkEditorFocus,
+  reseatContainerCaret,
+  surfaceInnerOf,
+};

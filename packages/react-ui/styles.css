@@ -498,23 +498,29 @@
 /* The empty-block hint: rendered into an empty text block's content box
    only while the block holds the caret (the pseudo-element content is not
    text content — the input layer and the run rendering ignore it); the
-   attribute carries the provider's placeholder text. */
+   attribute carries the provider's placeholder text. The empty page's
+   input stand shows its hint over its :empty stand (the page holds no
+   blocks, so the stand is the page's only affordance — it stands visible
+   before the first focus, inviting the first input). */
 [data-slot="docblocks/block-content"]:empty:focus::before,
-[data-slot="docblocks/block-content"]:empty[data-caret-inside]::before {
+[data-slot="docblocks/block-content"]:empty[data-caret-inside]::before,
+[data-slot="docblocks/empty-page"]:empty::before {
   content: attr(data-placeholder);
   color: var(--docblocks-placeholder-color);
   pointer-events: none;
 }
 
-/* The zero-width caret seat: an empty editable (the text block's inner and
-   the empty-cell activation layer) renders a zero-width space while it
+/* The zero-width caret seat: an empty editable (the text block's inner, the
+   empty-cell activation layer, and the empty page's input stand) renders a
+   zero-width space while it
    stands :empty, so the browser can seat the caret on focus (an empty
    contenteditable has no box to take a caret). Structural — a utility
    arbitrary-value class cannot carry the CSS escape (the component
    source is compiled before the class attribute stands, and the escape
    is eaten as a JS octal literal). */
 [data-slot="docblocks/block-content"]:empty::after,
-[data-slot="docblocks/cell-activation"]:empty::after {
+[data-slot="docblocks/cell-activation"]:empty::after,
+[data-slot="docblocks/empty-page"]:empty::after {
   content: "\200b";
 }
 
