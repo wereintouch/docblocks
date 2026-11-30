@@ -51,6 +51,7 @@ type Targets = Pick<
 
 function CanvasSurface({
   containerRef,
+  containerSize,
   cursor,
   viewport,
   handlers,
@@ -69,6 +70,8 @@ function CanvasSurface({
   onFit,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
+  /** The canvas container's measured size (screen px; zero over the unmeasured stand). */
+  containerSize: { width: number; height: number };
   cursor: string;
   viewport: CanvasViewportState & { store: CanvasViewportStore };
   handlers: {
@@ -257,6 +260,7 @@ function CanvasSurface({
         />
       </div>
       <CanvasScreenChrome
+        containerSize={containerSize}
         viewport={viewport}
         blocks={blocks}
         surfaces={surfaces}

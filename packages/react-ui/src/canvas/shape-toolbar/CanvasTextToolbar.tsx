@@ -6,7 +6,8 @@
  * position / count over the surface's canvas elements). Each apply is one
  * `updateBlock` in one transact (one undo step, one wire update). The
  * toolbar is canvas chrome (its own pointers; a press on it starts no
- * canvas session).
+ * canvas session). The canvas view places it over the box's top edge
+ * (flipped below the box near the canvas's top edge).
  */
 import { useTranslation } from "react-i18next";
 
@@ -29,7 +30,7 @@ function CanvasTextToolbar({
   fontSize,
   textAlign,
   zStand,
-  style,
+  style = {},
 }: {
   id: BlockId;
   fontFamily: string | undefined;
@@ -40,7 +41,9 @@ function CanvasTextToolbar({
   /** The z-order stand (the position / count over the surface's canvas
    *  elements); absent when the target's surface is unknown. */
   zStand: { position: number; count: number } | null;
-  style: CSSProperties;
+  /** The toolbar's own style (the canvas anchor owns the placement in the
+   *  canvas view; a standalone render stands it). */
+  style?: CSSProperties;
 }) {
   const { t } = useTranslation("canvas");
   const { doc } = useEditorContext();
@@ -71,12 +74,7 @@ function CanvasTextToolbar({
   };
 
   return (
-    <div
-      data-slot="docblocks/canvas-chrome"
-      className="absolute z-50"
-      style={{ ...style, transform: "translate(-50%, -100%)" }}
-      onMouseDown={onToolbarBodyMouseDown}
-    >
+    <div data-slot="docblocks/canvas-chrome" style={style} onMouseDown={onToolbarBodyMouseDown}>
       <div
         data-slot="docblocks/canvas-text-toolbar"
         role="toolbar"
