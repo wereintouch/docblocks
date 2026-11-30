@@ -27,6 +27,21 @@ function insertRuns(doc: Doc, blockId: BlockId, from: number, runs: TextRun[]): 
   return pos;
 }
 
+/** The runs' slice from `offset` to the content's end (the marks stand). */
+function sliceRuns(runs: TextRun[], offset: number): TextRun[] {
+  const sliced: TextRun[] = [];
+  let pos = 0;
+  for (const run of runs) {
+    const end = pos + run.text.length;
+    if (end > offset) {
+      const text = run.text.slice(Math.max(0, offset - pos));
+      if (text !== "") sliced.push({ text, marks: run.marks });
+    }
+    pos = end;
+  }
+  return sliced;
+}
+
 /** The typed insertion (the core's attrs are required per type; the content
  * runs are inserted at the fresh block). */
 function insertNative(
@@ -204,4 +219,4 @@ function insertTable(
   return tableId;
 }
 
-export { changeToType, demotedTableRow, insertBlockWithIndent, insertNative, insertRuns, isTextType };
+export { changeToType, demotedTableRow, insertBlockWithIndent, insertNative, insertRuns, isTextType, sliceRuns };
