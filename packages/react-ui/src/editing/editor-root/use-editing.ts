@@ -18,6 +18,7 @@ import type { ClipboardEvent, KeyboardEvent, PointerEvent, RefObject } from "rea
 
 import { useEditorContext } from "../../editor-provider";
 import { useCrossDrag } from "../cross-drag";
+import { useMentionChipCaret } from "../mention/use-mention-caret";
 import { shortcutLetter } from "../shortcut-letter";
 import { handleBlocksSelectionKeys } from "./blocks-keys";
 import { createCopyHandler } from "./copy-handler";
@@ -42,6 +43,10 @@ function useEditing(): EditingHandle {
   const crossDrag = useCrossDrag(rootRef, doc, viewMode);
 
   useSelectionTracking(doc, rootRef, selectionRef, viewMode);
+  // The chip's click seats the caret on the pressed side (the atomic
+  // inline's native stand seats it before the chip wherever the press
+  // lands).
+  useMentionChipCaret(rootRef, viewMode);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
