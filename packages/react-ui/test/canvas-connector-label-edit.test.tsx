@@ -189,6 +189,26 @@ describe("the label's chip + the inline edit", () => {
       document.elementsFromPoint = elementsFromPoint;
     }
   });
+  it("the endpoint handle under the point stands no ghost text (the label's edit takes the line's band)", () => {
+    const { doc } = seededDoc();
+    const { view } = renderCanvas(doc);
+    // The selected line's endpoint handle (the hit circle) stands DOM-top at
+    // the point 5 px inside the line's start — no content of its own.
+    const handle = document.createElement("div");
+    handle.setAttribute("data-connector-endpoint", "start");
+    view.appendChild(handle);
+    const point = { x: -145, y: 0 };
+    const elementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = (x: number, y: number) => (x === point.x && y === point.y ? handle : null);
+    try {
+      fireEvent.doubleClick(handle, { clientX: point.x, clientY: point.y });
+      expect(document.querySelector('[data-slot="docblocks/connector-label-edit"]')).not.toBeNull();
+      expect(document.querySelector('[data-slot="docblocks/canvas-text-ghost"]')).toBeNull();
+    } finally {
+      document.elementFromPoint = elementFromPoint;
+      handle.remove();
+    }
+  });
 });
 
 /** The line's press over its own zone (the resolver's answer over the

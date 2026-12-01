@@ -131,6 +131,12 @@ function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouse
     // re-entry.
     if (ctx.viewport.mode === "default" && ctx.viewport.activeTool === null) {
       const dblElement = pointElementOf(event);
+      // The point's own geometry: a canvas object under the press (a
+      // figure's box, a line's stroke band, a container's border) stands its
+      // own entry — the DOM's top may stand the selected item's chrome (the
+      // line's endpoint handle under the point), which is no content of its
+      // own.
+      const ghostWorld = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
       if (
         dblElement instanceof Element &&
         event.currentTarget.contains(dblElement) &&
@@ -139,7 +145,8 @@ function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouse
         dblElement.closest('[data-slot="docblocks/canvas-item"]') === null &&
         dblElement.closest('[data-slot="docblocks/page-card"]') === null &&
         dblElement.closest("[data-connector-hit]") === null &&
-        dblElement.closest(TITLE_CHIP_SELECTOR) === null
+        dblElement.closest(TITLE_CHIP_SELECTOR) === null &&
+        pressHitAt(ctx.doc, ghostWorld, ctx.viewport.zoom) === null
       ) {
         event.preventDefault();
         ctx.viewport.setPendingText(
