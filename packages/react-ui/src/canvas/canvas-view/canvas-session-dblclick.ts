@@ -6,7 +6,10 @@
  * The press's pointer capture retargets the dblclick to the container —
  * the event's target is the container, not the item — so each entry
  * stands the point's element (the elementFromPoint's hit test through the
- * world's transform, the target's element as the fallback). */
+ * world's transform, the target's element as the fallback); the shape's
+ * text entry reads the point's element stack (the line's hit path's
+ * DOM-top stand — the single element's hit test never reaches the shape's
+ * target under the line). */
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import type { BlockId } from "docblocks-core";
@@ -27,6 +30,33 @@ function pointElementOf(event: ReactMouseEvent<HTMLDivElement>): Element | null 
       ? document.elementFromPoint(event.clientX, event.clientY)
       : null) ?? (event.target instanceof Element ? event.target : null)
   );
+}
+
+/** The shape's text target under the point (the dblclick's shape's text
+ * entry's resolution — the connector's label's entry's guard's shared
+ * read): the event's target's closest first (the retargeted event's stand),
+ * the point's element STACK (the line's hit path — the wide transparent
+ * stroke, the pointer-events' stand — is DOM-top over a shape it paints
+ * over, so the single element's hit test resolves the line's element and
+ * never the shape's target), the single elementFromPoint's fallback (the
+ * jsdom's stack's absence). */
+function shapeTextTargetAt(event: ReactMouseEvent<HTMLDivElement>): HTMLElement | null {
+  if (event.target instanceof Element) {
+    const fromTarget = event.target.closest<HTMLElement>("[data-slot='docblocks/shape-text-target']");
+    if (fromTarget !== null) return fromTarget;
+  }
+  if (typeof document.elementsFromPoint === "function") {
+    for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+      const target = element.closest<HTMLElement>("[data-slot='docblocks/shape-text-target']");
+      if (target !== null) return target;
+    }
+    return null;
+  }
+  const element =
+    typeof document.elementFromPoint === "function" ? document.elementFromPoint(event.clientX, event.clientY) : null;
+  return element instanceof Element
+    ? (element.closest<HTMLElement>("[data-slot='docblocks/shape-text-target']") ?? null)
+    : null;
 }
 
 /** The title chip's double-click: the title's inline edit (the chip's own
@@ -169,13 +199,20 @@ function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouse
       }
       return;
     }
+    // The shape's text target under the point (the resolution's read shared
+    // with the entry below): the deliberate double-click over the figure's
+    // box stands over the line's label's entry (the line's hit path's
+    // DOM-top stand — the stack's resolution over the element's).
+    const shapeTextTarget = shapeTextTargetAt(event);
     // The line's double-click stands the label's edit: the press resolver's
     // top candidate (the line's stroke band along its rendered route, the
     // paint order's stand — a figure over the line takes its own entries
-    // first). One geometry stands the press and the label's entry alike.
+    // first). One geometry stands the press and the label's entry alike —
+    // the shape's text target under the point excepted (the label's entry
+    // takes the line's own reach only).
     const labelWorld = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
     const labelCandidate = pressHitAt(ctx.doc, labelWorld, ctx.viewport.zoom);
-    if (labelCandidate !== null && labelCandidate.type === "connector") {
+    if (labelCandidate !== null && labelCandidate.type === "connector" && shapeTextTarget === null) {
       ctx.viewport.setConnectorLabelEditing(labelCandidate.id);
       return;
     }
@@ -219,16 +256,11 @@ function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouse
         return;
       }
     }
-    // A retargeted event stands the target's closest first (the bubbling
-    // path); the capture-retargeted one (the target IS the container)
-    // falls to the point's element (the hit test through the world's
-    // transform).
-    const fromTarget =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>("[data-slot='docblocks/shape-text-target']")
-        : null;
-    const element = fromTarget !== null ? fromTarget : document.elementFromPoint(event.clientX, event.clientY);
-    const target = element instanceof Element ? element.closest("[data-slot='docblocks/shape-text-target']") : null;
+    // The shape's text's inline edit's entry (the resolution stands above —
+    // the label's entry's guard's shared read: the retargeted event's
+    // target's closest, the point's element stack, the single element's
+    // fallback).
+    const target = shapeTextTarget;
     if (target === null) return;
     const id =
       target.closest<HTMLElement>("[data-slot='docblocks/canvas-item']")?.getAttribute("data-block-id") ?? null;

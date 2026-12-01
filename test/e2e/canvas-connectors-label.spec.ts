@@ -1,8 +1,8 @@
 // The connector's label chip: the re-anchor drag over the chip stands
 // no native text selection (the world's user-select none, the chase
 // over the chip's live text), the chip's follow over the re-anchor,
-// and the label-edit's regression (the double-click's inline edit
-// stands).
+// and the dblclick's entry over the re-anchored chip's point (the
+// shape's text's stand over the line's label's entry).
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, canvasView, toCanvas, twoPanes } from "./helpers";
@@ -276,12 +276,19 @@ test.describe("the connector arrows", () => {
       await expect(labelChip).toHaveCount(1);
       await expect(labelChip).toContainText("Label");
 
-      // The label-edit's regression: the double-click's inline edit stands
-      // (the world's user-select none stands off over the edit session — the
-      // edit's text is selectable / editable).
+      // The inline-edit's regression over the drag's aftermath (the
+      // world's user-select none stands off over the edit session — the
+      // edit's text stands selectable / editable). The re-anchored line
+      // stands the degenerate self-loop (both endpoints' reference the
+      // bottom box — the chip's seat under the shape's box): the chip's
+      // point stands under the shape's text target, so the double-click's
+      // entry stands the shape's text edit — the shape's target's stand
+      // over the label's entry (the label's entry takes the line's own
+      // reach only). The same inline-edit's session's class stands the
+      // regression's stand.
       const chipBoxAfter = (await labelChip.boundingBox())!;
       await a.mouse.dblclick(chipBoxAfter.x + chipBoxAfter.width / 2, chipBoxAfter.y + chipBoxAfter.height / 2);
-      const editInput = a.locator('[data-slot="docblocks/connector-label-edit"]');
+      const editInput = a.locator('[data-slot="docblocks/shape-text-edit"]');
       await expect(editInput).toHaveCount(1);
     } finally {
       await close();

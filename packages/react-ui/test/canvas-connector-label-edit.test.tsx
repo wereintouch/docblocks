@@ -8,11 +8,12 @@
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { validateDoc } from "docblocks-core";
+import { createDoc, validateDoc } from "docblocks-core";
+import type { BlockId } from "docblocks-core";
 
 import { dblclickLine, labelOf, renderCanvas, seededDoc } from "./canvas-connector-label.helpers";
 import type { TestDoc } from "./canvas-connector-label.helpers";
-import { pressBlock } from "./canvas-press";
+import { pressBlock, pressPointOf } from "./canvas-press";
 
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
@@ -161,10 +162,62 @@ describe("the label's chip + the inline edit", () => {
     expect(doc.getBlock(connector)).not.toBeNull();
     expect(document.querySelector(`[data-connector-id="${connector}"]`)).not.toBeNull();
   });
+
+  it("the shape's text target under the point stands over the line's label entry (the element stack's stand)", () => {
+    const { doc, connector, shapeId } = seededDocWithShapeUnderLine();
+    const { view } = renderCanvas(doc);
+    const shapeTarget = view.querySelector<HTMLElement>(
+      `[data-slot="docblocks/canvas-item"][data-block-id="${shapeId}"] [data-slot="docblocks/shape-text-target"]`
+    );
+    const lineHit = view.querySelector<SVGPathElement>(`[data-connector-hit="${connector}"]`);
+    expect(shapeTarget).not.toBeNull();
+    expect(lineHit).not.toBeNull();
+    // The browser's element stack over the point (the jsdom's layout's
+    // stand): the line's hit path is DOM-top (the line paints over the
+    // shape), the shape's target stands under it.
+    const point = pressPointOf(doc, connector);
+    const elementsFromPoint = document.elementsFromPoint;
+    document.elementsFromPoint = (x: number, y: number) =>
+      x === point.x && y === point.y ? [lineHit as SVGElement, shapeTarget as HTMLElement] : [];
+    try {
+      fireEvent.doubleClick(lineHit!, { clientX: point.x, clientY: point.y });
+      // The shape's text edit stands (the deliberate click over the
+      // figure's box — the line's label's entry stands off).
+      expect(document.querySelector('[data-slot="docblocks/shape-text-edit"]')).not.toBeNull();
+      expect(document.querySelector('[data-slot="docblocks/connector-label-edit"]')).toBeNull();
+    } finally {
+      document.elementsFromPoint = elementsFromPoint;
+    }
+  });
 });
 
 /** The line's press over its own zone (the resolver's answer over the
  * geometry: the line's stroke band along its route). */
 function selectLine(view: HTMLElement, doc: TestDoc, id: string): void {
   pressBlock(view, doc, id);
+}
+
+const CREATED_AT = "2026-10-10T00:00:00.000Z";
+
+/** The seeded doc + the center shape the connector's line paints over (the
+ * line's midpoint stands in the shape's box; the shape stands first in the
+ * paint order — the line stands over it). */
+function seededDocWithShapeUnderLine(): { doc: TestDoc; connector: BlockId; shapeId: BlockId } {
+  const doc = createDoc({ id: "connector-label-doc", createdAt: CREATED_AT });
+  doc.transact(() => {
+    const surface = doc.insertBlock("surface");
+    const shape = doc.insertBlock("shape", { variant: "rect", text: "under the line" }, { parent: surface });
+    doc.setGeometry(shape, { x: 0, y: 0, w: 80, h: 60 });
+    const a = doc.insertBlock("shape", { variant: "rect" }, { parent: surface });
+    doc.setGeometry(a, { x: -200, y: 0, w: 100, h: 60 });
+    const b = doc.insertBlock("shape", { variant: "rect" }, { parent: surface });
+    doc.setGeometry(b, { x: 200, y: 0, w: 100, h: 60 });
+    doc.insertBlock("connector", { start: { blockId: a }, end: { blockId: b } }, { parent: surface });
+  });
+  const json = doc.toJSON();
+  const surfaceId = Object.keys(json.blocks).find((id) => json.blocks[id]?.type === "surface")!;
+  const ids = doc.getChildren(surfaceId);
+  const shapeId = ids.find((id) => json.blocks[id]?.type === "shape" && (json.blocks[id]?.geometry?.x ?? 0) === 0)!;
+  const connector = ids.find((id) => json.blocks[id]?.type === "connector")!;
+  return { doc, connector, shapeId };
 }
