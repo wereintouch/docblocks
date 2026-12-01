@@ -5,7 +5,7 @@
 // the in-flight session's items — stand un-culled).
 import { type Page, expect, test } from "@playwright/test";
 
-import { canvasCenter, canvasView, editorContext, openPane, switchPaneView } from "./helpers";
+import { canvasView, editorContext, openPane, switchPaneView } from "./helpers";
 
 /** The cull scene: the near shape (the center) + the far shape (the
  * off-viewport over the 300px margin's band). */
@@ -68,18 +68,31 @@ async function pinViewport(page: Page): Promise<void> {
 }
 
 /** Pan the canvas by the screen delta (the pan mode's drag — the
- * incremental moves over the viewport's bounds). */
+ * incremental moves over the viewport's bounds). A drag stays inside the
+ * window: the engine's synthesized move clamps at the window's edge (a drag
+ * past it stalls mid-gesture and reads a button-less move), so a long pan
+ * runs as a chain of in-window drags. */
 async function panBy(page: Page, dx: number): Promise<void> {
   const modeButton = canvasView(page, "a").locator('[data-slot="docblocks/canvas-dock"]').first();
   await modeButton.getByLabel("Switch to the pan mode").click();
-  const { x, y } = await canvasCenter(page, "a");
-  const steps = Math.ceil(Math.abs(dx) / 400);
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  for (let i = 1; i <= steps; i += 1) {
-    await page.mouse.move(x + (dx * i) / steps, y);
+  const box = (await canvasView(page, "a").boundingBox())!;
+  const y = box.y + box.height / 2;
+  const edge = 16;
+  const reach = Math.max(100, box.width - edge * 2);
+  let remaining = Math.abs(dx);
+  while (remaining > 0) {
+    const length = Math.min(remaining, reach);
+    const startX = dx < 0 ? box.x + box.width - edge : box.x + edge;
+    const endX = dx < 0 ? startX - length : startX + length;
+    const steps = Math.ceil(length / 400);
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    for (let i = 1; i <= steps; i += 1) {
+      await page.mouse.move(startX + ((endX - startX) * i) / steps, y);
+    }
+    await page.mouse.up();
+    remaining -= length;
   }
-  await page.mouse.up();
 }
 
 test.describe("the canvas view's viewport culling", () => {
