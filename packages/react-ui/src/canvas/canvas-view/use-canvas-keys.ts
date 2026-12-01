@@ -20,6 +20,7 @@ import {
   placeDragBox,
 } from "../../canvas";
 import type { CanvasViewportState } from "../../canvas";
+import { shortcutLetter } from "../../editing/shortcut-letter";
 import type { SelectionRef } from "../../editor-provider";
 import type { EditorStore } from "../../state";
 import { handleCanvasClipboard } from "./canvas-keys-clipboard";
@@ -87,7 +88,7 @@ function useCanvasKeys({
     // button icon shows the current mode, the hand is the pan). The key
     // stands over the container's own focus (the mode's hotkey's context —
     // the view's own controls keep their own M).
-    if (event.key.toLowerCase() === "m") {
+    if (shortcutLetter(event) === "m") {
       event.preventDefault();
       viewport.setMode("default");
       return;
@@ -116,7 +117,7 @@ function useCanvasKeys({
     // Ctrl/Cmd+Shift+G dissolves the selected group (the members stand
     // where they are). The app-level hotkeys win over the editing surfaces
     // (the isEditingSurface guard above keeps the text's own shortcuts).
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "g") {
+    if ((event.metaKey || event.ctrlKey) && shortcutLetter(event) === "g") {
       const sel = selection.view?.get();
       if (sel?.kind !== "blocks") return;
       event.preventDefault();

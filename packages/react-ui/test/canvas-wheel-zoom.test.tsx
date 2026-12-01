@@ -178,6 +178,16 @@ describe("the M key's mode switch", () => {
     expect(screen.getByLabelText("Switch to the pan mode")).toBeTruthy();
   });
 
+  it('stands the physical M over a non-US layout (the `key: "ь"` over `KeyM`)', () => {
+    const r = renderCanvas();
+    fireEvent.click(screen.getByLabelText("Switch to the pan mode"));
+    expect(screen.getByLabelText("Switch to the select mode")).toBeTruthy();
+    // The Cyrillic ЙЦУКЕН's M key: the character differs, the physical key
+    // stands the mode's switch.
+    fireEvent.keyDown(r.view, { key: "ь", code: "KeyM" });
+    expect(screen.getByLabelText("Switch to the pan mode")).toBeTruthy();
+  });
+
   it("stands off over the editing surface (the m is typed, the mode stands)", () => {
     const r = renderCanvas();
     // The pan mode first.

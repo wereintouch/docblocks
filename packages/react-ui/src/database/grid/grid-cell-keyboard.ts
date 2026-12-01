@@ -9,6 +9,7 @@
  */
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from "react";
 
+import { shortcutLetter } from "../../editing/shortcut-letter";
 import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
 import { clearGridCells } from "./grid-cell-actions";
@@ -68,7 +69,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
   // the selection's rectangle over the grid's own columns, the rows
   // top → bottom, the cells left → right. The edit's own input keeps its
   // native text copy; the no-selection stands no copy.
-  if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "c") {
+  if ((event.metaKey || event.ctrlKey) && !event.shiftKey && shortcutLetter(event) === "c") {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     if (selectionFrame === null) return;
     event.preventDefault();
@@ -87,7 +88,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
   // The undo / redo hotkey over the table's focus: the grid's own stack
   // (the bridge operations — the doc's undo does not cover them). The
   // focused input keeps its own history (the browser's edit commands).
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+  if ((event.metaKey || event.ctrlKey) && shortcutLetter(event) === "z") {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     event.preventDefault();
     event.stopPropagation();

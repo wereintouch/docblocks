@@ -17,6 +17,7 @@ import { toolbarRangeOf } from "../format-range";
 import type { ToolbarRange } from "../format-range";
 import { openLinkHref } from "../link-open";
 import { blockInnerOf } from "../phrase";
+import { shortcutLetter } from "../shortcut-letter";
 import { LinkMenu } from "./LinkMenu";
 import { LinkPopover } from "./LinkPopover";
 import { removeLink } from "./actions";
@@ -147,7 +148,7 @@ function useLinkPopover(rootRef: RefObject<HTMLElement | null>): LinkPopoverHand
     (event: ReactKeyboardEvent<HTMLElement>): boolean => {
       if (viewMode) return false;
       const mod = event.metaKey || event.ctrlKey;
-      if (!mod || event.shiftKey || event.key.toLowerCase() !== "k") return false;
+      if (!mod || event.shiftKey || shortcutLetter(event) !== "k") return false;
       const target = event.target instanceof Element ? event.target : null;
       // The form control's keys (the popover's input's stand — the
       // re-open over it would reset the entered value; the other's inputs'
