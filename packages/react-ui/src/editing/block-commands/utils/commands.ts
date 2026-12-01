@@ -27,7 +27,11 @@ import { copyRunsRange, insertSameTypeAfter } from "./commands-structure";
  * soft line break) consumes that break: the gesture drops it and the new
  * block stands empty (the quote/callout/code exit parity — without this
  * the break would survive the split in the first block as a ghost empty
- * line).
+ * line). A caret at the START of an internal line (right after a soft
+ * line break) stands an empty block of its own: the text before the break
+ * keeps the block, the new empty block takes the caret, and the caret's
+ * line and below move to the next block — the break consumed, no ghost
+ * line in either part.
  * Empty: a child block (indent > 0) outdents one level (the type stands,
  * until the indent reaches 0); a root-level non-text block resets its type
  * to a plain paragraph (in place — the type-specific attrs are dropped, the
@@ -76,6 +80,20 @@ function splitAt(doc: Doc, id: BlockId, contextId: BlockId, offset: number): Blo
         // stands empty, the ghost line must not survive the split.
         focusId = insertSameTypeAfter(doc, block, contextId, id);
         doc.deleteText(id, text.length - 1, text.length);
+        return;
+      }
+      if (offset > 0 && offset < text.length && text.charCodeAt(offset - 1) === 0x0a) {
+        // The caret stands at the START of an internal line: the gesture
+        // stands the plain editor's Enter — an empty line of its own. The
+        // text before the break keeps the block, an empty block takes the
+        // caret, and the caret's line and below move to the next block; the
+        // break itself is consumed, so no ghost line survives in either
+        // part.
+        const middle = insertSameTypeAfter(doc, block, contextId, id);
+        const tail = insertSameTypeAfter(doc, block, contextId, middle);
+        copyRunsRange(doc, runs, offset, text.length, tail, 0);
+        doc.deleteText(id, offset - 1, text.length);
+        focusId = middle;
         return;
       }
       focusId = insertSameTypeAfter(doc, block, contextId, id);

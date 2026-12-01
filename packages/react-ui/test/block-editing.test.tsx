@@ -112,6 +112,46 @@ describe("Enter: block split", () => {
     expect(doc2.getText(ids2[1]!)).toBe("\ndef");
   });
 
+  it("Enter at the start of an internal line stands three blocks (the empty line takes the caret)", async () => {
+    let p: BlockId = "";
+    const doc = renderDoc((d) => {
+      p = d.insertBlock("paragraph");
+      d.insertText(p, 0, "alpha\nbeta\ngamma");
+    });
+    const before = blockCount(doc);
+
+    // The caret stands right after the first soft break (the start of
+    // "beta").
+    caretAtFlat(p, 6);
+    key(wrapperOf(p), "Enter");
+
+    const ids = doc.getChildren(doc.meta.id);
+    expect(ids).toHaveLength(3);
+    expect(ids[0]).toBe(p);
+    const [middleId, tailId] = [ids[1]!, ids[2]!];
+    // The text before the break keeps the block, the empty middle takes the
+    // caret, the caret's line and below stand in the tail.
+    expect(doc.getText(p)).toBe("alpha");
+    expect(doc.getText(middleId)).toBe("");
+    expect(doc.getText(tailId)).toBe("beta\ngamma");
+    expect(doc.getBlock(middleId)?.type).toBe("paragraph");
+    expect(doc.getBlock(tailId)?.type).toBe("paragraph");
+
+    // The caret lands in the empty middle block.
+    await flushFrames();
+    const sel = window.getSelection()!;
+    expect(innerOf(middleId).contains(sel.anchorNode)).toBe(true);
+    expect(sel.anchorOffset).toBe(0);
+
+    // One undo step restores the single block with the original text.
+    expect(doc.canUndo).toBe(true);
+    act(() => {
+      doc.undo();
+    });
+    expect(blockCount(doc)).toBe(before);
+    expect(doc.getText(p)).toBe("alpha\nbeta\ngamma");
+  });
+
   it("a checked task's split spawns an UNCHECKED sibling (the check is not inherited)", () => {
     let t: BlockId = "";
     const doc = renderDoc((d) => {
