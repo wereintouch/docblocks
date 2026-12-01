@@ -5,7 +5,7 @@
  * set, the subtree's runs walk, the table's rows, the block content's
  * runs, and the pre's language.
  */
-import type { MarkSet, TextRun } from "docblocks-core";
+import type { MarkSet, MentionKind, TextRun } from "docblocks-core";
 import { isHexColor } from "docblocks-core";
 
 import { LINE_ANCHOR_SLOT } from "../../../text/runs-dom";
@@ -42,6 +42,20 @@ function styleMarksOf(style: string | null): { color?: string; highlight?: strin
   return result;
 }
 
+/**
+ * The mention chip's target over the pasted span: the clipboard's
+ * serialization carries `data-mention` (the kind) + `data-mention-id`, the
+ * chip's own DOM carries `data-mention-kind` — both are the editor's own
+ * stands. The identity needs both halves (the model's closed kind set, a
+ * non-empty id); a half-stated span degrades to its text.
+ */
+function mentionOf(element: Element): { kind: MentionKind; id: string } | null {
+  const kind = element.getAttribute("data-mention") ?? element.getAttribute("data-mention-kind");
+  const id = element.getAttribute("data-mention-id");
+  if ((kind !== "user" && kind !== "doc") || id === null || id === "") return null;
+  return { kind, id };
+}
+
 /** The mark one whitelisted element adds over its inherited marks; null when it maps to none. */
 function elementMarks(element: Element): MarkSet | null {
   const simple = tagEmphasisMarks(element.nodeName);
@@ -54,6 +68,8 @@ function elementMarks(element: Element): MarkSet | null {
     case "SPAN": {
       const style = styleMarksOf(element.getAttribute("style"));
       const marks: MarkSet = {};
+      const mention = mentionOf(element);
+      if (mention !== null) marks.mention = mention;
       if (style.color !== undefined) marks.color = { value: style.color };
       if (style.highlight !== undefined) marks.highlight = { value: style.highlight };
       return Object.keys(marks).length > 0 ? marks : null;
