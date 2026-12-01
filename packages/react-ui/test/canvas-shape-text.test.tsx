@@ -101,4 +101,27 @@ describe("canvas: the shape's text (the double-click's inline edit)", () => {
     fireEvent.blur(edit);
     expect(doc.toJSON()).toEqual(before);
   });
+  it("stands one inline edit over the page card's window copy (the inert layer carries no session)", () => {
+    renderScene({
+      seed: (d) => {
+        d.transact(() => {
+          const surface = d.insertBlock("surface");
+          const frame = d.insertBlock("frame", { title: "alpha" }, { parent: surface });
+          d.setGeometry(frame, { x: 0, y: 0, w: 300, h: 200 });
+          const shape = d.insertBlock("shape", { variant: "rect", text: "alpha" }, { parent: surface });
+          d.setGeometry(shape, { x: 0, y: 0, w: 120, h: 60 });
+          // The page's frame block: the window's mirror of the same surface.
+          d.insertBlock("frame", { frameId: frame }, { parent: d.meta.id });
+        });
+      },
+      view: "canvas",
+    });
+    // The page card's window stands the shape's copy over the original.
+    expect(document.querySelectorAll("[data-slot='docblocks/frame-window-content']").length).toBe(1);
+    const targets = [...document.querySelectorAll<HTMLElement>("[data-slot='docblocks/shape-text-target']")];
+    expect(targets.length).toBe(2);
+    fireEvent.dblClick(targets[0]!);
+    // One editing surface: the copy renders the committed text only.
+    expect(document.querySelectorAll("[data-slot='docblocks/shape-text-edit']").length).toBe(1);
+  });
 });

@@ -27,6 +27,18 @@ interface CanvasTextEdit {
 
 const CanvasTextEditContext = createContext<CanvasTextEdit | null>(null);
 
+/** The inert stand's session: the frame window's copy (the page card's
+ * mirror of the surface) renders the committed text only. A module
+ * singleton with no-op setters — an inert layer re-provides it, so the
+ * copies stand no editing surface of their own and their focus effects
+ * never take the live editor's focus. */
+const INERT_CANVAS_TEXT_EDIT: CanvasTextEdit = {
+  editingId: null,
+  setEditingId: () => undefined,
+  canvasTextEditingId: null,
+  setCanvasTextEditingId: () => undefined,
+};
+
 /**
  * The edit session's access (the canvas view's provider). Null outside
  * the canvas view (the page view's inert surfaces render the shape's
@@ -61,5 +73,14 @@ function CanvasTextEditProvider({
   return <CanvasTextEditContext.Provider value={value}>{children}</CanvasTextEditContext.Provider>;
 }
 
-export { CanvasTextEditProvider, useCanvasTextEdit };
+/**
+ * The inert layers' session (the frame window's copy over the surface):
+ * no edit stands — the copies render the committed text, the setters are
+ * no-ops. The parity with the empty viewport store's re-provide.
+ */
+function CanvasTextEditInertProvider({ children }: { children: ReactNode }) {
+  return <CanvasTextEditContext.Provider value={INERT_CANVAS_TEXT_EDIT}>{children}</CanvasTextEditContext.Provider>;
+}
+
+export { CanvasTextEditInertProvider, CanvasTextEditProvider, useCanvasTextEdit };
 export type { CanvasTextEdit };
