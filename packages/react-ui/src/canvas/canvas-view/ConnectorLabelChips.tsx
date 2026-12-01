@@ -25,8 +25,8 @@ import type { BlockId } from "docblocks-core";
 
 import { useEditorContext } from "../../editor-provider";
 import { useDarkTheme } from "../../shared/dark-theme";
+import { connectorLineGeometryOf } from "../connector-line-geometry";
 import { connectorStrokeWidthOf, effectiveConnectorStrokeOf } from "../connector-utils";
-import { connectorMidpoint } from "../geometry";
 import { type CanvasSession, useChipsPreviews } from "../viewport";
 import { ConnectorLabelChip } from "./ConnectorLabelChip";
 
@@ -48,10 +48,12 @@ interface LabelStand {
 /** The per-label midpoint's cache key (the preview's touch stand): the
  * committed-geometry's stand over the untouched label, the preview's
  * values' stand over the touched one (a touched label re-computes its
- * midpoint per frame, the untouched one stands the cache). */
+ * midpoint per frame, the untouched one stands the cache). The segment's
+ * parallel drag's touch stands too (the line re-routes live over the drag,
+ * the seat with it). */
 function midpointSignature(stand: LabelStand, previews: CanvasSession): string {
-  const { movePreview, resizePreview, endpointDrag, endpointPreview } = previews;
-  if (movePreview === null && resizePreview === null && endpointDrag === null) return "i";
+  const { movePreview, resizePreview, endpointDrag, endpointPreview, segmentDrag } = previews;
+  if (movePreview === null && resizePreview === null && endpointDrag === null && segmentDrag === null) return "i";
   const parts: string[] = [];
   if (
     movePreview !== null &&
@@ -67,6 +69,9 @@ function midpointSignature(stand: LabelStand, previews: CanvasSession): string {
     const point = endpointPreview?.point ?? null;
     const snap = endpointPreview?.snap ?? null;
     parts.push(`e${point !== null ? `${point.x},${point.y}` : "-"},${snap !== null ? snap.blockId : "-"}`);
+  }
+  if (segmentDrag !== null && segmentDrag.connectorId === stand.id) {
+    parts.push(`s${segmentDrag.index}x${segmentDrag.delta}`);
   }
   return parts.length === 0 ? "i" : parts.join(";");
 }
@@ -133,7 +138,14 @@ function ConnectorLabelChips({
     if (cached !== undefined && cached.sig === sig) {
       mid = cached.mid;
     } else {
-      mid = connectorMidpoint(stand.id, children, blocks, previews);
+      // The seat over the line's OWN resolved geometry (the same number the
+      // line draws from — the committed / the live stand, the sector's drag
+      // included): the chip never stands off the drawn line.
+      const block = blocks[stand.id];
+      mid =
+        block !== undefined && block.type === "connector"
+          ? (connectorLineGeometryOf(stand.id, block, children, blocks, previews)?.mid ?? null)
+          : null;
       midCache.set(cacheKey, { sig, mid });
     }
     if (mid === null) continue;

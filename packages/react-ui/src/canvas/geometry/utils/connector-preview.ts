@@ -23,7 +23,7 @@ import { connectorPath } from "./route";
 interface ConnectorPreviews {
   movePreview: { ids: readonly string[]; dx: number; dy: number } | null;
   resizePreview: { id: string; box: Box } | null;
-  endpointDrag: { connectorId: string; which: "start" | "end" | "waypoint"; index?: number } | null;
+  endpointDrag: { connectorId: string; which: "start" | "end" | "waypoint"; index?: number; seeded?: boolean } | null;
   endpointPreview: {
     point: { x: number; y: number };
     snap: { blockId: string; port: CanvasPort; t: number } | null;
@@ -198,24 +198,16 @@ function connectorMidpoint(
   };
   const startDraw: EndpointPoint = livePoint("start", startPoint);
   const endDraw: EndpointPoint = livePoint("end", endPoint);
-  // The polyline's endpoints stand as the legacy centers for plain refs
-  // (the look preserved); a port / free endpoint / the dragged end stands
-  // at its own point.
-  const polyPoint = (
-    ref: { x?: number; y?: number; port?: string },
-    resolved: { x: number; y: number },
-    box: { x: number; y: number } | null,
-    dragged: boolean
-  ): { x: number; y: number } =>
-    ref.x !== undefined && ref.y !== undefined
-      ? { x: ref.x, y: ref.y }
-      : ref.port !== undefined || box === null || dragged
-        ? { x: resolved.x, y: resolved.y }
-        : { x: box.x, y: box.y };
+  // The stored bends stand the seat over the SAME route the line draws (the
+  // straight line's polyline / the orthogonal's custom route — its longest
+  // run's mid): the chord's mid stands in the air off the bent line. The
+  // curved variant carries no stored points (the variant's switch drops
+  // them), so the chord's mid stands over it.
   if (attrs.points !== undefined && attrs.points.length > 0) {
-    const a = polyPoint(attrs.start, startDraw, startBox, startDragged);
-    const b = polyPoint(attrs.end, endDraw, endBox, endDragged);
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const variant = attrs.variant ?? "straight";
+    return variant === "curved"
+      ? { x: (startDraw.x + endDraw.x) / 2, y: (startDraw.y + endDraw.y) / 2 }
+      : connectorPathPoints(startDraw, endDraw, variant, { custom: attrs.points }).mid;
   }
   // The legacy box-based path (the plain-ref pair) stands no re-draw while
   // one of its endpoints is in a drag (the line draws through the points
@@ -251,7 +243,9 @@ function connectorMidpoint(
  * The connector's STORED waypoints (the bend dots' stand): the attrs'
  * `points` in the route's own order, the in-flight waypoint drag's point
  * substituted at its index (the dot follows the handle — the release
- * commits the same position). The surface-local px (the line's own space).
+ * commits the same position); the seeded waypoint (the line's press-drag)
+ * stands the live point INSERTED at its route index (the dot's stand over
+ * the in-flight seed). The surface-local px (the line's own space).
  */
 function connectorWaypointPoints(
   block: Block | undefined,
@@ -260,12 +254,16 @@ function connectorWaypointPoints(
   if (block === undefined || block.type !== "connector" || block.attrs === undefined) return [];
   const drag = previews?.endpointDrag ?? null;
   const preview = previews?.endpointPreview ?? null;
+  const stored = (block.attrs.points ?? []).map(([x, y]) => ({ x, y }));
   if (drag === null || drag.which !== "waypoint" || preview === null || drag.index === undefined) {
-    return (block.attrs.points ?? []).map(([x, y]) => ({ x, y }));
+    return stored;
   }
   const index = drag.index;
-  const live = preview.point;
-  return (block.attrs.points ?? []).map(([x, y], i) => (i === index ? { x: live.x, y: live.y } : { x, y }));
+  const live = { x: preview.point.x, y: preview.point.y };
+  if (drag.seeded) {
+    return [...stored.slice(0, index), live, ...stored.slice(index)];
+  }
+  return stored.map((point, i) => (i === index ? live : point));
 }
 
 export { connectorHandlePoints, connectorMidpoint, connectorWaypointPoints };

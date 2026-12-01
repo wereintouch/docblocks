@@ -30,7 +30,8 @@ describe("the segment's axis", () => {
 });
 
 describe("the segment's pick", () => {
-  // The route: the port's stub runs stand off the pick (the attachment).
+  // The route: the port's stub runs stand the port-adjacent run's pick
+  // (the press at the line's start / end drags the line as near the figure).
   const ROUTE = [
     { x: -18, y: 0 },
     { x: 0, y: 0 },
@@ -43,8 +44,10 @@ describe("the segment's pick", () => {
   it("picks the nearest inner run", () => {
     expect(nearestSegmentOf(ROUTE, { x: 50, y: 3 }, 8)).toBe(1);
     expect(nearestSegmentOf(ROUTE, { x: 103, y: 50 }, 8)).toBe(2);
-    // The port attachment runs stand off (the presses there select the line).
-    expect(nearestSegmentOf(ROUTE, { x: -9, y: 0 }, 8)).toBeNull();
+    // The port attachment runs stand the port-adjacent run's pick (the
+    // line's start / end stands the line's drag as near the figure).
+    expect(nearestSegmentOf(ROUTE, { x: -9, y: 0 }, 8)).toBe(1);
+    expect(nearestSegmentOf(ROUTE, { x: 209, y: 100 }, 8)).toBe(3);
   });
 
   it("stands no pick past the reach", () => {
@@ -156,8 +159,9 @@ describe("the orthogonal line's custom route", () => {
     const auto = scene([], blocker);
     const custom = scene([[-100, 0]], blocker);
     // The auto route detours around the blocker; the stored bends pin the line
-    // through it — the custom route is drawn as set (the collinear bend
-    // simplifies away: the route stands straight through the figure).
+    // through it — the custom route is drawn as set (the collinear bend stands
+    // the drawn stand's own vertex — the route stands straight through the
+    // figure).
     expect(routeOf(auto.doc, auto.connector)).not.toBe("M -250 0 L 250 0");
     expect(routeOf(custom.doc, custom.connector)).toBe("M -250 0 L 250 0");
   });
@@ -180,5 +184,68 @@ describe("the orthogonal line's custom route", () => {
     const { doc, connector } = scene(BENDS);
     doc.updateBlock(connector, { variant: "curved" } as never);
     expect(routeOf(doc, connector).startsWith("M -250 0 C ")).toBe(true);
+  });
+
+  it("re-orthogonalizes the attachment runs over the moved shape (the bends keep their world position)", () => {
+    const { doc, connector } = scene(BENDS);
+    expect(routeOf(doc, connector)).toBe("M -250 0 L -232 0 L -232 -60 L 232 -60 L 232 0 L 250 0");
+
+    // The end's shape's move east by 50: the anchor (250, 0) -> (300, 0),
+    // the stub point (232, 0) -> (282, 0). The bend (232, -60) holds its
+    // world position; the end's attachment run (232, -60) -> (282, 0)
+    // would stand the DIAGONAL without the re-orth — the corner's insert
+    // (282, -60) keeps the middle run's line (y = -60) and the approach's
+    // stub's column (x = 282) — the line stays right-angled at the figure.
+    const blocks = doc.toJSON().blocks;
+    const rightId = Object.keys(blocks).find((id) => blocks[id]?.geometry?.x === 300);
+    if (rightId === undefined) throw new Error("the right shape stands absent");
+    doc.setGeometry(rightId, { x: 350, y: 0, w: 100, h: 100 });
+    expect(routeOf(doc, connector)).toBe("M -250 0 L -232 0 L -232 -60 L 282 -60 L 282 0 L 300 0");
+  });
+
+  it("re-orthogonalizes the start's attachment run over the moved shape (the exit along the port's normal)", () => {
+    const { doc, connector } = scene(BENDS);
+
+    // The start's shape's move west by 50: the anchor (−250, 0) -> (−300, 0),
+    // the stub point (−232, 0) -> (−282, 0). The bend (−232, −60) holds;
+    // the start's run (−282, 0) -> (−232, −60) would stand the DIAGONAL —
+    // the corner's insert (−282, −60) keeps the exit at the stub's column
+    // (the east port's normal's axis) — no diagonal piece at the start's
+    // figure.
+    const blocks = doc.toJSON().blocks;
+    const leftId = Object.keys(blocks).find((id) => blocks[id]?.geometry?.x === -300);
+    if (leftId === undefined) throw new Error("the left shape stands absent");
+    doc.setGeometry(leftId, { x: -350, y: 0, w: 100, h: 100 });
+    expect(routeOf(doc, connector)).toBe("M -300 0 L -282 0 L -282 -60 L 232 -60 L 232 0 L 250 0");
+  });
+
+  it("the start's notch's route stands no backtrack's spike over the moved shape", () => {
+    // The reader's own route over the start's run's parallel drag's commit
+    // (the notch: the jog's vertex, the run's end, the port's line's point).
+    const { doc, connector } = scene([
+      [-232, 40],
+      [0, 40],
+      [0, 0],
+    ]);
+    expect(routeOf(doc, connector)).toBe("M -250 0 L -232 0 L -232 40 L 0 40 L 0 0 L 250 0");
+
+    // The start's shape's move east by 50 (past the notch's line): the
+    // stub's column (−182) stands BEHIND the notch's stored vertex (−232);
+    // the re-orth's corner (−182, 40) + the drawn stand's simplify shrink
+    // the run to the stub's column — the 180°'s backtrack (the spike
+    // along the line) stands off.
+    const blocks = doc.toJSON().blocks;
+    const leftId = Object.keys(blocks).find((id) => blocks[id]?.geometry?.x === -300);
+    if (leftId === undefined) throw new Error("the left shape stands absent");
+    doc.setGeometry(leftId, { x: -250, y: 0, w: 100, h: 100 });
+    expect(routeOf(doc, connector)).toBe("M -200 0 L -182 0 L -182 40 L 0 40 L 0 0 L 250 0");
+
+    // The end's shape's move west past the end's vertex: the end's run's
+    // backtrack (232 -> 168 over the port's line) stands simplified too
+    // (the line shrinks to the port, no spike).
+    const rightId = Object.keys(blocks).find((id) => id !== leftId && blocks[id]?.type === "shape");
+    if (rightId === undefined) throw new Error("the right shape stands absent");
+    doc.setGeometry(rightId, { x: 200, y: 0, w: 100, h: 100 });
+    expect(routeOf(doc, connector)).toBe("M -200 0 L -182 0 L -182 40 L 0 40 L 0 0 L 150 0");
   });
 });

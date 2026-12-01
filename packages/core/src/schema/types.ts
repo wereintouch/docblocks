@@ -174,6 +174,7 @@ export type {
   CanvasTextBlock,
   ConnectorAttrs,
   ConnectorBlock,
+  ConnectorSector,
   FrameAttrs,
   FrameBlock,
   Geometry,

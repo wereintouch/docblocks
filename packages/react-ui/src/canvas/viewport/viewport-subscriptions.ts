@@ -78,7 +78,23 @@ function useKbFocus(id: string): boolean {
  * stable objects between the store's writes — a built object per call
  * would stand the re-render loop).
  */
-function useLineSession(id: string, startBlockId: string | null, endBlockId: string | null): CanvasSession {
+/** The line's session's narrow subscription (the viewport's store): the
+ * stable EMPTY stand while the in-flight previews touch NEITHER of the
+ * line's endpoint blocks NOR one of its obstacle siblings (the content
+ * memo holds — no re-route, no re-render, the frame), the live session (a
+ * fresh object per frame) over the touched lines (the endpoints' resolution
+ * + the obstacle's avoidance stand the live's re-route mid-drag — the
+ * figure's drag stands the line's follow over the frame's). The
+ * `obstacleIds`'s set stands the touch's read over the moving/resize's
+ * third-party's figures (the small's idSet's iteration — the O(siblings)
+ * stand stands the memoized's set over the caller's side, not the frame's
+ * per-notification's). */
+function useLineSession(
+  id: string,
+  startBlockId: string | null,
+  endBlockId: string | null,
+  obstacleIds: ReadonlySet<string>
+): CanvasSession {
   const store = useCanvasViewportStore();
   const cacheRef = useRef<{
     mv: MovePreview | null;
@@ -86,6 +102,7 @@ function useLineSession(id: string, startBlockId: string | null, endBlockId: str
     ed: EndpointDrag | null;
     ep: EndpointPreview | null;
     sd: ConnectorSegmentDrag | null;
+    obs: ReadonlySet<string>;
     value: CanvasSession;
   } | null>(null);
   return useStore(store, (s) => {
@@ -95,13 +112,23 @@ function useLineSession(id: string, startBlockId: string | null, endBlockId: str
     const ep = s.connectorEndpointPreview;
     const sd = s.connectorSegment;
     const cache = cacheRef.current;
-    if (cache !== null && cache.mv === mv && cache.rp === rp && cache.ed === ed && cache.ep === ep && cache.sd === sd) {
+    if (
+      cache !== null &&
+      cache.mv === mv &&
+      cache.rp === rp &&
+      cache.ed === ed &&
+      cache.ep === ep &&
+      cache.sd === sd &&
+      cache.obs === obstacleIds
+    ) {
       return cache.value;
     }
     const mvTouches =
       mv !== null &&
-      ((startBlockId !== null && mv.idSet.has(startBlockId)) || (endBlockId !== null && mv.idSet.has(endBlockId)));
-    const rpTouches = rp !== null && (rp.id === startBlockId || rp.id === endBlockId);
+      ((startBlockId !== null && mv.idSet.has(startBlockId)) ||
+        (endBlockId !== null && mv.idSet.has(endBlockId)) ||
+        [...mv.idSet].some((touched) => obstacleIds.has(touched)));
+    const rpTouches = rp !== null && (rp.id === startBlockId || rp.id === endBlockId || obstacleIds.has(rp.id));
     const edTouches = ed !== null && ed.connectorId === id;
     const sdTouches = sd !== null && sd.connectorId === id;
     const value =
@@ -114,7 +141,7 @@ function useLineSession(id: string, startBlockId: string | null, endBlockId: str
             endpointPreview: edTouches ? ep : null,
             segmentDrag: sdTouches ? sd : null,
           };
-    cacheRef.current = { mv, rp, ed, ep, sd, value };
+    cacheRef.current = { mv, rp, ed, ep, sd, obs: obstacleIds, value };
     return value;
   });
 }

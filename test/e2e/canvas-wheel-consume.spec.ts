@@ -48,9 +48,13 @@ async function wheelPrevented(
 
 /** The world wrapper's transform (the pan + the zoom's carrier). */
 async function worldTransform(page: Page): Promise<string> {
-  return page.evaluate(
-    () => (document.querySelector('[data-slot="docblocks/canvas-world"]') as HTMLElement | null)?.style.transform ?? ""
-  );
+  return page.evaluate(() => {
+    const el = document.querySelector('[data-slot="docblocks/canvas-world"]') as HTMLElement | null;
+    // The zoom's read stands over the string (the world's zoom's layout
+    // stand: the transform's translate stands in the zoomed's local space,
+    // the zoom's change moves it).
+    return (el?.style.transform ?? "") + ` | zoom: ${el === null ? "auto" : getComputedStyle(el).zoom}`;
+  });
 }
 
 test("the canvas view consumes the wheel (the page never scrolls; the zero-delta no-op included)", async ({

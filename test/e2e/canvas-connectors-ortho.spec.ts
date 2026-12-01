@@ -81,15 +81,18 @@ test.describe("the connector arrows", () => {
       );
       // The side approach: the line runs parallel to the top edge at the
       // 18-px offset OUTSIDE the box (y = 50 - 18 = 32) and turns into
-      // the port at a right angle (the last segment (300, 32) ->
+      // the port at a right angle (the last run (300, 32) ->
       // (300, 50) is vertical — the run clears the arrowhead's 11 px with
       // 7 px to spare). The start stands the east port's 18-px stub off
       // the left box's edge (-200 + 18 = -182). The route's
       // middle bend: the default elbow (3 bends) and the L-shape at the
       // end's own line (1 bend) stand the same length — the (length, bends)
-      // tiebreaker picks the straighter L-shape.
+      // tiebreaker picks the straighter L-shape. The DRAWN `d` stands the
+      // simplified stand (the collinear stub's vertices drop — the stub's
+      // runs merge into the bend's runs; the canonical route's points keep
+      // them, the unit's pins stand over the points' space).
       const d = (await lineD(a, "a", connId))!;
-      expect(d).toBe("M -200 -100 L -182 -100 L 300 -100 L 300 32 L 300 50");
+      expect(d).toBe("M -200 -100 L 300 -100 L 300 50");
     } finally {
       await close();
     }
@@ -130,9 +133,11 @@ test.describe("the connector arrows", () => {
       );
       // The default elbow (the vertical bend at x = 56) crosses the
       // blocker; the first clear candidate stands (the L at the end's
-      // own line: x = 300) — the line never crosses the figure.
+      // own line: x = 300) — the line never crosses the figure. The
+      // drawn `d` stands the simplified stand (the collinear stub's
+      // vertices drop — the stand over the clear scene's parity).
       const d = (await lineD(a, "a", connId))!;
-      expect(d).toBe("M -200 -100 L -182 -100 L 300 -100 L 300 32 L 300 50");
+      expect(d).toBe("M -200 -100 L 300 -100 L 300 50");
     } finally {
       await close();
     }

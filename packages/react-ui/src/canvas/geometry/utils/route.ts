@@ -147,8 +147,7 @@ function routeLength(points: readonly RoutePoint[]): number {
 /** The route's bend count (the direction changes in the axis-aligned
  * polyline — straight = 0, the single-bend elbow = 1, the two-bend U = 2).
  * The consecutive duplicate points collapse first (the degenerate bends
- * stand no direction change). */
-function routeBends(points: readonly RoutePoint[]): number {
+ * stand no direction change). */function routeBends(points: readonly RoutePoint[]): number {
   const pts: RoutePoint[] = [];
   for (const p of points) {
     const last = pts[pts.length - 1];
@@ -203,4 +202,73 @@ function cubicMid(
   };
 }
 
-export { connectorPath, cubicMid, edgeAnchor, longestSegmentMid, routeBends, routeHitsObstacles, routeLength };
+/** The route's canonical geometric KEY (the selection's tie-break): the
+ * deduplicated vertex sequence's flat coordinates at fixed precision (the
+ * 2-decimal's rounding). The key is a function of the route's OWN geometry
+ * — the pool's index and the iteration's order stand off the selection:
+ * two equal-fitness routes always resolve to the same winner, and the
+ * winner stands stable over the small's shifts until the geometry crosses
+ * a threshold (the competitive flicker's stand off). */
+function routeKeyOf(points: readonly RoutePoint[]): number[] {
+  const flat: number[] = [];
+  let lastX = NaN;
+  let lastY = NaN;
+  for (const p of points) {
+    const x = Math.round(p.x * 100) / 100;
+    const y = Math.round(p.y * 100) / 100;
+    if (x === lastX && y === lastY) continue;
+    flat.push(x, y);
+    lastX = x;
+    lastY = y;
+  }
+  return flat;
+}
+
+/** The route keys' lexicographic comparison (the flat coordinates' order). */
+function routeKeyLess(a: readonly number[], b: readonly number[]): boolean {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i += 1) {
+    const av = a[i]!;
+    const bv = b[i]!;
+    if (av !== bv) return av < bv;
+  }
+  return a.length < b.length;
+}
+
+/** The END SPIKE's stand (the route's last two runs antiparallel — the
+ * approach runs into the port and right back: the drawn `d`'s collapse
+ * drops the port's approach run and the arrowhead reads off the normal).
+ * The consecutive duplicates collapse first. The start's slide (the stub's
+ * line's backtrack) stands tolerated — its drawn stand keeps the port's
+ * exit run. */
+function hasEndSpike(points: readonly RoutePoint[]): boolean {
+  const pts: RoutePoint[] = [];
+  for (const p of points) {
+    const last = pts[pts.length - 1];
+    if (last === undefined || last.x !== p.x || last.y !== p.y) pts.push(p);
+  }
+  const r = pts[pts.length - 1]!;
+  const q = pts[pts.length - 2]!;
+  const p = pts[pts.length - 3];
+  if (p === undefined) return false;
+  const dx1 = q.x - p.x;
+  const dy1 = q.y - p.y;
+  const dx2 = r.x - q.x;
+  const dy2 = r.y - q.y;
+  if (dx1 === 0 && dx2 === 0 && dy1 * dy2 < 0) return true;
+  if (dy1 === 0 && dy2 === 0 && dx1 * dx2 < 0) return true;
+  return false;
+}
+
+export {
+  connectorPath,
+  cubicMid,
+  edgeAnchor,
+  hasEndSpike,
+  longestSegmentMid,
+  routeBends,
+  routeHitsObstacles,
+  routeKeyLess,
+  routeKeyOf,
+  routeLength,
+};

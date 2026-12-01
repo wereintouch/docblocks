@@ -13,8 +13,18 @@ import { connectorPreviewFrom, connectorPreviewPoint, zPositionOf } from "../../
 import type { CanvasViewportState } from "../../canvas";
 import { useDarkTheme } from "../../shared/dark-theme";
 import { useBlockContextValue } from "../../shared/providers/block-context";
-import { connectorStrokeWidthOf, effectiveConnectorStrokeOf } from "../connector-utils";
-import { connectorHandlePoints, connectorMidpoint, edgePointOf, effectiveGeometry } from "../geometry";
+import { connectorMidOf, connectorStrokeWidthOf, effectiveConnectorStrokeOf } from "../connector-utils";
+import { connectorHandlePoints, edgePointOf, effectiveGeometry } from "../geometry";
+
+/** The committed geometry's session (the label's edit's frame stands on the
+ * committed's route — the gesture's stand none). */
+const COMMITTED_GEOMETRY_SESSION = {
+  movePreview: null,
+  resizePreview: null,
+  endpointDrag: null,
+  endpointPreview: null,
+  segmentDrag: null,
+};
 
 interface CanvasTargetsDeps {
   rootChildren: BlockId[];
@@ -175,14 +185,15 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
     const surface = surfaces.find((entry) => entry.children.includes(id));
     if (surface === undefined) return null;
     const childIds = surface.children;
-    // The midpoint's live stand (the endpoint drag's re-draw — the same
-    // inputs as the line, so the toolbar follows the line mid-drag; the
-    // move / resize's stand is the toolbar's absence above).
-    const mid = connectorMidpoint(id, childIds, blocks, {
+    // The midpoint's live stand (the endpoint drag's re-draw + the segment's
+    // parallel drag — the same inputs as the line, so the toolbar follows the
+    // line mid-drag; the move / resize's stand is the toolbar's absence above).
+    const mid = connectorMidOf(id, block, childIds, blocks, {
       movePreview: null,
       resizePreview: null,
       endpointDrag: viewport.connectorEndpoint,
       endpointPreview: viewport.connectorEndpointPreview,
+      segmentDrag: viewport.connectorSegment,
     });
     if (mid === null) return null;
     return {
@@ -209,7 +220,9 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
     if (block === undefined || block.type !== "connector" || block.attrs === undefined) return null;
     const surface = surfaces.find((entry) => entry.children.includes(id));
     if (surface === undefined) return null;
-    const mid = connectorMidpoint(id, surface.children, blocks);
+    // The seat over the line's OWN resolved geometry (the label's edit's
+    // frame stands on the line's midpoint — the committed route's stand).
+    const mid = connectorMidOf(id, block, surface.children, blocks, COMMITTED_GEOMETRY_SESSION);
     if (mid === null) return null;
     const selected = storeSelection?.kind === "blocks" && storeSelection.ids.includes(id);
     const stroke = effectiveConnectorStrokeOf(block, selected, isDark);

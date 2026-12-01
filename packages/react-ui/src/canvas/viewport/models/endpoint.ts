@@ -29,11 +29,16 @@ interface EndpointSession {
 
 /** The rendered handle drag target (the endpoint handles' / the
  *  waypoint's live preview): the line's endpoint, or one of its stored
- *  waypoints (the index over the connector's `points`). */
+ *  waypoints (the index over the connector's `points`). The seeded waypoint
+ *  (the straight line's press-drag) stands its ROUTE index — the insertion
+ *  position over the stored points, not a stored point's. */
 interface EndpointDrag {
   connectorId: string;
   which: "start" | "end" | "waypoint";
   index?: number;
+  /** The seeded waypoint (the line's press-drag): the live point stands a
+   *  NEW waypoint at the `index`'s route position (the insert's commit). */
+  seeded?: boolean;
 }
 
 /** The in-flight orthogonal SEGMENT drag (the drawio-parity move): the run's
@@ -47,7 +52,10 @@ interface ConnectorSegmentDrag {
 }
 
 /** The in-flight waypoint drag (one connector, one stored waypoint). The
- *  point stands in the surface-local canvas space (the `points`' own). */
+ *  point stands in the surface-local canvas space (the `points`' own). The
+ *  seeded stand (the straight line's press-drag): the point stands NO stored
+ *  waypoint yet — the release's commit inserts it at the route index; the
+ *  no-drag / the sub-threshold release writes nothing. */
 interface WaypointSession {
   connectorId: string;
   index: number;
@@ -57,6 +65,8 @@ interface WaypointSession {
   dragging: boolean;
   /** The last preview point (canvas px), fed by the move. */
   point: CanvasPoint;
+  /** The seeded waypoint's stand (the insert's commit over the release). */
+  seeded?: boolean;
 }
 
 /** The endpoint drag's edge snap (the sibling block, the side, and the

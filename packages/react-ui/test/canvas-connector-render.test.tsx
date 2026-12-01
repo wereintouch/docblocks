@@ -69,13 +69,14 @@ describe("canvas scene: the connectors", () => {
     if (p0 === undefined || p1 === undefined || p2 === undefined || p3 === undefined) {
       throw new Error("the path is malformed");
     }
-    // The waypoints stand as stored; the endpoints are the centers (the
-    // pre-variant points behavior stands as-is — the variant math applies
-    // to the points-less connectors only).
-    expect(p0).toEqual({ x: -100, y: -40 });
+    // The waypoints stand as stored; the endpoints are the resolved EDGE
+    // anchors (the waypoint-less line's own — the waypoints' add stands
+    // the line's ends unchanged, the parity with the points-less line
+    // above).
+    expect(p0).toEqual({ x: -40, y: -40 + 40 * (60 / 220) });
     expect(p1).toEqual({ x: 10, y: 10 });
     expect(p2).toEqual({ x: 40, y: 20 });
-    expect(p3).toEqual({ x: 120, y: 0 });
+    expect(p3).toEqual({ x: 90, y: -40 * (30 / 220) });
   });
 
   it("renders the connector's stroke style (the data-driven dasharray: dash / dot / the solid default)", () => {

@@ -56,9 +56,9 @@ function renderCanvas(): Rendered {
 
 /** The world wrapper's transform (the pan's carrier). */
 function worldTransform(view: HTMLElement): string {
-  const els = Array.from(view.querySelectorAll("div"));
-  const world = els.find((el) => (el.getAttribute("style") ?? "").includes("scale("));
-  return world?.getAttribute("style") ?? "";
+  const world = view.querySelector<HTMLElement>('[data-slot="docblocks/canvas-world"]');
+  if (world === null) throw new Error("the world wrapper is missing");
+  return world.style.transform;
 }
 
 /** The pan's translate part (the world wrapper's inline transform). */

@@ -15,7 +15,11 @@ export {
   connectorWaypointPoints,
   connectorPath,
   connectorPathPoints,
+  draggedSectorsOf,
+  orthoStubOf,
   routePathOf,
+  sectorIndexOfRun,
+  sectorRouteOf,
   edgeAnchor,
   edgePointOf,
   effectiveGeometry,
@@ -40,3 +44,4 @@ export type {
   ShapeBlockView,
 } from "./models";
 export type { ConnectorPreviews } from "./utils";
+export type { SectorLine, SectorRouteResult } from "./utils";

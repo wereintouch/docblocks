@@ -178,8 +178,8 @@ function surfacePress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDi
     pointerType: event.pointerType,
   });
   // The orthogonal line's straight run stands the segment drag (the press
-  // keeps the pointer for the release's commit; the endpoint bands and the
-  // port attachment runs stand the plain select).
+  // keeps the pointer for the release's commit; the port's stub runs stand
+  // the port-adjacent run's pick — the line drags as near the figure).
   if (candidate.type === "connector" && beginSegmentPress(ctx, event, id, world)) return true;
   beginItemPress(ctx, event, ids, candidate.type);
   return true;

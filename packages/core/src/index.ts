@@ -95,6 +95,7 @@ export type {
   CodeBlock,
   ConnectorAttrs,
   ConnectorBlock,
+  ConnectorSector,
   DatabaseAttrs,
   DatabaseBlock,
   DatabaseCellType,

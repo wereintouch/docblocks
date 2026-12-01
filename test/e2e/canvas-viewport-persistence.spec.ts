@@ -20,7 +20,10 @@ import { canvasView, editorContext, openPane, switchPaneView, toCanvas } from ".
 const worldTransform = async (page: Page, client: "a" | "b"): Promise<string> =>
   canvasView(page, client)
     .locator('[data-slot="docblocks/canvas-world"]')
-    .evaluate((el) => el.style.transform);
+    // The zoom's read stands over the string (the world's zoom's layout stand:
+    // the transform's translate stands in the zoomed's local space, the zoom's
+    // change moves it).
+    .evaluate((el) => `${el.style.transform} | zoom: ${getComputedStyle(el).zoom}`);
 
 /** The zoom toolbar (scoped to the pane's canvas view). */
 const zoomToolbar = (page: Page, client: "a" | "b") =>
@@ -89,9 +92,9 @@ async function viewportWriteLanded(page: Page, client: "a" | "b"): Promise<boole
     if (stored === undefined || typeof stored.zoom !== "number") return false;
     const world = document.querySelector('[data-slot="docblocks/canvas-world"]') as HTMLElement | null;
     if (world === null) return false;
-    const match = /scale\(([^)]+)\)/.exec(world.style.transform);
-    if (match === null) return false;
-    const live = Number(match[1]);
+    // The zoom's read stands over the zoom's property (the world's zoom's
+    // layout stand: the scale stands no transform's carrier).
+    const live = world.style.zoom === "" ? 1 : Number(world.style.zoom);
     if (!Number.isFinite(live)) return false;
     return stored.zoom === Number(live.toFixed(4));
   }, docId);

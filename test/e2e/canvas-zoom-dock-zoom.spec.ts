@@ -43,13 +43,20 @@ function centerOf(box: { x: number; y: number; width: number; height: number }):
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** The world wrapper's transform (the scale + the pan in px, from the computed matrix). */
+/** The world wrapper's transform (the scale + the pan in the screen's px, over the
+ * computed matrix + the CSS's zoom — the world's zoom's layout stand: the matrix's
+ * translate stands in the zoomed's local space, the screen's read stands the
+ * zoom's multiplication back). */
 async function worldTransform(page: Page, client: "a" | "b"): Promise<{ scale: number; tx: number; ty: number }> {
-  const transform = await world(page, client).evaluate((el) => getComputedStyle(el).transform);
-  if (transform === "none") return { scale: 1, tx: 0, ty: 0 };
+  const { transform, zoom } = await world(page, client).evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { transform: cs.transform, zoom: cs.zoom };
+  });
+  const z = zoom === "auto" ? 1 : parseFloat(zoom);
+  if (transform === "none") return { scale: z, tx: 0, ty: 0 };
   const match = transform.match(/matrix\(([-\d.]+), ([-\d.]+), ([-\d.]+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)/);
   if (match === null) throw new Error(`unparseable world transform: ${transform}`);
-  return { scale: parseFloat(match[1]!), tx: parseFloat(match[5]!), ty: parseFloat(match[6]!) };
+  return { scale: parseFloat(match[1]!) * z, tx: parseFloat(match[5]!) * z, ty: parseFloat(match[6]!) * z };
 }
 
 /** Seed one canvas shape on the pane's doc (the first surface, created when absent). */

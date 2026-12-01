@@ -8,7 +8,7 @@
  * wins, the data color (a hex) next, the token otherwise — the "none"
  * color stands the token, the line is still drawn, the paint is the
  * theme's). */
-import type { BlockId, ConnectorBlock } from "docblocks-core";
+import type { Block, BlockId, ConnectorBlock } from "docblocks-core";
 
 import { effectiveColorOf } from "./canvas-color";
 import {
@@ -19,6 +19,8 @@ import {
   MIN_STROKE_WIDTH,
   SELECTED_WIDTH_BUMP,
 } from "./connector-constants";
+import { connectorLineGeometryOf } from "./connector-line-geometry";
+import type { CanvasSession } from "./viewport/viewport-store";
 
 /**
  * The arrowhead def's id over the surface's id and the fill value (the
@@ -69,4 +71,21 @@ function effectiveConnectorStrokeOf(block: ConnectorBlock, selected: boolean, is
   return effectiveColorOf(stroke, isDark) ?? stroke;
 }
 
-export { arrowDefId, connectorStrokeOf, connectorStrokeWidthOf, effectiveConnectorStrokeOf };
+/** The line's own resolved geometry's SEAT (the label's chip / the
+ * toolbar's anchor / the label's edit's frame — the line's own vertices'
+ * mid, projected onto the drawn line, so the seat never stands off the
+ * drawn line): the session's stand (the toolbar's read over the in-flight
+ * endpoint / segment sessions, the label's edit over the committed's)
+ * keeps the seat live over the line's re-draw. `null` over the
+ * unresolvable line (the caller stands its absent's stand). */
+function connectorMidOf(
+  id: BlockId,
+  block: ConnectorBlock,
+  children: readonly BlockId[],
+  blocks: Record<BlockId, Block>,
+  session: CanvasSession
+): { x: number; y: number } | null {
+  return connectorLineGeometryOf(id, block, children, blocks, session)?.mid ?? null;
+}
+
+export { arrowDefId, connectorMidOf, connectorStrokeOf, connectorStrokeWidthOf, effectiveConnectorStrokeOf };

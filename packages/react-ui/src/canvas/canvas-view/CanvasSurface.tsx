@@ -178,27 +178,39 @@ function CanvasSurface({
           // shape's text / the canvas's text) stands no canvas drag
           // session: a drag over the world's text stands no selection
           // (the user-select is none over the world while a move / resize
-          // / rotate / endpoint session is live). The text-EDIT sessions
-          // (the shape's / the connector's label's inline edit) are not
-          // drag sessions — the user-select stands there (the edit
+          // / rotate / endpoint / segment session is live). The text-EDIT
+          // sessions (the shape's / the connector's label's inline edit)
+          // are not drag sessions — the user-select stands there (the edit
           // contract allows the selection).
-          (viewport.moveSession || viewport.resizeSession || viewport.connectorEndpoint !== null) && "select-none"
+          (viewport.moveSession ||
+            viewport.resizeSession ||
+            viewport.connectorEndpoint !== null ||
+            viewport.connectorSegment !== null) &&
+            "select-none"
         )}
         style={
           {
-            // The raster-grid snap: the container's centre (the transform's
-            // origin) lands on a whole device pixel, so a stroke's edges sit
-            // on the grid instead of antialiasing over two rows at partial
-            // alpha (an odd container size, a fractional device ratio, or a
-            // fractional pan would otherwise soften every line — the more
-            // so the higher the zoom). The shift is under one device pixel.
-            transform: `translate(${viewport.pan.x + worldSnap.x}px, ${viewport.pan.y + worldSnap.y}px) scale(${viewport.zoom})`,
-            transformOrigin: "center",
+            // The zoom's layout stand (the CSS's `zoom` over the transform's
+            // scale): the world's content lays out at the zoomed LAYOUT size,
+            // so no raster is scaled over the zoom's ticks (the WebKit's
+            // transform-scaled layer's blurry-raster's stand — the Safari's
+            // crisp's parity with the Blink's). The zoom's inset-0's auto
+            // width stands the container's size over the zoom (the local's
+            // space's shrink), so the 50%'s anchor stands the zoomed's W/2 —
+            // the center's anchor's parity over the transform's origin-
+            // center's stand (the screen-to-world's math stands unchanged,
+            // the world's space stands the same). The translate stands in
+            // the zoomed's local space (the zoom scales the element's
+            // transform's offsets), so the pan's read stands over the zoom.
+            transform: `translate(${(viewport.pan.x + worldSnap.x) / viewport.zoom}px, ${
+              (viewport.pan.y + worldSnap.y) / viewport.zoom
+            }px)`,
+            zoom: viewport.zoom,
             // The inverse zoom (the min-screen stroke's stand — the 1/zoom's
             // compensation over the world-space strokes: the line / the
-            // shape's border's `max()` reads it over the zoom's flip
-            // natively, the no per-item re-render's stand). The cast: the
-            // CSSProperties' type stands no `--*` keys.
+            // shape's border's `max()` reads it natively, the no per-item
+            // re-render's stand). The cast: the CSSProperties' type stands
+            // no `--*` keys.
             "--docblocks-canvas-inv-zoom": 1 / viewport.zoom,
           } as CSSProperties
         }
