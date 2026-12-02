@@ -98,8 +98,10 @@ describe("Enter: block split", () => {
     expect(blockCount(doc)).toBe(before);
     expect(doc.getText(li)).toBe("abc\n");
 
-    // A mid-text split over a soft break keeps the current stand (the new
-    // block's leading break is the caret's new line — no data is dropped).
+    // The end of a NON-EMPTY line over a multi-line block stands the soft
+    // break (the Shift+Enter parity — the soft break's stand over the
+    // split):
+    // the block stands one, the text after the caret moves to the new line.
     let p: BlockId = "";
     const doc2 = renderDoc((d) => {
       p = d.insertBlock("paragraph");
@@ -107,12 +109,14 @@ describe("Enter: block split", () => {
     });
     caretAtFlat(p, 3);
     key(wrapperOf(p), "Enter");
-    const ids2 = doc2.getChildren(doc2.meta.id);
-    expect(doc2.getText(p)).toBe("abc");
-    expect(doc2.getText(ids2[1]!)).toBe("\ndef");
+    expect(blockCount(doc2)).toBe(2); // the root + the single block (no split)
+    expect(doc2.getText(p)).toBe("abc\n\ndef");
+    await flushFrames();
+    const sel2 = window.getSelection()!;
+    expect(innerOf(p).contains(sel2.anchorNode)).toBe(true);
   });
 
-  it("Enter at the start of an internal line stands three blocks (the empty line takes the caret)", async () => {
+  it("Enter at the start of an internal line is a soft break (the block stands one)", async () => {
     let p: BlockId = "";
     const doc = renderDoc((d) => {
       p = d.insertBlock("paragraph");
@@ -121,7 +125,38 @@ describe("Enter: block split", () => {
     const before = blockCount(doc);
 
     // The caret stands right after the first soft break (the start of
-    // "beta").
+    // "beta"): the caret's line is non-empty, so the gesture is the soft
+    // break (the line's materialization stands on the EMPTY line — the
+    // repeat of the gesture over the new empty line).
+    caretAtFlat(p, 6);
+    key(wrapperOf(p), "Enter");
+
+    expect(blockCount(doc)).toBe(before);
+    expect(doc.getText(p)).toBe("alpha\n\nbeta\ngamma");
+    await flushFrames();
+    const sel = window.getSelection()!;
+    expect(innerOf(p).contains(sel.anchorNode)).toBe(true);
+
+    // One undo step restores the single multi-line block.
+    act(() => {
+      doc.undo();
+    });
+    expect(doc.getText(p)).toBe("alpha\nbeta\ngamma");
+  });
+
+  it("Enter on an empty internal line stands three blocks (the empty line takes the caret)", async () => {
+    let p: BlockId = "";
+    const doc = renderDoc((d) => {
+      p = d.insertBlock("paragraph");
+      d.insertText(p, 0, "alpha\n\ngamma");
+    });
+    const before = blockCount(doc);
+
+    // The caret stands on the empty middle line (between the two soft
+    // breaks): the gesture materializes the line — the text before keeps
+    // the block (the break consumed), the empty line takes the caret as a
+    // block of its own, the text after moves to the next block (the break
+    // consumed).
     caretAtFlat(p, 6);
     key(wrapperOf(p), "Enter");
 
@@ -129,11 +164,9 @@ describe("Enter: block split", () => {
     expect(ids).toHaveLength(3);
     expect(ids[0]).toBe(p);
     const [middleId, tailId] = [ids[1]!, ids[2]!];
-    // The text before the break keeps the block, the empty middle takes the
-    // caret, the caret's line and below stand in the tail.
     expect(doc.getText(p)).toBe("alpha");
     expect(doc.getText(middleId)).toBe("");
-    expect(doc.getText(tailId)).toBe("beta\ngamma");
+    expect(doc.getText(tailId)).toBe("gamma");
     expect(doc.getBlock(middleId)?.type).toBe("paragraph");
     expect(doc.getBlock(tailId)?.type).toBe("paragraph");
 
@@ -149,7 +182,68 @@ describe("Enter: block split", () => {
       doc.undo();
     });
     expect(blockCount(doc)).toBe(before);
-    expect(doc.getText(p)).toBe("alpha\nbeta\ngamma");
+    expect(doc.getText(p)).toBe("alpha\n\ngamma");
+  });
+
+  it("Enter on the empty first line stands two blocks (the empty caret block leads)", async () => {
+    let p: BlockId = "";
+    const doc = renderDoc((d) => {
+      p = d.insertBlock("paragraph");
+      d.insertText(p, 0, "\nbeta");
+    });
+    const before = blockCount(doc);
+
+    // The caret stands on the empty first line (the text leads with the
+    // break): the "block before" is absent, so the original stands the
+    // empty caret block and the tail keeps the block after.
+    caretAtFlat(p, 0);
+    key(wrapperOf(p), "Enter");
+
+    const ids = doc.getChildren(doc.meta.id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(p);
+    expect(doc.getText(p)).toBe("");
+    expect(doc.getText(ids[1]!)).toBe("beta");
+
+    await flushFrames();
+    const sel = window.getSelection()!;
+    expect(innerOf(p).contains(sel.anchorNode)).toBe(true);
+    expect(sel.anchorOffset).toBe(0);
+
+    act(() => {
+      doc.undo();
+    });
+    expect(blockCount(doc)).toBe(before);
+    expect(doc.getText(p)).toBe("\nbeta");
+  });
+
+  it("Enter on an empty line of a list-item keeps the list's type and indent over the split", async () => {
+    let li: BlockId = "";
+    const doc = renderDoc((d) => {
+      const lead = d.insertBlock("paragraph");
+      d.insertText(lead, 0, "lead");
+      li = d.insertBlock("list-item", { list: "bullet", indent: 1 }, { after: lead });
+      d.insertText(li, 0, "a\n\nb");
+    });
+
+    // The caret stands on the empty middle line (between the two soft
+    // breaks — the offset 2 over "a\n\nb"): the gesture's siblings carry
+    // the item's type and indent (the list stands contiguous).
+    caretAtFlat(li, 2);
+    key(wrapperOf(li), "Enter");
+
+    const ids = doc.getChildren(doc.meta.id);
+    expect(ids).toHaveLength(4); // the lead + the three items
+    expect(doc.getText(li)).toBe("a");
+    expect(doc.getText(ids[2]!)).toBe("");
+    expect(doc.getText(ids[3]!)).toBe("b");
+    for (const childId of ids.slice(1)) {
+      const child = doc.getBlock(childId);
+      expect(child?.type).toBe("list-item");
+      if (child?.type !== "list-item") throw new Error("expected a list-item");
+      expect(child.attrs.list).toBe("bullet");
+      expect(child.attrs.indent).toBe(1);
+    }
   });
 
   it("a checked task's split spawns an UNCHECKED sibling (the check is not inherited)", () => {

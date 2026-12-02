@@ -24,7 +24,9 @@ type EnterArgs = {
 
 /** The Enter's split / line break / exit family (the soft-line gesture
  *  over quote, callout, and code; the cell's and the canvas-text's soft
- *  break; the split over the page text). */
+ *  break; the page text's stand: the soft break over the multi-line's
+ *  non-empty line, the empty line's materialization / the split over the
+ *  single line). */
 function handleEnterKey(
   event: KeyboardEvent<HTMLElement>,
   { doc, id, inner, blockType, inCell, context, declareLocalCaret }: EnterArgs
@@ -105,6 +107,26 @@ function handleEnterKey(
         throw error;
       }
       focusCaretIn(focusId, 0, editorRootOf(inner));
+      return true;
+    }
+    // The page text's stand: a multi-line block (the text carries soft
+    // line breaks) over a NON-EMPTY caret line takes the soft break (the
+    // Shift+Enter parity — the owner's stand over the split: the block
+    // stands one, the text after the caret moves to the new line). The
+    // caret's line EMPTY (flanked by the breaks or a block's edge) and the
+    // single-line text stand the splitAt's split (the empty line's
+    // materialization / the single-line's split at the caret).
+    const text = doc.getText(id);
+    const caretLineIsEmpty =
+      (offset === 0 || text.charCodeAt(offset - 1) === 0x0a) &&
+      (offset === text.length || text.charCodeAt(offset) === 0x0a);
+    if (text.includes("\n") && !caretLineIsEmpty) {
+      // The caret's line stands its characters: the gesture is the break's
+      // insert (the Shift+Enter parity — the caret lands after the break,
+      // declared before the store update: the rebase rule keeps a caret at
+      // the insertion offset in place).
+      declareLocalCaret(offset + 1);
+      doc.insertText(id, offset, "\n");
       return true;
     }
     const newId = splitAt(doc, id, context.parentId, offset);

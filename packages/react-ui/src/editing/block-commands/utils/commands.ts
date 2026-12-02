@@ -21,17 +21,16 @@ import { copyRunsRange, insertSameTypeAfter } from "./commands-structure";
 /**
  * Enter at a caret in a text block: split the block at the caret offset.
  *
- * Non-empty: a block of the same type and attrs (the indent included) is
- * inserted right after, the tail text (with marks) moves there, and the
- * tail is deleted. A caret on the empty LAST line (the text ends with a
- * soft line break) consumes that break: the gesture drops it and the new
- * block stands empty (the quote/callout/code exit parity — without this
- * the break would survive the split in the first block as a ghost empty
- * line). A caret at the START of an internal line (right after a soft
- * line break) stands an empty block of its own: the text before the break
- * keeps the block, the new empty block takes the caret, and the caret's
- * line and below move to the next block — the break consumed, no ghost
- * line in either part.
+ * Non-empty, multi-line (the text carries soft line breaks): the caller
+ * stands the caret on an EMPTY line (every other position takes the soft
+ * break's insert over the gesture's routing) — the gesture materializes
+ * the line as a block of its own: the text before keeps the block (the
+ * break consumed), the empty line takes the caret as a block of its own,
+ * the text after moves to the next block (the break consumed); an absent
+ * part stands no block (the empty first / last line stands two blocks).
+ * Non-empty, single line: a block of the same type and attrs (the indent
+ * included) is inserted right after, the tail text (with marks) moves
+ * there, and the tail is deleted.
  * Empty: a child block (indent > 0) outdents one level (the type stands,
  * until the indent reaches 0); a root-level non-text block resets its type
  * to a plain paragraph (in place — the type-specific attrs are dropped, the
@@ -74,26 +73,36 @@ function splitAt(doc: Doc, id: BlockId, contextId: BlockId, offset: number): Blo
         focusId = doc.insertBlock("paragraph", undefined, { parent: contextId, after: id });
         return;
       }
-      if (offset > 0 && offset === text.length && text.charCodeAt(offset - 1) === 0x0a) {
-        // The empty LAST line: the gesture consumes the trailing soft line
-        // break (the exit parity over the gesture family) — the new block
-        // stands empty, the ghost line must not survive the split.
+      const emptyLine =
+        (offset === 0 || text.charCodeAt(offset - 1) === 0x0a) &&
+        (offset === text.length || text.charCodeAt(offset) === 0x0a);
+      if (text.includes("\n") && emptyLine) {
+        // The caret stands on an empty line (flanked by the breaks, or by a
+        // block's edge): the gesture materializes the line (the owner's
+        // stand over the split — the single-line split never sees a soft
+        // break). The "block before" and the "block after" are absent over
+        // the edge stands (the empty first / last line stands two blocks).
+        const beforeBreak = offset > 0 && text.charCodeAt(offset - 1) === 0x0a ? offset - 1 : -1;
+        const afterBreak = offset < text.length ? offset : -1;
+        const before = text.slice(0, beforeBreak === -1 ? 0 : beforeBreak);
+        const afterStart = afterBreak === -1 ? text.length : afterBreak + 1;
+        if (before === "") {
+          // The empty line leads the block: the original stands the empty
+          // caret block (its text goes), the tail keeps the block after.
+          doc.deleteText(id, 0, text.length);
+          focusId = id;
+          if (afterStart < text.length) {
+            const tail = insertSameTypeAfter(doc, block, contextId, id);
+            copyRunsRange(doc, runs, afterStart, text.length, tail, 0);
+          }
+          return;
+        }
+        doc.deleteText(id, beforeBreak, text.length);
         focusId = insertSameTypeAfter(doc, block, contextId, id);
-        doc.deleteText(id, text.length - 1, text.length);
-        return;
-      }
-      if (offset > 0 && offset < text.length && text.charCodeAt(offset - 1) === 0x0a) {
-        // The caret stands at the START of an internal line: the gesture
-        // stands the plain editor's Enter — an empty line of its own. The
-        // text before the break keeps the block, an empty block takes the
-        // caret, and the caret's line and below move to the next block; the
-        // break itself is consumed, so no ghost line survives in either
-        // part.
-        const middle = insertSameTypeAfter(doc, block, contextId, id);
-        const tail = insertSameTypeAfter(doc, block, contextId, middle);
-        copyRunsRange(doc, runs, offset, text.length, tail, 0);
-        doc.deleteText(id, offset - 1, text.length);
-        focusId = middle;
+        if (afterStart < text.length) {
+          const tail = insertSameTypeAfter(doc, block, contextId, focusId);
+          copyRunsRange(doc, runs, afterStart, text.length, tail, 0);
+        }
         return;
       }
       focusId = insertSameTypeAfter(doc, block, contextId, id);
