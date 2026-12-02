@@ -1,5 +1,62 @@
 # docblocks-react-ui
 
+## 0.33.0
+
+### Minor Changes
+
+- 42f3584: The orthogonal connector's fixed-sectors model: the connector block gains
+  the optional `sectors` attr (the `{ axis, offset, from, to }` fixed runs —
+  the exported `ConnectorSector` type over the strict validator's tuple
+  check; the reader's lenient posture over the unknown attr stands). The
+  parallel segment drag now commits the dragged run as a fixed sector (its
+  carrier line — the axis + the offset) and keeps the rest automatic (the
+  auto links re-route around the obstacles; the fixed run stands absolute
+  over them); a sector whose extent collapses to zero leaves the data (the
+  route stands stitched, the gesture's release and the commit stand the
+  prune). The old `points` custom lines keep their stored-bends behavior
+  until the next drag commit converts them to sectors (the `points` attr
+  then drops). The automatic orthogonal route's selection stands the strict
+  total order (the length, then the bend count, then the canonical geometric
+  key — one deterministic winner over the equal set).
+
+### Patch Changes
+
+- f13c3e4: The connector's label edit stands over the selected line's endpoint handles:
+  the double-click near an endpoint resolves the handle's hit circle (the DOM's
+  top), which read as empty canvas and opened the ghost text block. The ghost's
+  entry now requires the point's geometry to resolve no canvas object.
+- b84e1cb: Enter at the start of an internal line (the caret right after a soft line
+  break) stands the plain editor's empty line: the text before the break keeps
+  the block, an empty block takes the caret, and the caret's line and below
+  move to the next block. The break is consumed, so no ghost line survives in
+  either part.
+- 61f644f: The shape's inline text edit keeps its session under the page-frame block's
+  window: the window's inert copy of the surface re-provided no text-edit
+  session, so the copy of the same shape rendered its own editor and took the
+  focus from the live one (the blur closed the session). The inert layer
+  re-provides an empty session now — the copies render the committed text only.
+- f618afc: The letter shortcuts read the physical key (`event.code`) instead of the
+  layout's character: over a non-US layout the same key stands another letter,
+  so undo/redo, select-all, the mark shortcuts, the link's mod+k, the canvas's
+  clipboard / mode / group keys and the database grid's copy / undo never
+  matched. An AltGr letter (Ctrl+Alt+key on the layouts that stand it) is
+  character input and stands no shortcut; the typed triggers (the slash, the
+  mention) stay the character's.
+- a0d20ff: A click on the mention chip seats the caret on the side the press landed on:
+  the left half before the chip, the right half after it (the end of the word).
+  The chip's press suppresses the browser's default over the shared page
+  editable, so the package stands the seat itself; a drag's range stands
+  untouched. The seat stands over a live caret: a press from outside the
+  editing surface plants no focus.
+- e54223c: The mention chip survives the copy → paste round trip: the clipboard's html
+  carried the chip's kind but not the target's id, and the rich paste's
+  whitelist dropped the chip's span to plain text. The payload carries
+  `data-mention-id` now, and the paste re-stands the mark over such a span
+  (the chip's own `data-mention-kind` spelling included); a span without an id
+  or with an unknown kind degrades to its text.
+- Updated dependencies [42f3584]
+  - docblocks-core@0.15.0
+
 ## 0.32.1
 
 ### Patch Changes
