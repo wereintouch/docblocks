@@ -1,5 +1,35 @@
 # docblocks-react-ui
 
+## 0.33.3
+
+### Patch Changes
+
+- de8f6d9: The mention chip's first click over an unfocused editor is the editing
+  surface's focus's entry over the plain text's click's parity: the block's
+  editable host takes the focus (without a scroll jump) and the caret seats
+  over the chip's pressed half in the same press. The chip stands no dead
+  zone for the first click — a click over the chip now starts editing where
+  a click over plain text does, and the consumer's `mentionInteractions`
+  `onClick` delivery stands unchanged.
+- c41411f: The doc mention chip's display title: the right-click's context menu
+  (the edit's mode's stand over the doc kind — the read-only's / the user
+  kind's no-menu's stand) opens the title's editor (the input's prefill over
+  the chip's current display, the check's commit over the Enter, the circular
+  arrow's reset to the default's stand — the consumer's live resolution, the
+  Escape / the blur / the empty / the unchanged stands no write). The chip's
+  display stands the user-set title over the consumer's live resolution, the
+  stored-text projection untouched. The click's delivery + the caret's seat,
+  the hover's card, and the boundary's atomic deletion stand unchanged.
+- f3ca6bb: The rich `text/html` paste's link whitelist stands the core's public link's
+  contract (`isSafeLinkHref`): the scheme-less (relative) path and the
+  protocol-relative URL keep the `link` mark over the paste (the relative's
+  `href` no longer drops silently — the text without the mark), and the
+  `mailto:` / the `tel:` stands the mark over the parity with the markdown
+  paste's and the link editor's stands. The other scheme (the `javascript:`'s
+  / the `data:`'s stand) keeps the degrade over the text without the mark.
+- Updated dependencies [5322cd3]
+  - docblocks-core@0.15.1
+
 ## 0.33.2
 
 ### Patch Changes
