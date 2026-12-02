@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { act } from "react";
 
+import type { TextRun } from "docblocks-core";
+
 import { caretOffsetIn, locatePosition, logicalTextOf } from "../src/editing/dom-offset";
 import { renderRunsInto } from "../src/text";
 import { CHIP_SELECTOR, renderMentionChip } from "./mention-harness";
@@ -158,5 +160,38 @@ describe("the chip's stored-text projection (the logical text's source)", () => 
       doc.undo();
     });
     expect(doc.getText(blockId)).toBe("Hello Y" + RUN_TEXT);
+  });
+
+  it("a block-boundary mention stands the zero-width caret seat (the first / the last run's stand)", () => {
+    const root = containerOf();
+    const seats = () => root.querySelectorAll(`[data-slot="docblocks/mention-seat"]`);
+    const mentionRun: TextRun = { text: RUN_TEXT, marks: { mention: { kind: "user", id: "u1" } } };
+
+    // A chip-only block: the seats over both boundaries (the engines'
+    // zero-rect stand over the chip's edges).
+    renderRunsInto([mentionRun], root);
+    expect(seats().length).toBe(2);
+    // The seat's zero-width stand: the logical text stands the stored run
+    // only (the seat carries no character).
+    expect(logicalTextOf(root)).toBe(RUN_TEXT);
+
+    // A leading chip + a following text: the leading seat only.
+    root.replaceChildren();
+    renderRunsInto([mentionRun, { text: " and more", marks: {} }], root);
+    expect(seats().length).toBe(1);
+    expect(root.firstElementChild?.getAttribute("data-slot")).toBe("docblocks/mention-seat");
+
+    // A trailing chip: the trailing seat only.
+    root.replaceChildren();
+    renderRunsInto([{ text: "Hello ", marks: {} }, mentionRun], root);
+    expect(seats().length).toBe(1);
+    expect(root.lastElementChild?.getAttribute("data-slot")).toBe("docblocks/mention-seat");
+
+    // A chip in the middle of the text: no seat (the adjacent text stands
+    // its own caret's ground).
+    root.replaceChildren();
+    renderRunsInto([{ text: "a ", marks: {} }, mentionRun, { text: " b", marks: {} }], root);
+    expect(seats().length).toBe(0);
+    root.remove();
   });
 });

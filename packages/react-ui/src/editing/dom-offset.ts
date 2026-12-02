@@ -2,9 +2,13 @@ import type { DomPosition } from "./dom-offset-nodes";
 import {
   chipSlot,
   isLineAnchor,
+  isMentionSeat,
   lineAnchorOf,
   mentionChipOf,
   mentionProjectionOf,
+  seatDomOffset,
+  seatLogicalLength,
+  seatLogicalPrefix,
   textLengthOf,
 } from "./dom-offset-nodes";
 
@@ -12,11 +16,13 @@ import {
  * Map DOM positions to flat character offsets over a block's inline text
  * and place DOM selections at flat offsets. A flat offset is the sum of
  * the text-node lengths before the DOM position — the inline mark elements
- * are transparent, the trailing line-break anchor (the zero-width caret
- * seat of a final empty line) carries no logical character, and the mention
- * chip's text node stands its stored-text projection (the `data-mention-text`
- * attribute — the run's text the renderer stamped at render time), so the
- * chip's live label (the display's stand) never counts over the logical text.
+ * are transparent, the zero-width caret seats carry no logical character
+ * (the trailing line-break anchor over a final empty line; the
+ * block-boundary mention chip's seat over a first / last mention run), and
+ * the mention chip's text node stands its stored-text projection (the
+ * `data-mention-text` attribute — the run's text the renderer stamped at
+ * render time), so the chip's live label (the display's stand) never
+ * counts over the logical text.
  */
 
 /**
@@ -57,6 +63,12 @@ function caretOffsetIn(root: HTMLElement, node: Node | null, offset: number): nu
     if (current === node) {
       if (current.nodeType === Node.TEXT_NODE) {
         if (isLineAnchor(current)) return true; // the anchor is a zero-length seat: the offset is the logical end
+        if (isMentionSeat(current)) {
+          // The seat's text stands its zero-width character stripped (the
+          // user's text over it (the input's transient) stands its logical).
+          total += seatLogicalPrefix(current.nodeValue, offset);
+          return true;
+        }
         const projection = mentionProjectionOf(current);
         if (projection !== null) {
           // An endpoint inside the island's display label (the browser can
@@ -78,7 +90,7 @@ function caretOffsetIn(root: HTMLElement, node: Node | null, offset: number): nu
     for (const child of Array.from(current.childNodes)) {
       if (visit(child)) return true;
     }
-    if (current.nodeType === Node.TEXT_NODE && !isLineAnchor(current)) {
+    if (current.nodeType === Node.TEXT_NODE && !isLineAnchor(current) && !isMentionSeat(current)) {
       const projection = mentionProjectionOf(current);
       total += projection !== null ? projection.length : (current.nodeValue?.length ?? 0);
     }
@@ -149,6 +161,17 @@ function locatePosition(root: HTMLElement, flatOffset: number): DomPosition {
   const visit = (current: Node): DomPosition | null => {
     if (current.nodeType === Node.TEXT_NODE) {
       if (isLineAnchor(current)) return null; // the anchor carries no logical character
+      if (isMentionSeat(current)) {
+        // The seat's text stands its zero-width character stripped; a flat
+        // offset over it maps over the stripped index (the DOM's index's
+        // stand where the zero-width character precedes).
+        const length = seatLogicalLength(current.nodeValue);
+        if (flatOffset <= total + length) {
+          return { node: current, offset: seatDomOffset(current.nodeValue, flatOffset - total) };
+        }
+        total += length;
+        return null;
+      }
       const projection = mentionProjectionOf(current);
       const length = projection !== null ? projection.length : (current.nodeValue?.length ?? 0);
       const chip = mentionChipOf(current);
@@ -182,118 +205,6 @@ function locatePosition(root: HTMLElement, flatOffset: number): DomPosition {
   return { node: root, offset: root.childNodes.length };
 }
 
-/**
- * The logical text of the inner editable: the DOM text with the line
- * anchor excluded (it carries no logical character); the mention chip's
- * text node stands its stored projection (the island's `data-mention-text`
- * — the run's text; the display label is never logical text). The
- * anchor may sit mid-text once the browser has inserted content after
- * it, so it is excluded by structure, not by a trailing-character strip.
- * The input-diff and the store-convergence checks compare against this,
- * never the raw text.
- */
-function logicalTextOf(root: HTMLElement): string {
-  let text = "";
-  const visit = (current: Node): void => {
-    if (current.nodeType === Node.TEXT_NODE) {
-      const projection = mentionProjectionOf(current);
-      text += projection ?? current.nodeValue ?? "";
-      return;
-    }
-    if (current.nodeType !== Node.ELEMENT_NODE) return;
-    if (isLineAnchor(current)) return;
-    for (const child of Array.from(current.childNodes)) visit(child);
-  };
-  visit(root);
-  return text;
-}
-
-/**
- * Place the DOM selection at flat character offsets inside the block
- * root: a caret when `to` is null, otherwise the span [from, to).
- * Handles the degenerate positions (both endpoints at 0, both at the
- * text end).
- */
-function restoreSelection(root: HTMLElement, from: number, to: number | null): void {
-  const selection = window.getSelection();
-  if (selection === null) return;
-  const start = locatePosition(root, from);
-  const end = to === null ? start : locatePosition(root, to);
-  const range = document.createRange();
-  range.setStart(start.node, start.offset);
-  range.setEnd(end.node, end.offset);
-  selection.removeAllRanges();
-  selection.addRange(range);
-}
-
-/**
- * Whether the current DOM selection (if any) is inside the element.
- */
-function selectionInside(root: HTMLElement): boolean {
-  const selection = window.getSelection();
-  if (selection === null || selection.rangeCount === 0) return false;
-  const range = selection.getRangeAt(0);
-  return root.contains(range.startContainer) && root.contains(range.endContainer);
-}
-
-/**
- * Whether the current DOM selection is orphaned: it has a range whose
- * start container is no longer connected to the document (a rebuild of
- * the element's text detached the selection's nodes). An orphaned
- * selection belongs to the element that was rebuilt — its restore is the
- * recovery.
- */
-function selectionOrphaned(): boolean {
-  const selection = window.getSelection();
-  if (selection === null || selection.rangeCount === 0) return false;
-  const node = selection.getRangeAt(0).startContainer;
-  return node !== document && !document.contains(node);
-}
-
-/**
- * The selection's focus end as the editor reads it: the engine's
- * `focusNode` / `focusOffset` — except when the range crosses a
- * contenteditable boundary and the focus reads back inside the anchor's
- * own editable (the webkit's clamped focus read-back: the engine clamps
- * the far endpoint there, so the anchor/focus pair cannot express the
- * cross range). The range's endpoints stand the derivation then: the
- * engine's range is faithful across the boundary even when the
- * anchor/focus read-back is not. The direction is the range's (the
- * clamped engine's anchor reads as the range's start) — the focus end is
- * the range's far endpoint over the anchor's, whatever its order.
- */
-function effectiveFocusEnd(domSelection: Selection): { node: Node; offset: number } | null {
-  if (domSelection.rangeCount === 0) return null;
-  const { anchorNode, anchorOffset, focusNode, focusOffset } = domSelection;
-  if (focusNode === null || anchorNode === null) return null;
-  const range = domSelection.getRangeAt(0);
-  const anchorEditable = editableOfNode(anchorNode);
-  const startEditable = editableOfNode(range.startContainer);
-  const endEditable = range.startContainer === range.endContainer ? startEditable : editableOfNode(range.endContainer);
-  const crosses = startEditable !== null && endEditable !== null && startEditable !== endEditable;
-  if (crosses && anchorEditable !== null && anchorEditable.contains(focusNode)) {
-    // The clamped stand: the far endpoint is the range's, not the read-back's.
-    const anchorIsRangeStart = range.startContainer === anchorNode && range.startOffset === anchorOffset;
-    return anchorIsRangeStart
-      ? { node: range.endContainer, offset: range.endOffset }
-      : { node: range.startContainer, offset: range.startOffset };
-  }
-  return { node: focusNode, offset: focusOffset };
-}
-
-/** The contenteditable that owns a node (the node's element or its parent's), or null. */
-function editableOfNode(node: Node | null): Element | null {
-  const element = node === null ? null : node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
-  return element?.closest('[contenteditable="true"]') ?? null;
-}
-
-export { editorRootOf, textBlockOfNode } from "./dom-offset-nodes";
-export {
-  caretOffsetIn,
-  effectiveFocusEnd,
-  locatePosition,
-  logicalTextOf,
-  restoreSelection,
-  selectionInside,
-  selectionOrphaned,
-};
+export { editorRootOf, logicalTextOf, textBlockOfNode } from "./dom-offset-nodes";
+export { effectiveFocusEnd, restoreSelection, selectionInside, selectionOrphaned } from "./dom-selection";
+export { caretOffsetIn, locatePosition };

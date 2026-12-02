@@ -11,6 +11,7 @@ import { InvalidAttrsError, InvalidOperationError } from "docblocks-core";
 import type { BlockContextValue } from "../blocks";
 import { focusCaretIn, indentOf, mergeWithPrevious, splitAt } from "./block-commands";
 import { caretOffsetIn, editorRootOf, restoreSelection } from "./dom-offset";
+import { boundaryMentionRange, handleDeleteKey } from "./mention-boundary-keys";
 
 type EnterArgs = {
   doc: Doc;
@@ -203,6 +204,17 @@ function handleBackspaceKey(
         focusCaretIn(id, offset - 1, editorRootOf(inner));
         return true;
       }
+      // The trailing mention chip's seat (the text ends with the chip):
+      // the native engine eats the seat's zero-width character instead
+      // of the island, so the chip's deletion stands the command's stand
+      // (one transact, the atomic run's deletion, engine-neutral).
+      const chipRange = boundaryMentionRange(inner, text, true);
+      if (offset === text.length && chipRange !== null) {
+        event.preventDefault();
+        doc.deleteText(id, chipRange.from, chipRange.to);
+        focusCaretIn(id, chipRange.from, editorRootOf(inner));
+        return true;
+      }
       return false; // inside the block: the input diff path handles it
     }
     // The native line-backspace (a collapsed caret at the offset 0
@@ -236,3 +248,4 @@ function handleBackspaceKey(
 }
 
 export { handleEnterKey, handleRangeDeleteKey, handleBackspaceKey };
+export { handleDeleteKey };

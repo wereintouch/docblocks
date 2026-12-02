@@ -191,6 +191,8 @@ describe("the chip's click (the caret's side)", () => {
       chip.dispatchEvent(new MouseEvent("mouseup", { button: 0, clientX: 140, clientY: 30, bubbles: true }));
     });
     expect(selection.isCollapsed).toBe(false);
-    expect(selection.toString()).toBe("Hello Jane");
+    // The seat's zero-width character (the block-boundary stand) stands
+    // stripped over the logical's stand — the range's own text.
+    expect(selection.toString().replace(/\u200B/g, "")).toBe("Hello Jane");
   });
 });

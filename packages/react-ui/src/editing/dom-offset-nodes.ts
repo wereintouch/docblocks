@@ -4,7 +4,7 @@
  * mention chip's atomic island, the chip's adjacent slot, and the
  * flat-text length.
  */
-import { LINE_ANCHOR_SLOT, MENTION_SLOT, MENTION_TEXT_ATTR } from "../text";
+import { LINE_ANCHOR_SLOT, MENTION_SEAT_SLOT, MENTION_SLOT, MENTION_TEXT_ATTR } from "../text";
 
 /** A DOM caret/endpoint position: the node and the offset within it. */
 type DomPosition = { node: Node; offset: number };
@@ -47,6 +47,48 @@ function isLineAnchor(node: Node | null): boolean {
   return node.parentElement?.getAttribute("data-slot") === LINE_ANCHOR_SLOT;
 }
 
+/** Whether the node is the mention chip's caret-seat element or its text
+ * (the block-boundary's zero-width stand — the editable counterpart of the
+ * line anchor). */
+function isMentionSeat(node: Node | null): boolean {
+  if (node === null) return false;
+  if (node instanceof Element && node.getAttribute("data-slot") === MENTION_SEAT_SLOT) return true;
+  return node.parentElement?.getAttribute("data-slot") === MENTION_SEAT_SLOT;
+}
+
+/** The logical characters a seat's text contributes (the zero-width
+ * character stripped — the seat stands no logical character over its
+ * rendered stand, the user's text over it (the input's transient) does). */
+function seatLogicalLength(value: string | null | undefined): number {
+  const text = value ?? "";
+  let count = 0;
+  for (const char of text) if (char !== "\u200B") count += 1;
+  return count;
+}
+
+/** The logical characters a seat's text contributes over its prefix up to
+ * the given DOM offset (the zero-width character's stand — the offset's
+ * read-back). */
+function seatLogicalPrefix(value: string | null | undefined, offset: number): number {
+  const text = value ?? "";
+  let count = 0;
+  for (let i = 0; i < offset && i < text.length; i += 1) if (text.charCodeAt(i) !== 0x200b) count += 1;
+  return count;
+}
+
+/** The seat's DOM offset over a logical offset within its text — the
+ * LARGEST DOM offset standing before exactly that many logical characters
+ * (a zero-width character's position stands its successor's — the
+ * visible start over the seat's text). */
+function seatDomOffset(value: string | null | undefined, logicalOffset: number): number {
+  const text = value ?? "";
+  let dom = 0;
+  for (let d = 0; d <= text.length; d += 1) {
+    if (seatLogicalPrefix(text, d) === logicalOffset) dom = d;
+  }
+  return dom;
+}
+
 /** The mention chip element owning the node (the atomic island's stand). */
 function mentionChipOf(node: Node | null): HTMLElement | null {
   if (node === null) return null;
@@ -81,11 +123,13 @@ function mentionProjectionOf(node: Node | null): string | null {
 }
 
 /** The flat-text length a node contributes (elements sum their descendants; the line anchor contributes 0;
- * the mention chip's text node stands its stored projection's length, the DOM text's length otherwise). */
+ * the mention chip's text node stands its stored projection's length, the DOM text's length otherwise;
+ * the mention seat's text stands its zero-width character stripped). */
 function textLengthOf(node: Node | null): number {
   if (node === null) return 0;
   if (isLineAnchor(node)) return 0;
   if (node.nodeType === Node.TEXT_NODE) {
+    if (isMentionSeat(node)) return seatLogicalLength(node.nodeValue);
     const projection = mentionProjectionOf(node);
     return projection !== null ? projection.length : (node.nodeValue?.length ?? 0);
   }
@@ -100,13 +144,49 @@ function lineAnchorOf(root: HTMLElement): HTMLElement | null {
   return anchor;
 }
 
+/**
+ * The logical text of the inner editable: the DOM text with the line
+ * anchor excluded (it carries no logical character); the mention seat's
+ * zero-width character stripped (the user's text over it stands); the
+ * mention chip's text node stands its stored projection (the island's
+ * `data-mention-text` — the run's text; the display label is never logical
+ * text). The anchor may sit mid-text once the browser has inserted content
+ * after it, so it is excluded by structure, not by a trailing-character
+ * strip. The input-diff and the store-convergence checks compare against
+ * this, never the raw text.
+ */
+function logicalTextOf(root: HTMLElement): string {
+  let text = "";
+  const visit = (current: Node): void => {
+    if (current.nodeType === Node.TEXT_NODE) {
+      if (isMentionSeat(current)) {
+        text += (current.nodeValue ?? "").replace(/\u200B/g, "");
+        return;
+      }
+      const projection = mentionProjectionOf(current);
+      text += projection ?? current.nodeValue ?? "";
+      return;
+    }
+    if (current.nodeType !== Node.ELEMENT_NODE) return;
+    if (isLineAnchor(current)) return;
+    for (const child of Array.from(current.childNodes)) visit(child);
+  };
+  visit(root);
+  return text;
+}
+
 export {
   chipSlot,
   editorRootOf,
   isLineAnchor,
+  isMentionSeat,
   lineAnchorOf,
+  logicalTextOf,
   mentionChipOf,
   mentionProjectionOf,
+  seatDomOffset,
+  seatLogicalLength,
+  seatLogicalPrefix,
   textBlockOfNode,
   textLengthOf,
 };

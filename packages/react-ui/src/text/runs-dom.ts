@@ -12,15 +12,18 @@ import { INLINE_CODE_CLASS, LINK_CLASS } from "./runs";
  * that (re)writes it from the store runs.
  *
  * Contract: the flat character offsets of the editing layer assume the
- * DOM text length equals the flattened run text, except the trailing
- * line-break anchor (LINE_ANCHOR_SLOT): a rendered-only zero-width caret
- * seat appended when the text ends with a line break (Chromium's
- * contenteditable cannot seat a caret on a final empty line). The offset
- * and diff layers treat the anchor as carrying no logical character. The
- * mention chip's display label (the consumer's live resolution over the
- * target's id) is not the logical text either: the chip stands the run's
- * text over `data-mention-text` (the stored-text projection), and the
- * offset / diff reads count the chip over it.
+ * DOM text length equals the flattened run text, except the rendered-only
+ * zero-width caret seats (they carry no logical character — the offset /
+ * diff / logical reads strip them): the trailing line-break anchor
+ * (LINE_ANCHOR_SLOT), appended when the text ends with a line break
+ * (Chromium's contenteditable cannot seat a caret on a final empty line),
+ * and the block-boundary mention chip's seat (MENTION_SEAT_SLOT), appended
+ * over the chip's boundary when the first / the last run is a mention
+ * (the element's slot over the boundary stands no visible caret over the
+ * WebKit family). The mention chip's display label (the consumer's live
+ * resolution over the target's id) is not the logical text either: the
+ * chip stands the run's text over `data-mention-text` (the stored-text
+ * projection), and the offset / diff reads count the chip over it.
  */
 
 /** The data-slot of the trailing line-break anchor. */
@@ -28,6 +31,17 @@ const LINE_ANCHOR_SLOT = "docblocks/line-anchor";
 
 /** The data-slot of the mention chip (an atomic, display-only inline run). */
 const MENTION_SLOT = "docblocks/mention";
+
+/** The data-slot of the mention chip's zero-width caret seat (the
+ * block-boundary's stand: a block that begins with / ends with the chip
+ * stands no text over the chip's boundary, and the browser's hit test +
+ * the caret's render stand over the element's slot with no visible caret
+ * (the WebKit family seats it over the block's end). The seat is an
+ * editable zero-width character (the browser seats a caret over it,
+ * unlike the line anchor's non-editable stand) and stands no logical
+ * character: the offset / diff / logical reads strip its zero-width
+ * character. */
+const MENTION_SEAT_SLOT = "docblocks/mention-seat";
 
 /** The chip's stored-text projection attribute (the logical text's source —
  * the run's text; the chip's visible text is the display's stand). */
@@ -43,6 +57,16 @@ function lineBreakAnchor(): HTMLElement {
   anchor.setAttribute("contenteditable", "false");
   anchor.textContent = "\u200B";
   return anchor;
+}
+
+/** The zero-width caret seat of a block-boundary mention chip (the
+ * editable stand — the browser's hit test and the caret's render stand
+ * over the seat's text, the element's slot stands no caret). */
+function mentionSeat(): HTMLElement {
+  const seat = document.createElement("span");
+  seat.setAttribute("data-slot", MENTION_SEAT_SLOT);
+  seat.textContent = "\u200B";
+  return seat;
 }
 
 /** The flattened run text as rendered. */
@@ -63,10 +87,19 @@ function wrap(node: Node, tag: string, attrs?: Record<string, string>): Node {
  * same structure renderRuns renders: the exclusive code run renders
  * alone; the rest nest link, bold, italic, strike, underline, then the
  * color/highlight span, innermost to outermost). A trailing line break
- * gets the anchor appended after the last run.
+ * gets the anchor appended after the last run; a block-boundary mention
+ * chip (the first / the last run) gets the zero-width caret seat over
+ * its boundary.
  */
 function renderRunsInto(runs: TextRun[], container: HTMLElement, resolveMentionLabel?: MentionLabelResolver): void {
   const nodes: Node[] = [];
+  // The block-boundary's seat: a first / last run that is a mention stands
+  // the chip's boundary over no text (the element's slot's caret's stand).
+  const firstRun = runs[0];
+  const lastRun = runs[runs.length - 1];
+  const firstIsMention = firstRun !== undefined && firstRun.marks.mention !== undefined;
+  const lastIsMention = lastRun !== undefined && lastRun.marks.mention !== undefined;
+  if (firstIsMention) nodes.push(mentionSeat());
   for (const run of runs) {
     // The mention renders alone: the chip is the atomic display of the label
     // snapshot. `contenteditable="false"` keeps the caret out of the chip
@@ -130,9 +163,10 @@ function renderRunsInto(runs: TextRun[], container: HTMLElement, resolveMentionL
     }
     nodes.push(node);
   }
+  if (lastIsMention) nodes.push(mentionSeat());
   container.replaceChildren(...nodes);
   if (renderedTextOf(runs).endsWith("\n")) container.appendChild(lineBreakAnchor());
 }
 
-export { renderRunsInto, LINE_ANCHOR_SLOT, MENTION_SLOT, MENTION_TEXT_ATTR };
+export { renderRunsInto, LINE_ANCHOR_SLOT, MENTION_SLOT, MENTION_SEAT_SLOT, MENTION_TEXT_ATTR };
 export type { MentionLabelResolver };
