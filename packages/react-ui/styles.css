@@ -503,10 +503,14 @@
    attribute carries the provider's placeholder text. The empty page's
    input stand shows its hint over its :empty stand (the page holds no
    blocks, so the stand is the page's only affordance — it stands visible
-   before the first focus, inviting the first input). */
-[data-slot="docblocks/block-content"]:empty:focus::before,
-[data-slot="docblocks/block-content"]:empty[data-caret-inside]::before,
-[data-slot="docblocks/empty-page"]:empty::before {
+   before the first focus, inviting the first input). The hint is an
+   editing affordance: the read-only's stand (the stale caret's attribute
+   / the focus over the mode's switch) stands it off over the
+   read-only root. */
+[data-slot="docblocks/editor"]:not([data-readonly]) [data-slot="docblocks/block-content"]:empty:focus::before,
+[data-slot="docblocks/editor"]:not([data-readonly])
+  [data-slot="docblocks/block-content"]:empty[data-caret-inside]::before,
+[data-slot="docblocks/editor"]:not([data-readonly]) [data-slot="docblocks/empty-page"]:empty::before {
   content: attr(data-placeholder);
   color: var(--docblocks-placeholder-color);
   pointer-events: none;
