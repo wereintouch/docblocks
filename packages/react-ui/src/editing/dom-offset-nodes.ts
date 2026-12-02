@@ -4,7 +4,7 @@
  * mention chip's atomic island, the chip's adjacent slot, and the
  * flat-text length.
  */
-import { LINE_ANCHOR_SLOT, MENTION_SLOT } from "../text";
+import { LINE_ANCHOR_SLOT, MENTION_SLOT, MENTION_TEXT_ATTR } from "../text";
 
 /** A DOM caret/endpoint position: the node and the offset within it. */
 type DomPosition = { node: Node; offset: number };
@@ -59,7 +59,8 @@ function mentionChipOf(node: Node | null): HTMLElement | null {
  * caret seat before / after the atomic island — the browser cannot seat a
  * caret inside the contenteditable=false chip's text, and a seat at the
  * child slot keeps the offset domain (the caretOffsetIn's walk counts the
- * chip's text over the preceding children)).
+ * chip's stored text — the projection's stand — over the preceding
+ * children)).
  */
 function chipSlot(chip: HTMLElement, after: boolean): DomPosition {
   const parent = chip.parentElement ?? chip;
@@ -67,11 +68,27 @@ function chipSlot(chip: HTMLElement, after: boolean): DomPosition {
   return { node: parent, offset: (index < 0 ? parent.childNodes.length : index) + (after ? 1 : 0) };
 }
 
-/** The flat-text length a node contributes (elements sum their descendants; the line anchor contributes 0). */
+/**
+ * The mention chip's stored-text projection: the island's `data-mention-text`
+ * attribute (the renderer stands it over the run's text at render time) —
+ * the logical text's source over the chip. The chip's visible text is the
+ * consumer's live label (the display stand), which the logical reads never
+ * count. null over the absent attribute (the legacy / consumer-built
+ * chip) — the DOM text's stand then.
+ */
+function mentionProjectionOf(node: Node | null): string | null {
+  return mentionChipOf(node)?.getAttribute(MENTION_TEXT_ATTR) ?? null;
+}
+
+/** The flat-text length a node contributes (elements sum their descendants; the line anchor contributes 0;
+ * the mention chip's text node stands its stored projection's length, the DOM text's length otherwise). */
 function textLengthOf(node: Node | null): number {
   if (node === null) return 0;
   if (isLineAnchor(node)) return 0;
-  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue?.length ?? 0;
+  if (node.nodeType === Node.TEXT_NODE) {
+    const projection = mentionProjectionOf(node);
+    return projection !== null ? projection.length : (node.nodeValue?.length ?? 0);
+  }
   let sum = 0;
   for (const child of Array.from(node.childNodes)) sum += textLengthOf(child);
   return sum;
@@ -83,5 +100,14 @@ function lineAnchorOf(root: HTMLElement): HTMLElement | null {
   return anchor;
 }
 
-export { chipSlot, editorRootOf, isLineAnchor, lineAnchorOf, mentionChipOf, textBlockOfNode, textLengthOf };
+export {
+  chipSlot,
+  editorRootOf,
+  isLineAnchor,
+  lineAnchorOf,
+  mentionChipOf,
+  mentionProjectionOf,
+  textBlockOfNode,
+  textLengthOf,
+};
 export type { DomPosition };

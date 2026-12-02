@@ -7,9 +7,10 @@ import { type Page, expect, test } from "@playwright/test";
 import { SETTLE, twoPanes } from "./helpers";
 import { editorOf } from "./mention-helpers";
 
-/** Seed a paragraph "Hello Ada Lovelace" with the mention over the name
- * (`u1` — the playground's resolved label stands the run's text, so the
- * text's diff over the chip stays the same text). */
+/** Seed a paragraph "Hello Jane" with the mention over the name (`u1` — the
+ * playground's resolved label, "Ada Lovelace", stands DIVERGENT over the
+ * run's text, so the type's commit must keep the stored text, never the
+ * display's label). */
 async function seedChip(page: Page, client: "a" | "b"): Promise<string> {
   return page.evaluate((c) => {
     const docs = window.__paneDocs;
@@ -18,8 +19,8 @@ async function seedChip(page: Page, client: "a" | "b"): Promise<string> {
     let block = "";
     doc.transact(() => {
       block = doc.insertBlock("paragraph");
-      doc.insertText(block, 0, "Hello Ada Lovelace");
-      doc.setMark(block, 6, 18, { type: "mention", kind: "user", id: "u1" });
+      doc.insertText(block, 0, "Hello Jane");
+      doc.setMark(block, 6, 10, { type: "mention", kind: "user", id: "u1" });
     });
     return block;
   }, client);
@@ -51,10 +52,11 @@ test("the chip's click seats the caret on the pressed side", async ({ browser })
     await a.mouse.click(box.x - 40, box.y + box.height / 2);
 
     // The right half: the caret lands after the chip — the typed letters
-    // stand past the label (the mention run itself stays).
+    // stand past the label (the mention run itself stays: the stored text
+    // keeps the insertion-time label, the display stands the live one).
     await a.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
     await a.keyboard.type("X");
-    await expect.poll(() => textOf(a, "a", block), SETTLE).toBe("Hello Ada LovelaceX");
+    await expect.poll(() => textOf(a, "a", block), SETTLE).toBe("Hello JaneX");
     await expect(chip).toHaveCount(1);
     await expect(chip).toHaveText("Ada Lovelace");
 
@@ -62,7 +64,7 @@ test("the chip's click seats the caret on the pressed side", async ({ browser })
     const box2 = (await chip.boundingBox())!;
     await a.mouse.click(box2.x + box2.width * 0.2, box2.y + box2.height / 2);
     await a.keyboard.type("Y");
-    await expect.poll(() => textOf(a, "a", block), SETTLE).toBe("Hello YAda LovelaceX");
+    await expect.poll(() => textOf(a, "a", block), SETTLE).toBe("Hello YJaneX");
     await expect(chip).toHaveText("Ada Lovelace");
 
     // A drag whose release lands over the chip keeps its range (the press

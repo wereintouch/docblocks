@@ -1,5 +1,5 @@
 import type { DomPosition } from "./dom-offset-nodes";
-import { chipSlot, isLineAnchor, lineAnchorOf, mentionChipOf, textLengthOf } from "./dom-offset-nodes";
+import { chipSlot, isLineAnchor, lineAnchorOf, mentionChipOf, mentionProjectionOf, textLengthOf } from "./dom-offset-nodes";
 
 /**
  * Map DOM positions to flat character offsets over a block's inline text
@@ -9,7 +9,10 @@ import { chipSlot, isLineAnchor, lineAnchorOf, mentionChipOf, textLengthOf } fro
  * offset is the sum of the text-node lengths before the DOM position —
  * the inline mark elements are transparent. The trailing line-break
  * anchor (the zero-width caret seat of a final empty line) is transparent
- * too: it carries no logical character.
+ * too: it carries no logical character. The mention chip's text node
+ * stands its stored-text projection (the `data-mention-text` attribute —
+ * the run's text the renderer stamped at render time), so the chip's
+ * live label (the display's stand) never counts over the logical text.
  */
 
 /**
@@ -50,6 +53,15 @@ function caretOffsetIn(root: HTMLElement, node: Node | null, offset: number): nu
     if (current === node) {
       if (current.nodeType === Node.TEXT_NODE) {
         if (isLineAnchor(current)) return true; // the anchor is a zero-length seat: the offset is the logical end
+        const projection = mentionProjectionOf(current);
+        if (projection !== null) {
+          // An endpoint inside the island's display label (the browser can
+          // seat one over the non-editable text): the nearest stored
+          // boundary (the label's half — the locatePosition's parity).
+          const labelLength = current.nodeValue?.length ?? 0;
+          total += offset > labelLength / 2 ? projection.length : 0;
+          return true;
+        }
         total += offset;
       } else {
         // A caret at a child boundary: only the preceding children count.
@@ -62,7 +74,10 @@ function caretOffsetIn(root: HTMLElement, node: Node | null, offset: number): nu
     for (const child of Array.from(current.childNodes)) {
       if (visit(child)) return true;
     }
-    if (current.nodeType === Node.TEXT_NODE && !isLineAnchor(current)) total += current.nodeValue?.length ?? 0;
+    if (current.nodeType === Node.TEXT_NODE && !isLineAnchor(current)) {
+      const projection = mentionProjectionOf(current);
+      total += projection !== null ? projection.length : (current.nodeValue?.length ?? 0);
+    }
     return false;
   };
   visit(root);
@@ -130,7 +145,8 @@ function locatePosition(root: HTMLElement, flatOffset: number): DomPosition {
   const visit = (current: Node): DomPosition | null => {
     if (current.nodeType === Node.TEXT_NODE) {
       if (isLineAnchor(current)) return null; // the anchor carries no logical character
-      const length = current.nodeValue?.length ?? 0;
+      const projection = mentionProjectionOf(current);
+      const length = projection !== null ? projection.length : (current.nodeValue?.length ?? 0);
       const chip = mentionChipOf(current);
       if (chip !== null) {
         // The atomic island: a caret cannot stand inside the chip's text.
@@ -164,17 +180,20 @@ function locatePosition(root: HTMLElement, flatOffset: number): DomPosition {
 
 /**
  * The logical text of the inner editable: the DOM text with the line
- * anchor excluded (it carries no logical character). The anchor may sit
- * mid-text once the browser has inserted content after it, so it is
- * excluded by structure, not by a trailing-character strip. The
- * input-diff and the store-convergence checks compare against this,
+ * anchor excluded (it carries no logical character); the mention chip's
+ * text node stands its stored projection (the island's `data-mention-text`
+ * — the run's text; the display label is never logical text). The
+ * anchor may sit mid-text once the browser has inserted content after
+ * it, so it is excluded by structure, not by a trailing-character strip.
+ * The input-diff and the store-convergence checks compare against this,
  * never the raw text.
  */
 function logicalTextOf(root: HTMLElement): string {
   let text = "";
   const visit = (current: Node): void => {
     if (current.nodeType === Node.TEXT_NODE) {
-      text += current.nodeValue ?? "";
+      const projection = mentionProjectionOf(current);
+      text += projection ?? (current.nodeValue ?? "");
       return;
     }
     if (current.nodeType !== Node.ELEMENT_NODE) return;

@@ -38,13 +38,16 @@ function renderMarked(run: TextRun, resolveMentionLabel?: MentionLabelResolver):
     // The atomic display of the label: the kind's inline icon + the label
     // (the chip carries the target id for the consumer's live-label /
     // "removed" stands; the label stands the resolver's live stand, the
-    // insertion-time label otherwise).
+    // insertion-time label otherwise). The stored-text projection
+    // (`data-mention-text` — the run's text) stands the logical text's
+    // source over the chip; the display label never feeds the data.
     const mention = marks.mention;
     return (
       <span
         data-slot="docblocks/mention"
         data-mention-kind={mention.kind}
         data-mention-id={mention.id}
+        data-mention-text={run.text}
         contentEditable={false}
       >
         {mention.kind === "user" ? (

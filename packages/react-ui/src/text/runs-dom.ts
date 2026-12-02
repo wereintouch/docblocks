@@ -16,7 +16,11 @@ import { INLINE_CODE_CLASS, LINK_CLASS } from "./runs";
  * line-break anchor (LINE_ANCHOR_SLOT): a rendered-only zero-width caret
  * seat appended when the text ends with a line break (Chromium's
  * contenteditable cannot seat a caret on a final empty line). The offset
- * and diff layers treat the anchor as carrying no logical character.
+ * and diff layers treat the anchor as carrying no logical character. The
+ * mention chip's display label (the consumer's live resolution over the
+ * target's id) is not the logical text either: the chip stands the run's
+ * text over `data-mention-text` (the stored-text projection), and the
+ * offset / diff reads count the chip over it.
  */
 
 /** The data-slot of the trailing line-break anchor. */
@@ -24,6 +28,10 @@ const LINE_ANCHOR_SLOT = "docblocks/line-anchor";
 
 /** The data-slot of the mention chip (an atomic, display-only inline run). */
 const MENTION_SLOT = "docblocks/mention";
+
+/** The chip's stored-text projection attribute (the logical text's source —
+ * the run's text; the chip's visible text is the display's stand). */
+const MENTION_TEXT_ATTR = "data-mention-text";
 
 /** A mention chip's label resolver (the consumer's live label over the target's id). */
 type MentionLabelResolver = (kind: MentionKind, id: string) => string | null;
@@ -71,6 +79,10 @@ function renderRunsInto(runs: TextRun[], container: HTMLElement, resolveMentionL
       chip.setAttribute("data-mention-kind", mention.kind);
       chip.setAttribute("data-mention-id", mention.id);
       chip.setAttribute("contenteditable", "false");
+      // The stored-text projection: the run's text over the island. The
+      // logical reads (the input-diff's text, the offset's mapping) count
+      // the chip over this — the display label below never feeds the data.
+      chip.setAttribute(MENTION_TEXT_ATTR, run.text);
       // The kind's inline icon + the label's text node (the chip stays
       // atomic; the icon carries no text of its own). The label stands the
       // consumer's live resolution over the target's id (the rename's live
@@ -122,5 +134,5 @@ function renderRunsInto(runs: TextRun[], container: HTMLElement, resolveMentionL
   if (renderedTextOf(runs).endsWith("\n")) container.appendChild(lineBreakAnchor());
 }
 
-export { renderRunsInto, LINE_ANCHOR_SLOT, MENTION_SLOT };
+export { renderRunsInto, LINE_ANCHOR_SLOT, MENTION_SLOT, MENTION_TEXT_ATTR };
 export type { MentionLabelResolver };
