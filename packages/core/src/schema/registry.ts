@@ -210,6 +210,10 @@ const MARK_REGISTRY: Record<MarkName, MarkSpec> = {
     fields: {
       kind: { required: true, enum: ["user", "doc"] },
       id: { required: true, nonEmptyString: true },
+      // The user-set display title (the override's stand — the render's
+      // display stands it over the consumer's live resolution). The
+      // absence is the default's stand.
+      title: { required: false, nonEmptyString: true },
       // The legacy label snapshot (the pre-id-only's data): tolerated and
       // ignored — the writer stands the id-only mark.
       label: { required: false, nonEmptyString: true },

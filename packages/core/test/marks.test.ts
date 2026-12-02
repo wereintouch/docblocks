@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createDoc, fromJSON } from "../src/core";
+import { InvalidMarkError, createDoc, fromJSON } from "../src/core";
 import type { Doc } from "../src/core";
 
 const CREATED_AT = "2026-01-01T00:00:00Z";
@@ -81,6 +81,36 @@ describe("setMark", () => {
     // The mention composes over a run that already carries a mention (no error).
     doc.setMark(id, 8, 12, { type: "mention", kind: "doc", id: "d9" });
     expect(doc.getRuns(id)[1]?.marks.mention).toEqual({ kind: "doc", id: "d9" });
+  });
+
+  it("the mention's display title: the set / the reset / the run's text's stand", () => {
+    const { doc, id } = markedDoc();
+    // The title's set: the override stands over the mark (the run's text
+    // — the logical text's source — stands untouched).
+    doc.setMark(id, 8, 12, { type: "mention", kind: "doc", id: "d1", title: "My Page" });
+    expect(doc.getRuns(id)[1]?.marks.mention).toEqual({ kind: "doc", id: "d1", title: "My Page" });
+    expect(doc.getRuns(id)[1]?.text).toBe("sync");
+    // Plain data: the title stands in the JSON (the reader's display's source).
+    expect(doc.toJSON().blocks[id]).toEqual({
+      type: "paragraph",
+      content: [
+        { text: "Help us ", marks: {} },
+        { text: "sync", marks: { mention: { kind: "doc", id: "d1", title: "My Page" } } },
+        { text: " faster!", marks: {} },
+      ],
+    });
+    // The reset: the input over the same range without the title stands the
+    // id-only mark (the override's removal, the same run's shape).
+    doc.setMark(id, 8, 12, { type: "mention", kind: "doc", id: "d1" });
+    expect(doc.getRuns(id)[1]?.marks.mention).toEqual({ kind: "doc", id: "d1" });
+    expect(doc.getRuns(id)[1]?.text).toBe("sync");
+  });
+
+  it("the mention's title rejects the empty's form over the strict validator", () => {
+    const { doc, id } = markedDoc();
+    expect(() => doc.setMark(id, 8, 12, { type: "mention", kind: "doc", id: "d1", title: "" })).toThrow(
+      InvalidMarkError
+    );
   });
 
   it("the legacy mention mark (the label snapshot's data) stands readable", () => {
