@@ -6,19 +6,19 @@
  * runs, and the pre's language.
  */
 import type { MarkSet, MentionKind, TextRun } from "docblocks-core";
-import { isHexColor } from "docblocks-core";
+import { isHexColor, isSafeLinkHref } from "docblocks-core";
 
 import { LINE_ANCHOR_SLOT } from "../../../text/runs-dom";
 import { appendRun, tagEmphasisMarks } from "../../mark-utils";
 
-/** Whether a link href survives the paste whitelist (the data model's link
- *  contract — the core's rejection stand: the mailto / the javascript / any
- *  custom scheme stands the degrade, the text without the mark). */
-function allowedHref(href: string): boolean {
-  if (href.startsWith("#")) return true;
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1]?.toLowerCase();
-  if (scheme === undefined) return false; // no scheme: a relative URL is dropped
-  return scheme === "http" || scheme === "https";
+/** The link's href of a pasted anchor (the core's public link's contract
+ *  over the `isSafeLinkHref`'s stand — the web's URL over the explicit
+ *  http/https and the protocol-relative, the `mailto:`'s email, the
+ *  `tel:`'s phone, the scheme-less's relative path; any other scheme (the
+ *  javascript's / the data's stand) degrades to the text without the mark
+ *  — the data model's rejection's stand). */
+function pastedLinkHref(href: string): string | null {
+  return isSafeLinkHref(href) ? href : null;
 }
 
 /** The two style properties a span maps to; every other declaration is dropped. */
@@ -63,7 +63,8 @@ function elementMarks(element: Element): MarkSet | null {
   switch (element.nodeName.toUpperCase()) {
     case "A": {
       const href = element.getAttribute("href");
-      return href !== null && allowedHref(href) ? { link: { href } } : null;
+      const safe = href === null ? null : pastedLinkHref(href);
+      return safe !== null ? { link: { href: safe } } : null;
     }
     case "SPAN": {
       const style = styleMarksOf(element.getAttribute("style"));
