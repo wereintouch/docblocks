@@ -1,5 +1,43 @@
 # docblocks-react-ui
 
+## 0.33.2
+
+### Patch Changes
+
+- 82b1351: The empty block's hint (the placeholder over the caret's stand) is an
+  editing affordance and now stands off over the read-only's modes: the
+  read-only root gates the hint's rule (the stale caret's attribute / the
+  focus over the mode's switch must not stand the hint over the view / the
+  published).
+- a27311e: The Enter's stand over a multi-line paragraph (the text carries soft line
+  breaks): over a non-empty caret line (the middle, the start, or the end of
+  the line) the gesture is the soft line break (the Shift+Enter's parity) —
+  the block stands one, the text after the caret moves to the new line. On an
+  empty line (between two breaks, or at a break-flanked block edge) the
+  gesture materializes the line: the text before keeps the block, the empty
+  line takes the caret as a block of its own, and the text after moves to the
+  next block (the breaks consumed; an absent part stands no block). Replaces
+  the 0.33.0's start-of-line gesture (the three-block split): the line's
+  start now takes the soft break, and the materialization stands on the
+  empty line's repeat.
+- 02118ea: The mention chip at a block boundary now stands a zero-width caret seat: a
+  click into the line's space next to the chip (or over the left half of a
+  leading chip) stands the visible caret at the chip's edge instead of the
+  line's far end, and Backspace / Delete at that position removes the whole
+  mention run atomically (no zero-width character residue in the document).
+- 183b365: The read-only mode (view / published) stands no write over the engine's
+  residual event delivery: the block's keydown gestures and the DOM input's
+  commit are gated over the mode, and the edit mode's entry re-syncs the
+  text DOM from the store's runs (the read mode's residual DOM stand — the
+  engine's leftover session over the non-editable inner — is discarded
+  instead of feeding the first edit's commit).
+- adfd158: Switching a mounted editor from the read-only (view / published) mode to
+  the edit mode — without a remount or a reload — re-arms the page's
+  per-block input handlers: a document opened in read mode (or switched to
+  read mode and reloaded) commits typed text and splits on Enter after the
+  switch, instead of leaving the browser's native phantom lines and throwing
+  an invalid-selection error over the diverged DOM.
+
 ## 0.33.1
 
 ### Patch Changes
