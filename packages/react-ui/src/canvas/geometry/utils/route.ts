@@ -147,7 +147,7 @@ function routeLength(points: readonly RoutePoint[]): number {
 /** The route's bend count (the direction changes in the axis-aligned
  * polyline — straight = 0, the single-bend elbow = 1, the two-bend U = 2).
  * The consecutive duplicate points collapse first (the degenerate bends
- * stand no direction change). */function routeBends(points: readonly RoutePoint[]): number {
+ * stand no direction change). */ function routeBends(points: readonly RoutePoint[]): number {
   const pts: RoutePoint[] = [];
   for (const p of points) {
     const last = pts[pts.length - 1];

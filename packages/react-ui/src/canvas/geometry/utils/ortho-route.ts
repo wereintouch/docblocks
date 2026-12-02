@@ -17,7 +17,7 @@ import { ORTHO_AVOID_MARGIN_PX, ORTHO_DETOUR_PX, ORTHO_STUB_PX, SINGLE_BEND_EDGE
 import type { EndpointPoint, RoutePoint } from "../models";
 import type { ConnectorPathOptions } from "./connector-options";
 import { OBSTACLE_GRID_MIN, buildObstacleGrid, routeHitsGrid, topKSpanEdges } from "./obstacles";
-import { routeBends, routeHitsObstacles, routeKeyLess, routeKeyOf, routeLength, hasEndSpike } from "./route";
+import { hasEndSpike, routeBends, routeHitsObstacles, routeKeyLess, routeKeyOf, routeLength } from "./route";
 
 /** The ortho route's vertices (the stub points + the bends). */
 function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPathOptions): RoutePoint[] {

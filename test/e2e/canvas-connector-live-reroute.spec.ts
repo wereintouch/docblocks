@@ -91,9 +91,7 @@ test("the seeded's scene: the wrong-order's sectors stand the same route (the de
   }
 });
 
-test("the vertical run stands draggable (the parallel's shift's stand)", async ({
-  browser,
-}) => {
+test("the vertical run stands draggable (the parallel's shift's stand)", async ({ browser }) => {
   const { a, close } = await twoPanes(browser, "canvas-connector-live-reroute-2");
   try {
     await toCanvas(a, "a");
@@ -127,9 +125,7 @@ test("the vertical run stands draggable (the parallel's shift's stand)", async (
   }
 });
 
-test("the blocker's drag stands the LIVE's re-route (the crossing's absence's stand)", async ({
-  browser,
-}) => {
+test("the blocker's drag stands the LIVE's re-route (the crossing's absence's stand)", async ({ browser }) => {
   const { a, close } = await twoPanes(browser, "canvas-connector-live-reroute-3");
   try {
     await toCanvas(a, "a");

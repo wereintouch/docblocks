@@ -113,7 +113,8 @@ describe("connectorMidpoint", () => {
     expect(mid).not.toEqual({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   });
 
-  it("the stored points' seat stands the polyline's longest run (on the line, not the chord's mid)", () => {    // The route is (−50,0) → (0,10) → (0,30) → (50,40): the first and last
+  it("the stored points' seat stands the polyline's longest run (on the line, not the chord's mid)", () => {
+    // The route is (−50,0) → (0,10) → (0,30) → (50,40): the first and last
     // runs tie (√2600) and stand longer than the middle (20) — the seat
     // stands the FIRST longest run's mid (the deterministic order), on the
     // drawn line. The former's chord's mid (0, 20) stands in the air off

@@ -33,5 +33,4 @@ describe("strict validation (validateDoc) — the connector's fixed sectors", ()
     const badTo = conn([{ axis: "h", offset: 0, from: [0, 0], to: [Number.NaN, 0] }]);
     expect(badTo.some((e) => e.path === "blocks.c1.attrs.sectors[0].to")).toBe(true);
   });
-
 });

@@ -1,18 +1,22 @@
 import type { DomPosition } from "./dom-offset-nodes";
-import { chipSlot, isLineAnchor, lineAnchorOf, mentionChipOf, mentionProjectionOf, textLengthOf } from "./dom-offset-nodes";
+import {
+  chipSlot,
+  isLineAnchor,
+  lineAnchorOf,
+  mentionChipOf,
+  mentionProjectionOf,
+  textLengthOf,
+} from "./dom-offset-nodes";
 
 /**
  * Map DOM positions to flat character offsets over a block's inline text
- * and place DOM selections at flat offsets.
- *
- * A block renders its runs as nested inline elements (marks); a flat
- * offset is the sum of the text-node lengths before the DOM position —
- * the inline mark elements are transparent. The trailing line-break
- * anchor (the zero-width caret seat of a final empty line) is transparent
- * too: it carries no logical character. The mention chip's text node
- * stands its stored-text projection (the `data-mention-text` attribute —
- * the run's text the renderer stamped at render time), so the chip's
- * live label (the display's stand) never counts over the logical text.
+ * and place DOM selections at flat offsets. A flat offset is the sum of
+ * the text-node lengths before the DOM position — the inline mark elements
+ * are transparent, the trailing line-break anchor (the zero-width caret
+ * seat of a final empty line) carries no logical character, and the mention
+ * chip's text node stands its stored-text projection (the `data-mention-text`
+ * attribute — the run's text the renderer stamped at render time), so the
+ * chip's live label (the display's stand) never counts over the logical text.
  */
 
 /**
@@ -193,7 +197,7 @@ function logicalTextOf(root: HTMLElement): string {
   const visit = (current: Node): void => {
     if (current.nodeType === Node.TEXT_NODE) {
       const projection = mentionProjectionOf(current);
-      text += projection ?? (current.nodeValue ?? "");
+      text += projection ?? current.nodeValue ?? "";
       return;
     }
     if (current.nodeType !== Node.ELEMENT_NODE) return;
