@@ -957,7 +957,11 @@ non-exclusive (it composes with the other marks).
 
 The optional `mentionInteractions` prop stands the chip's hover card and the
 chip's click (independent of the `mentionProvider` — the card stands for any
-mention in the document). The package stands the card's position and the
+mention in the document). The click's caret stand: the first click over an
+unfocused editor is the editing surface's focus's entry over the plain text's
+click's parity (the block's editable host takes the focus without a scroll
+jump and the caret seats over the chip's pressed half), and the consumer's
+`onClick` still receives the native event. The package stands the card's position and the
 lifecycle only (the portaled host anchored at the chip, the hover's open
 delay, the exit / Escape / scroll's close, and the anchor chip's removal's
 close — a doc change that re-renders the chip closes the card); the design

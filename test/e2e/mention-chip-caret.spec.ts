@@ -1,7 +1,9 @@
 // The mention chip's click over a live caret: the caret seats on the half the
 // press lands on (the right half — after the chip, the end of the word; the
-// left half — before it). The press from outside the editing surface plants
-// no focus (`mention-card.spec.ts`), and a drag keeps its range.
+// left half — before it). The first click over an unfocused editor is the
+// editing surface's focus's entry (the plain text's click's parity — the
+// unfocused editor's first click stands the seat's pin), and a drag keeps
+// its range.
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, twoPanes } from "./helpers";

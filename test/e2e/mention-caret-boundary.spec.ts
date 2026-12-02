@@ -164,3 +164,89 @@ test("a Delete over the leading chip's seat deletes the chip (one step)", async 
     await close();
   }
 });
+
+test("a chip's first click over an unfocused editor seats the caret (the trailing side)", async ({ browser }) => {
+  const { a, close } = await twoPanes(browser, "mention-boundary-first-click-trailing");
+  try {
+    const block = await a.evaluate((c) => {
+      const docs = window.__paneDocs;
+      const doc = (c === "a" ? docs?.a : docs?.b) ?? null;
+      if (doc === null) throw new Error("the pane's doc is not mounted");
+      let id = "";
+      doc.transact(() => {
+        id = doc.insertBlock("paragraph");
+        doc.insertText(id, 0, "Hello Jane Smith");
+        doc.setMark(id, 6, 10, { type: "mention", kind: "user", id: "u1" });
+      });
+      return id;
+    }, "a");
+    await a.evaluate(() => document.fonts.ready);
+    const chip = editorOf(a, "a").locator(`[data-block-id="${block}"] [data-slot="docblocks/mention"]`);
+    const box = (await chip.boundingBox())!;
+
+    // The unfocused editor (the press stands over the page's chrome — the
+    // editor's focus is absent over the first open).
+    await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    await expect
+      .poll(async () => (await a.evaluate(() => document.activeElement?.tagName)) ?? null, SETTLE)
+      .toBe("BODY");
+
+    // The first click over the chip's right half: the editor's focus + the
+    // caret's seat in one press (the plain text's click's parity — no dead
+    // zone over the island).
+    await a.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+    const activeSlot = await a.evaluate(() =>
+      document.activeElement instanceof Element
+        ? (document.activeElement.closest("[data-slot]")?.getAttribute("data-slot") ?? null)
+        : null
+    );
+    expect(activeSlot, "the editor's focus over the first click's stand").toBe("docblocks/page");
+
+    // The typed letter commits past the chip (the stored text's stand).
+    await a.keyboard.type("X");
+    await expect.poll(() => textOf(a, "a", block), SETTLE).toBe("Hello JaneX Smith");
+  } finally {
+    await close();
+  }
+});
+
+test("a chip's first click over an unfocused editor seats the caret (the leading side)", async ({ browser }) => {
+  const { a, close } = await twoPanes(browser, "mention-boundary-first-click-leading");
+  try {
+    const block = await a.evaluate((c) => {
+      const docs = window.__paneDocs;
+      const doc = (c === "a" ? docs?.a : docs?.b) ?? null;
+      if (doc === null) throw new Error("the pane's doc is not mounted");
+      let id = "";
+      doc.transact(() => {
+        id = doc.insertBlock("paragraph");
+        doc.insertText(id, 0, "Jane Smith");
+        doc.setMark(id, 0, 4, { type: "mention", kind: "user", id: "u1" });
+      });
+      return id;
+    }, "a");
+    await a.evaluate(() => document.fonts.ready);
+    const chip = editorOf(a, "a").locator(`[data-block-id="${block}"] [data-slot="docblocks/mention"]`);
+    const box = (await chip.boundingBox())!;
+
+    await a.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    await expect
+      .poll(async () => (await a.evaluate(() => document.activeElement?.tagName)) ?? null, SETTLE)
+      .toBe("BODY");
+
+    // The first click over the chip's left half: the caret seats before the
+    // chip — the typed letter commits before it.
+    await a.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
+    const activeSlot = await a.evaluate(() =>
+      document.activeElement instanceof Element
+        ? (document.activeElement.closest("[data-slot]")?.getAttribute("data-slot") ?? null)
+        : null
+    );
+    expect(activeSlot, "the editor's focus over the first click's stand").toBe("docblocks/page");
+
+    await a.keyboard.type("X");
+    await expect.poll(() => textOf(a, "a", block), SETTLE).toBe("XJane Smith");
+  } finally {
+    await close();
+  }
+});

@@ -93,8 +93,8 @@ describe("the chip's click (the caret's side)", () => {
   afterEach(cleanup);
 
   /** The chip with a measured box (jsdom's rect is zero) and the inner,
-   *  focused with a caret at the text's start (the seat stands over a live
-   *  caret only — the island's press plants no focus from outside). */
+   *  focused with a caret at the text's start (the live caret's stand — the
+   *  seat over the chip's slot as the caret's move). */
   function chipWithBox(): { chip: HTMLElement; inner: HTMLElement } {
     const { blockId } = renderMentionChip();
     const chip = document.querySelector<HTMLElement>(CHIP_SELECTOR)!;
@@ -150,9 +150,12 @@ describe("the chip's click (the caret's side)", () => {
     expect(caretFlat(inner)).toBe(6);
   });
 
-  it("plants no focus from outside the editing surface (the island's own stand)", () => {
-    renderMentionChip();
+  it("the first click from outside seats the caret over the chip (the focus's entry's stand)", () => {
+    const { blockId } = renderMentionChip();
     const chip = document.querySelector<HTMLElement>(CHIP_SELECTOR)!;
+    const inner = document.querySelector<HTMLElement>(
+      `[data-block-id="${blockId}"][data-slot="docblocks/block-content"]`
+    )!;
     chip.getBoundingClientRect = () => ({
       left: 0,
       right: 100,
@@ -173,9 +176,12 @@ describe("the chip's click (the caret's side)", () => {
       chip.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 80, clientY: 5, bubbles: true }));
       chip.dispatchEvent(new MouseEvent("mouseup", { button: 0, clientX: 80, clientY: 5, bubbles: true }));
     });
-    // No caret, no focus: the press plants nothing from outside.
-    expect(document.activeElement).toBe(document.body);
-    expect(window.getSelection()?.rangeCount ?? 0).toBe(0);
+    // The first click's focus's entry (the plain text's click's parity): the
+    // editable host takes the focus and the caret seats over the chip's slot
+    // (the right half — after the chip, "Hello Jane"'s offset 10).
+    const host = document.activeElement;
+    expect(host instanceof HTMLElement && host.getAttribute("contenteditable")).toBe("true");
+    expect(caretFlat(inner)).toBe(10);
   });
 
   it("leaves a drag's range untouched (the selection's own gesture)", () => {

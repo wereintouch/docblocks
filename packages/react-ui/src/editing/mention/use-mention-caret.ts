@@ -3,14 +3,15 @@
  * pointer pressed — the chip's left half before it, the right half after it
  * ("the end of the word").
  *
- * The press over the chip belongs to the island (the mousedown's default is
- * suppressed — the browser's own seat would pull the focus and the scroll
- * port over the shared page editable) and plants no focus of its own: a
- * press over the chip from outside the editing surface stands the consumer's
- * delivery only (the island is never a focus's entry). The seat stands over
- * a live caret — a text inner of this editor holds the focus — where the
- * chip's click is the caret's move: the chip's slot in the flat text is the
- * boundary, the block's inner takes the caret.
+ * The seat stands over a live caret (the editor holds the focus + the
+ * selection's anchor stands in a text inner) as the caret's move. Over a
+ * press with no live caret (the editor's focus stands outside — the page's
+ * chrome, another tab's focus) the click is the editing surface's focus's
+ * entry over the plain text's click's parity: the block's editable host
+ * takes the focus (the focus's preventScroll — the port's no-jump's stand,
+ * the island's own focus's pull would drag the port to the root) and the
+ * caret seats over the chip's slot in the same press — the island stands
+ * no dead zone for the first click.
  *
  * The press's side is recorded at the mousedown and applied at the mouseup
  * over a plain click only: a drag stands a range (the selection's own
@@ -61,6 +62,24 @@ function caretInsideEditable(selection: Selection, root: HTMLElement): boolean {
   return inner !== null && root.contains(inner);
 }
 
+/** The inner's focus host: the inner's nearest editable ancestor (or the
+ * inner itself) over its explicit contenteditable attribute — the page's
+ * shared container (the inner's own div is not a focus target: the
+ * editability is inherited, the attribute stands on the container), the
+ * canvas-text's session's inner, or the cell's own mini-doc. The
+ * contenteditable="false" boundary stops the walk (no host over a
+ * non-editable's residue). */
+function editableFocusHostOf(inner: HTMLElement): HTMLElement | null {
+  let node: HTMLElement | null = inner;
+  while (node !== null) {
+    const editable = node.getAttribute("contenteditable");
+    if (editable === "true") return node;
+    if (editable === "false") return null;
+    node = node.parentElement;
+  }
+  return null;
+}
+
 function useMentionChipCaret(rootRef: RefObject<HTMLElement | null>, viewMode: boolean): void {
   useEffect(() => {
     if (viewMode) return;
@@ -86,14 +105,24 @@ function useMentionChipCaret(rootRef: RefObject<HTMLElement | null>, viewMode: b
       const inner = current.chip.closest<HTMLElement>(INNER_SELECTOR);
       const root = rootRef.current;
       if (inner === null || root === null) return;
-      // The seat stands over a live caret only: the press plants no focus
-      // from outside the editing surface (the island's own stand). The
-      // page's edit mode is one shared editable over the blocks' inners, so
-      // the caret reads off the selection's anchor and the surface's own
-      // focus — the focus's entry stays the consumer's press elsewhere.
-      if (!editingFocusIn(root) || !caretInsideEditable(selection, root)) return;
       const slot = chipSlot(current.chip, current.after);
-      restoreSelection(inner, caretOffsetIn(inner, slot.node, slot.offset), null);
+      const offset = caretOffsetIn(inner, slot.node, slot.offset);
+      const live = editingFocusIn(root) && caretInsideEditable(selection, root);
+      if (live) {
+        restoreSelection(inner, offset, null);
+        return;
+      }
+      // The no-live-caret's stand: the first click's focus's entry (the
+      // plain text's click's parity) over the block's editable host — the
+      // preventScroll's focus keeps the port stable (the island's focus's
+      // pull's stand), and the caret seats over the chip's slot in the same
+      // press. A host-less inner (the canvas's non-editing session, the
+      // read-only's residue) stands no seat — the canvas's own sessions
+      // own the press.
+      const host = editableFocusHostOf(inner);
+      if (host === null) return;
+      host.focus({ preventScroll: true });
+      restoreSelection(inner, offset, null);
     };
     document.addEventListener("mousedown", down, true);
     document.addEventListener("mouseup", up, true);
