@@ -195,3 +195,69 @@ describe("the chip's stored-text projection (the logical text's source)", () => 
     root.remove();
   });
 });
+
+describe("the chip's display label (the user-set title's stand)", () => {
+  afterEach(cleanup);
+
+  it("the title stands over the consumer's live resolution (the override's stand), the stored text untouched", () => {
+    const root = containerOf();
+    renderRunsInto(
+      [
+        { text: "Hello ", marks: {} },
+        { text: RUN_TEXT, marks: { mention: { kind: "doc", id: "d1", title: "My Page" } } },
+      ],
+      root,
+      RESOLVE_LABEL
+    );
+    const chip = root.querySelector<HTMLElement>(CHIP_SELECTOR);
+    expect(chip).not.toBeNull();
+    // The display stands the user-set title (the override over the live
+    // label), the stamp carries it, the stored-text projection stands the
+    // run's text (the logical text's source — the title never feeds it).
+    expect(chip!.textContent).toBe("My Page");
+    expect(chip!.getAttribute("data-mention-title")).toBe("My Page");
+    expect(chip!.getAttribute("data-mention-text")).toBe(RUN_TEXT);
+    expect(logicalTextOf(root)).toBe("Hello " + RUN_TEXT);
+    root.remove();
+  });
+
+  it("the title's absence stands the default's display (the live label, the attribute's absence)", () => {
+    const root = containerOf();
+    renderRunsInto([{ text: RUN_TEXT, marks: { mention: { kind: "doc", id: "d1" } } }], root, RESOLVE_LABEL);
+    const chip = root.querySelector<HTMLElement>(CHIP_SELECTOR);
+    expect(chip!.textContent).toBe(LIVE_LABEL);
+    expect(chip!.hasAttribute("data-mention-title")).toBe(false);
+    root.remove();
+  });
+
+  it("the fallback chain: the title over the live label, the legacy snapshot over the run's text", () => {
+    const root = containerOf();
+    // The legacy label's stand: the live resolution over it (the legacy
+    // snapshot stays ignored over the lenient read).
+    renderRunsInto(
+      [{ text: RUN_TEXT, marks: { mention: { kind: "user", id: "u1", label: "Legacy" } } }],
+      root,
+      RESOLVE_LABEL
+    );
+    let chip = root.querySelector<HTMLElement>(CHIP_SELECTOR);
+    expect(chip!.textContent).toBe(LIVE_LABEL);
+
+    // The no-resolution's stand: the legacy label over the run's text.
+    root.replaceChildren();
+    renderRunsInto([{ text: RUN_TEXT, marks: { mention: { kind: "user", id: "u1", label: "Legacy" } } }], root);
+    chip = root.querySelector<HTMLElement>(CHIP_SELECTOR);
+    expect(chip!.textContent).toBe("Legacy");
+
+    // The title stands over the legacy snapshot too (the override's
+    // stand is the first priority).
+    root.replaceChildren();
+    renderRunsInto(
+      [{ text: RUN_TEXT, marks: { mention: { kind: "user", id: "u1", label: "Legacy", title: "New Title" } } }],
+      root,
+      RESOLVE_LABEL
+    );
+    chip = root.querySelector<HTMLElement>(CHIP_SELECTOR);
+    expect(chip!.textContent).toBe("New Title");
+    root.remove();
+  });
+});

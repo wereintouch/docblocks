@@ -1,5 +1,5 @@
 import { type TextRun, isSafeLinkHref } from "docblocks-core";
-import type { MentionKind } from "docblocks-core";
+import type { MentionKind, MentionMark } from "docblocks-core";
 
 import { createMentionKindIcon } from "./mention-icons";
 import { INLINE_CODE_CLASS, LINK_CLASS } from "./runs";
@@ -47,8 +47,20 @@ const MENTION_SEAT_SLOT = "docblocks/mention-seat";
  * the run's text; the chip's visible text is the display's stand). */
 const MENTION_TEXT_ATTR = "data-mention-text";
 
+/** The chip's user-set display title's attribute (the override's stamp —
+ * the absence is the default's stand). */
+const MENTION_TITLE_ATTR = "data-mention-title";
+
 /** A mention chip's label resolver (the consumer's live label over the target's id). */
 type MentionLabelResolver = (kind: MentionKind, id: string) => string | null;
+
+/** The mention chip's display label: the user-set title (the override's
+ * stand — it stands over the consumer's live resolution), the resolver's
+ * live label otherwise, the legacy mark's label snapshot over the run's
+ * text (the insertion-time's stand). */
+function mentionDisplayLabel(mention: MentionMark, text: string, resolve?: MentionLabelResolver): string {
+  return mention.title ?? resolve?.(mention.kind, mention.id) ?? mention.label ?? text;
+}
 
 /** The zero-width caret seat of the trailing empty line. `contenteditable="false"` keeps the browser from absorbing typed text into the anchor. */
 function lineBreakAnchor(): HTMLElement {
@@ -116,15 +128,14 @@ function renderRunsInto(runs: TextRun[], container: HTMLElement, resolveMentionL
       // logical reads (the input-diff's text, the offset's mapping) count
       // the chip over this — the display label below never feeds the data.
       chip.setAttribute(MENTION_TEXT_ATTR, run.text);
+      if (mention.title !== undefined) chip.setAttribute(MENTION_TITLE_ATTR, mention.title);
       // The kind's inline icon + the label's text node (the chip stays
       // atomic; the icon carries no text of its own). The label stands the
-      // consumer's live resolution over the target's id (the rename's live
-      // stand), the insertion-time label otherwise (the run's text — the
+      // user-set title (the override's stand) over the consumer's live
+      // resolution (the rename's live stand), the run's text otherwise (the
       // legacy mark's label snapshot stands the same stand).
       chip.appendChild(createMentionKindIcon(mention.kind));
-      chip.appendChild(
-        document.createTextNode(resolveMentionLabel?.(mention.kind, mention.id) ?? mention.label ?? run.text)
-      );
+      chip.appendChild(document.createTextNode(mentionDisplayLabel(mention, run.text, resolveMentionLabel)));
       nodes.push(chip);
       continue;
     }
@@ -168,5 +179,13 @@ function renderRunsInto(runs: TextRun[], container: HTMLElement, resolveMentionL
   if (renderedTextOf(runs).endsWith("\n")) container.appendChild(lineBreakAnchor());
 }
 
-export { renderRunsInto, LINE_ANCHOR_SLOT, MENTION_SLOT, MENTION_SEAT_SLOT, MENTION_TEXT_ATTR };
+export {
+  renderRunsInto,
+  LINE_ANCHOR_SLOT,
+  MENTION_SLOT,
+  MENTION_SEAT_SLOT,
+  MENTION_TEXT_ATTR,
+  MENTION_TITLE_ATTR,
+  mentionDisplayLabel,
+};
 export type { MentionLabelResolver };

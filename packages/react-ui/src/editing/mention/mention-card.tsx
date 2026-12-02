@@ -57,7 +57,10 @@ function mentionMarkOf(chip: HTMLElement): MentionMark | null {
   const kind = chip.getAttribute("data-mention-kind");
   const id = chip.getAttribute("data-mention-id");
   if ((kind !== "user" && kind !== "doc") || id === null) return null;
-  return { kind, id };
+  // The user-set display title (the override's stand — the chip's stamp
+  // over its set; the absence is the default's stand).
+  const title = chip.getAttribute("data-mention-title");
+  return { kind, id, ...(title !== null ? { title } : {}) };
 }
 
 /** The editor root's mention card layer (the provider's `mentionInteractions`'

@@ -11,7 +11,7 @@ import { EmptyPageActivation } from "./editing/EmptyPageActivation";
 import { useEditing } from "./editing/editor-root";
 import { FORMAT_PALETTE, useFormatToolbar } from "./editing/format-toolbar";
 import { LinkPopoverContext, useLinkPopover } from "./editing/link";
-import { MentionMenuContext, useMentionCard, useMentionMenu } from "./editing/mention";
+import { MentionMenuContext, useMentionCard, useMentionMenu, useMentionTitle } from "./editing/mention";
 import { PageSurfaceProvider, usePageSurfaceDispatch } from "./editing/page-surface";
 import type { PageSurfaceHandlersMap } from "./editing/page-surface";
 import { SlashMenuContext, useSlashMenu } from "./editing/slash";
@@ -107,6 +107,7 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
   const slash = useSlashMenu(rootRef);
   const mention = useMentionMenu(rootRef);
   const mentionCard = useMentionCard(rootRef);
+  const mentionTitle = useMentionTitle(rootRef, viewMode);
   const format = useFormatToolbar(rootRef, formatPalette);
   // The transient surfaces (the slash menu, the mention picker and its hover
   // card, the link editor) are page-view affordances: the hooks' state
@@ -122,6 +123,7 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
   const closeSlash = slash.close;
   const closeMention = mention.close;
   const closeMentionCard = mentionCard.close;
+  const closeMentionTitle = mentionTitle.close;
   const closeLink = linkPopover.close;
   useEffect(() => {
     const previous = previousViewRef.current;
@@ -130,8 +132,9 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
     closeSlash();
     closeMention();
     closeMentionCard();
+    closeMentionTitle();
     closeLink();
-  }, [view, pageView, closeSlash, closeMention, closeMentionCard, closeLink]);
+  }, [view, pageView, closeSlash, closeMention, closeMentionCard, closeMentionTitle, closeLink]);
   useTypingFlag(rootRef);
   const enterGate = useEnterAnimationGate(rootRef);
 
@@ -181,7 +184,12 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
           )}
           onKeyDown={handleKeyDown}
           onCopy={onCopy}
-          onContextMenu={linkPopover.onContextMenu}
+          onContextMenu={(event) => {
+            // The mention chip's menu first (the doc kind's edit mode's
+            // stand), then the link's anchor's stand (the other's targets
+            // stand the native's stand).
+            if (!mentionTitle.onContextMenu(event)) linkPopover.onContextMenu(event);
+          }}
           onMouseDown={linkOpen.onMouseDown}
           onClick={linkOpen.onClick}
           onPointerDown={onCrossDragPointerDown}
@@ -273,6 +281,7 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
             {pageView ? slash.menuNode : null}
             {pageView ? mention.menuNode : null}
             {pageView ? mentionCard.node : null}
+            {mentionTitle.node}
             <LinkPopoverContext.Provider value={linkPopover.api}>
               {viewMode || !pageView ? null : format.toolbarNode}
             </LinkPopoverContext.Provider>

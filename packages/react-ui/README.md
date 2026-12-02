@@ -942,9 +942,18 @@ run of the text line, no pill of its own. The chip carries the target id
 `resolveLabel(kind, id)` live resolution where it resolves (the rename's
 live stand) and the insertion-time label (the run's text) otherwise — a
 renamed / removed target never changes the document.
-Copying a mention stands the `@label` plain text. Without the prop the `@`
-is plain text (no picker). The mark is non-exclusive (it composes with the
-other marks).
+The doc kind's chip additionally carries the user-set display title:
+the right-click's context menu (the edit mode's stand — the read-only's
+stand keeps the native's menu, the user kind stands no menu) opens the
+title's editor — the input's prefill over the chip's current display, the
+check's / the Enter's commit, the circular arrow's reset to the default
+(the consumer's live resolution). The confirmed title stands in the
+document (the mention mark's optional `title` — synced and undoable) and
+precedes the live `resolveLabel` in the display; the reset / the Escape /
+the blur / the empty's close stands no write. Copying a mention stands the
+`@label` plain text over the display (the title's stand included).
+Without the prop the `@` is plain text (no picker). The mark is
+non-exclusive (it composes with the other marks).
 
 The optional `mentionInteractions` prop stands the chip's hover card and the
 chip's click (independent of the `mentionProvider` — the card stands for any
@@ -970,10 +979,12 @@ const mentionInteractions: MentionInteractions = {
 ```
 
 The target stands the document's `mention` mark (the core's `MentionMark`
-— the `kind` and the stable `id` — the id-only stand; the legacy `label`
+— the `kind` and the stable `id` — the id-only stand, the optional user-set
+display `title` over the writer-supported override; the legacy `label`
 snapshot is tolerated over the lenient read): resolve the current data
 over the `id` (the catalog, the URL) and stand the removed state
-yourself — the document stores the identity only. The value is read per
+yourself — the document stores the identity (the title's display override
+included). The value is read per
 render into the provider context: pass a stable reference.
 A nested provider that supplies none inherits the enclosing one.
 
