@@ -60,7 +60,7 @@ interface UseTextInner {
 }
 
 function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInnerOptions): UseTextInner {
-  const { doc, store, selection: selectionRef, mentionProvider } = useEditorContext();
+  const { doc, store, selection: selectionRef, mentionProvider, viewMode } = useEditorContext();
 
   // The chip's live label over the target's id (the consumer's `resolveLabel`;
   // the absent stand keeps the insertion-time label — the run's text).
@@ -176,7 +176,7 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
     return () => document.removeEventListener("selectionchange", update);
   }, []);
 
-  usePageSurfaceRegistration(id, innerRef, { onKeydown, onInput: commitDomDelta, onPaste });
+  usePageSurfaceRegistration(id, innerRef, { onKeydown, onInput: commitDomDelta, onPaste }, viewMode);
 
   return { innerRef, onInput: commitDomDelta, onPaste, onKeydown };
 }
@@ -196,16 +196,24 @@ function usePageSurfaceRegistration(
     onKeydown: (event: ReactKeyboardEvent<HTMLElement>) => void;
     onInput: () => void;
     onPaste: (event: ReactClipboardEvent<HTMLElement>) => void;
-  }
+  },
+  /** The editor's view mode (the read-only's stand). The mode's flip is the
+   * effect's own dependency: a block that mounted / last re-ran over the
+   * view mode's non-editable stand stands no entry, and the flip back to
+   * the edit's mode must re-run the registration (the inner's editable's
+   * flip alone stands no effect re-run — the handlers' identities stand
+   * stable over the mode's switch). */
+  viewMode: boolean
 ): void {
   const registry = usePageSurface();
   const { onKeydown, onInput, onPaste } = handlers;
   useEffect(() => {
+    if (viewMode) return; // the view mode's stand: the container's non-editable's, the registration's absence
     const inner = innerRef.current;
     if (registry === null || inner === null || isPageSurfaceInner(inner) === false) return;
     registry.register(id, { onKeydown, onInput, onPaste });
     return () => registry.unregister(id);
-  }, [registry, id, innerRef, onKeydown, onInput, onPaste]);
+  }, [registry, id, innerRef, onKeydown, onInput, onPaste, viewMode]);
 }
 
 export { textOf } from "./text-inner-rebuild";

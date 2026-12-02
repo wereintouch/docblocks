@@ -67,6 +67,10 @@ function App() {
   const blobEager = params.get("blobEager") === "1";
   const innerScroll = params.get("innerScroll") === "1";
   const publishedCopyable = params.get("publishedCopyable") === "1";
+  // The document's initial mode (`?mode=view` — the read-mode's open's
+  // stand: the pane's provider mounts over the view's mode, the
+  // read-only → edit's switch's e2e's repro).
+  const initialMode = params.get("mode") === "view" ? ("view" as const) : ("edit" as const);
   const cycle = params.get("cycle") === "1";
   const ds = params.get("ds") === "1";
   const tables = params.get("tables") === "1";
@@ -87,6 +91,7 @@ function App() {
       blobEager={blobEager}
       innerScroll={innerScroll}
       publishedCopyable={publishedCopyable}
+      initialMode={initialMode}
     />
   );
 }
