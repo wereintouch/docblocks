@@ -58,10 +58,12 @@ function buildDatabaseGridClipboard(ctx: BuildGridClipboardContext): DatabaseGri
       const row = rows[r];
       const column = columns[c];
       // The system columns' values are the row's own fields (the copy's
-      // text stands the cell's display); they join no structured payload
-      // (the paste never writes a system column).
+      // text stands the cell's display). The structured payload carries
+      // their raw wire values: the time roles as the wire instants (a date
+      // and time target accepts them), the id as the row id. The paste
+      // still never writes a system column (the target's gate).
       const value = row === undefined || column === undefined ? null : cellValueOf(row, column);
-      rawCells.push(column === undefined || column.system !== undefined ? null : (value ?? null));
+      rawCells.push(value ?? null);
       textCells.push(column === undefined ? "" : displayTextOf(column, value, refTableData, locale));
     }
     textRows.push(textCells.join("\t"));

@@ -790,8 +790,10 @@ A multi-cell edit-mode selection opens a context menu over the right-clicked
 cell: **Clear range** writes one batch, and **Delete rows** removes every
 selected row in one batch. Each action has one grid-history undo step when the
 bridge supports row restoration. Copy writes plain-text TSV plus the
-`application/x-docblocks-database-grid` raw-value JSON flavor; paste uses the
-raw values within the same table and resolves external enum labels and unique
+`application/x-docblocks-database-grid` raw-value JSON flavor (the system
+columns join it with their raw wire values — the created / updated instants
+and the row id — while their display text stays the localized cell display);
+paste uses the raw values within the same table and resolves external enum labels and unique
 row-link displays from TSV. The changed cells carry a distinct paste-range
 frame until the next grid interaction.
 
