@@ -99,8 +99,9 @@ function HeaderCell({
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
   // The system column's stand (the consumer's id / created / updated): the
-  // definition stands read-only (the rename / the delete / the type change
-  // are the consumer's), the column stands pinned last (no drag).
+  // definition stands read-only (the rename / the type change are the
+  // consumer's), the order / the visibility / the delete behave as a plain
+  // column's.
   const isSystem = column.system !== undefined;
   // The header's label (the system column's stands the package's localized
   // label — the consumer's wire name is the schema's identity).
@@ -172,13 +173,13 @@ function HeaderCell({
           border-(--docblocks-table-border-color) bg-muted/40 px-2 py-1 select-none
         `,
         frozen && "bg-muted",
-        !readOnly && !isSystem && "cursor-grab active:cursor-grabbing",
+        !readOnly && "cursor-grab active:cursor-grabbing",
         first && "rounded-tl-(--docblocks-radius)",
         !first && "border-l-(length:--docblocks-table-border-width)"
       )}
-      onPointerDown={readOnly || isSystem ? undefined : onPointerDown}
-      onPointerMove={readOnly || isSystem ? undefined : onPointerMove}
-      onPointerUp={readOnly || isSystem ? undefined : onPointerUp}
+      onPointerDown={readOnly ? undefined : onPointerDown}
+      onPointerMove={readOnly ? undefined : onPointerMove}
+      onPointerUp={readOnly ? undefined : onPointerUp}
       onDoubleClick={onDoubleClickReset}
     >
       <ColumnIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -220,8 +221,9 @@ function HeaderCell({
               <div className="flex flex-col gap-1">
                 {isSystem ? (
                   // The system column's name stands read-only (the consumer's
-                  // schema owns the definition — no rename, no delete, no
-                  // type change).
+                  // schema owns the definition — no rename, no type change);
+                  // the order / the visibility / the delete stand as a plain
+                  // column's.
                   <span data-slot="docblocks/database-system-name" className="px-2 py-1 text-sm text-foreground">
                     {label}
                   </span>
@@ -254,11 +256,9 @@ function HeaderCell({
               <DropdownMenuItem onClick={hidden ? onShow : onHide}>
                 {hidden ? t("header.show") : t("header.hide")}
               </DropdownMenuItem>
-              {!isSystem && (
-                <DropdownMenuItem data-destructive onClick={onDeletePress}>
-                  {t("header.delete")}
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem data-destructive onClick={onDeletePress}>
+                {t("header.delete")}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

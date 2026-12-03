@@ -1,7 +1,6 @@
 /** The column manager's row: the grip (the drag's / the arrows' move),
  * the label, the pin / unpin's action, and the visibility's checkbox.
- * A system column's row in the unfrozen list stands the move off (the
- * tail is pinned); inside the frozen group every column moves. */
+ * Every column moves — the system roles order like the plain ones. */
 import { Reorder, useDragControls } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
@@ -18,10 +17,6 @@ interface ColumnRowProps {
   column: BridgeColumn;
   hidden: boolean;
   hideDisabled: boolean;
-  /** The system column's stand in the unfrozen list: the order's move /
-   *  drag are off (the tail is pinned). Inside the frozen group every
-   *  column moves. */
-  pinned: boolean;
   /** The row stands in the frozen list (the unpin action's stand). */
   frozen: boolean;
   onToggle: (columnId: string) => void;
@@ -30,26 +25,15 @@ interface ColumnRowProps {
   onDragEnd: (columnId: string, event: PointerEvent | MouseEvent | TouchEvent) => void;
 }
 
-function ColumnRow({
-  column,
-  hidden,
-  hideDisabled,
-  pinned,
-  frozen,
-  onToggle,
-  onPinToggle,
-  onMove,
-  onDragEnd,
-}: ColumnRowProps) {
+function ColumnRow({ column, hidden, hideDisabled, frozen, onToggle, onPinToggle, onMove, onDragEnd }: ColumnRowProps) {
   const { t } = useTranslation("database");
   const label = columnDisplayName(column, t);
   const dragControls = useDragControls();
   const onGripPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (pinned || event.button !== 0) return;
+    if (event.button !== 0) return;
     dragControls.start(event);
   };
   const onGripKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (pinned) return;
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
     event.stopPropagation();
@@ -76,14 +60,8 @@ function ColumnRow({
         size="icon"
         data-slot="docblocks/database-column-move"
         data-column-id={column.id}
-        data-pinned={pinned ? "true" : undefined}
         aria-label={t("columns.move", { name: label })}
-        aria-disabled={pinned ? true : undefined}
-        disabled={pinned}
-        className={cn(
-          "size-6 shrink-0 text-muted-foreground",
-          pinned ? "cursor-default opacity-40" : "cursor-grab active:cursor-grabbing"
-        )}
+        className="size-6 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing"
         onPointerDown={onGripPointerDown}
         onKeyDown={onGripKeyDown}
       >

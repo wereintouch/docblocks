@@ -45,8 +45,8 @@ async function until(condition: () => unknown | Promise<unknown>, label: string)
 
 type TestBridge = ReturnType<typeof createMemoryDatabaseBridge>;
 
-/** Seeds the audit table: the user's Name column + the three system columns
- *  (pinned last by the seed's order) + one row. */
+/** Seeds the audit table: the user's Name column + the three system
+ *  columns + one row. */
 async function seedAudit(bridge: TestBridge) {
   const table = await bridge.createTable({ name: "Audit" }, ctx());
   const tableId = table.result.id;
@@ -85,6 +85,24 @@ async function seedAudit(bridge: TestBridge) {
       updated: updated.result.id,
     },
   };
+}
+
+/** Seeds a plain table: one user column + one row (the system roles stand
+ *  absent — the add-column menu's show entries target them). */
+async function seedPlain(bridge: TestBridge) {
+  const table = await bridge.createTable({ name: "Plain" }, ctx());
+  const tableId = table.result.id;
+  const name = await bridge.createColumn(
+    tableId,
+    { column: { name: "Name", type: "text", position: 0, nullable: true } },
+    ctx()
+  );
+  const row = await bridge.batchRows(
+    tableId,
+    { ops: [{ op: "create", row: { [name.result.id]: "one" }, beforeRowId: null }] },
+    ctx()
+  );
+  return { tableId, rowId: row.result.rows[0]!.id, nameColumnId: name.result.id };
 }
 
 /** Renders the editor's database block over the table (the optional
@@ -143,5 +161,35 @@ async function openHeaderMenu(columnId: string): Promise<void> {
   await until(() => document.querySelector("[role='menuitem']") !== null, "the menu");
 }
 
-export { CREATED_AT, cellOf, headerIds, headerLabels, openHeaderMenu, renderGrid, seedAudit, stubPointerApi, until };
+/** Opens the add-column type menu (the popper's press + the menu's mount). */
+async function openAddColumnMenu(): Promise<void> {
+  const trigger = document.querySelector<HTMLElement>("[data-slot='docblocks/database-add-column-trigger']")!;
+  fireEvent.pointerDown(trigger, { clientX: 10, clientY: 10, button: 0 });
+  fireEvent.pointerUp(trigger, { clientX: 10, clientY: 10 });
+  fireEvent.click(trigger);
+  await until(() => document.querySelector("[data-column-entry]") !== null, "the add-column menu");
+}
+
+/** The system roles the add-column menu offers (the wire roles the schema
+ *  does not carry), in the menu's order. */
+function addMenuSystemRoles(): string[] {
+  return [...document.querySelectorAll<HTMLElement>("[data-system-role]")].map(
+    (item) => item.getAttribute("data-system-role") ?? ""
+  );
+}
+
+export {
+  CREATED_AT,
+  addMenuSystemRoles,
+  cellOf,
+  headerIds,
+  headerLabels,
+  openAddColumnMenu,
+  openHeaderMenu,
+  renderGrid,
+  seedAudit,
+  seedPlain,
+  stubPointerApi,
+  until,
+};
 export type { TestBridge };

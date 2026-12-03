@@ -7,7 +7,7 @@
  * not the label), and the write's gate (every write path skips a system
  * column).
  */
-import type { BridgeColumn } from "../bridge";
+import type { BridgeColumn, ColumnSystem } from "../bridge";
 import type { DatabaseTableRow } from "../use-database-table/models";
 
 /** The `database` namespace's translator (the display labels' source). */
@@ -31,6 +31,23 @@ function instantFormatter(locale: string): Intl.DateTimeFormat {
 /** The system column's stand (the read-only write gate). */
 function isSystemColumn(column: BridgeColumn): boolean {
   return column.system !== undefined;
+}
+
+/** The system roles' catalog (the add-column menu's order). */
+const SYSTEM_ROLES = ["id", "created", "updated"] as const satisfies readonly ColumnSystem[];
+
+/** The show's create spec: the consumer maps the role to its own physical
+ *  column, so the name and the type stand the wire's canonical values for
+ *  a role the schema does not carry yet. */
+function systemColumnSpec(role: ColumnSystem): BridgeColumn {
+  return { id: `system-${role}`, name: role, type: role === "id" ? "text" : "timestamptz", system: role };
+}
+
+/** The roles the schema does not carry (the add-column menu's items): a
+ *  shown role stands the consumer's wire column, a hidden one is absent. */
+function absentSystemRoles(columns: readonly BridgeColumn[]): ColumnSystem[] {
+  const shown = new Set(columns.flatMap((column) => (column.system === undefined ? [] : [column.system])));
+  return SYSTEM_ROLES.filter((role) => !shown.has(role));
 }
 
 /** The column's display name: a system column stands the package's
@@ -80,4 +97,14 @@ function systemCellText(column: BridgeColumn, value: unknown, locale: string): s
   return systemInstantText(value, locale);
 }
 
-export { cellValueOf, columnDisplayName, instantFormatter, isSystemColumn, systemCellText, systemInstantText };
+export {
+  absentSystemRoles,
+  cellValueOf,
+  columnDisplayName,
+  instantFormatter,
+  isSystemColumn,
+  systemCellText,
+  systemColumnSpec,
+  systemInstantText,
+  SYSTEM_ROLES,
+};

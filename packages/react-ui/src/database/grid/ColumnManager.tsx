@@ -72,7 +72,6 @@ function ColumnManager({
             column={column}
             hidden={hidden.has(column.id)}
             hideDisabled={!hidden.has(column.id) && visibleCount === 1}
-            pinned={!frozen && column.system !== undefined}
             frozen={frozen}
             onToggle={onToggle}
             onPinToggle={onPinToggle}

@@ -107,9 +107,8 @@ function useColumnManager({
     setDraftFrozen(nextFrozen);
   };
 
-  // The unfrozen group's reorder: the full order commits (the system tail
-  // re-pins), the frozen ids keep their column-order slots (the visual
-  // order overrides them anyway).
+  // The unfrozen group's reorder: the full order commits, the frozen ids
+  // keep their column-order slots (the visual order overrides them anyway).
   const commitUnfrozenOrder = (columnId: string, nextUnfrozen: string[]) => {
     const nextColumnOrder = normalizeColumnOrder(columns, [...nextUnfrozen, ...frozenIds]);
     const before = visibleColumns(columns, columnOrder, hiddenColumns, frozenColumns);
@@ -154,10 +153,8 @@ function useColumnManager({
       const rect = row.getBoundingClientRect();
       if (clientY > rect.top + rect.height / 2) insertAt += 1;
     }
-    const userCount = committedOrder.filter(
-      (id) => columns.find((column) => column.id === id)?.system === undefined
-    ).length;
-    const bounded = frozen ? insertAt : Math.max(0, Math.min(insertAt, userCount - 1));
+    const groupCount = committedOrder.length;
+    const bounded = frozen ? insertAt : Math.max(0, Math.min(insertAt, groupCount - 1));
     const newOrder = [...others.slice(0, bounded), columnId, ...others.slice(bounded)];
     if (newOrder.every((id, index) => committedOrder[index] === id)) {
       if (frozen) setDraftFrozen(null);
@@ -193,11 +190,8 @@ function useColumnManager({
   };
   const onMoveUnfrozen = (columnId: string, delta: number) => {
     const fromIndex = unfrozenDraft.indexOf(columnId);
-    const userCount = unfrozenDraft.filter(
-      (id) => columns.find((column) => column.id === id)?.system === undefined
-    ).length;
-    const toIndex = Math.min(fromIndex + delta, userCount - 1);
-    if (fromIndex < 0 || fromIndex >= userCount || toIndex < 0 || toIndex >= unfrozenDraft.length) return;
+    const toIndex = Math.min(fromIndex + delta, unfrozenDraft.length - 1);
+    if (fromIndex < 0 || toIndex < 0 || toIndex >= unfrozenDraft.length) return;
     commitUnfrozenOrder(columnId, reorderItems(unfrozenDraft, fromIndex, toIndex));
   };
 

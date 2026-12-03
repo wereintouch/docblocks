@@ -12,9 +12,9 @@ import { useTranslation } from "react-i18next";
 
 import { useCallback, useState } from "react";
 
-import type { BridgeColumn, DatabaseBridge } from "../bridge";
+import type { BridgeColumn, ColumnSystem, DatabaseBridge } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
-import { commitColumnFormCreate } from "./column-form-create";
+import { commitColumnFormCreate, commitSystemColumnShow } from "./column-form-create";
 import { commitColumnFormEdit } from "./column-form-edit";
 import { REF_NONE_PICK } from "./constants";
 import type { AddColumnFormDraft, AddColumnTypeEntry, EnumOptionDraft } from "./models";
@@ -138,6 +138,14 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     setColumnFormOpen(true);
   };
 
+  /** The add-column menu's system entry (the role the schema does not
+   *  carry): the show commits at once — no create form stands over it;
+   *  the failure stands the hook's error note. */
+  const showSystemColumn = (role: ColumnSystem) => {
+    setAddingColumn(false);
+    void commitSystemColumnShow({ data, readColumnOrder, onViewChange }, role).catch(() => undefined);
+  };
+
   /** The form's open's stand: the close (the outside press / the Escape)
    *  drops the draft — the next open stands a fresh one. */
   const onColumnFormOpenChange = (open: boolean) => {
@@ -183,6 +191,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     commitColumnForm,
     openCreateForm,
     openColumnFormEdit,
+    showSystemColumn,
     onColumnFormOpenChange,
     onColumnNameChange,
     onColumnDecimalsChange,

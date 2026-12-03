@@ -14,6 +14,7 @@ import {
   ListChecks,
   Type,
 } from "../../shared/ui/icons";
+import type { ColumnSystem } from "../bridge";
 
 function columnTypeIcon(type: string, refKind?: "enum" | "row", refMany?: boolean): IconComponent {
   if (refKind === "enum") return refMany ? ListChecks : CircleChevronDown;
@@ -25,4 +26,11 @@ function columnTypeIcon(type: string, refKind?: "enum" | "row", refMany?: boolea
   return Type;
 }
 
-export { columnTypeIcon };
+/** The system role's icon (the header's mark for the role the schema does
+ *  not carry — the create menu's item): the id stands the text column's
+ *  mark, the instants the datetime's. */
+function systemColumnIcon(role: ColumnSystem): IconComponent {
+  return columnTypeIcon(role === "id" ? "text" : "timestamptz");
+}
+
+export { columnTypeIcon, systemColumnIcon };

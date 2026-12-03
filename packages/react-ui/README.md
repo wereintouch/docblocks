@@ -759,11 +759,17 @@ created / updated columns stand the row wire's `createdAt` / `updatedAt`
 instants (the ISO strings the consumer supplies; absent = the empty cell).
 The cells stay selectable, copyable (the copy stands the display text, ready
 for a spreadsheet) and sortable / filterable, but every write path skips
-them: no edit session, no clear, no paste, no header rename / delete. The id
+them: no edit session, no clear, no paste, no header rename, no options'
+edit. The id
 renders in the monospace font; the instants render over the UI locale and the
-browser's time zone. The system columns stand pinned last in the display
-order (whatever the stored `columnOrder`; the consumer's own columns always
-precede them), cannot be dragged or arrow-moved, and stay hideable. The
+browser's time zone. The order, the pinning, and the visibility follow the
+table's state like a plain column's: the stored `columnOrder`, the frozen
+list, and the columns popover keep the role's seat. The header menu's delete
+hides the role — the consumer's wire schema drops it (a system role takes no
+physical removal) — and the add-column menu lists the roles the schema does
+not carry, adding one through a `createColumn` carrying `system` (the
+consumer maps the role to its own column; the request's name and type stand
+placeholders). The
 reference in-memory bridge (`apps/playground/src/memory-bridge/`) implements
 the contract: it stamps the row instants and rejects a write to a system
 column's cell. The playground's localStorage reload keeps the column roles

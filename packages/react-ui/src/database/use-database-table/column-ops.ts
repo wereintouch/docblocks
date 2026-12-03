@@ -94,8 +94,10 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     }
     // Without the `columnRestore` capability the consumer's
     // `deleteColumn` destroys the column's data — the removal is NOT
-    // undoable and never enters the stack.
-    if (capabilitiesRef.current.includes("columnRestore")) {
+    // undoable and never enters the stack. A system role's show / hide
+    // pair stands no column restore: the add-column menu re-shows the
+    // role, so the create enters no undo entry.
+    if (column.system === undefined && capabilitiesRef.current.includes("columnRestore")) {
       pushUndo(
         {
           label: `create column ${liveColumnId}`,
@@ -160,13 +162,15 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
   };
 
   const deleteColumn = async (columnId: string): Promise<void> => {
-    if (descriptionRef.current?.columns.some((entry) => entry.id === columnId) !== true) return;
+    const target = descriptionRef.current?.columns.find((entry) => entry.id === columnId);
+    if (target === undefined) return;
     try {
       await bridge.deleteColumn(tableId, columnId, newMutationContext());
       // Without the `columnRestore` capability the removal is NOT
       // undoable (the same stand as the row removal without the
-      // `rowRestore`).
-      if (capabilitiesRef.current.includes("columnRestore")) {
+      // `rowRestore`). A system role's delete stands the consumer's hide:
+      // nothing is restored, the add-column menu re-shows the role.
+      if (target.system === undefined && capabilitiesRef.current.includes("columnRestore")) {
         pushUndo(
           {
             label: `delete column ${columnId}`,

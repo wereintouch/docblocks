@@ -1,7 +1,9 @@
 // The system columns' stand (the consumer's id / created / updated
-// contract): the columns pinned last, the id in the monospace, the instants
-// over the UI locale and the browser's time zone, and the cells selectable /
-// copyable but never editable.
+// contract): the columns keep the schema / stored order, stand shown and
+// hidden over the table's state (the add-column menu's roles + the
+// header's delete), the id in the monospace, the instants over the UI
+// locale and the browser's time zone, and the cells selectable / copyable
+// but never editable.
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, editorContext, openPane } from "./helpers";
@@ -24,7 +26,7 @@ async function bridgeAuditTable(page: Page): Promise<{ id: string }> {
   return result!;
 }
 
-test("the system columns pin last, render read-only (the id monospace, the instants localized), and copy", async ({
+test("the system columns keep the schema order, render read-only (the id monospace, the instants localized), and copy", async ({
   browser,
 }) => {
   const context = await editorContext(browser);
@@ -46,7 +48,8 @@ test("the system columns pin last, render read-only (the id monospace, the insta
     const grid = a.locator(`[data-block-id='${blockId}']`);
     await expect(grid.locator("[data-slot='docblocks/database-grid']")).toBeVisible(SETTLE);
 
-    // The columns' order: the consumer's system columns stand last.
+    // The columns' order: the consumer's schema order (the system columns
+    // order like the plain ones).
     await expect
       .poll(
         () =>
@@ -138,10 +141,78 @@ test("the system columns' labels follow the UI locale in the header and the colu
     const columnsContent = a.locator("[data-slot='docblocks/database-columns-content']");
     await expect(columnsContent).toContainText("Создано", SETTLE);
     await expect(columnsContent).toContainText("Обновлено");
-    const systemMove = columnsContent
-      .locator("[data-slot='docblocks/database-column-move'][data-pinned='true']")
-      .first();
-    await expect(systemMove).toHaveAttribute("aria-label", "Переместить ID");
+    const systemMove = columnsContent.getByRole("button", { name: "Переместить ID" });
+    await expect(systemMove).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the system columns move, hide, and re-show as the table's state", async ({ browser }) => {
+  const context = await editorContext(browser);
+  const a = await context.newPage();
+  try {
+    await openPane(a, "a", `db-system-order-${Math.random().toString(36).slice(2, 8)}`, { light: true });
+    // A fresh table with one user column: the wire carries no system role.
+    const seeded = await a.evaluate(async () => {
+      const bridge = window.__bridge!;
+      const ctx = () => ({ operationId: crypto.randomUUID(), issuedAt: new Date().toISOString() });
+      const table = await bridge.createTable({ name: "System-order" }, ctx());
+      const tableId = table.result.id;
+      const name = await bridge.createColumn(
+        tableId,
+        { column: { name: "Name", type: "text", position: 0, nullable: true } },
+        ctx()
+      );
+      await bridge.batchRows(
+        tableId,
+        { ops: [{ op: "create", row: { [name.result.id]: "one" }, beforeRowId: null }] },
+        ctx()
+      );
+      const blockId = window.__paneDocs!.a!.insertBlock("database", { tableId });
+      return { blockId, nameColumnId: name.result.id };
+    });
+    const grid = a.locator(`[data-block-id='${seeded.blockId}']`);
+    const headerCells = grid.locator("[data-slot='docblocks/database-header-cell']");
+    const headerOrder = () =>
+      headerCells.evaluateAll((cells) => cells.map((cell) => cell.getAttribute("data-column-id") ?? ""));
+    await expect(grid.locator("[data-slot='docblocks/database-grid']")).toBeVisible(SETTLE);
+    await expect(headerCells).toHaveCount(1, SETTLE);
+
+    // The "+" offers the roles the wire does not carry; the pick shows the
+    // role at once (no create form) at the order's tail.
+    const addTrigger = grid.locator("[data-slot='docblocks/database-add-column-trigger']");
+    await addTrigger.click();
+    await expect(a.locator("[data-system-role='id']")).toBeVisible(SETTLE);
+    await a.locator("[data-system-role='id']").click();
+    await expect(headerCells).toHaveCount(2, SETTLE);
+    await expect(grid.locator("[data-slot='docblocks/database-header-name']")).toHaveText(["Name", "ID"], SETTLE);
+    const idColumnId = (await headerOrder())[1]!;
+
+    // The system column moves in the manager like a plain one (the
+    // keyboard's move stands the ordered view attr).
+    await grid.locator("[data-slot='docblocks/database-columns']").click();
+    const columnsContent = a.locator("[data-slot='docblocks/database-columns-content']");
+    await expect(columnsContent).toBeVisible(SETTLE);
+    const grip = columnsContent.locator(`[data-slot='docblocks/database-column-move'][data-column-id='${idColumnId}']`);
+    await expect(grip).toBeEnabled();
+    await grip.focus();
+    await a.keyboard.press("ArrowUp");
+    await expect.poll(headerOrder, SETTLE).toEqual([idColumnId, seeded.nameColumnId]);
+    await a.keyboard.press("Escape");
+
+    // The header's delete stands the consumer's hide: the role leaves the
+    // grid and returns to the "+" menu.
+    await grid
+      .locator(
+        `[data-slot='docblocks/database-header-cell'][data-column-id='${idColumnId}'] [data-slot='docblocks/database-column-menu']`
+      )
+      .click();
+    await a.getByRole("menuitem", { name: "Delete column" }).click();
+    await expect(headerCells).toHaveCount(1, SETTLE);
+    await expect.poll(headerOrder, SETTLE).toEqual([seeded.nameColumnId]);
+    await addTrigger.click();
+    await expect(a.locator("[data-system-role='id']")).toBeVisible(SETTLE);
   } finally {
     await context.close();
   }

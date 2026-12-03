@@ -18,8 +18,10 @@ function columnSpecOf(column: BridgeColumn, position: number): ColumnCreateInput
     name: column.name,
     type: column.type,
     position,
-    // A boolean cell is never null (the always-a-checkbox stand).
-    nullable: column.type !== "boolean",
+    // A boolean cell is never null (the always-a-checkbox stand); a system
+    // role's value always exists (the row's own field).
+    nullable: column.system === undefined && column.type !== "boolean",
+    ...(column.system !== undefined ? { system: column.system } : {}),
     ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
   };
   if (column.refKind !== undefined) {

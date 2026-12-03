@@ -114,9 +114,9 @@ async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
   ]);
 
   // The system columns' demo (the consumer's contract): a plain table +
-  // the id / created / updated system columns pinned last (the read-only
-  // values come from the row's own system fields — the id is the row id,
-  // the instants are stamped by the bridge).
+  // the id / created / updated system columns (the read-only values come
+  // from the row's own system fields — the id is the row id, the instants
+  // are stamped by the bridge).
   const auditId = await ensureTable("Audit-demo");
   const auditNameColumn = await ensureColumn(auditId, { name: "Name", type: "text" });
   await ensureColumn(auditId, { name: "ID", type: "uuid", system: "id" });

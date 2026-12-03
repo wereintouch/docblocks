@@ -26,6 +26,7 @@ import { GridToolbar } from "./GridToolbar";
 import { resolveDatabaseHeaderHeight } from "./header-height";
 import type { GridBodyProps } from "./models";
 import { resolveDatabaseRowHeight } from "./row-height";
+import { absentSystemRoles } from "./system-columns";
 import { useColumnForm } from "./use-column-form";
 import { useDatabaseBlockHeight } from "./use-database-block-height";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
@@ -166,7 +167,12 @@ function GridBody({
           readOnly={readOnly}
         />
         {data.table.columns.length === 0 ? (
-          <GridEmptyState form={form} OptionsEditor={OptionsEditor} readOnly={readOnly} />
+          <GridEmptyState
+            form={form}
+            systemRoles={absentSystemRoles(data.table.columns)}
+            OptionsEditor={OptionsEditor}
+            readOnly={readOnly}
+          />
         ) : (
           <ScrollArea ref={scrollerRef} data-slot="docblocks/database-grid" className="min-h-0 flex-1">
             <GridTable

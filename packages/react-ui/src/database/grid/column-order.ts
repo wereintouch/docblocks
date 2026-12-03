@@ -1,13 +1,12 @@
-/** The grid's column-order's derivation: the full order (the system
- * columns stand tail-pinned), the visible columns (the frozen group's
- * prefix over the unfrozen group), the pin / unpin (the frozen list's
- * end-append + the widths' rebase), the group's reorder, and the header
- * drag's drop's mapping. */
+/** The grid's column-order's derivation: the full order, the visible
+ *  columns (the frozen group's prefix over the unfrozen group), the pin /
+ *  unpin (the frozen list's end-append + the widths' rebase), the group's
+ *  reorder, and the header drag's drop's mapping. */
 import type { BridgeColumn } from "../bridge";
 
-/** The full known id order: explicit ids first, then new schema columns;
- *  the system columns (the consumer's id / created / updated) stand
- *  pinned last whatever the stored order's stand. */
+/** The full known id order: explicit ids first, then new schema columns.
+ *  Every column stands in its stored seat — the system columns order like
+ *  the plain ones. */
 function normalizeColumnOrder(columns: BridgeColumn[] | undefined, columnOrder?: string[]): string[] {
   const all = columns ?? [];
   const byId = new Map(all.map((column) => [column.id, column]));
@@ -18,14 +17,12 @@ function normalizeColumnOrder(columns: BridgeColumn[] | undefined, columnOrder?:
     byId.delete(id);
   }
   for (const column of byId.values()) ordered.push(column.id);
-  const system = new Set(all.filter((column) => column.system !== undefined).map((column) => column.id));
-  return [...ordered.filter((id) => !system.has(id)), ...ordered.filter((id) => system.has(id))];
+  return ordered;
 }
 
 /** The block's visible columns: the frozen group (the `frozenColumns`
  *  pin order — a newly frozen column lands at the end) followed by the
- *  unfrozen group (the full order minus the frozen / hidden ids; the
- *  system columns stay tail-pinned within the unfrozen group). */
+ *  unfrozen group (the full order minus the frozen / hidden ids). */
 function visibleColumns(
   columns: BridgeColumn[] | undefined,
   columnOrder?: string[],
@@ -92,8 +89,8 @@ function pinColumn(
 }
 
 /** Unpin a column: its id leaves the frozen list (it returns to its
- *  column-order slot — the system columns return to the tail) and the
- *  positional widths rebase over the visible move. */
+ *  column-order slot) and the positional widths rebase over the visible
+ *  move. */
 function unpinColumn(
   columns: BridgeColumn[] | undefined,
   columnOrder: string[] | undefined,

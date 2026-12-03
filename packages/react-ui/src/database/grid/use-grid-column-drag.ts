@@ -55,10 +55,6 @@ function useGridColumnDrag({
 
   // --- The column drag session (the header cell's press).
   const onColumnPointerDown = (column: BridgeColumn, event: ReactPointerEvent<HTMLDivElement>) => {
-    // A system column stands pinned last over the unfrozen group (the
-    // consumer's contract): no drag session there. Inside the frozen group
-    // every column (the system ones included) moves.
-    if (column.system !== undefined && !frozenIds.includes(column.id)) return;
     // The menu's own controls (the Ellipsis trigger, the rename input) own
     // their presses: no drag session over them. The menu's content stands
     // portaled outside the cell's DOM — but inside its REACT tree, so a
@@ -105,8 +101,7 @@ function useGridColumnDrag({
    *  live position is excluded) — the position among the stationary
    *  columns IS the final visible index (the splice into the stationary
    *  order). The release's commit and the parting preview share the
-   *  measurement; the drop clamps to the user block (the system columns
-   *  are pinned last). */
+   *  measurement; the drop clamps to the dragged column's group. */
   const columnDropIndexAt = (clientX: number, excludeId: string): number | null => {
     const table = tableRef.current;
     if (table === null) return null;
@@ -124,14 +119,12 @@ function useGridColumnDrag({
     }
     // The drop clamps to the dragged column's group: a frozen column moves
     // only within the frozen prefix, an unfrozen one within the unfrozen
-    // user block (the system tail of the unfrozen group never moves).
+    // group.
     if (frozenIds.includes(excludeId)) {
       return Math.max(0, Math.min(position, frozenCount - 1));
     }
-    const unfrozenUserCount = columns.filter(
-      (column) => column.system === undefined && !frozenIds.includes(column.id)
-    ).length;
-    return Math.max(frozenCount, Math.min(position, frozenCount + unfrozenUserCount - 1));
+    const unfrozenCount = columns.filter((column) => !frozenIds.includes(column.id)).length;
+    return Math.max(frozenCount, Math.min(position, frozenCount + unfrozenCount - 1));
   };
 
   const onColumnPointerUp = (column: BridgeColumn, event: ReactPointerEvent<HTMLDivElement>) => {

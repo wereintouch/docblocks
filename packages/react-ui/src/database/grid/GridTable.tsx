@@ -15,6 +15,7 @@ import { HeaderCell } from "./HeaderCell";
 import { HeaderResizeHandle } from "./HeaderResizeHandle";
 import { DEFAULT_DATABASE_COLUMN_WIDTH_PX, GRID_CHROME_FRAME } from "./constants";
 import type { GridTableProps } from "./models";
+import { absentSystemRoles } from "./system-columns";
 import { useDatabaseRowTrack } from "./use-database-row-track";
 import { useGridColumnDrag } from "./use-grid-column-drag";
 import { useGridHeaderActions } from "./use-grid-header-actions";
@@ -123,6 +124,9 @@ function GridTable({
   // (the current's wrap's suppression over the read).
   const naturalHeaderHeight = useSingleLineHeaderHeight(tableRef);
   const headerWrap = headerRowHeight !== undefined && headerRowHeight > naturalHeaderHeight;
+  // The system roles the schema does not carry (the add-column menu's
+  // show entries; a role already in the wire stands as a plain column).
+  const systemRoles = absentSystemRoles(allColumns);
   // The double-click's reset (the default height's return): the editable's
   // stand only (the read-only's modes' write path stands off).
   const resetHeaderHeight = (): void => {
@@ -219,7 +223,13 @@ function GridTable({
           onPointerCancel={onHeaderPointerCancel}
         />
       )}
-      <AddColumnCell gridColumn={columns.length + 1} readOnly={readOnly} form={form} OptionsEditor={OptionsEditor} />
+      <AddColumnCell
+        gridColumn={columns.length + 1}
+        readOnly={readOnly}
+        form={form}
+        systemRoles={systemRoles}
+        OptionsEditor={OptionsEditor}
+      />
       <GridRows
         rows={rows}
         columns={columns}

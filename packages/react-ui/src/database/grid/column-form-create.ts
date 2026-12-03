@@ -9,11 +9,12 @@
  * open (the retry is the form's own create press) with the cause over the
  * form's error line; the catalog re-reads over the partial's stand.
  */
-import type { BridgeColumn, DatabaseBridge, EnumOptionInput } from "../bridge";
+import type { BridgeColumn, ColumnSystem, DatabaseBridge, EnumOptionInput } from "../bridge";
 import { toBridgeError } from "../bridge";
 import { newMutationContext } from "../use-database-table";
 import { NEW_TABLE_PICK } from "./constants";
 import type { AddColumnFormDraft } from "./models";
+import { systemColumnSpec } from "./system-columns";
 
 interface ColumnFormCreateContext {
   bridge: DatabaseBridge;
@@ -29,6 +30,25 @@ interface ColumnFormCreateContext {
   close: () => void;
   /** The commit's failure message (the form's error line). */
   onError: (message: string) => void;
+}
+
+/** The add-column menu's system entry's context (the show's commit — no
+ *  form stands over it). */
+interface SystemColumnShowContext {
+  data: { addColumn(column: BridgeColumn): Promise<string> };
+  readColumnOrder: () => string[] | undefined;
+  onViewChange: (patch: Record<string, unknown>) => void;
+}
+
+/** Shows a system role: the create carrying the `system` role adds the
+ *  consumer's wire column (the role's show / hide is the table state's
+ *  stand, not a column definition), and the explicit order appends the
+ *  bridge-assigned id. The failure stands the hook's error note (the grid
+ *  shows it); there is no form to keep open. */
+async function commitSystemColumnShow(ctx: SystemColumnShowContext, role: ColumnSystem): Promise<void> {
+  const liveColumnId = await ctx.data.addColumn(systemColumnSpec(role));
+  const currentOrder = ctx.readColumnOrder();
+  if (currentOrder !== undefined) ctx.onViewChange({ columnOrder: [...currentOrder, liveColumnId] });
 }
 
 function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFormDraft): void {
@@ -65,16 +85,7 @@ function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFo
       // the attr is left untouched.
       const currentOrder = readColumnOrder();
       if (currentOrder !== undefined) {
-        // The system columns stand pinned last: the new column takes the
-        // last user seat (before the tail), never the tail's end.
-        const systemIds = new Set(
-          (data.table?.columns ?? []).flatMap((entry) => (entry.system === undefined ? [] : [entry.id]))
-        );
-        const nextOrder = [...currentOrder];
-        const firstSystem = nextOrder.findIndex((entryId) => systemIds.has(entryId));
-        if (firstSystem === -1) nextOrder.push(liveColumnId);
-        else nextOrder.splice(firstSystem, 0, liveColumnId);
-        onViewChange({ columnOrder: nextOrder });
+        onViewChange({ columnOrder: [...currentOrder, liveColumnId] });
       }
     } catch (error) {
       // The create's failure: the form stands open with the cause (the
@@ -123,5 +134,5 @@ function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFo
   void commitRef(draft.refPick);
 }
 
-export { commitColumnFormCreate };
-export type { ColumnFormCreateContext };
+export { commitColumnFormCreate, commitSystemColumnShow };
+export type { ColumnFormCreateContext, SystemColumnShowContext };
