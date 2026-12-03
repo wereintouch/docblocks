@@ -49,12 +49,16 @@ async function wireValue(page: Page, tableId: string, columnId: string, rowIndex
 }
 
 /** The plain-text's paste's dispatch over the cell (the table root's
- * handler's catch — the headless engine's no-synthesize's stand). */
+ * handler's catch — the headless engine's no-synthesize's stand). The
+ * plain Event + the defined clipboardData stand the synthetic paste over
+ * every engine (Firefox's ClipboardEvent constructor takes no data). */
 async function pastePlainText(cell: Locator, text: string): Promise<void> {
   await cell.evaluate((el, value) => {
     const data = new DataTransfer();
     data.setData("text/plain", value);
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
+    el.dispatchEvent(event);
   }, text);
 }
 

@@ -78,7 +78,11 @@ test("the mixed structured paste preserves reference ids, highlights the range, 
         const data = new DataTransfer();
         data.setData(mime, raw);
         data.setData("text/plain", "new-a\t8\ttrue\tNew\tNew\nnew-b\t9\tfalse\tNew\tNew");
-        cell.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        // The synthetic paste over the plain Event: the ClipboardEvent
+        // constructor takes no clipboardData over Firefox.
+        const event = new Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: data });
+        cell.dispatchEvent(event);
       },
       { mime: GRID_MIME, raw: payload }
     );
@@ -158,7 +162,11 @@ test("a system instant pastes into a date-and-time cell (the target is replaced,
         const data = new DataTransfer();
         data.setData(mime, raw);
         data.setData("text/plain", "");
-        cell.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        // The synthetic paste over the plain Event: the ClipboardEvent
+        // constructor takes no clipboardData over Firefox.
+        const event = new Event("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: data });
+        cell.dispatchEvent(event);
       },
       { mime: GRID_MIME, raw: payload }
     );
