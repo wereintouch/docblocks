@@ -3,88 +3,36 @@
  * the add-column chip + the create form (the name input + the
  * type-specific attributes)), the data rows and the cell selection / the
  * column drag / the column resize sessions. The sessions' stands: the
- * form's state over `use-column-form` (+ the create / edit commits), the
- * toolbar over `GridToolbar`, the table over `GridTable` (+ `GridRows`),
- * the pending row's lifecycle over `use-grid-pending-row`, the state's
- * surfaces over `GridStateCards`. */
+ * ref tables' data over `use-grid-ref-tables`, the columns' view wiring
+ * over `use-grid-columns`, the form's state over `use-column-form` (+
+ * the create / edit commits), the toolbar over `GridToolbar`, the table
+ * over `GridTable` (+ `GridRows`), the pending row's lifecycle over
+ * `use-grid-pending-row`, the state's surfaces over `GridStateCards`.
+ */
 import { useTranslation } from "react-i18next";
 
-import { useMemo, useRef } from "react";
-
-import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import { useRef } from "react";
 
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
-import type { DatabaseBridge } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
 import { DatabaseRangeMenu } from "./DatabaseRangeMenu";
 import { DatabaseResizeHandle } from "./DatabaseResizeHandle";
-import { EnumOptionsEditor } from "./EnumOptionsEditor";
 import { GridEmptyState } from "./GridEmptyState";
 import { GridErrorNote } from "./GridErrorNote";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
 import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
 import { resolveDatabaseHeaderHeight } from "./header-height";
+import type { GridBodyProps } from "./models";
 import { resolveDatabaseRowHeight } from "./row-height";
-import type { DatabaseRowHeight } from "./row-height";
 import { useColumnForm } from "./use-column-form";
-import { useColumnView } from "./use-column-view";
 import { useDatabaseBlockHeight } from "./use-database-block-height";
-import { useEnumOptionsMotion } from "./use-enum-options-motion";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
+import { useGridColumns } from "./use-grid-columns";
 import { useGridPendingRow } from "./use-grid-pending-row";
-import { refEntryKey, refEntryOf, useRefTables } from "./use-ref-tables";
-import type { RefTableEntry } from "./use-ref-tables";
-import { frozenColumnIds, visibleColumns } from "./utils";
+import { useGridRefTables } from "./use-grid-ref-tables";
 
-interface GridBodyProps {
-  /** The block id's structural hook (the data attribute's stand — the
-   *  standalone's stand is absent, the data attribute stands off). */
-  blockId?: BlockId;
-  bridge: DatabaseBridge;
-  tableId: string;
-  filter?: DatabaseFilterPayload;
-  /** The row sort (the block's view attr). */
-  sort?: DatabaseSortKey[];
-  columnOrder?: string[];
-  hiddenColumns?: string[];
-  columnWidths?: number[];
-  /** The frozen column ids in the pin order (the sticky left group). */
-  frozenColumns?: string[];
-  /** The document block's explicit total height (px); absent = auto. */
-  height?: number;
-  /** The block's own header-row height (px — the document-level stand). */
-  headerHeight?: number;
-  /** The block's data-row height preset (absent = "normal"). */
-  rowHeight?: DatabaseRowHeight;
-  /** The table section's header-row height (the consumer's per-table
-   *  value): the block's own attr wins over it. */
-  sectionHeaderHeight?: number;
-  /** The consumer's authoritative total-row read; absent = loaded rows. */
-  getRowCount?: (tableId: string) => number | undefined;
-  /** The document block height's release commit. */
-  onHeightChange?: (height: number) => void;
-  /** The header resize's release commit (the caller's write stand: the
-   *  block's attr over the document, the section's value over its own
-   *  grid). */
-  onHeaderHeightChange?: (height: number) => void;
-  /** The header's double-click's reset commit (the default height's
-   *  return — the block attr's removal / the section value's clear;
-   *  absent = no reset stand). */
-  onHeaderHeightReset?: () => void;
-  /** The view-attrs' write stand (the block's stand: one `updateBlock` —
-   *  the CRDT data, the undo step, the wire update; the standalone's
-   *  stand: the internal state's merge + the consumer's `onViewChange`
-   *  persistence hook). */
-  onViewChange: (patch: Record<string, unknown>) => void;
-  /** The current column order's read at call time (the async tail's stand
-   *  — the render-time `columnOrder` prop stands stale over the await).
-   *  The absent order stands the bridge's schema order (the attr's no-op). */
-  readColumnOrder: () => string[] | undefined;
-  /** The read-only stand (the view / published's modes): the grid's data stands rendered, every editing's path (the cells' selection / edit, the rows / columns' operations, the view's attrs, the bridge's writes) stands off. */
-  readOnly?: boolean;
-}
 function GridBody({
   blockId,
   bridge,
@@ -114,45 +62,20 @@ function GridBody({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  // The ref tables' data (the enum's dict options / the row-link's
-  // displays — the live stand over the ref tables' own events; the
-  // entry's key stands the table + the column's declared display column
-  // (the row-link's `refDisplayColumn`)).
-  const refTableEntries = useMemo(() => {
-    const map = new Map<string, RefTableEntry>();
-    for (const column of data.table?.columns ?? []) {
-      const entry = refEntryOf(column);
-      if (entry === undefined) continue;
-      map.set(refEntryKey(entry), entry);
-    }
-    return [...map.values()];
-  }, [data.table?.columns]);
-  const refTableData = useRefTables(bridge, refTableEntries);
-
-  // The motion's options' editor's variant (the framer's Reorder's stand;
-  // the absent slot stands the plain editor).
-  const motionEnumOptionsEditor = useEnumOptionsMotion();
-  const OptionsEditor = motionEnumOptionsEditor ?? EnumOptionsEditor;
+  const { refTableData, OptionsEditor } = useGridRefTables(bridge, data.table?.columns);
 
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange });
 
-  const columns = visibleColumns(data.table?.columns, columnOrder, hiddenColumns, frozenColumns);
-  const frozenCount = frozenColumnIds(data.table?.columns, frozenColumns, hiddenColumns).length;
-
-  // The view over the live schema + the column's removal's prune (the
-  // params stand fixed before the bridge call; a failed delete rolls the
-  // prune back).
-  const { effectiveFilter, effectiveSort, deleteColumn } = useColumnView({
-    filter,
-    sort,
+  const { columns, frozenCount, effectiveFilter, effectiveSort, deleteColumn } = useGridColumns({
+    schemaColumns: data.table?.columns,
     columnOrder,
     hiddenColumns,
     columnWidths,
     frozenColumns,
-    columns,
-    schemaColumns: data.table?.columns,
+    filter,
+    sort,
     onViewChange,
-    deleteColumn: (columnId) => data.deleteColumn(columnId),
+    removeColumn: (columnId) => data.deleteColumn(columnId),
     normalizedView: data.normalizedView,
   });
 

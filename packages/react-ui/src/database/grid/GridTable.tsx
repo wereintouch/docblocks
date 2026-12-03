@@ -4,89 +4,24 @@
  * session, the seam's resize), the add-column's chip (the type's menu +
  * the create form), and the data rows over the grid's shared pointer
  * model (the cell / column selection — the native text selection over the
- * drag is suppressed).
+ * drag is suppressed). The header's per-column actions stand over
+ * `use-grid-header-actions`, the tracks' stand: the committed / the
+ * default's / the session's widths + the frozen group's sticky offsets.
  */
-import { useState } from "react";
-import type { ClipboardEvent, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
-
-import type { DatabaseFilterPayload } from "docblocks-core";
-
 import { cn } from "../../shared/ui/cn";
-import type { BridgeColumn } from "../bridge";
-import { useDatabaseTable } from "../use-database-table";
-import type { DatabaseTableRow } from "../use-database-table/models";
 import { AddColumnCell } from "./AddColumnCell";
 import { GridRows } from "./GridRows";
 import { HeaderCell } from "./HeaderCell";
 import { HeaderResizeHandle } from "./HeaderResizeHandle";
 import { DEFAULT_DATABASE_COLUMN_WIDTH_PX, GRID_CHROME_FRAME } from "./constants";
-import type { DatabaseRowHeight } from "./row-height";
-import type { useColumnForm } from "./use-column-form";
+import type { GridTableProps } from "./models";
 import { useDatabaseRowTrack } from "./use-database-row-track";
 import { useGridColumnDrag } from "./use-grid-column-drag";
+import { useGridHeaderActions } from "./use-grid-header-actions";
 import { useGridHeaderResize } from "./use-grid-header-resize";
 import { useGridOverflow } from "./use-grid-overflow";
 import { useGridSeamResize } from "./use-grid-seam-resize";
-import type { RefTableDataMap } from "./use-ref-tables";
 import { useSingleLineHeaderHeight } from "./use-single-line-header-height";
-
-interface GridTableProps {
-  columns: BridgeColumn[];
-  /** The full column set (the drag's order's stand includes hidden). */
-  allColumns: BridgeColumn[];
-  columnOrder?: string[];
-  hiddenColumns?: string[];
-  columnWidths?: number[];
-  /** The frozen column ids in the pin order (the sticky left group). */
-  frozenColumns?: string[];
-  /** The visible frozen columns' count (the sticky prefix's length). */
-  frozenCount?: number;
-  onViewChange: (patch: Record<string, unknown>) => void;
-  data: ReturnType<typeof useDatabaseTable>;
-  rows: DatabaseTableRow[];
-  selectedCells: Set<string>;
-  pasteRange: Set<string>;
-  editingCell: string | null;
-  setEditingCell: (key: string | null) => void;
-  onCellPointerDown: (
-    rowId: string,
-    columnId: string,
-    rowIndex: number,
-    colIndex: number
-  ) => (event: ReactPointerEvent<HTMLDivElement>) => void;
-  booleanPressRef: { current: { armed: boolean; toggledTs: number } };
-  pendingRowId: string | null;
-  refTableData: RefTableDataMap;
-  filter?: DatabaseFilterPayload;
-  readOnly?: boolean;
-  /** The resolved header-row height (the block's attr over the table
-   *  section's value); undefined = the auto height. */
-  headerHeight?: number;
-  /** The resolved data-row height preset (the track's height + the text
-   *  cell's line-clamp). */
-  rowHeight?: DatabaseRowHeight;
-  /** The header resize's release commit (the block attr / the section
-   *  value — the caller's write stand). */
-  onHeaderHeightChange?: (height: number) => void;
-  /** The header's double-click's reset commit (the default height's
-   *  return — the block attr's removal / the section value's clear).
-   *  Absent = no reset stand (the read-only's parity). */
-  onHeaderHeightReset?: () => void;
-  tableRef: { current: HTMLDivElement | null };
-  onTableKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
-  onTablePaste: (event: ClipboardEvent<HTMLDivElement>) => void;
-  onTableContextMenu: (event: MouseEvent<HTMLDivElement>) => void;
-  onTableBlur: (event: React.FocusEvent<HTMLDivElement>) => void;
-  /** The add-column form's session (the create / the edit's stand). */
-  form: ReturnType<typeof useColumnForm>;
-  /** The column's removal (the caller fixes the view's params before the
-   *  bridge call — the view's prune stands in `GridBody`). */
-  onDeleteColumn: (columnId: string) => void;
-  OptionsEditor: React.ComponentType<{
-    options: import("./models").EnumOptionDraft[];
-    onChange: (next: import("./models").EnumOptionDraft[]) => void;
-  }>;
-}
 
 function GridTable({
   columns,
@@ -122,8 +57,6 @@ function GridTable({
   OptionsEditor,
   onDeleteColumn,
 }: GridTableProps) {
-  const [columnMenu, setColumnMenu] = useState<string | null>(null);
-
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel } =
     useGridSeamResize({ columns, columnWidths, updateView: onViewChange });
 
@@ -136,6 +69,33 @@ function GridTable({
     frozenColumns,
     updateView: onViewChange,
     tableRef,
+  });
+
+  // The header's per-column handlers (the menu / the rename / the
+  // options' / the hide / show / the delete + the pointer's binding over
+  // the drag / seam's sessions — the session's stand).
+  const {
+    columnMenu,
+    columnMenuChange,
+    columnRename,
+    columnEditOptions,
+    columnHide,
+    columnShow,
+    columnDelete,
+    columnPointerDown,
+    seamPointerDownAt,
+    columnPointerUp,
+  } = useGridHeaderActions({
+    columns,
+    hiddenColumns,
+    readOnly,
+    data,
+    form,
+    updateView: onViewChange,
+    onColumnPointerDown,
+    onColumnPointerUp,
+    onSeamPointerDown,
+    onDeleteColumn,
   });
 
   const commitHeaderHeight = onHeaderHeightChange ?? (() => undefined);
@@ -178,35 +138,6 @@ function GridTable({
     const shift = index < dragFrom ? (index >= to ? 1 : 0) : index - 1 < to ? -1 : 0;
     return shift * drag.startWidth;
   };
-
-  // The header's per-column handlers stand the column / the seam's index
-  // over the grid's shared pointer handlers (the map's per-item stand).
-  const columnMenuChange = (column: BridgeColumn) => (open: boolean) => setColumnMenu(open ? column.id : null);
-  const columnRename = (column: BridgeColumn) => (renameName: string) =>
-    void data.renameColumn(column.id, renameName).catch(() => undefined);
-  const columnEditOptions = (column: BridgeColumn) =>
-    column.refKind === "enum" && column.refTableId !== undefined ? () => form.openColumnFormEdit(column) : undefined;
-  const columnHide = (column: BridgeColumn) => () => {
-    if (columns.length <= 1) return;
-    onViewChange({ hiddenColumns: [...(hiddenColumns ?? []), column.id] });
-  };
-  const columnShow = (column: BridgeColumn) => () =>
-    onViewChange({ hiddenColumns: (hiddenColumns ?? []).filter((entryId) => entryId !== column.id) });
-  const columnDelete = (column: BridgeColumn) => () => onDeleteColumn(column.id);
-  const columnPointerDown = (column: BridgeColumn) => (event: Parameters<typeof onColumnPointerDown>[1]) => {
-    // The read-only stand (view / published): the column's drag's session is
-    // off (the order's write stands no write).
-    if (readOnly) return;
-    onColumnPointerDown(column, event);
-  };
-  const seamPointerDownAt = (seamIndex: number) => (event: Parameters<ReturnType<typeof onSeamPointerDown>>[0]) => {
-    // The read-only stand (view / published): the seam's resize's session is
-    // off (the width's write stands no write).
-    if (readOnly) return;
-    onSeamPointerDown(seamIndex)(event);
-  };
-  const columnPointerUp = (column: BridgeColumn) => (event: Parameters<typeof onColumnPointerUp>[1]) =>
-    onColumnPointerUp(column, event);
 
   return (
     <div
