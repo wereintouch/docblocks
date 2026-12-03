@@ -11,9 +11,15 @@ import { useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 import type { BridgeColumn } from "../bridge";
+import {
+  frozenColumnIds,
+  moveFrozenColumn,
+  moveVisibleColumn,
+  normalizeColumnOrder,
+  reorderItems,
+} from "./column-order";
 import { DRAG_START_THRESHOLD_PX } from "./constants";
 import type { ColumnDragSession } from "./models";
-import { frozenColumnIds, moveFrozenColumn, moveVisibleColumn, normalizeColumnOrder, reorderItems } from "./utils";
 
 interface GridColumnDragDeps {
   /** The visible columns (the press-time snapshot's source). */

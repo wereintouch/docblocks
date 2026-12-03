@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseCellValue } from "../src/database/bridge/filter";
-import { parseCellDateTime } from "../src/database/grid/utils";
+import { parseCellDateTime } from "../src/database/grid/cell-datetime";
 
 // @vitest-environment node
 // The datetime wire-format tolerance: the cell's parse reads the backend's

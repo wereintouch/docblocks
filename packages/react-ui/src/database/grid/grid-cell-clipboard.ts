@@ -1,11 +1,11 @@
 import type { BridgeColumn, CellValueParse } from "../bridge";
 import { columnAnnotation, parseCellValue } from "../bridge";
 import type { DatabaseTableRow } from "../use-database-table/models";
+import { cellTextOf } from "./cell-text";
 import { cellValueOf, systemCellText } from "./system-columns";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
 import type { RefTableData, RefTableDataMap } from "./use-ref-tables";
-import { cellTextOf } from "./utils";
 
 const DATABASE_GRID_MIME = "application/x-docblocks-database-grid";
 const DATABASE_GRID_PAYLOAD_VERSION = 1;

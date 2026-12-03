@@ -7,6 +7,8 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { columnAnnotation } from "../../bridge";
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
+import { dateOnly, hasTime, parseCellDateTime } from "../cell-datetime";
+import { cellKeyOf } from "../cell-text";
 import {
   CELL_PASTE_RANGE,
   CELL_SELECTED,
@@ -17,7 +19,6 @@ import {
 } from "../constants";
 import type { DatabaseRowHeight } from "../row-height";
 import type { RefTableData } from "../use-ref-tables";
-import { cellKeyOf, dateOnly, hasTime, parseCellDateTime } from "../utils";
 import { DatabaseCellContent } from "./DatabaseCellContent";
 import { DatabaseCellText } from "./DatabaseCellText";
 import { useCellEditSession } from "./use-cell-edit-session";

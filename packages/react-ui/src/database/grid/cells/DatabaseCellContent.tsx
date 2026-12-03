@@ -9,11 +9,11 @@ import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
+import { dateOnly } from "../cell-datetime";
 import { DATABASE_ROW_HEIGHT_LINES } from "../row-height";
 import type { DatabaseRowHeight } from "../row-height";
 import { systemCellText } from "../system-columns";
 import type { RefTableData } from "../use-ref-tables";
-import { dateOnly } from "../utils";
 import { CellDisplay } from "./CellDisplay";
 import { BooleanCell, DateCell, DateTimeCell, NumberCell } from "./DatabaseCellPickers";
 import { EnumPicker } from "./EnumPicker";

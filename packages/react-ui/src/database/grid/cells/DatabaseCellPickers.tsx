@@ -14,9 +14,10 @@ import { TimeSegments } from "../../../shared/ui/TimeSegments";
 import { cn } from "../../../shared/ui/cn";
 import type { BridgeColumn } from "../../bridge";
 import { formatNumberValue } from "../../number-format";
+import { dateTimeLabel } from "../cell-datetime";
 import { PICKER_SIDE_OFFSET_PX } from "../constants";
+import { numberDisplayAttrs, numberStepFor } from "../number-display";
 import { columnDisplayName } from "../system-columns";
-import { dateTimeLabel, numberDisplayAttrs, numberStepFor } from "../utils";
 import { CellDisplay } from "./CellDisplay";
 import { CellEditInput } from "./CellEditInput";
 

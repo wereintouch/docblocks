@@ -21,7 +21,6 @@ import type { AddColumnFormDraft, AddColumnTypeEntry, EnumOptionDraft } from "./
 import { useBridgeTables } from "./use-bridge-tables";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
-import { emptyColumnForm } from "./utils";
 
 interface UseColumnFormContext {
   bridge: DatabaseBridge;
@@ -30,6 +29,25 @@ interface UseColumnFormContext {
   refTableData: RefTableDataMap;
   readColumnOrder: () => string[] | undefined;
   onViewChange: (patch: Record<string, unknown>) => void;
+}
+
+/** The form draft over a catalog entry and its localized display name. */
+function emptyColumnForm(entry: AddColumnTypeEntry, name: string): AddColumnFormDraft {
+  return {
+    key: entry.key,
+    type: entry.type,
+    name,
+    numberKind: entry.numberKind,
+    decimals: entry.numberKind === "decimal" ? 2 : 0,
+    thousands: false,
+    prefix: "",
+    suffix: "",
+    allowNegative: true,
+    refKind: entry.refKind,
+    refMany: entry.refMany,
+    refPick: "",
+    newTableName: "",
+  };
 }
 
 function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange }: UseColumnFormContext) {

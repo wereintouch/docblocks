@@ -19,13 +19,13 @@ import { cn } from "../../shared/ui/cn";
 import type { BridgeColumn } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
+import { cellKeyOf } from "./cell-text";
 import { DatabaseCell, RowMenuCell } from "./cells";
 import { GRID_CHROME_FRAME } from "./constants";
 import type { DatabaseRowHeight } from "./row-height";
 import { cellValueOf, isSystemColumn } from "./system-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
-import { cellKeyOf } from "./utils";
 
 /** The column drag's live preview (the hook's stand — the dragged
  *  column's dx + the drop's index + the press's width). */

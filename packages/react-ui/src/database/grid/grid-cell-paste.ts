@@ -3,6 +3,7 @@
 import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
 import { cellValueEqual } from "../use-database-table";
+import { parseClipboardTsv } from "./cell-text";
 import {
   DATABASE_GRID_MIME,
   parseDatabaseGridPayload,
@@ -12,7 +13,6 @@ import {
 } from "./grid-cell-clipboard";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
 import type { RefTableDataMap } from "./use-ref-tables";
-import { parseClipboardTsv } from "./utils";
 
 interface GridCellPasteContext {
   readOnly: boolean;

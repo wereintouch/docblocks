@@ -9,9 +9,9 @@ import { useTranslation } from "react-i18next";
 import { DatePicker, DateTimePicker, Input } from "../../shared/ui";
 import { columnAnnotation } from "../bridge";
 import type { BridgeColumn } from "../bridge";
+import { formatCellDateTime, parseCellDateTime } from "../grid/cell-datetime";
 import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
-import { formatCellDateTime, parseCellDateTime } from "../grid/utils";
 import { FilterValuePicker } from "./FilterValuePicker";
 
 interface ValueInputProps {

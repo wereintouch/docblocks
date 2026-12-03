@@ -12,7 +12,7 @@ import {
   pinColumn,
   unpinColumn,
   visibleColumns,
-} from "../src/database/grid/utils";
+} from "../src/database/grid/column-order";
 import { pruneColumnFromView } from "../src/database/grid/view-state";
 
 const col = (id: string, system?: string): BridgeColumn =>
