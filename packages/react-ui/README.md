@@ -696,9 +696,13 @@ conditions and the groups bound by the group's left connector line. The field,
 the operator, and the values are the package's popover pickers — the native
 `select` stands nowhere in the filter. Enum and row-link values pick through
 the cell editors' lists (the display label on the trigger, the option's id or
-the row's id in the payload); a boolean value stands exactly two options and
-no empty entry, because a boolean cell is never null (its catalog keeps the
-`is` / `is not` operators only). Number and text values keep their inputs, and
+the row's id in the payload); the `in` / `not in` operators over those
+columns stand the same list's checkboxes with the selected labels on the
+trigger and the id array on the wire (reachable over the consumer's
+`operators` override — the package's default ref catalog keeps
+`is` / `is not` / the emptiness checks). A boolean value stands exactly two
+options and no empty entry, because a boolean cell is never null (its
+catalog keeps the `is` / `is not` operators only). Number and text values keep their inputs, and
 date / datetime values their pickers. The logic's labels, the operator picker,
 and the boolean options stand the UI's locale (en/ru), while the filter
 payload keeps its English wire operators and the refs' raw ids. Every other

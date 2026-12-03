@@ -16,6 +16,7 @@ import { allowsNumberCharAt, hasInsertableNumber, isNumberDraft, sanitizeNumberF
 import type { NumberInputRules } from "../grid/cells";
 import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
+import { FilterRefMultiValue } from "./FilterRefMultiValue";
 import { FilterValuePicker } from "./FilterValuePicker";
 
 /** The filter's number value's draft's rules (the query's stand — the
@@ -121,10 +122,10 @@ interface ValueInputProps {
   refTableData?: RefTableDataMap;
 }
 
-/** The value input per the annotation (the `in` / `not in` multi-value is a
- *  comma list). The input stands the row's leftover (the field / the
- *  operator take their content width, the value fills the rest — the
- *  single line's stand). */
+/** The value input per the annotation (the `in` / `not in` multi-value: the
+ *  ref columns' option-list picker, the plain types' comma list). The
+ *  input stands the row's leftover (the field / the operator take their
+ *  content width, the value fills the rest — the single line's stand). */
 function ValueInput({ column, operator, value, onChange, refTableData }: ValueInputProps) {
   const { t } = useTranslation("database");
   const multiValue = operator === "in" || operator === "not in";
@@ -138,8 +139,27 @@ function ValueInput({ column, operator, value, onChange, refTableData }: ValueIn
   };
   const onScalarChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     onChange(event.target.value === "" ? undefined : event.target.value);
+  // The column's ref entry's data (the enum's options / the row-link's
+  // rows) — the absent entry stands no reference.
+  const refTableOf = () => {
+    const refEntry = refEntryOf(column);
+    return refEntry === undefined ? undefined : refTableData?.[refEntryKey(refEntry)];
+  };
 
   if (multiValue) {
+    // The ref columns' multi-value stands the option list's checkboxes
+    // (the labels over the wire's id array); the plain types keep the
+    // comma list.
+    if (annotation.valueInput === "enum" || annotation.valueInput === "row-link") {
+      const values = Array.isArray(value)
+        ? value.map(String)
+        : value === undefined || value === null || value === ""
+          ? []
+          : [String(value)];
+      return (
+        <FilterRefMultiValue kind={annotation.valueInput} values={values} refTable={refTableOf()} onChange={onChange} />
+      );
+    }
     const text = Array.isArray(value) ? value.join(", ") : value === undefined || value === null ? "" : String(value);
     return (
       <Input
@@ -191,9 +211,9 @@ function ValueInput({ column, operator, value, onChange, refTableData }: ValueIn
       // options / rows — the many cardinality's `is` / `is not` take the
       // SINGLE value: the match stands over the containment in the cell's
       // array). The display stands the ref table's label, the wire the id.
-      const refEntry = refEntryOf(column);
-      const refTable = refEntry === undefined ? undefined : refTableData?.[refEntryKey(refEntry)];
-      return <FilterValuePicker kind={annotation.valueInput} value={value} onChange={onChange} refTable={refTable} />;
+      return (
+        <FilterValuePicker kind={annotation.valueInput} value={value} onChange={onChange} refTable={refTableOf()} />
+      );
     }
     default:
       return (
