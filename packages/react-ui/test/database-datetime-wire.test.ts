@@ -47,15 +47,15 @@ describe("parseCellDateTime — the wire-format tolerance", () => {
   });
 
   it("applies the wire's offset to the instant (not guessed locally)", () => {
-    // The 14:30's UTC instant stands the 17:30's local display (the
-    // UTC+03:00's stand) — the offset's apply over the instant, not the
-    // local calendar's guess.
+    // The wire's instant stands the same absolute instant over the
+    // different forms (the offset's apply, not the local calendar's guess);
+    // the local display follows the process's zone.
     const parsed = parseCellDateTime("2026-12-03T14:30:00Z");
-    expect(parsed?.getTime()).toBe(local(2026, 12, 3, 17, 30).getTime());
+    expect(parsed?.getTime()).toBe(Date.parse("2026-12-03T14:30:00Z"));
     // The offset's non-zero stand: the 17:30's +03:00 instant = the 14:30's
     // UTC instant (the same instant over the different forms).
     const offsetParsed = parseCellDateTime("2026-12-03T17:30:00+03:00");
-    expect(offsetParsed?.getTime()).toBe(local(2026, 12, 3, 17, 30).getTime());
+    expect(offsetParsed?.getTime()).toBe(Date.parse("2026-12-03T17:30:00+03:00"));
     // The fractional seconds' instant stands its own instant (the ms's
     // stand over the read).
     expect(parseCellDateTime("2026-12-03T14:30:00.123456Z")?.getTime()).toBe(Date.parse("2026-12-03T14:30:00.123456Z"));
