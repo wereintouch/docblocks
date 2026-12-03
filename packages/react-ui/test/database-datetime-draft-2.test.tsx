@@ -11,6 +11,7 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { wireInstant } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -262,7 +263,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     // re-read from the value on the day's click).
     fireEvent.change(hours!, { target: { value: "14" } });
     await closeByEnter();
-    expect(await value()).toBe("2026-10-05T11:30:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 5, 14, 30));
   });
   it("the same-day re-pick resets no draft date (the typed time commits over the date)", async () => {
     const { value, segments, openPicker, closeByEnter } = await renderDateTime();
@@ -274,6 +275,6 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     // day-picker's toggle (the undefined stand) — the draft date stands.
     fireEvent.click(document.querySelector("button[data-day='10/1/2026']")!);
     await closeByEnter();
-    expect(await value()).toBe("2026-10-01T04:45:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 1, 7, 45));
   });
 });

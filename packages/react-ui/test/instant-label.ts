@@ -10,4 +10,12 @@ function dayLabel(year: number, monthIndex: number, day: number, locale = "en"):
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(year, monthIndex, day));
 }
 
-export { dayLabel, instantLabel };
+/** The datetime commit's wire instant (the UTC's canonical form over the
+ *  entered local calendar — the engine's commit stand). The expectation is
+ *  computed over the running process's time zone, never a fixed offset:
+ *  the same calendar produces the same instant in the test and the code. */
+function wireInstant(year: number, month: number, day: number, hours = 0, minutes = 0, seconds = 0): string {
+  return `${new Date(year, month - 1, day, hours, minutes, seconds).toISOString().slice(0, 19)}Z`;
+}
+
+export { dayLabel, instantLabel, wireInstant };

@@ -15,7 +15,7 @@ import type { BlockRendererMap } from "../src/blocks/renderers";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
-import { instantLabel } from "./instant-label";
+import { instantLabel, wireInstant } from "./instant-label";
 
 process.env.TZ = "UTC+03:00";
 
@@ -277,7 +277,7 @@ describe("the grid's cells (the type editors)", () => {
     fireEvent.change(minutes!, { target: { value: "30" } });
     fireEvent.keyDown(document.querySelector("[data-slot='popover-content']")!, { key: "Enter", bubbles: true });
     await settleGrid();
-    expect((await cellsOf(bridge, tableId, rowId))[at]).toBe("2026-10-05T15:30:00Z");
-    expect(cell()!.textContent).toContain(instantLabel("2026-10-05T15:30:00Z"));
+    expect((await cellsOf(bridge, tableId, rowId))[at]).toBe(wireInstant(2026, 10, 5, 18, 30));
+    expect(cell()!.textContent).toContain(instantLabel(wireInstant(2026, 10, 5, 18, 30)));
   });
 });

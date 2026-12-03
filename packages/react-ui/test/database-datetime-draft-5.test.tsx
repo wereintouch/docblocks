@@ -11,7 +11,7 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
-import { instantLabel } from "./instant-label";
+import { instantLabel, wireInstant } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -259,7 +259,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     fireEvent.change(hours!, { target: { value: "09" } });
     fireEvent.change(minutes!, { target: { value: "30" } });
     await closeByEnter();
-    expect(await value()).toBe("2026-10-01T06:30:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 1, 9, 30));
     // The peer's write moves the value away (the envelope stream stands the
     // page's refetch); the later session explicitly restores the earlier
     // ISO (the day's pick + the time) — the guard's per-session stand (the
@@ -272,7 +272,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     fireEvent.change(minutes2!, { target: { value: "30" } });
     fireEvent.click(document.querySelector("button[data-day='10/1/2026']")!);
     await closeByEnter();
-    expect(await value()).toBe("2026-10-01T06:30:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 1, 9, 30));
   });
   it("the mid-session peer's commit stands the conflict (the peer's value stands the draft's commit)", async () => {
     const { bridge, tableId, rowId, at, cell, value, segments, openPicker, closeByEnter } = await renderDateTime();

@@ -11,7 +11,7 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
-import { instantLabel } from "./instant-label";
+import { instantLabel, wireInstant } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -260,9 +260,9 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     fireEvent.change(minutes!, { target: { value: "30" } });
     fireEvent.click(document.querySelector("button[data-day='10/5/2026']")!);
     await closeByEnter();
-    expect(await value()).toBe("2026-10-05T06:30:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 5, 9, 30));
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
-    expect(cell().textContent).toContain(instantLabel("2026-10-05T06:30:00Z"));
+    expect(cell().textContent).toContain(instantLabel(wireInstant(2026, 10, 5, 9, 30)));
   });
   it("the Escape cancels the draft (the close stands no write over the wire)", async () => {
     const { value, segments, openPicker, cancelByEscape, cell } = await renderDateTime();

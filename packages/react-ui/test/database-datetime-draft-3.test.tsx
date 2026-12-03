@@ -11,7 +11,7 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
-import { instantLabel } from "./instant-label";
+import { instantLabel, wireInstant } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -270,8 +270,8 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     // close callback — the popover unmounts before its deferred dispatch):
     // the cell's teardown stand commits the draft.
     await closeByOutsidePress();
-    expect(await value()).toBe("2026-10-05T04:45:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 5, 7, 45));
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
-    expect(cell().textContent).toContain(instantLabel("2026-10-05T04:45:00Z"));
+    expect(cell().textContent).toContain(instantLabel(wireInstant(2026, 10, 5, 7, 45)));
   });
 });

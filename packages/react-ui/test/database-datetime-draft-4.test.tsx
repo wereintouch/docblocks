@@ -11,6 +11,7 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { wireInstant } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -265,7 +266,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     )!;
     fireEvent.pointerDown(otherCell, { button: 0 });
     await settleGrid();
-    expect(await value()).toBe("2026-10-06T06:00:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 6, 9, 0));
     expect(otherCell.getAttribute("data-selected")).toBe("true");
     expect(cell().getAttribute("data-editing")).toBeNull();
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
