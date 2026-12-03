@@ -20,6 +20,7 @@ import { numberDisplayAttrs, numberStepFor } from "../number-display";
 import { columnDisplayName } from "../system-columns";
 import { CellDisplay } from "./CellDisplay";
 import { CellEditInput } from "./CellEditInput";
+import { numberInputRulesOf } from "./number-input";
 
 interface NumberCellProps {
   column: BridgeColumn;
@@ -44,6 +45,7 @@ function NumberCell({ column, empty, editing, rawValue, textDraft, setTextDraft,
     <CellEditInput
       draft={textDraft ?? ""}
       kind="number"
+      rules={numberInputRulesOf(column)}
       min={column.allowNegative === false ? 0 : undefined}
       step={numberStepFor(column)}
       onDraftChange={setTextDraft}
