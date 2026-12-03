@@ -103,4 +103,44 @@ describe("the row-height preset over the grid", () => {
     fireEvent.click(large!);
     expect(onViewChange).toHaveBeenCalledWith({ rowHeight: "large" });
   });
+
+  it("the preset's switch re-derives the track without a remount", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId } = await seedTable(bridge);
+    const onViewChange = vi.fn();
+
+    render(<DatabaseTable bridge={bridge} tableId={tableId} onViewChange={onViewChange} />);
+    for (let i = 0; i < 4; i++) await settleGrid();
+    const table = () => document.querySelector("[data-slot='docblocks/database-table']");
+    const trigger = () => document.querySelector("[data-slot='docblocks/database-row-height']");
+    const option = (value: string) =>
+      document.querySelector(`[data-slot='docblocks/database-row-height-option'][data-value='${value}']`);
+    // Open the menu (jsdom stands the pointer press, not the click).
+    const openMenu = async (): Promise<void> => {
+      fireEvent.pointerDown(trigger()!);
+      await until(() => document.querySelectorAll("[data-slot='docblocks/database-row-height-option']").length === 3, "the row-height menu");
+    };
+
+    expect(table()!.style.gridAutoRows).toBe("var(--docblocks-database-row-height)");
+
+    // Switch to medium without a remount: the effect re-derives the track
+    // from the measured line-box fallback.
+    await openMenu();
+    fireEvent.click(option("medium")!);
+    for (let i = 0; i < 4; i++) await settleGrid();
+    expect(table()!.style.gridAutoRows).toBe("59px");
+    expect(onViewChange).toHaveBeenCalledWith({ rowHeight: "medium" });
+
+    // Switch to large: the taller measured track.
+    await openMenu();
+    fireEvent.click(option("large")!);
+    for (let i = 0; i < 4; i++) await settleGrid();
+    expect(table()!.style.gridAutoRows).toBe("110px");
+
+    // Back to normal: the token stand is restored.
+    await openMenu();
+    fireEvent.click(option("normal")!);
+    for (let i = 0; i < 4; i++) await settleGrid();
+    expect(table()!.style.gridAutoRows).toBe("var(--docblocks-database-row-height)");
+  });
 });
