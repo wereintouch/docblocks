@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { conditionMatches, parseCellValue } from "../src/database/bridge/filter";
 import { formatCellDateTime, parseCellDateTime } from "../src/database/grid/cell-datetime";
+import { wireInstant } from "./instant-label";
 
 // @vitest-environment node
 // The datetime wire contract: the commit stands the UTC's instant over the
@@ -19,8 +20,8 @@ describe("formatCellDateTime — the commit's wire instant", () => {
   it("stands the entered local calendar's instant (the w.r.t.'s stand)", () => {
     // The entered 18:30 local (the UTC+03:00 stand) stands the 15:30's
     // instant — the display re-reads it as 18:30 local (the w.r.t.).
-    expect(formatCellDateTime(local(2026, 3, 15, 18, 30))).toBe("2026-03-15T15:30:00Z");
-    expect(formatCellDateTime(local(2026, 3, 15, 18, 30, 45))).toBe("2026-03-15T15:30:45Z");
+    expect(formatCellDateTime(local(2026, 3, 15, 18, 30))).toBe(wireInstant(2026, 3, 15, 18, 30));
+    expect(formatCellDateTime(local(2026, 3, 15, 18, 30, 45))).toBe(wireInstant(2026, 3, 15, 18, 30, 45));
     // The midnight zero's stand stands the date only (the no-time's
     // unambiguity's stand).
     expect(formatCellDateTime(local(2026, 3, 15))).toBe("2026-03-15");
@@ -80,8 +81,14 @@ describe("parseCellValue — the datetime's ISO validation", () => {
 
   it("normalizes the offsetless's wall-clock to the instant form (the local calendar's instant)", () => {
     // The 10:30's local (the UTC+03:00's stand) stands the 07:30's instant.
-    expect(parseCellValue("datetime", "2024-05-17T10:30")).toEqual({ ok: true, value: "2024-05-17T07:30:00Z" });
-    expect(parseCellValue("datetime", "2024-05-17T10:30:15")).toEqual({ ok: true, value: "2024-05-17T07:30:15Z" });
+    expect(parseCellValue("datetime", "2024-05-17T10:30")).toEqual({
+      ok: true,
+      value: wireInstant(2024, 5, 17, 10, 30),
+    });
+    expect(parseCellValue("datetime", "2024-05-17T10:30:15")).toEqual({
+      ok: true,
+      value: wireInstant(2024, 5, 17, 10, 30, 15),
+    });
   });
 
   it("normalizes a wire instant to the canonical instant form (the instant's own stand)", () => {
@@ -109,13 +116,13 @@ describe("conditionMatches — the datetime's 'is' stand over the instants", () 
   it("the same instant over the different forms stands the match", () => {
     // The legacy's offsetless stand and the wire's instant (the same
     // instant).
-    expect(conditionMatches("is", "2026-10-05T14:30", "2026-10-05T11:30:00Z")).toBe(true);
+    expect(conditionMatches("is", "2026-10-05T14:30", wireInstant(2026, 10, 5, 14, 30))).toBe(true);
     expect(conditionMatches("is", "2026-10-05T14:30:00+03:00", "2026-10-05T11:30:00Z")).toBe(true);
-    expect(conditionMatches("is not", "2026-10-05T14:30", "2026-10-05T11:30:00Z")).toBe(false);
+    expect(conditionMatches("is not", "2026-10-05T14:30", wireInstant(2026, 10, 5, 14, 30))).toBe(false);
   });
 
   it("the different instants stand no match", () => {
-    expect(conditionMatches("is", "2026-10-05T14:30", "2026-10-05T11:31:00Z")).toBe(false);
+    expect(conditionMatches("is", "2026-10-05T14:30", wireInstant(2026, 10, 5, 14, 31))).toBe(false);
   });
 
   it("the non-date's stand keeps the string's compare", () => {

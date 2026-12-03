@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { columnAnnotation, conditionMatches, isDatabaseBridge, parseCellValue } from "../src/database/bridge";
+import { wireInstant } from "./instant-label";
 
 process.env.TZ = "UTC+03:00"; // the datetime's normalize stands the tz-independent stand
 
@@ -152,7 +153,10 @@ describe("parseCellValue — the input validation", () => {
   it("validates the date and the datetime", () => {
     expect(parseCellValue("date", "2024-05-17")).toEqual({ ok: true, value: "2024-05-17" });
     expect(parseCellValue("date", "not-a-date").ok).toBe(false);
-    expect(parseCellValue("datetime", "2024-05-17T10:30")).toEqual({ ok: true, value: "2024-05-17T07:30:00Z" });
+    expect(parseCellValue("datetime", "2024-05-17T10:30")).toEqual({
+      ok: true,
+      value: wireInstant(2024, 5, 17, 10, 30),
+    });
     expect(parseCellValue("datetime", "garbage").ok).toBe(false);
   });
 

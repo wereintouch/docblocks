@@ -10,6 +10,7 @@ import type { BridgeColumn } from "../src/database/bridge";
 import { FilterBuilder } from "../src/database/filter-builder";
 import { refEntryKey } from "../src/database/grid/use-ref-tables";
 import type { RefTableDataMap } from "../src/database/grid/use-ref-tables";
+import { wireInstant } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -243,6 +244,6 @@ describe("the filter builder — the date's and datetime's value's pickers (the 
     const [, minutes] = [...document.querySelectorAll<HTMLInputElement>("[data-slot='time-segments'] input")];
     fireEvent.change(minutes!, { target: { value: "30" } });
     fireEvent.keyDown(document.querySelector("[data-slot='popover-content']")!, { key: "Enter", bubbles: true });
-    expect(payloads.at(-1)?.conditions[0]?.value).toBe("2026-10-04T21:30:00Z");
+    expect(payloads.at(-1)?.conditions[0]?.value).toBe(wireInstant(2026, 10, 5, 0, 30));
   });
 });

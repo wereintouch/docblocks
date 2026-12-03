@@ -11,6 +11,7 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { wireInstant } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -265,7 +266,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     fireEvent.change(hours2!, { target: { value: "10" } });
     fireEvent.change(minutes2!, { target: { value: "15" } });
     await closeByEnter();
-    expect(await value()).toBe("2026-10-01T07:15:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 1, 10, 15));
   });
   it("the Enter over the day's button stands the day's select (the popover stays open)", async () => {
     const { value, openPicker } = await renderDateTime();
@@ -281,7 +282,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     fireEvent.click(day);
     fireEvent.keyDown(document.querySelector("[data-slot='popover-content']")!, { key: "Enter", bubbles: true });
     await settleGrid();
-    expect(await value()).toBe("2026-10-05T15:00:00Z");
+    expect(await value()).toBe(wireInstant(2026, 10, 5, 18, 0));
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
   });
 });
