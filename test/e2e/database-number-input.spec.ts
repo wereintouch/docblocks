@@ -179,8 +179,7 @@ test("the decimal cell: the fraction past the cap cuts, and a valid decimal comm
     await a.keyboard.press("Enter");
     await expect.poll(async () => cellValue(a, tableId, amount), SETTLE).toBe(1.23);
 
-    // The plain decimal stands the input's own step (the second dot never
-    // enters, the value commits as typed).
+    // A plain decimal commits as typed (the second dot never enters).
     await cell.dblclick();
     const next = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(next).toHaveValue("1.23", SETTLE);

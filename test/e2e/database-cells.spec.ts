@@ -1,7 +1,7 @@
 // The cell's value types' stand: the enum's chip over the EnumPicker
-// (the number's spin-button's suppression), and the date's DatePicker
-// (the pick's commit over the pane's bridge, the grid's scroller's thin
-// scrollbar).
+// (the number's edit input over the decimal keypad), and the date's
+// DatePicker (the pick's commit over the pane's bridge, the grid's
+// scroller's thin scrollbar).
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, editorContext, openPane } from "./helpers";
