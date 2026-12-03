@@ -37,7 +37,7 @@ const external = (attrs: Record<string, unknown>): Record<string, unknown> => ({
 });
 
 describe("the view attrs (the external-form view state)", () => {
-  it("the registry declares the view attrs (filter / sort / columnOrder / hiddenColumns / columnWidths / views / viewType / name)", () => {
+  it("the registry declares the view attrs (filter / sort / columnOrder / hiddenColumns / columnWidths / frozenColumns / rowHeight / views / viewType / name)", () => {
     const attrs = BLOCK_REGISTRY.database.attrs ?? {};
     expect(Object.keys(attrs).sort()).toEqual(
       [
@@ -45,11 +45,13 @@ describe("the view attrs (the external-form view state)", () => {
         "columnWidths",
         "columns",
         "filter",
+        "frozenColumns",
         "headerHeight",
         "height",
         "hiddenColumns",
         "indent",
         "name",
+        "rowHeight",
         "sort",
         "tableId",
         "views",
@@ -63,6 +65,8 @@ describe("the view attrs (the external-form view state)", () => {
     expect(attrs.viewType).toEqual({ kind: "enum", values: ["table", "kanban", "calendar"] });
     expect(attrs.columnOrder).toEqual({ kind: "array", items: { kind: "string", nonEmpty: true } });
     expect(attrs.hiddenColumns).toEqual({ kind: "array", items: { kind: "string", nonEmpty: true } });
+    expect(attrs.frozenColumns).toEqual({ kind: "array", items: { kind: "string", nonEmpty: true } });
+    expect(attrs.rowHeight).toEqual({ kind: "enum", values: ["normal", "medium", "large"] });
     // The per-visible-column widths: px with the 50 floor (like the table's).
     expect(attrs.columnWidths).toEqual({ kind: "array", items: { kind: "number", min: 50 } });
     // The header row's height: px, the positivity only (the auto height is

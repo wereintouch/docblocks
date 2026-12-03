@@ -58,6 +58,12 @@ const DATABASE_BLOCK_SPEC: BlockSpec = {
     // is a rendering stand, not a data bound: the data level checks the
     // positivity only.
     height: { kind: "number", positive: true },
+    // The data-row height preset (absent = "normal"). The enum's lenient
+    // read tolerates a future preset; the render's resolver falls back to
+    // the normal preset over it.
+    rowHeight: { kind: "enum", values: ["normal", "medium", "large"] },
+    // The frozen column ids (the sticky left group's pin order).
+    frozenColumns: { kind: "array", items: { kind: "string", nonEmpty: true } },
     views: { kind: "array" },
     viewType: { kind: "enum", values: ["table", "kanban", "calendar"] },
   },
