@@ -1,10 +1,12 @@
-// The datetime cell's wire forms' stand: the canonical `YYYY-MM-DD[THH:mm
-// [:ss]]` shapes and the backend's wire instants (the ISO 8601 `Z` /
-// `±HH:MM` offset — the engine's `Date`'s parse, the local-calendar's
-// label) stand the display over the pane's bridge; the invalid's text
-// stands the empty's cell. The paste's validation admits only the ISO's
-// shapes (the locale's form's stand is skipped, the ISO's instant's
-// normalize over the write).
+// The datetime cell's wire forms' stand: the commit's wire instant (the
+// UTC's `YYYY-MM-DDTHH:mm:ssZ` over the entered local calendar — the
+// browser's tz is the only context the wire carries) and the backend's
+// wire instants (the ISO 8601 `Z` / `±HH:MM` offset — the engine's
+// `Date`'s parse, the local-calendar's label) stand the display over the
+// pane's bridge; the legacy's offsetless stand keeps the local calendar's
+// label; the invalid's text stands the empty's cell. The paste's
+// validation admits only the ISO's shapes (the locale's form's stand is
+// skipped, the ISO's instant's normalize over the write).
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, editorContext, openPane } from "./helpers";
@@ -22,14 +24,10 @@ function localLabelOf(raw: string): string {
 }
 
 /** The wire instant's committed's canonical form (the paste's normalize's
- * mirror over the engine's `Date`'s parse). */
-function localCanonicalOf(raw: string): string {
-  const d = new Date(raw);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const base = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  if (d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0) return base;
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return d.getSeconds() !== 0 ? `${base}T${time}:${pad(d.getSeconds())}` : `${base}T${time}`;
+ * mirror over the engine's `Date`'s parse — the UTC's instant form, the
+ * fractional's seconds' truncation). */
+function utcInstantOf(raw: string): string {
+  return `${new Date(raw).toISOString().slice(0, 19)}Z`;
 }
 
 /** The bridge's row's cell's value (the wire's read). */
@@ -117,7 +115,7 @@ test("the wire's instants' stand (the `Z` / the offset's / the fractional's pars
     expect(await wireValue(a, tableId, atColId, 0)).toBe("2026-03-10");
 
     // The paste's validation: the locale's form is skipped (the no-write's
-    // stand), the ISO's instant normalizes to the canonical's local form
+    // stand), the ISO's instant normalizes to the canonical's instant form
     // over the write (the shape gate's parity over the filter's).
     const target = cell(0);
     await target.click();
@@ -127,7 +125,7 @@ test("the wire's instants' stand (the `Z` / the offset's / the fractional's pars
     await pastePlainText(target, "2026-04-01T14:30:00Z");
     await expect
       .poll(async () => await wireValue(a, tableId, atColId, 0), SETTLE)
-      .toBe(localCanonicalOf("2026-04-01T14:30:00Z"));
+      .toBe(utcInstantOf("2026-04-01T14:30:00Z"));
     await expect(target).toHaveText(localLabelOf("2026-04-01T14:30:00Z"), SETTLE);
   } finally {
     await context.close();

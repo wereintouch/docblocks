@@ -5,8 +5,6 @@
  * against a cell value over the operators the annotation declares (an unknown
  * operator never matches).
  */
-import { format } from "date-fns";
-
 import type { BridgeValueInput, CellValueParse } from "./models";
 
 /**
@@ -60,19 +58,17 @@ function isValidDateTime(raw: string): boolean {
   );
 }
 
-/** The canonical datetime value the engine commits (`YYYY-MM-DD[THH:mm[:ss]]`,
- *  the seconds dropped when zero, the time dropped at the midnight zero). A
- *  wire instant (an offset / the fractional seconds) normalizes to this local
- *  calendar form before the write. */
+/** The canonical datetime value the engine commits: the UTC's instant
+ *  (`YYYY-MM-DDTHH:mm:ssZ`) over the entered local calendar (the browser's
+ *  timezone is the only tz context the wire carries — the backend's tz-less
+ *  read of a wall-clock stand the shifted instant), the date-only stand
+ *  over the midnight zero. A wire instant (an offset / the fractional
+ *  seconds) normalizes to the same instant form over its own instant. */
 function normalizeDateTime(raw: string): string {
-  if (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(raw)) return raw;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw; // the date-only's stand
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
-  const base = format(date, "yyyy-MM-dd");
-  const hasTime = date.getHours() !== 0 || date.getMinutes() !== 0 || date.getSeconds() !== 0;
-  if (!hasTime) return base;
-  const time = format(date, "HH:mm");
-  return date.getSeconds() !== 0 ? `${base}T${time}:${format(date, "ss")}` : `${base}T${time}`;
+  return `${date.toISOString().slice(0, 19)}Z`;
 }
 
 /** The timestamp of a date / datetime cell value (the `before` / `after`
@@ -151,9 +147,21 @@ function conditionMatches(op: string, value: unknown, expected: unknown): boolea
   }
 }
 
+/** The date / datetime's shape stand (the instant's compare's gate — the
+ *  text / the number's stands the string / the number's compare). */
+const DATE_LIKE_SHAPE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2}(:\d{2})?)?)?$/;
+
 function equalsLoose(a: unknown, b: unknown): boolean {
   if (typeof a === "boolean" || typeof b === "boolean") return a === b;
   if (typeof a === "number" || typeof b === "number") return numberOr(a) === numberOr(b);
+  // The date / datetime's stand: the same instant over the different
+  // forms (the legacy's offsetless stand and the wire's instant) stands
+  // the match over the instants, not the raw strings.
+  if (typeof a === "string" && typeof b === "string" && DATE_LIKE_SHAPE.test(a) && DATE_LIKE_SHAPE.test(b)) {
+    const instantA = timestampOf(a);
+    const instantB = timestampOf(b);
+    if (instantA !== null && instantB !== null) return instantA === instantB;
+  }
   return stringOf(a) === stringOf(b);
 }
 

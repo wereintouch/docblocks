@@ -132,10 +132,18 @@ test("the datetime cell stands the calendar + the time box (the time/date order,
     await expect(picker).toBeHidden(SETTLE);
 
     // The commit stands the ISO string in the pane's bridge (the doc stands
-    // — the row is the consumer's data).
+    // — the row is the consumer's data). The wire's stand is the UTC's
+    // instant over the entered local calendar (the browser's tz is the only
+    // context the wire carries) — the instant's expected stand over the
+    // page's own timezone.
+    const wireInstant = (month: number, day: number, hours: number, minutes: number) =>
+      a.evaluate(
+        ({ m, d, h, min }) => `${new Date(2026, m - 1, d, h, min).toISOString().slice(0, 19)}Z`,
+        { m: month, d: day, h: hours, min: minutes }
+      );
     const row = await readAt();
     const isoMonth = String(monthsIndexOf(monthName) + 1).padStart(2, "0");
-    expect(row).toBe(`2026-${isoMonth}-15T18:30`);
+    expect(row).toBe(await wireInstant(Number(isoMonth), 15, 18, 30));
     // The trigger stands the zero-padded compact label (the dd.MM.yyyy shape;
     // the dots are escaped — the label's format is the fixed dd.MM.yyyy).
     const label = new RegExp(`15\\.${isoMonth}\\.2026 18:30`);
@@ -158,7 +166,8 @@ test("the datetime cell stands the calendar + the time box (the time/date order,
     await a.mouse.click(10, gridBox!.y + 40);
     await expect(picker).toBeHidden(SETTLE);
     const rowAfterReverse = await readAt();
-    expect(rowAfterReverse).toBe(`2026-${isoMonth}-20T07:45`);
+    const reverseInstant = await wireInstant(Number(isoMonth), 20, 7, 45);
+    expect(rowAfterReverse).toBe(reverseInstant);
     const reverseLabel = new RegExp(`20\\.${isoMonth}\\.2026 07:45`);
     await expect(cellA).toHaveText(reverseLabel, SETTLE);
 
@@ -172,7 +181,7 @@ test("the datetime cell stands the calendar + the time box (the time/date order,
     await a.keyboard.press("Escape");
     await expect(picker).toBeHidden(SETTLE);
     const rowAfterCancel = await readAt();
-    expect(rowAfterCancel).toBe(`2026-${isoMonth}-20T07:45`);
+    expect(rowAfterCancel).toBe(reverseInstant);
   } finally {
     await context.close();
   }

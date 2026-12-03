@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { columnAnnotation, conditionMatches, isDatabaseBridge, parseCellValue } from "../src/database/bridge";
 
+process.env.TZ = "UTC+03:00"; // the datetime's normalize stands the tz-independent stand
+
 describe("the bridge contract's shape guard", () => {
   it("isDatabaseBridge stands the full-surface shape (the missing method / the non-object reject)", () => {
     expect(isDatabaseBridge({ listTables: async () => [] })).toBe(false);
@@ -150,7 +152,7 @@ describe("parseCellValue — the input validation", () => {
   it("validates the date and the datetime", () => {
     expect(parseCellValue("date", "2024-05-17")).toEqual({ ok: true, value: "2024-05-17" });
     expect(parseCellValue("date", "not-a-date").ok).toBe(false);
-    expect(parseCellValue("datetime", "2024-05-17T10:30")).toEqual({ ok: true, value: "2024-05-17T10:30" });
+    expect(parseCellValue("datetime", "2024-05-17T10:30")).toEqual({ ok: true, value: "2024-05-17T07:30:00Z" });
     expect(parseCellValue("datetime", "garbage").ok).toBe(false);
   });
 

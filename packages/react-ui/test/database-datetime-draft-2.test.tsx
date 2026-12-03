@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// the commit's wire instant stands the tz-independent stand
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,9 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+
+// @vitest-environment jsdom
+process.env.TZ = "UTC+03:00";
 
 // the datetime cell's draft contract spec — part 2 of 7.
 
@@ -259,7 +262,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     // re-read from the value on the day's click).
     fireEvent.change(hours!, { target: { value: "14" } });
     await closeByEnter();
-    expect(await value()).toBe("2026-10-05T14:30");
+    expect(await value()).toBe("2026-10-05T11:30:00Z");
   });
   it("the same-day re-pick resets no draft date (the typed time commits over the date)", async () => {
     const { value, segments, openPicker, closeByEnter } = await renderDateTime();
@@ -271,6 +274,6 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     // day-picker's toggle (the undefined stand) — the draft date stands.
     fireEvent.click(document.querySelector("button[data-day='10/1/2026']")!);
     await closeByEnter();
-    expect(await value()).toBe("2026-10-01T07:45");
+    expect(await value()).toBe("2026-10-01T04:45:00Z");
   });
 });
