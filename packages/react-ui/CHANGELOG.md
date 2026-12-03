@@ -1,5 +1,64 @@
 # docblocks-react-ui
 
+## 0.35.0
+
+### Minor Changes
+
+- 10163de: The `in` / `not in` filter over enum and row-link columns uses the ref
+  picker instead of the comma-separated raw-id input: the trigger stands the
+  selected labels (a skeleton while the reference data loads), the popover the
+  shared option list's checkboxes, and the wire value stays the id array. The
+  plain types keep the comma list. The operators are reachable over the
+  consumer's `operators` override (the package's default ref catalog keeps
+  `is` / `is not` / the emptiness checks).
+- 19e87e0: The frozen columns' interactions: the header menu gains the pin / unpin
+  item (the same write as the columns popover, the system roles included),
+  the frozen group keeps its sticky seat while a column is dragged (the
+  parting preview rides over the sticky position instead of replacing it),
+  and pinning or hiding a column drops the columns popover's stale drag
+  draft, so a column never stands in both the frozen and the unfrozen list.
+- e300436: The system columns (`Column.system` `id` / `created` / `updated`) order,
+  move, hide, and delete as the table's state instead of standing pinned
+  last. The stored `columnOrder`, the frozen list, and the columns popover
+  keep the role's seat; the header menu's delete stands the consumer's hide
+  (the role leaves the wire schema), and the add-column menu lists the roles
+  the schema does not carry (the pick shows the role at once through
+  `createColumn` carrying `system`). The rename, the options' edit, and the
+  cell edits stay denied.
+
+### Patch Changes
+
+- aac1f68: The date and the date-and-time cells render over the UI locale (`medium`
+  date, `short` time — the system columns' formatter) instead of the fixed
+  `dd.MM.yyyy` / `HH:mm[:ss]` mask. A value whose time is the midnight zero
+  keeps the date-only stand; the committed wire value and the paste gates are
+  unchanged.
+- 1296b18: The frozen group's separator shadow stands one strip along the frozen
+  edge over the grid's full height instead of a per-cell shadow (the seams
+  between the cells' shadows are gone), and the gate is the horizontal
+  scroll position: the leftmost position casts no shadow even when the
+  content overflows, while the first scrolled pixel does.
+- 0a0cdaa: Enum and row-link cells stand a skeleton while the referenced table's
+  data loads, instead of briefly showing the raw row id and then swapping to
+  the label (the chip's color flashed the same way). The filter's value
+  trigger and the pickers' lists stand the same skeleton. A loaded table
+  that lacks the referenced row id (a deleted option or linked row, a
+  failed reference load) keeps the lenient raw-id display.
+- 34da345: The structured same-table clipboard payload carries the system columns'
+  raw wire values instead of null: the created / updated cells stand their
+  wire instants (a pasted system time resolves into a date-and-time cell, which
+  previously was cleared) and the id cell stands the row id. The display text
+  stays the localized cell display; the paste still never writes a system
+  column.
+- 2b19e4f: The datetime's cell / filter values commit as the UTC's instant (the
+  entered local calendar converted over the browser's timezone) instead of
+  the offsetless local wall-clock: the backend's tz-less read of a wall-clock
+  stood the shifted instant (the entered 11:00 stored and displayed as 14:00
+  over a UTC-backed store). The read path keeps the wire instants' instant
+  stand (the local-calendar display) and the legacy's offsetless stand; the
+  filter's `is` / `is not` compare the datetime's values over their instants
+  (the same instant over the different forms stands the match).
+
 ## 0.34.0
 
 ### Minor Changes
