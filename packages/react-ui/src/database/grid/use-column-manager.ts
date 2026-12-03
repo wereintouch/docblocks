@@ -124,12 +124,15 @@ function useColumnManager({
   };
 
   // The release's commit (the pointer's true's release position's stand):
-  // the rows' midpoints' hit test over the current display's order.
+  // the rows' midpoints' hit test over the current display's order. The
+  // no-op's check stands over the committed order (the draft stands the
+  // preview's reorder's stand — a draft that equals the release's target
+  // stands the no-op's stand over the write's, the drag's commit's loss).
   const commitAtPointer = (
     columnId: string,
     clientY: number,
     groupRef: { current: HTMLDivElement | null },
-    order: string[],
+    committedOrder: string[],
     frozen: boolean
   ): void => {
     const group = groupRef.current;
@@ -151,10 +154,12 @@ function useColumnManager({
       const rect = row.getBoundingClientRect();
       if (clientY > rect.top + rect.height / 2) insertAt += 1;
     }
-    const userCount = order.filter((id) => columns.find((column) => column.id === id)?.system === undefined).length;
+    const userCount = committedOrder.filter(
+      (id) => columns.find((column) => column.id === id)?.system === undefined
+    ).length;
     const bounded = frozen ? insertAt : Math.max(0, Math.min(insertAt, userCount - 1));
     const newOrder = [...others.slice(0, bounded), columnId, ...others.slice(bounded)];
-    if (newOrder.every((id, index) => order[index] === id)) {
+    if (newOrder.every((id, index) => committedOrder[index] === id)) {
       if (frozen) setDraftFrozen(null);
       else setDraftUnfrozen(null);
       return;
@@ -169,7 +174,7 @@ function useColumnManager({
       setDraftFrozen(null);
       return;
     }
-    commitAtPointer(columnId, pointerY, frozenRef, frozenOrder, true);
+    commitAtPointer(columnId, pointerY, frozenRef, frozenIds, true);
   };
   const onDragEndUnfrozen = (columnId: string, event: PointerEvent | MouseEvent | TouchEvent) => {
     const pointerY = pointerYOf(event);
@@ -177,7 +182,7 @@ function useColumnManager({
       setDraftUnfrozen(null);
       return;
     }
-    commitAtPointer(columnId, pointerY, unfrozenRef, unfrozenDraft, false);
+    commitAtPointer(columnId, pointerY, unfrozenRef, unfrozenOrder, false);
   };
 
   const onMoveFrozen = (columnId: string, delta: number) => {
