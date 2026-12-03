@@ -132,6 +132,21 @@ describe("the page-frame's fullscreen entry", () => {
     expect(document.querySelector('[data-slot="docblocks/frame-page-fullscreen"]')).toBeNull();
   });
 
+  it("stands the button in the published's mode (the snapshot's read-only stand)", () => {
+    const doc = createDoc({ id: "frame-pub-doc", createdAt: CREATED_AT });
+    const surface = doc.insertBlock("surface");
+    const frame = doc.insertBlock("frame", { title: "alpha" }, { parent: surface });
+    doc.setGeometry(frame, { x: 100, y: 50, w: 300, h: 200 });
+    const pageFrame = doc.insertBlock("frame", { frameId: frame });
+    render(
+      <EditorProvider doc={doc} mode="published" publishedDoc={doc}>
+        <Editor />
+      </EditorProvider>
+    );
+    expect(document.querySelector(`[data-block-id="${pageFrame}"]`)).not.toBeNull();
+    expect(maximizeOf("docblocks/frame-page-maximize")).not.toBeNull();
+  });
+
   it("stands the button in the view's mode", () => {
     const doc = createDoc({ id: "frame-view-doc", createdAt: CREATED_AT });
     const surface = doc.insertBlock("surface");
