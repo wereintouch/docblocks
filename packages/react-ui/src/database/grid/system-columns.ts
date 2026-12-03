@@ -9,24 +9,10 @@
  */
 import type { BridgeColumn, ColumnSystem } from "../bridge";
 import type { DatabaseTableRow } from "../use-database-table/models";
+import { instantFormatter } from "./instant-format";
 
 /** The `database` namespace's translator (the display labels' source). */
 type ColumnLabelTranslator = (key: string) => string;
-
-/** The instant formatters per locale (the module's cache — a grid renders
- *  one formatter's instance per locale, not one per cell). */
-const INSTANT_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
-
-/** The instant's formatter (the UI locale's medium date + the short time
- *  over the browser's time zone — the consumer's zone needs no wiring). */
-function instantFormatter(locale: string): Intl.DateTimeFormat {
-  let formatter = INSTANT_FORMATTERS.get(locale);
-  if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
-    INSTANT_FORMATTERS.set(locale, formatter);
-  }
-  return formatter;
-}
 
 /** The system column's stand (the read-only write gate). */
 function isSystemColumn(column: BridgeColumn): boolean {
@@ -101,7 +87,6 @@ export {
   absentSystemRoles,
   cellValueOf,
   columnDisplayName,
-  instantFormatter,
   isSystemColumn,
   systemCellText,
   systemColumnSpec,

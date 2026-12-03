@@ -11,6 +11,7 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { instantLabel } from "./instant-label";
 
 // @vitest-environment jsdom
 process.env.TZ = "UTC+03:00";
@@ -271,6 +272,6 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     await closeByOutsidePress();
     expect(await value()).toBe("2026-10-05T04:45:00Z");
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
-    expect(cell().textContent).toContain("05.10.2026 07:45");
+    expect(cell().textContent).toContain(instantLabel("2026-10-05T04:45:00Z"));
   });
 });

@@ -207,9 +207,10 @@ test("the date cell stands the DatePicker (the pick commits over the pane's brid
     // ("<weekday>, <month> 15th, <year>") — match on the month + day.
     await calendar.getByRole("button", { name: new RegExp(`${monthName} 15`) }).click();
     await expect(calendar).toBeHidden(SETTLE);
-    // The cell stands the compact label (the dd.MM.yyyy shape; the dots are
-    // escaped).
-    const label = new RegExp(`15\\.${isoMonth}\\.2026`);
+    // The cell stands the UI locale's medium date over the picked day.
+    const label = new Intl.DateTimeFormat("en", { dateStyle: "medium" })
+      .format(new Date(Number(expected.slice(0, 4)), Number(isoMonth) - 1, 15))
+      .replace(/\s+/g, " ");
     await expect(dateCellA).toHaveText(label, SETTLE);
 
     // The commit stands over the pane's bridge (the row's data is the

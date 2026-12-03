@@ -12,15 +12,22 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { SETTLE, editorContext, openPane } from "./helpers";
 
 /** The wire instant's local-calendar's label (the engine's `Date`'s
- * parse's mirror: the dd.MM.yyyy's base, the HH:mm over the non-midnight's
- * stand, the :ss over the non-zero's seconds). */
+ * parse's mirror: the UI locale's medium date + the short time; the
+ * midnight zero stands the date only). The whitespace normalizes over
+ * Playwright's text's stand. */
 function localLabelOf(raw: string): string {
-  const d = new Date(raw);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const base = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
-  if (d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0) return base;
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return d.getSeconds() !== 0 ? `${base} ${time}:${pad(d.getSeconds())}` : `${base} ${time}`;
+  // The date-only's stand is the local calendar day (the date-fns parse's
+  // stand), not the UTC's midnight's instant.
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const d = dateOnly
+    ? new Date(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)) - 1, Number(raw.slice(8, 10)))
+    : new Date(raw);
+  const hasTime = !dateOnly && (d.getHours() !== 0 || d.getMinutes() !== 0 || d.getSeconds() !== 0);
+  const label = new Intl.DateTimeFormat(
+    "en",
+    hasTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }
+  ).format(d);
+  return label.replace(/\s+/g, " ");
 }
 
 /** The wire instant's committed's canonical form (the paste's normalize's
@@ -93,12 +100,13 @@ test("the wire's instants' stand (the `Z` / the offset's / the fractional's pars
     const cell = (index: number) =>
       a.locator(`[data-slot='docblocks/database-cell'][data-column-id='${atColId}'][data-row='${index}']`);
 
-    // The canonical's shapes stand the fixed's label (the midnight's zero's
-    // stand is the date only; the seconds stand over the non-zero's).
+    // The canonical's shapes stand the local label (the midnight's zero's
+    // stand is the date only; the seconds stand over the non-zero's —
+    // the short time carries no seconds).
     await expect(cell(0)).toBeVisible(SETTLE);
-    await expect(cell(0)).toHaveText("10.03.2026", SETTLE);
-    await expect(cell(1)).toHaveText("10.03.2026 18:00");
-    await expect(cell(2)).toHaveText("10.03.2026 18:00:05");
+    await expect(cell(0)).toHaveText(localLabelOf("2026-03-10"), SETTLE);
+    await expect(cell(1)).toHaveText(localLabelOf("2026-03-10T18:00"));
+    await expect(cell(2)).toHaveText(localLabelOf("2026-03-10T18:00:05"));
 
     // The wire's instants stand the local-calendar's label (the offset's
     // apply over the instant — the engine's `Date`'s parse's stand): the

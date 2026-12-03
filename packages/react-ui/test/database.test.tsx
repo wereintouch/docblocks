@@ -13,6 +13,7 @@ import type { BlockRendererMap } from "../src/blocks/renderers";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { instantLabel } from "./instant-label";
 
 // The radix Select drives the cell's pick through the pointer-capture API
 // (setPointerCapture / hasPointerCapture), which jsdom does not implement.
@@ -220,7 +221,7 @@ describe("built-in renderer: database (the placeholder card)", () => {
     expect(cell!.tagName).toBe("DIV");
     expect(cell!.querySelector("input")).toBeNull();
     expect(cell!.getAttribute("data-empty")).toBeNull();
-    expect(cell!.textContent).toContain("17.05.2024 10:30");
+    expect(cell!.textContent).toContain(instantLabel("2024-05-17T10:30"));
   });
   it("a valid number edit commits to the bridge and a cleared cell commits null", async () => {
     const bridge = createMemoryDatabaseBridge();

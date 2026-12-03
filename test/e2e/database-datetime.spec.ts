@@ -66,6 +66,24 @@ function monthsIndexOf(name: string): number {
   ].indexOf(name);
 }
 
+/** The wire instant's local label (the UI locale's medium date + the short
+ *  time; the midnight zero stands the date only). The whitespace normalizes
+ *  over Playwright's text's stand. */
+function localLabelOf(raw: string): string {
+  // The date-only's stand is the local calendar day (the date-fns parse's
+  // stand), not the UTC's midnight's instant.
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const d = dateOnly
+    ? new Date(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)) - 1, Number(raw.slice(8, 10)))
+    : new Date(raw);
+  const hasTime = !dateOnly && (d.getHours() !== 0 || d.getMinutes() !== 0 || d.getSeconds() !== 0);
+  const label = new Intl.DateTimeFormat(
+    "en",
+    hasTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }
+  ).format(d);
+  return label.replace(/\s+/g, " ");
+}
+
 test("the datetime cell stands the calendar + the time box (the time/date order, the Enter commit, the Escape's cancel; the commit over the pane's bridge)", async ({
   browser,
 }) => {
@@ -112,7 +130,7 @@ test("the datetime cell stands the calendar + the time box (the time/date order,
     // the picker opens on the double press over the cell itself.
     expect(await cellA.evaluate((el) => el.tagName)).toBe("DIV");
     expect(await cellA.locator("input").count()).toBe(0);
-    await expect(cellA).toHaveText("10.03.2026 18:00", SETTLE);
+    await expect(cellA).toHaveText(localLabelOf("2026-03-10T18:00"), SETTLE);
 
     // The pick over the real mouse: the calendar + the time box stand in the
     // portaled content; the day click + the minutes stand the draft; the
@@ -137,17 +155,17 @@ test("the datetime cell stands the calendar + the time box (the time/date order,
     // context the wire carries) — the instant's expected stand over the
     // page's own timezone.
     const wireInstant = (month: number, day: number, hours: number, minutes: number) =>
-      a.evaluate(
-        ({ m, d, h, min }) => `${new Date(2026, m - 1, d, h, min).toISOString().slice(0, 19)}Z`,
-        { m: month, d: day, h: hours, min: minutes }
-      );
+      a.evaluate(({ m, d, h, min }) => `${new Date(2026, m - 1, d, h, min).toISOString().slice(0, 19)}Z`, {
+        m: month,
+        d: day,
+        h: hours,
+        min: minutes,
+      });
     const row = await readAt();
     const isoMonth = String(monthsIndexOf(monthName) + 1).padStart(2, "0");
     expect(row).toBe(await wireInstant(Number(isoMonth), 15, 18, 30));
-    // The trigger stands the zero-padded compact label (the dd.MM.yyyy shape;
-    // the dots are escaped — the label's format is the fixed dd.MM.yyyy).
-    const label = new RegExp(`15\\.${isoMonth}\\.2026 18:30`);
-    await expect(cellA).toHaveText(label, SETTLE);
+    // The cell stands the UI locale's label over the committed instant.
+    await expect(cellA).toHaveText(localLabelOf(await wireInstant(Number(isoMonth), 15, 18, 30)), SETTLE);
 
     // The reverse order (the flow): the time stands first, the day's
     // pick after, the real outside press closes — the deferred commit stands
@@ -168,8 +186,7 @@ test("the datetime cell stands the calendar + the time box (the time/date order,
     const rowAfterReverse = await readAt();
     const reverseInstant = await wireInstant(Number(isoMonth), 20, 7, 45);
     expect(rowAfterReverse).toBe(reverseInstant);
-    const reverseLabel = new RegExp(`20\\.${isoMonth}\\.2026 07:45`);
-    await expect(cellA).toHaveText(reverseLabel, SETTLE);
+    await expect(cellA).toHaveText(localLabelOf(reverseInstant), SETTLE);
 
     // The Escape's cancel: the in-flight changes (the time's re-edit over
     // the seed's stand; the same-day re-pick's toggle stands no draft date

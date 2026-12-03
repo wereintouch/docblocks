@@ -3,7 +3,7 @@ import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-process.env.TZ = "UTC+03:00"; // the commit's wire instant stands the tz-independent stand
+// the commit's wire instant stands the tz-independent stand
 
 import { act } from "react";
 
@@ -15,6 +15,9 @@ import type { BlockRendererMap } from "../src/blocks/renderers";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { instantLabel } from "./instant-label";
+
+process.env.TZ = "UTC+03:00";
 
 // the grid's cells spec — part 5 of 5.
 
@@ -262,7 +265,7 @@ describe("the grid's cells (the type editors)", () => {
     // <input type="datetime-local"> and no trigger chrome: the calendar +
     // the time box open on the double press over the cell itself.
     expect(cell()!.tagName).toBe("DIV");
-    expect(cell()!.textContent).toContain("01.10.2026 18:00");
+    expect(cell()!.textContent).toContain(instantLabel("2026-10-01T18:00"));
 
     // The pick + the time: the calendar stands in the portal, the day click
     // + the minutes stand the draft, the Enter commits the ISO string +
@@ -275,6 +278,6 @@ describe("the grid's cells (the type editors)", () => {
     fireEvent.keyDown(document.querySelector("[data-slot='popover-content']")!, { key: "Enter", bubbles: true });
     await settleGrid();
     expect((await cellsOf(bridge, tableId, rowId))[at]).toBe("2026-10-05T15:30:00Z");
-    expect(cell()!.textContent).toContain("05.10.2026 18:30");
+    expect(cell()!.textContent).toContain(instantLabel("2026-10-05T15:30:00Z"));
   });
 });

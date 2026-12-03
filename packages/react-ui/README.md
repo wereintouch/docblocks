@@ -770,7 +770,9 @@ for a spreadsheet) and sortable / filterable, but every write path skips
 them: no edit session, no clear, no paste, no header rename, no options'
 edit. The id
 renders in the monospace font; the instants render over the UI locale and the
-browser's time zone. The order, the pinning, and the visibility follow the
+browser's time zone. The ordinary date and date-and-time cells use the same
+locale formatter (`medium` date, `short` time — a midnight-zero value keeps
+the date-only stand). The order, the pinning, and the visibility follow the
 table's state like a plain column's: the stored `columnOrder`, the frozen
 list, and the columns popover keep the role's seat. The header menu's delete
 hides the role — the consumer's wire schema drops it (a system role takes no

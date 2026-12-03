@@ -6,6 +6,8 @@
  * calendar. */
 import { format, parse } from "date-fns";
 
+import { dayFormatter, instantFormatter } from "./instant-format";
+
 /** The local-calendar day (the year / month / date stand, the time is
  *  dropped) — the picker's draft stand. */
 function dateOnly(value: Date): Date {
@@ -53,13 +55,17 @@ function parseCellDateTime(value: unknown): Date | null {
   return Number.isNaN(instant.getTime()) ? null : instant;
 }
 
-/** The datetime's compact label (`dd.MM.yyyy HH:mm` — the seconds stand
- *  only when they are not zero; the midnight zero stands the date only). */
-function dateTimeLabel(value: Date): string {
-  const base = format(value, "dd.MM.yyyy");
-  if (!hasTime(value)) return base;
-  const label = format(value, "HH:mm");
-  return value.getSeconds() !== 0 ? `${base} ${label}:${format(value, "ss")}` : `${base} ${label}`;
+/** The date cell's label: the UI locale's medium date (the system
+ *  columns' date stand). */
+function dateCellLabel(value: Date, locale: string): string {
+  return dayFormatter(locale).format(value);
+}
+
+/** The datetime cell's label: the UI locale's medium date + the short
+ *  time (the system columns' stand — no seconds); the midnight zero
+ *  stands the date only. */
+function dateTimeCellLabel(value: Date, locale: string): string {
+  return hasTime(value) ? instantFormatter(locale).format(value) : dayFormatter(locale).format(value);
 }
 
 /** The datetime's committed wire value (the UTC's instant — the
@@ -75,4 +81,4 @@ function formatCellDateTime(value: Date | null): string | null {
   return `${value.toISOString().slice(0, 19)}Z`;
 }
 
-export { dateOnly, dateTimeLabel, formatCellDateTime, hasTime, parseCellDateTime };
+export { dateCellLabel, dateOnly, dateTimeCellLabel, formatCellDateTime, hasTime, parseCellDateTime };
