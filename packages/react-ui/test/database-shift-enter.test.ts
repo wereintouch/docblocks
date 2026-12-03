@@ -58,7 +58,10 @@ describe("the grid's Shift+Enter", () => {
     const insertRow = vi.fn().mockResolvedValue("new");
     const setSelectionFrame = vi.fn();
     const evt = event({});
-    handleGridCellKeyDown(evt, context(insertRow, { anchorR: 0, anchorC: 1, cursorR: 0, cursorC: 1 }, setSelectionFrame));
+    handleGridCellKeyDown(
+      evt,
+      context(insertRow, { anchorR: 0, anchorC: 1, cursorR: 0, cursorC: 1 }, setSelectionFrame)
+    );
 
     expect(evt.preventDefault).toHaveBeenCalled();
     expect(evt.stopPropagation).toHaveBeenCalled();

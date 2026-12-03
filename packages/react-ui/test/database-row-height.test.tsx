@@ -118,7 +118,10 @@ describe("the row-height preset over the grid", () => {
     // Open the menu (jsdom stands the pointer press, not the click).
     const openMenu = async (): Promise<void> => {
       fireEvent.pointerDown(trigger()!);
-      await until(() => document.querySelectorAll("[data-slot='docblocks/database-row-height-option']").length === 3, "the row-height menu");
+      await until(
+        () => document.querySelectorAll("[data-slot='docblocks/database-row-height-option']").length === 3,
+        "the row-height menu"
+      );
     };
 
     expect(table()!.style.gridAutoRows).toBe("var(--docblocks-database-row-height)");
