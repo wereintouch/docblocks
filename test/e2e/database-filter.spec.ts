@@ -133,6 +133,63 @@ test("the filter menu: the single-line's condition, the connector's line, the gr
   }
 });
 
+test("the number condition's value: a mid-value minus never enters, the head minus commits over the apply", async ({
+  browser,
+}) => {
+  const context = await editorContext(browser);
+  const a = await context.newPage();
+  try {
+    await openPane(a, "a", `db-filter-number-${Math.random().toString(36).slice(2, 8)}`);
+    const demo = await bridgeDemoTable(a);
+    await a.evaluate((tableId) => window.__paneDocs!.a!.insertBlock("database", { tableId }), demo.id);
+    const grid = a.locator("[data-slot='docblocks/database-grid']").first();
+    await grid.waitFor({ timeout: 30_000 });
+    // The Count column's id (the demo's first column stands the Title's
+    // text's stand — the number's value input's stand needs the pick).
+    const countColumnId = await a.evaluate(
+      (tableId) =>
+        window
+          .__bridge!.snapshotTable(tableId, {})
+          .then((snapshot) => snapshot.columns.find((column) => column.name === "Count")!.id),
+      demo.id
+    );
+    await a.locator("[data-slot='docblocks/database-filter']").click();
+
+    // The condition's column stands the Count's integer: the value's input
+    // stands the text field over the decimal keypad (the caret's
+    // observability's stand).
+    await a.locator("[data-slot='docblocks/filter-add-condition']").first().click();
+    await a.locator("[data-slot='docblocks/filter-column']").click();
+    await a.locator(`[data-slot='docblocks/filter-column-option'][data-column-id='${countColumnId}']`).click();
+    const value = a.locator("[data-slot='docblocks/filter-value']");
+    await expect(value).toHaveCount(1, SETTLE);
+    await expect(value).toBeVisible(SETTLE);
+    await expect(a.locator("[data-slot='docblocks/filter-apply']")).toBeDisabled(SETTLE);
+    await value.click();
+    await a.keyboard.type("12");
+    await expect(value).toHaveValue("12");
+    await expect(a.locator("[data-slot='docblocks/filter-apply']")).toBeEnabled(SETTLE);
+
+    // The mid-value minus never enters (the caret's stand — the value and
+    // the caret stand put, no field's blanking over the restore).
+    await a.keyboard.press("ArrowLeft");
+    await a.keyboard.press("-");
+    await expect(value).toHaveValue("12");
+
+    // The head minus stands (the select-all's replace + the typed digits).
+    await a.keyboard.press("Control+a");
+    await a.keyboard.type("-5");
+    await expect(value).toHaveValue("-5");
+
+    // The apply commits the condition: no row matches the -5's stand —
+    // the grid's empty stand.
+    await a.locator("[data-slot='docblocks/filter-apply']").click();
+    await expect(grid.locator("[data-slot='docblocks/database-empty']")).toHaveCount(1, SETTLE);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a filtered-out inserted row keeps the orange outline until focus leaves", async ({ browser }) => {
   const context = await editorContext(browser);
   const a = await context.newPage();
