@@ -13,6 +13,9 @@ interface RefMultiEditorProps {
   /** The current values (the committed array, string stand). */
   values: string[];
   options: RefOption[];
+  /** The ref table's first load: the chips stand the skeletons instead of
+   *  the raw row ids. */
+  loading?: boolean;
   /** The committed value stand (one `updateRow` per toggle — the draft
    *  stands none, so the external teardown loses nothing). */
   onCommit: (next: string[]) => void;
@@ -31,7 +34,7 @@ interface RefMultiEditorProps {
  * immediate toggle (one `updateRow` per option — the draft stands none,
  * so the external teardown loses nothing).
  */
-function RefMultiEditor({ values, options, onCommit, onEditEnd }: RefMultiEditorProps) {
+function RefMultiEditor({ values, options, loading = false, onCommit, onEditEnd }: RefMultiEditorProps) {
   const toggle = (option: RefOption, include: boolean) => {
     const next = new Set(values);
     if (include) next.add(option.value);
@@ -67,7 +70,7 @@ function RefMultiEditor({ values, options, onCommit, onEditEnd }: RefMultiEditor
           data-slot="docblocks/database-ref-multi-trigger"
           className="pointer-events-none block w-full text-(length:--docblocks-font-size)"
         >
-          <RefValueChips values={values} options={options} fade />
+          <RefValueChips values={values} options={options} fade loading={loading} />
         </span>
       </PopoverTrigger>
       <PopoverContent
@@ -81,6 +84,7 @@ function RefMultiEditor({ values, options, onCommit, onEditEnd }: RefMultiEditor
           multi
           values={values}
           tall={tall}
+          loading={loading}
           onPick={noOp}
           onToggle={onOptionToggle}
           onEditEnd={onEditEnd}

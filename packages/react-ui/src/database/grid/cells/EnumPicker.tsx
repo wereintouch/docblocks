@@ -14,6 +14,9 @@ interface EnumPickerProps {
   options: RefOption[];
   /** The current value (the option's row id or the empty stand). */
   current: string | null;
+  /** The ref table's first load: the chip stands a skeleton instead of the
+   *  raw row id. */
+  loading?: boolean;
   /** The session stand (the grid's edit session). */
   open: boolean;
   onPick: (value: string) => void;
@@ -29,7 +32,7 @@ interface EnumPickerProps {
  * The one press stands the cell's select (the grid's contract), the second
  * press / the double press stands the list (the `open`'s session stand).
  */
-function EnumPicker({ options, current, open, onPick, onClear, onEditEnd }: EnumPickerProps) {
+function EnumPicker({ options, current, loading = false, open, onPick, onClear, onEditEnd }: EnumPickerProps) {
   const [trigger, setTrigger] = useState<HTMLSpanElement | null>(null);
   const optionLabels = useMemo(() => options.map((option) => option.label), [options]);
   // The width's clamp (the cell's floor, the widest option's drive, the
@@ -56,7 +59,7 @@ function EnumPicker({ options, current, open, onPick, onClear, onEditEnd }: Enum
           data-slot="docblocks/database-enum-picker-trigger"
           className="pointer-events-none block w-full px-1 text-(length:--docblocks-font-size)"
         >
-          <RefValueChips values={currentValues} options={options} />
+          <RefValueChips values={currentValues} options={options} loading={loading} />
         </span>
       </PopoverTrigger>
       <PopoverContent
@@ -71,6 +74,7 @@ function EnumPicker({ options, current, open, onPick, onClear, onEditEnd }: Enum
           values={currentValues}
           currentEmpty={current === null}
           tall={tall}
+          loading={loading}
           onPick={onPick}
           onToggle={noOp}
           onClear={onClear}

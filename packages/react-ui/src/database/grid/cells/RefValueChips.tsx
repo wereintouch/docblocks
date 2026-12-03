@@ -1,5 +1,6 @@
 /** The many value's chips stand (the multi-enum / the row-links): the train
  * of the option labels over the cell. */
+import { Skeleton } from "../../../shared/ui/Skeleton";
 import { cn } from "../../../shared/ui/cn";
 import { OPTION_CHIP_INK } from "./constants";
 import type { RefOption } from "./models";
@@ -14,6 +15,7 @@ function RefValueChips({
   options,
   fade,
   lines = 1,
+  loading = false,
 }: {
   values: string[];
   options: RefOption[];
@@ -22,6 +24,9 @@ function RefValueChips({
    *  single-line train with the right fade, 2 / 4 = the wrapped chips
    *  clamped at the preset's line count. */
   lines?: number;
+  /** The ref table's first load: the chips stand the skeletons (never the
+   *  raw row ids). */
+  loading?: boolean;
 }) {
   // The many value's stand (the multi's): the overflowing train's right edge
   // stands the fade (the `data-fade`'s mask — the chips clip without the
@@ -45,6 +50,15 @@ function RefValueChips({
       style={wrap ? { maxHeight: `${lines * DATABASE_CHIP_LINE_HEIGHT_PX}px` } : undefined}
     >
       {values.map((value) => {
+        if (loading) {
+          return (
+            <Skeleton
+              key={value}
+              data-slot="docblocks/database-ref-chip-loading"
+              className={cn("h-5 shrink-0 rounded-lg", fade && !wrap ? "w-16" : "w-24")}
+            />
+          );
+        }
         const option = options.find((entry) => entry.value === value);
         return (
           <span

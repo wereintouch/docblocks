@@ -708,6 +708,14 @@ commits the draft as the view's `filter` attr (the block's write stand);
 new snapshot arrives; loading and empty states remain limited to the initial
 load and the arrived result.
 
+Enum and row-link labels resolve from the referenced table (the option
+dictionary / the linked table), loaded separately from the grid's own page.
+Until that first load lands, the ref cells and the filter's value trigger
+stand a skeleton instead of the raw row id; the label renders once the data
+arrives, and a live refresh keeps the current labels until the replacement
+lands. A loaded table that lacks the referenced row id (a deleted option or
+linked row, a failed reference load) keeps the lenient raw-id display.
+
 Deleting a column drops it from the block's view before the bridge call: the
 filter's conditions over it (and the nested groups left empty), the sort keys,
 the `columnOrder` / `hiddenColumns` entries and the positional width all leave

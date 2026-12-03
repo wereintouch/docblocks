@@ -16,7 +16,7 @@
  * broken ref table (the unknown id) stands the empty data (the lenient
  * read).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ENUM_OPTION_COLOR_COLUMN, isBridgeError } from "../bridge";
 import type { BridgeColumn } from "../bridge";
@@ -81,12 +81,20 @@ async function loadFullPages(bridge: DatabaseBridge, tableId: string): Promise<F
 
 /** The loaded ref-table data: the row ids in the row order + the row
  *  displays (rowId → the display text) + the option colors (rowId → the
- *  `color` column's hex — the absent value stands none). */
+ *  `color` column's hex — the absent value stands none). `loading` marks
+ *  the entry's first load (the cell shows a skeleton instead of the raw
+ *  row id); a failed load stands the empty data without the mark (the
+ *  lenient raw stand). */
 interface RefTableData {
   rowIds: string[];
   displays: Record<string, string>;
   colors: Record<string, string>;
+  loading?: boolean;
 }
+
+/** The first load's placeholder (the entry seeded before its data lands):
+ *  no rows, no displays, the loading mark. */
+const LOADING_REF_TABLE: RefTableData = { rowIds: [], displays: {}, colors: {}, loading: true };
 /** The ref entry (the table + the column's declared display / color
  *  columns — the reference's `displayColumnId` / `colorColumnId`; an
  *  absent display stands the bridge's default resolution, an absent color
@@ -247,7 +255,15 @@ function useRefTables(bridge: DatabaseBridge, entries: RefTableEntry[]): RefTabl
     // The key (the serialized entry set) stands the effect's identity.
   }, [bridge, key]);
 
-  return data;
+  // The current entries stand complete: an entry without its data stands
+  // the loading placeholder (the first render and every live refresh keep
+  // the loaded data — only the first load stands the mark).
+  return useMemo(() => {
+    if (key === "") return {};
+    const view: RefTableDataMap = {};
+    for (const entryKey of key.split("\u0001")) view[entryKey] = data[entryKey] ?? LOADING_REF_TABLE;
+    return view;
+  }, [data, key]);
 }
 
 export { loadFullPages, refEntryKey, refEntryOf, useRefTables };
