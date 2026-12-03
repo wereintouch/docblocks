@@ -195,14 +195,24 @@ function useColumnManager({
     commitUnfrozenOrder(columnId, reorderItems(unfrozenDraft, fromIndex, toIndex));
   };
 
+  // The visibility / the pin's commit stands the committed state: the
+  // drag's drafts drop (a draft could carry the id the commit moved out of
+  // its group, so the two lists would show one column twice).
+  const dropDrafts = () => {
+    setDraftFrozen(null);
+    setDraftUnfrozen(null);
+  };
+
   const onToggle = (columnId: string) => {
     const isHidden = hidden.has(columnId);
     if (!isHidden && visibleCount === 1) return;
     const nextHidden = isHidden ? [...hidden].filter((id) => id !== columnId) : [...hidden, columnId];
+    dropDrafts();
     onViewChange({ hiddenColumns: nextHidden });
   };
 
   const onPinToggle = (columnId: string) => {
+    dropDrafts();
     if (frozenSet.has(columnId)) {
       const result = unpinColumn(columns, columnOrder, hiddenColumns, frozenColumns, columnWidths, columnId);
       onViewChange({

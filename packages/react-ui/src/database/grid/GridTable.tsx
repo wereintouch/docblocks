@@ -82,6 +82,7 @@ function GridTable({
     columnMenuChange,
     columnRename,
     columnEditOptions,
+    columnPinToggle,
     columnHide,
     columnShow,
     columnDelete,
@@ -90,7 +91,10 @@ function GridTable({
     columnPointerUp,
   } = useGridHeaderActions({
     columns,
+    columnOrder,
     hiddenColumns,
+    columnWidths,
+    frozenColumns,
     readOnly,
     data,
     form,
@@ -204,6 +208,7 @@ function GridTable({
             onMenuChange={readOnly ? () => undefined : columnMenuChange(column)}
             onRename={columnRename(column)}
             onEditOptions={columnEditOptions(column)}
+            onPinToggle={columnPinToggle(column)}
             onHide={columnHide(column)}
             onShow={columnShow(column)}
             onDelete={columnDelete(column)}

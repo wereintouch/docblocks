@@ -2,7 +2,7 @@
  * right-edge resize seam). */
 import { useTranslation } from "react-i18next";
 
-import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/DropdownMenu";
@@ -12,7 +12,8 @@ import { cn } from "../../shared/ui/cn";
 import { Ellipsis } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
 import { columnTypeIcon } from "./column-type-icon";
-import { GRID_DRAG_TRANSITION, PICKER_SIDE_OFFSET_PX } from "./constants";
+import { PICKER_SIDE_OFFSET_PX } from "./constants";
+import { columnDragStyle } from "./drag-style";
 import { columnDisplayName } from "./system-columns";
 
 interface HeaderCellProps {
@@ -40,6 +41,9 @@ interface HeaderCellProps {
   /** The enum's options' edit (the form's edit mode's open — the enum's
    *  columns only; the absent stand stands no menu entry). */
   onEditOptions?: () => void;
+  /** The pin / unpin's commit (the header's menu — the same write as the
+   *  columns popover's). */
+  onPinToggle: () => void;
   onHide: () => void;
   onShow: () => void;
   onDelete: () => void;
@@ -79,6 +83,7 @@ function HeaderCell({
   onMenuChange,
   onRename,
   onEditOptions,
+  onPinToggle,
   onHide,
   onShow,
   onDelete,
@@ -107,16 +112,8 @@ function HeaderCell({
   // stand; a separate element, never part of the rename's input).
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
   // The in-flight drag's live stand (the parting preview / the dragged
-  // column's own shift). The frozen cell keeps its sticky position (the
-  // transform applies over it); the unfrozen cell takes the relative
-  // position for the transform.
-  const dragTransform: CSSProperties | null =
-    dragDx !== 0
-      ? {
-          transform: `translateX(${dragDx}px)`,
-          transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
-        }
-      : null;
+  // column's own shift).
+  const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const commitRename = (value: string): void => {
     const trimmed = value.trim();
     // The no-op's stand: the empty's / the unchanged's no-write (the write's
@@ -140,6 +137,10 @@ function HeaderCell({
     onMenuChange(false);
     onDelete();
   };
+  const onPinPress = () => {
+    onMenuChange(false);
+    onPinToggle();
+  };
 
   return (
     <div
@@ -152,13 +153,7 @@ function HeaderCell({
         gridRow: 1,
         gridColumn: colIndex + 1,
         ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
-        ...(dragTransform !== null
-          ? {
-              ...dragTransform,
-              position: frozen ? undefined : ("relative" as const),
-              zIndex: dragShifted ? undefined : 20,
-            }
-          : {}),
+        ...(dragStyle ?? {}),
       }}
       className={cn(
         `
@@ -246,6 +241,9 @@ function HeaderCell({
                   {t("header.editOptions")}
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem data-slot="docblocks/database-column-pin-toggle" onClick={onPinPress}>
+                {frozen ? t("header.unpin") : t("header.pin")}
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={hidden ? onShow : onHide}>
                 {hidden ? t("header.show") : t("header.hide")}
               </DropdownMenuItem>

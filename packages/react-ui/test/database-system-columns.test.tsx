@@ -128,6 +128,8 @@ describe("the system columns (the consumer's id / created / updated contract)", 
     const items = [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].map((item) => item.textContent);
     expect(items.some((text) => text?.toLowerCase().includes("delete"))).toBe(true);
     expect(items.some((text) => text?.toLowerCase().includes("hide"))).toBe(true);
+    // The pin / unpin's entry stands as a plain column's.
+    expect(items).toContain("Pin column");
     fireEvent.keyDown(document.body, { key: "Escape" });
 
     // The columns popover: the system column's grip stands enabled (the

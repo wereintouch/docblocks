@@ -15,8 +15,8 @@ import {
   CELL_SELECTED_MULTI,
   CELL_WRAP,
   CHECKBOX_TOGGLE_GUARD_MS,
-  GRID_DRAG_TRANSITION,
 } from "../constants";
+import { columnDragStyle } from "../drag-style";
 import type { DatabaseRowHeight } from "../row-height";
 import type { RefTableData } from "../use-ref-tables";
 import { DatabaseCellContent } from "./DatabaseCellContent";
@@ -111,14 +111,7 @@ function DatabaseCell({
   const dateValue = isDate || isDateTime ? parseCellDateTime(value) : null;
   const rawValue = value === undefined || value === null ? "" : String(value);
   const isManyRef = column.refKind !== undefined && column.refMany === true;
-  const dragTransform =
-    dragDx !== 0
-      ? {
-          transform: `translateX(${dragDx}px)`,
-          transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
-        }
-      : undefined;
-
+  const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const {
     textDraft,
     setTextDraft,
@@ -254,13 +247,7 @@ function DatabaseCell({
       )}
       style={{
         ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
-        ...(dragTransform !== undefined
-          ? {
-              ...dragTransform,
-              position: frozen ? undefined : ("relative" as const),
-              zIndex: dragShifted ? undefined : 20,
-            }
-          : {}),
+        ...(dragStyle ?? {}),
       }}
       onPointerDown={onPointerDown}
       onClick={onCellClick}

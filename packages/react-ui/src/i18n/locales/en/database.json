@@ -81,6 +81,8 @@
   "header": {
     "editOptions": "Edit options",
     "show": "Show column",
+    "pin": "Pin column",
+    "unpin": "Unpin column",
     "hide": "Hide column",
     "delete": "Delete column",
     "resizeHeight": "Resize the header row"
