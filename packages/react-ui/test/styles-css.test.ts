@@ -20,8 +20,9 @@ describe("dist/styles.css contract", () => {
       "@layer utilities", // 1. the compiled utility layer
       "--primary: oklch(0.205 0 0)", // 2. the standard seed (light)
       "--primary: oklch(0.922 0 0)", // 3. the standard seed (dark)
-      '[data-slot="docblocks/editor"] {', // 4. the mapping (light)
-      ':is(.dark [data-slot="docblocks/editor"]', // 5. the mapping (dark)
+      '[data-slot="docblocks/editor"],', // 4. the mapping (light)
+      '[data-slot="docblocks/media-fullscreen-overlay"] {', // ...the portaled surface's stand
+      '.dark [data-slot="docblocks/editor"],', // 5. the mapping (dark, the editor root)
       '[data-slot="docblocks/row-marker"]', // 6. the structural rules
     ];
     // One pass: every section present, and each following the previous.

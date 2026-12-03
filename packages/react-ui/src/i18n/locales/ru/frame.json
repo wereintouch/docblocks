@@ -2,6 +2,8 @@
   "page": {
     "missing": "Фрейм не найден",
     "windowLabel": "Фрейм",
-    "windowTitle": "Фрейм: {title}"
+    "windowTitle": "Фрейм: {title}",
+    "fullscreen": "Развернуть фрейм на весь экран",
+    "fullscreenTitle": "На весь экран"
   }
 }

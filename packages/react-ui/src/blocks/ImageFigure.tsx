@@ -4,13 +4,15 @@
  * width's upper bound), the blocks' selection over the click / the focus
  * (the gutter's idiom — the Shift's extension), the four corner ports (the
  * resize session — `use-image-resize`), the hover's menu (the download / the
- * caption / the align's controls — `ImageMenu`), and the caption's line (the
- * `caption` attr).
+ * fullscreen / the caption / the align's controls — `ImageMenu`), the
+ * fullscreen's overlay (the same resolved url over the body portal — the
+ * figure's view state, never a doc write, and no mode gate), the caption's
+ * line (the `caption` attr).
  */
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
-import { useContext, useRef } from "react";
+import { useContext, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import type { BlockId, ImageBlock as ImageBlockType } from "docblocks-core";
@@ -22,6 +24,7 @@ import { cn } from "../shared/ui/cn";
 import { preventDefault } from "../shared/utils";
 import { BlockCaption } from "./BlockCaption";
 import { ImageMenu } from "./ImageMenu";
+import { MediaFullscreenOverlay } from "./MediaFullscreenOverlay";
 import { IMAGE_PORT_CORNERS, useImageResize } from "./use-image-resize";
 
 /**
@@ -69,6 +72,7 @@ function ImageFigure({
   // The corner ports' resize session (the canvas session's contract — the
   // live's width's preview over the release's commit's stand, the no-op /
   // sub-threshold drag's no-command).
+  const [fullscreen, setFullscreen] = useState(false);
   const { dragWidth, onPortPointerDown, onPortPointerMove, onPortPointerUp, onPortKeyDown } = useImageResize({
     id,
     block,
@@ -202,8 +206,19 @@ function ImageFigure({
               onKeyDown={onPortKeyDown(corner)}
             />
           ))}
-        <ImageMenu id={id} block={block} url={url} name={name} />
+        <ImageMenu id={id} block={block} url={url} name={name} onMaximize={() => setFullscreen(true)} />
       </div>
+      {fullscreen ? (
+        <MediaFullscreenOverlay label={t("image.fullscreen")} onClose={() => setFullscreen(false)}>
+          <img
+            data-slot="docblocks/image-fullscreen"
+            src={url}
+            alt=""
+            draggable={false}
+            className="block h-auto max-h-[80vh] w-auto max-w-[80vw] rounded-(--docblocks-image-radius) object-contain"
+          />
+        </MediaFullscreenOverlay>
+      ) : null}
       <BlockCaption
         id={id}
         caption={block.attrs.caption ?? ""}

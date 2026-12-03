@@ -77,23 +77,32 @@ describe("styles.css token contract", () => {
     }
   });
 
-  it("declares the mapping on the editor root, not on :root", () => {
+  it("declares the mapping on the editor root and the media fullscreen overlay, not on :root", () => {
     // A :root-declared var() indirection resolves at computed-value time on
     // :root and would pin the light value — the .dark flip of the inputs
-    // never reaches it.
+    // never reaches it. The fullscreen overlay's portaled surface renders
+    // outside the editor root (the root's tokens do not inherit), so it
+    // stands the same mapping.
     expect(STYLES).not.toMatch(/^:root\s*\{/m);
-    expect(STYLES).toMatch(/\[data-slot="docblocks\/editor"\]\s*\{/);
+    expect(flat).toContain('[data-slot="docblocks/editor"], [data-slot="docblocks/media-fullscreen-overlay"] {');
   });
 
   it("carries the dark mapping under the .dark scope (ancestor or self)", () => {
-    expect(STYLES).toMatch(/:is\(\.dark \[data-slot="docblocks\/editor"\], \[data-slot="docblocks\/editor"\]\.dark\)/);
+    for (const scope of [
+      '.dark [data-slot="docblocks/editor"]',
+      '[data-slot="docblocks/editor"].dark',
+      '.dark [data-slot="docblocks/media-fullscreen-overlay"]',
+      '[data-slot="docblocks/media-fullscreen-overlay"].dark',
+    ]) {
+      expect(flat, `the dark mapping must carry ${scope}`).toContain(scope);
+    }
   });
 
   it("stands the canvas selection's cyan (the base light, the muted dark)", () => {
     // The selection token pair (the marquee's line and the selected item's
     // outline share it): the package literals — the light base cyan and
     // the dark theme's muted cyan; the width stands theme-independent.
-    const darkScope = STYLES.slice(STYLES.indexOf(':is(.dark [data-slot="docblocks/editor"]'));
+    const darkScope = STYLES.slice(STYLES.search(/:is\(\s*\.dark \[data-slot="docblocks\/editor"\]/));
     expect(STYLES).toContain("--docblocks-canvas-selection-border-color: #0891b2;");
     expect(STYLES).toContain("--docblocks-canvas-selection-border-width: 1px;");
     expect(STYLES).toContain("--docblocks-canvas-selection-fill: color-mix(");
@@ -116,7 +125,7 @@ describe("styles.css token contract", () => {
     // The box's ring width (the container / the frame / the page window
     // share it — the one visual language).
     expect(STYLES).toContain("--docblocks-canvas-group-border-width: 2px;");
-    const darkScope = STYLES.slice(STYLES.indexOf(':is(.dark [data-slot="docblocks/editor"]'));
+    const darkScope = STYLES.slice(STYLES.search(/:is\(\s*\.dark \[data-slot="docblocks\/editor"\]/));
     expect(darkScope).not.toContain("--docblocks-canvas-group-border-color");
     expect(darkScope).not.toContain("--docblocks-canvas-group-border-width");
   });

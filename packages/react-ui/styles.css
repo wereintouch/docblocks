@@ -21,7 +21,9 @@
  * The mapping is declared on the editor root, not on `:root`: `var()`
  * inside a custom property resolves at computed-value time on the
  * declaring element, so a `:root` mapping would pin the light value and
- * never follow the `.dark` flip of the inputs.
+ * never follow the `.dark` flip of the inputs. The media fullscreen overlay
+ * stands the same mapping: its portaled surface renders outside the editor
+ * root, where the root's tokens do not inherit.
  *
  * Dark theme: activated by the `dark` class on the editor root or any
  * ancestor (typically `<html>`, the shadcn convention). The consumer's
@@ -66,7 +68,8 @@
  * theme-independent (sizes, spacing, typography scale, shadows) are plain
  * literals.
  */
-[data-slot="docblocks/editor"] {
+[data-slot="docblocks/editor"],
+[data-slot="docblocks/media-fullscreen-overlay"] {
   /* Typography. */
   --docblocks-font-family: var(--font-sans, "Inter", system-ui, -apple-system, "Segoe UI", sans-serif);
   --docblocks-font-size: 16px;
@@ -332,7 +335,12 @@
  * structural rules (below) and the components' classes are theme-agnostic:
  * they read the tokens, so they follow the active set.
  */
-:is(.dark [data-slot="docblocks/editor"], [data-slot="docblocks/editor"].dark) {
+:is(
+  .dark [data-slot="docblocks/editor"],
+  [data-slot="docblocks/editor"].dark,
+  .dark [data-slot="docblocks/media-fullscreen-overlay"],
+  [data-slot="docblocks/media-fullscreen-overlay"].dark
+) {
   --docblocks-text-color: var(--foreground, #e6edf3);
   --docblocks-placeholder-color: var(--muted-foreground, #8b949e);
   --docblocks-marker-color: var(--muted-foreground, #8b949e);

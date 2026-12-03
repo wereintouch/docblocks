@@ -26,12 +26,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Block, BlockId, FrameBlock } from "docblocks-core";
 
-import { FrameWindowContent } from "../canvas/FrameWindowContent";
 import { effectiveGeometry, frameDotBackground, frameWindowOffset } from "../canvas/geometry";
 import { useEditorContext } from "../editor-provider";
 import { useBlock } from "../hooks";
+import { Button } from "../shared/ui/Button";
 import { Card, CardContent } from "../shared/ui/Card";
+import { cn } from "../shared/ui/cn";
+import { Maximize } from "../shared/ui/icons";
 import { preventDefault } from "../shared/utils";
+import { FramePageFullscreen } from "./FramePageFullscreen";
+import { FrameWindowSurface } from "./FrameWindowSurface";
 
 /**
  * The referenced frame's surface: the root's child whose children hold the
@@ -111,6 +115,7 @@ function FramePageWindow({
 }) {
   const { t } = useTranslation("frame");
   const [rowWidth, setRowWidth] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
   const rowRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (typeof ResizeObserver === "undefined") return;
@@ -166,39 +171,70 @@ function FramePageWindow({
         focus-visible:outline-(--docblocks-canvas-selection-border-color) focus-visible:outline-dashed
       "
     >
-      <div
-        data-slot="docblocks/frame-page-window"
-        role="img"
-        aria-label={title !== "" ? t("page.windowTitle", { title }) : t("page.windowLabel")}
-        className="relative mx-auto overflow-hidden rounded-(--docblocks-radius)"
-        style={{
-          width: winW,
-          height: winH,
-          boxShadow:
-            "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)",
-        }}
-      >
-        {/* The frame's own box (the unscaled coordinates), scaled down to
-            the window: the dot grid and the content shrink together. */}
+      <div className="group relative mx-auto" style={{ width: winW }}>
         <div
-          className="absolute top-0 left-0 origin-top-left"
+          data-slot="docblocks/frame-page-window"
+          role="img"
+          aria-label={title !== "" ? t("page.windowTitle", { title }) : t("page.windowLabel")}
+          className="relative overflow-hidden rounded-(--docblocks-radius)"
           style={{
-            width: box.w,
-            height: box.h,
-            backgroundColor: "var(--docblocks-canvas-background)",
-            ...dotStyle,
-            transform: scale === 1 ? undefined : `scale(${scale})`,
+            width: winW,
+            height: winH,
+            boxShadow:
+              "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)",
           }}
         >
-          <FrameWindowContent
+          <FrameWindowSurface
             surfaceId={surfaceId}
             offset={offset}
-            // The page-frame block's stand: the referenced frame does not
-            // render its own box inside its own page window (excludedIds).
+            box={box}
+            dotStyle={dotStyle}
             excludedIds={excludedIds}
+            scale={scale}
           />
         </div>
+        <div
+          data-slot="docblocks/frame-page-menu"
+          className={cn(
+            "pointer-events-none absolute -top-9 right-0 z-20 flex items-center gap-0.5 rounded-(--docblocks-radius)",
+            "p-0.5",
+            "border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)",
+            "bg-(--docblocks-page-card-background) shadow-(--docblocks-formatbar-shadow)",
+            // The hover / focus reveal (the image menu's idiom): invisible
+            // and unclickable unless the window is hovered or the control
+            // holds the keyboard focus.
+            `
+              opacity-0 transition-opacity
+              group-focus-within:pointer-events-auto group-focus-within:opacity-100
+              group-hover:pointer-events-auto group-hover:opacity-100
+            `
+          )}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-slot="docblocks/frame-page-maximize"
+            aria-label={t("page.fullscreen")}
+            title={t("page.fullscreenTitle")}
+            className="size-7"
+            onClick={() => setFullscreen(true)}
+          >
+            <Maximize className="size-4" />
+          </Button>
+        </div>
       </div>
+      {fullscreen ? (
+        <FramePageFullscreen
+          label={title !== "" ? t("page.windowTitle", { title }) : t("page.windowLabel")}
+          surfaceId={surfaceId}
+          offset={offset}
+          box={box}
+          dotStyle={dotStyle}
+          excludedIds={excludedIds}
+          onClose={() => setFullscreen(false)}
+        />
+      ) : null}
     </div>
   );
 }
