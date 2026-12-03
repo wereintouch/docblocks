@@ -246,6 +246,11 @@
      column type stands the one height — the cell's trigger / the input fit
      the content box, the row never grows over its content). */
   --docblocks-database-row-height: 32px;
+  /* The frozen group's right-edge separator shadow (the sticky left group's
+     stand): cast only while the content horizontally overflows (the grid's
+     `data` gate), the pointer-events stand off (the resize seams stay
+     reachable). */
+  --docblocks-database-frozen-shadow: 8px 0 8px -8px rgba(0, 0, 0, 0.35);
   /* The header row's sticky trailing rail (the add-column cell): the
      opaque stand of the header's translucent tint over the card, so the
      columns scrolling under it never show through. */

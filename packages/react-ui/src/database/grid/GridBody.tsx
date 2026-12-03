@@ -26,6 +26,8 @@ import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
 import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
 import { resolveDatabaseHeaderHeight } from "./header-height";
+import { resolveDatabaseRowHeight } from "./row-height";
+import type { DatabaseRowHeight } from "./row-height";
 import { useColumnForm } from "./use-column-form";
 import { useColumnView } from "./use-column-view";
 import { useDatabaseBlockHeight } from "./use-database-block-height";
@@ -34,7 +36,7 @@ import { useGridCellInteraction } from "./use-grid-cell-interaction";
 import { useGridPendingRow } from "./use-grid-pending-row";
 import { refEntryKey, refEntryOf, useRefTables } from "./use-ref-tables";
 import type { RefTableEntry } from "./use-ref-tables";
-import { visibleColumns } from "./utils";
+import { frozenColumnIds, visibleColumns } from "./utils";
 
 interface GridBodyProps {
   /** The block id's structural hook (the data attribute's stand — the
@@ -48,10 +50,14 @@ interface GridBodyProps {
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
+  /** The frozen column ids in the pin order (the sticky left group). */
+  frozenColumns?: string[];
   /** The document block's explicit total height (px); absent = auto. */
   height?: number;
   /** The block's own header-row height (px — the document-level stand). */
   headerHeight?: number;
+  /** The block's data-row height preset (absent = "normal"). */
+  rowHeight?: DatabaseRowHeight;
   /** The table section's header-row height (the consumer's per-table
    *  value): the block's own attr wins over it. */
   sectionHeaderHeight?: number;
@@ -88,8 +94,10 @@ function GridBody({
   columnOrder,
   hiddenColumns,
   columnWidths,
+  frozenColumns,
   height,
   headerHeight,
+  rowHeight,
   sectionHeaderHeight,
   getRowCount,
   onHeightChange,
@@ -128,7 +136,8 @@ function GridBody({
 
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange });
 
-  const columns = visibleColumns(data.table?.columns, columnOrder, hiddenColumns);
+  const columns = visibleColumns(data.table?.columns, columnOrder, hiddenColumns, frozenColumns);
+  const frozenCount = frozenColumnIds(data.table?.columns, frozenColumns, hiddenColumns).length;
 
   // The view over the live schema + the column's removal's prune (the
   // params stand fixed before the bridge call; a failed delete rolls the
@@ -139,6 +148,7 @@ function GridBody({
     columnOrder,
     hiddenColumns,
     columnWidths,
+    frozenColumns,
     columns,
     schemaColumns: data.table?.columns,
     onViewChange,
@@ -147,6 +157,7 @@ function GridBody({
   });
 
   const resolvedHeaderHeight = resolveDatabaseHeaderHeight(headerHeight, sectionHeaderHeight);
+  const resolvedRowHeight = resolveDatabaseRowHeight(rowHeight);
   const blockHeight = useDatabaseBlockHeight({
     enabled: blockId !== undefined && onHeightChange !== undefined,
     ready: data.phase === "ready",
@@ -224,6 +235,8 @@ function GridBody({
           columnOrder={columnOrder}
           hiddenColumns={hiddenColumns}
           columnWidths={columnWidths}
+          frozenColumns={frozenColumns}
+          rowHeight={resolvedRowHeight}
           onViewChange={updateView}
           refTableData={refTableData}
           showName={blockId !== undefined}
@@ -239,6 +252,8 @@ function GridBody({
               columnOrder={columnOrder}
               hiddenColumns={hiddenColumns}
               columnWidths={columnWidths}
+              frozenColumns={frozenColumns}
+              frozenCount={frozenCount}
               onViewChange={updateView}
               data={data}
               rows={rows}
@@ -253,6 +268,7 @@ function GridBody({
               filter={effectiveFilter}
               readOnly={readOnly}
               headerHeight={resolvedHeaderHeight}
+              rowHeight={resolvedRowHeight}
               onHeaderHeightChange={onHeaderHeightChange}
               onHeaderHeightReset={onHeaderHeightReset}
               tableRef={tableRef}

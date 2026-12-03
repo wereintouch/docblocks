@@ -76,6 +76,8 @@ interface ColumnDragSession {
   ids: string[];
   /** The full column id sequence, including hidden columns. */
   order: string[];
+  /** The frozen column id sequence at the press (the stale-drop guard). */
+  frozen: string[];
   /** The drag has crossed the threshold (a sub-threshold press is a click). */
   started: boolean;
   /** The dragged column's width at the press (the parting preview's shift step). */

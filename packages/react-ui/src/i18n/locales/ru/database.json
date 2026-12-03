@@ -20,6 +20,12 @@
     "columns": "Колонки",
     "apply": "Применить"
   },
+  "rowHeight": {
+    "button": "Высота строк",
+    "normal": "Обычная",
+    "medium": "Средняя",
+    "large": "Большая"
+  },
   "rename": {
     "aria": "Переименовать {name}"
   },
@@ -29,7 +35,11 @@
   "columns": {
     "empty": "Колонок пока нет.",
     "move": "Переместить {name}",
-    "visibility": "Показать {name}"
+    "visibility": "Показать {name}",
+    "frozen": "Закреплённые",
+    "unfrozen": "Незакреплённые",
+    "pin": "Закрепить {name}",
+    "unpin": "Открепить {name}"
   },
   "system": {
     "id": "ID",

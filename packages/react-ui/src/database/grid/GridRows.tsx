@@ -21,6 +21,7 @@ import { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import { DatabaseCell, RowMenuCell } from "./cells";
 import { GRID_CHROME_FRAME } from "./constants";
+import type { DatabaseRowHeight } from "./row-height";
 import { cellValueOf, isSystemColumn } from "./system-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
@@ -56,6 +57,14 @@ interface GridRowsProps {
   refTableData: RefTableDataMap;
   filter?: DatabaseFilterPayload;
   readOnly?: boolean;
+  /** The resolved data-row height preset (the text cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
+  /** The visible frozen columns' count (the sticky prefix's length). */
+  frozenCount?: number;
+  /** The frozen columns' cumulative left offsets (px, per visible index). */
+  frozenLefts?: number[];
+  /** The horizontal overflow's stand (the separator shadow's gate). */
+  frozenShadow?: boolean;
 }
 
 function GridRows({
@@ -74,6 +83,10 @@ function GridRows({
   refTableData,
   filter,
   readOnly = false,
+  rowHeight = "normal",
+  frozenCount = 0,
+  frozenLefts,
+  frozenShadow = false,
 }: GridRowsProps) {
   const { t } = useTranslation("database");
   const [rowMenu, setRowMenu] = useState<string | null>(null);
@@ -143,6 +156,11 @@ function GridRows({
                 refTableData={refTableData[refEntryKey(refEntryOf(column) ?? { tableId: "" })]}
                 onEditEnd={cellEditEnd}
                 booleanPress={booleanPressRef}
+                rowHeight={rowHeight}
+                frozen={index < frozenCount}
+                frozenLeft={index < frozenCount ? frozenLefts?.[index] : undefined}
+                frozenEnd={index === frozenCount - 1}
+                frozenShadow={frozenShadow}
               />
             );
           })}

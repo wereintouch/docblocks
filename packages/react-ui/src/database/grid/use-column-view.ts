@@ -41,6 +41,7 @@ function useColumnView({
   columnOrder,
   hiddenColumns,
   columnWidths,
+  frozenColumns,
   columns,
   schemaColumns,
   onViewChange,
@@ -69,7 +70,7 @@ function useColumnView({
   }, [normalizedView, onViewChange]);
 
   const removeColumn = (columnId: string) => {
-    const attrs: GridViewAttrs = { filter, sort, columnOrder, hiddenColumns, columnWidths };
+    const attrs: GridViewAttrs = { filter, sort, columnOrder, hiddenColumns, columnWidths, frozenColumns };
     const patch = pruneColumnFromView(attrs, columnId, columns);
     const previous: Record<string, unknown> = {};
     for (const key of Object.keys(patch)) {

@@ -20,9 +20,12 @@ import { GridRows } from "./GridRows";
 import { HeaderCell } from "./HeaderCell";
 import { HeaderResizeHandle } from "./HeaderResizeHandle";
 import { DEFAULT_DATABASE_COLUMN_WIDTH_PX, GRID_CHROME_FRAME } from "./constants";
+import type { DatabaseRowHeight } from "./row-height";
 import type { useColumnForm } from "./use-column-form";
+import { useDatabaseRowTrack } from "./use-database-row-track";
 import { useGridColumnDrag } from "./use-grid-column-drag";
 import { useGridHeaderResize } from "./use-grid-header-resize";
+import { useGridOverflow } from "./use-grid-overflow";
 import { useGridSeamResize } from "./use-grid-seam-resize";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { useSingleLineHeaderHeight } from "./use-single-line-header-height";
@@ -34,6 +37,10 @@ interface GridTableProps {
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
+  /** The frozen column ids in the pin order (the sticky left group). */
+  frozenColumns?: string[];
+  /** The visible frozen columns' count (the sticky prefix's length). */
+  frozenCount?: number;
   onViewChange: (patch: Record<string, unknown>) => void;
   data: ReturnType<typeof useDatabaseTable>;
   rows: DatabaseTableRow[];
@@ -55,6 +62,9 @@ interface GridTableProps {
   /** The resolved header-row height (the block's attr over the table
    *  section's value); undefined = the auto height. */
   headerHeight?: number;
+  /** The resolved data-row height preset (the track's height + the text
+   *  cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
   /** The header resize's release commit (the block attr / the section
    *  value — the caller's write stand). */
   onHeaderHeightChange?: (height: number) => void;
@@ -84,6 +94,8 @@ function GridTable({
   columnOrder,
   hiddenColumns,
   columnWidths,
+  frozenColumns,
+  frozenCount = 0,
   onViewChange,
   data,
   rows,
@@ -98,6 +110,7 @@ function GridTable({
   filter,
   readOnly = false,
   headerHeight,
+  rowHeight = "normal",
   onHeaderHeightChange,
   onHeaderHeightReset,
   tableRef,
@@ -120,6 +133,7 @@ function GridTable({
     columnOrder,
     hiddenColumns,
     columnWidths,
+    frozenColumns,
     updateView: onViewChange,
     tableRef,
   });
@@ -128,6 +142,21 @@ function GridTable({
   const { headerPreview, onHeaderPointerDown, onHeaderPointerMove, onHeaderPointerUp, onHeaderPointerCancel } =
     useGridHeaderResize({ tableRef, headerHeight, onCommit: commitHeaderHeight });
   const headerRowHeight = headerPreview ?? headerHeight;
+  const rowTrackPx = useDatabaseRowTrack(tableRef, rowHeight);
+  const overflowing = useGridOverflow(tableRef);
+  // The column tracks (the committed / the fixed default / the session's
+  // locked width) — the frozen group's sticky left offsets accumulate over
+  // them.
+  const trackWidths = columns.map((_, index) => {
+    const preview = resizePreview !== null ? resizePreview.widths[index] : undefined;
+    return preview ?? columnWidths?.[index] ?? DEFAULT_DATABASE_COLUMN_WIDTH_PX;
+  });
+  const frozenLefts: number[] = [];
+  let frozenAccum = 0;
+  for (let index = 0; index < frozenCount; index += 1) {
+    frozenLefts.push(frozenAccum);
+    frozenAccum += trackWidths[index] ?? DEFAULT_DATABASE_COLUMN_WIDTH_PX;
+  }
   // The stretch's stand: the name's wrap over the height's stand (the
   // single-line's auto height is the floor — no wrap over it). The
   // natural's stand is the live measurement's single-line's value
@@ -204,16 +233,8 @@ function GridTable({
       // portaled layer (no track's shift).
       style={{
         gridTemplateRows: headerRowHeight !== undefined ? `${headerRowHeight}px` : "auto",
-        gridAutoRows: "var(--docblocks-database-row-height)",
-        gridTemplateColumns: `${columns
-          .map((_, index) => {
-            // The session's locked width over the committed / the fixed
-            // default track.
-            const preview = resizePreview !== null ? resizePreview.widths[index] : undefined;
-            const width = preview ?? columnWidths?.[index] ?? DEFAULT_DATABASE_COLUMN_WIDTH_PX;
-            return `${width}px`;
-          })
-          .join(" ")} 2.5rem`,
+        gridAutoRows: rowHeight === "normal" ? "var(--docblocks-database-row-height)" : `${rowTrackPx}px`,
+        gridTemplateColumns: `${trackWidths.map((width) => `${width}px`).join(" ")} 2.5rem`,
       }}
     >
       {columns.map((column, index) => (
@@ -223,6 +244,10 @@ function GridTable({
           column={column}
           colIndex={index}
           first={index === 0}
+          frozen={index < frozenCount}
+          frozenLeft={index < frozenCount ? frozenLefts[index] : undefined}
+          frozenEnd={index === frozenCount - 1}
+          frozenShadow={overflowing}
           resizing={resizePreview !== null && resizePreview.col === index}
           dragDx={drag !== null && drag.id === column.id ? drag.dx : dragShiftOf(index)}
           dragShifted={drag !== null && drag.id !== column.id}
@@ -280,6 +305,10 @@ function GridTable({
         refTableData={refTableData}
         filter={filter}
         readOnly={readOnly}
+        rowHeight={rowHeight}
+        frozenCount={frozenCount}
+        frozenLefts={frozenLefts}
+        frozenShadow={overflowing}
       />
     </div>
   );

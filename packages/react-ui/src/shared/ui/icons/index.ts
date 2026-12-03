@@ -66,6 +66,8 @@ export { Network } from "./Network";
 export { Palette } from "./Palette";
 export { Pen } from "./Pen";
 export { Pilcrow } from "./Pilcrow";
+export { Pin } from "./Pin";
+export { PinOff } from "./PinOff";
 export { Plus } from "./Plus";
 export { Quote } from "./Quote";
 export { Redo } from "./Redo";

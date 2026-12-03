@@ -50,6 +50,10 @@ const DATABASE_HEADER_WRAP_ATTR = "data-header-wrap";
 // the resize floor keeps three rows below the header. CSS supplies the
 // row height; the numeric value is the non-layout runtime's fallback.
 const DEFAULT_DATABASE_ROW_HEIGHT_PX = 32;
+// The shipped default's line-box height (px — the `--docblocks-line-box-height`'s
+// stand: the font size times the line height). The non-layout runtime's
+// fallback for the preset track's derivation.
+const DEFAULT_DATABASE_LINE_BOX_HEIGHT_PX = 25.6;
 const AUTO_DATABASE_ROWS = 10;
 const MIN_DATABASE_ROWS = 3;
 const DATABASE_RESIZE_KEY_STEP_PX = 16;
@@ -122,6 +126,7 @@ export {
   DATABASE_RESIZE_KEY_STEP_PX,
   DEFAULT_DATABASE_COLUMN_WIDTH_PX,
   DATABASE_HEADER_WRAP_ATTR,
+  DEFAULT_DATABASE_LINE_BOX_HEIGHT_PX,
   DEFAULT_DATABASE_ROW_HEIGHT_PX,
   DRAG_START_THRESHOLD_PX,
   MAX_DATABASE_HEADER_HEIGHT_PX,

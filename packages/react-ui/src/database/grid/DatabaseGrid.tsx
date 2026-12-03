@@ -82,6 +82,8 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       columnOrder={block.attrs.columnOrder}
       hiddenColumns={block.attrs.hiddenColumns}
       columnWidths={block.attrs.columnWidths}
+      frozenColumns={block.attrs.frozenColumns}
+      rowHeight={block.attrs.rowHeight}
       height={block.attrs.height}
       // The header-row height: the block's own attr (the document-level
       // stand) over the table section's value (the consumer's per-table

@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
+import { DATABASE_ROW_HEIGHT_LINES } from "../row-height";
+import type { DatabaseRowHeight } from "../row-height";
 import { systemCellText } from "../system-columns";
 import type { RefTableData } from "../use-ref-tables";
 import { dateOnly } from "../utils";
@@ -47,6 +49,8 @@ interface DatabaseCellContentProps {
   commitDateTime: () => void;
   closeCommittedRef: { current: boolean };
   dateTimeCancelledRef: { current: boolean };
+  /** The resolved data-row height preset (the text cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
 }
 
 function DatabaseCellContent({
@@ -74,8 +78,10 @@ function DatabaseCellContent({
   commitDateTime,
   closeCommittedRef,
   dateTimeCancelledRef,
+  rowHeight = "normal",
 }: DatabaseCellContentProps) {
   const { i18n } = useTranslation("database");
+  const lines = DATABASE_ROW_HEIGHT_LINES[rowHeight];
   // The ref table's stand (the enum's options — the option's row id stands
   // the value, the display stands the label (the dict's legacy PK-as-label
   // stand stands the display too), the `color` column stands the chip's
@@ -110,9 +116,9 @@ function DatabaseCellContent({
     if (editing && column.refKind !== undefined) {
       content = <RefMultiEditor values={refValues} options={refOptions} onCommit={onChange} onEditEnd={onEditEnd} />;
     } else if (column.refKind !== undefined) {
-      content = <RefValueChips values={refValues} options={refOptions} fade />;
+      content = <RefValueChips values={refValues} options={refOptions} fade lines={lines} />;
     } else {
-      content = <CellDisplay text={refValues.join(", ")} />;
+      content = <CellDisplay text={refValues.join(", ")} lines={lines} />;
     }
   } else if (column.system !== undefined) {
     // The system column's stand (the id / the created / the updated): the
@@ -124,6 +130,7 @@ function DatabaseCellContent({
         data-system={column.system}
         text={systemCellText(column, value, i18n.language)}
         mono={column.system === "id"}
+        lines={lines}
       />
     );
   } else {
@@ -276,7 +283,7 @@ function DatabaseCellContent({
         // soft break (the raw \n — no commit), the close (the blur / the
         // session's teardown) commits the draft in one updateRow, the
         // Escape cancels (no write).
-        content = editing && isText ? null : <CellDisplay text={empty ? "" : String(value)} />;
+        content = editing && isText ? null : <CellDisplay text={empty ? "" : String(value)} lines={lines} />;
     }
   }
   return content;

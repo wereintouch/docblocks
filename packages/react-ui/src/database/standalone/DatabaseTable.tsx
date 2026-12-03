@@ -125,6 +125,8 @@ function DatabaseTable({
           columnOrder={viewState.columnOrder}
           hiddenColumns={viewState.hiddenColumns}
           columnWidths={viewState.columnWidths}
+          frozenColumns={viewState.frozenColumns}
+          rowHeight={viewState.rowHeight}
           sectionHeaderHeight={sectionHeaderHeight}
           getRowCount={tableSection?.getRowCount}
           // The handle stands only over the section contract (the table-level

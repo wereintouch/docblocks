@@ -5,6 +5,8 @@
  * against a cell value over the operators the annotation declares (an unknown
  * operator never matches).
  */
+import { format } from "date-fns";
+
 import type { BridgeValueInput, CellValueParse } from "./models";
 
 /**
@@ -33,8 +35,8 @@ function parseCellValue(kind: BridgeValueInput, raw: string): CellValueParse {
     case "date":
       return isValidDate(raw) ? { ok: true, value: raw } : { ok: false, error: "The value is not a valid date" };
     case "datetime":
-      return !Number.isNaN(Date.parse(raw))
-        ? { ok: true, value: raw }
+      return isValidDateTime(raw)
+        ? { ok: true, value: normalizeDateTime(raw) }
         : { ok: false, error: "The value is not a valid date and time" };
     default:
       return { ok: true, value: raw };
@@ -44,6 +46,33 @@ function parseCellValue(kind: BridgeValueInput, raw: string): CellValueParse {
 /** A valid ISO calendar date (`YYYY-MM-DD` that resolves to a real day). */
 function isValidDate(raw: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw));
+}
+
+/** The ISO-8601 datetime shapes the backend's `fromisoformat` accepts: the
+ *  calendar date with the optional time (the fractional seconds) and the
+ *  optional `Z` / `±HH:MM` offset. The shape gate excludes the locale / the
+ *  RFC forms that `Date.parse` alone would admit (they stand the backend's
+ *  422). */
+function isValidDateTime(raw: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2}(:\d{2})?)?)?$/.test(raw) &&
+    !Number.isNaN(Date.parse(raw))
+  );
+}
+
+/** The canonical datetime value the engine commits (`YYYY-MM-DD[THH:mm[:ss]]`,
+ *  the seconds dropped when zero, the time dropped at the midnight zero). A
+ *  wire instant (an offset / the fractional seconds) normalizes to this local
+ *  calendar form before the write. */
+function normalizeDateTime(raw: string): string {
+  if (/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const base = format(date, "yyyy-MM-dd");
+  const hasTime = date.getHours() !== 0 || date.getMinutes() !== 0 || date.getSeconds() !== 0;
+  if (!hasTime) return base;
+  const time = format(date, "HH:mm");
+  return date.getSeconds() !== 0 ? `${base}T${time}:${format(date, "ss")}` : `${base}T${time}`;
 }
 
 /** The timestamp of a date / datetime cell value (the `before` / `after`

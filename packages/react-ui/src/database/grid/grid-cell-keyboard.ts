@@ -105,6 +105,35 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     setEditingCell(null);
     return;
   }
+  // The Shift+Enter's row insert: a single-cell selection (the press / the
+  // arrows' seat) inserts an empty row right after the selected row (the
+  // default sort's position — the seat stands the visible successor) and
+  // re-seats the selection in the same column of the new row. A rectangle /
+  // no selection / the edit's own input stand no stand (the textarea's
+  // native line break stays).
+  if (event.key === "Enter" && event.shiftKey) {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+    if (selectionFrame === null) return;
+    if (selectionFrame.anchorR !== selectionFrame.cursorR || selectionFrame.anchorC !== selectionFrame.cursorC) return;
+    event.preventDefault();
+    // The row insert is the grid's own gesture: the editor root's Enter
+    // (the text block's split) must not fire over the table's focus.
+    event.stopPropagation();
+    const rowIndex = selectionFrame.anchorR;
+    const colIndex = selectionFrame.anchorC;
+    const beforeRowId = rows[rowIndex + 1]?.rowId ?? null;
+    void data
+      .insertRow({}, { beforeRowId })
+      .then(() => {
+        setSelectionFrame((frame) =>
+          frame === null || frame.anchorR !== rowIndex
+            ? frame
+            : { anchorR: rowIndex + 1, anchorC: colIndex, cursorR: rowIndex + 1, cursorC: colIndex }
+        );
+      })
+      .catch(() => undefined);
+    return;
+  }
   // The keyboard's selection stand: the arrow stands the region's slide
   // (the single cell's move; the shape stands, the grid's edge stands no
   // move), the shift+arrow stands the region's extension (the cursor

@@ -73,6 +73,8 @@ const ICON_SET = [
   "Palette",
   "Pen",
   "Pilcrow",
+  "Pin",
+  "PinOff",
   "Plus",
   "Quote",
   "Redo",

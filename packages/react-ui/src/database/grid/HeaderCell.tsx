@@ -25,6 +25,15 @@ interface HeaderCellProps {
   column: BridgeColumn;
   colIndex: number;
   first: boolean;
+  /** The frozen group's stand (the sticky left's stand). */
+  frozen?: boolean;
+  /** The frozen cell's sticky left offset (px — the preceding frozen
+   *  columns' cumulative width). */
+  frozenLeft?: number;
+  /** The frozen group's last cell (the separator shadow's stand). */
+  frozenEnd?: boolean;
+  /** The horizontal overflow's stand (the separator shadow's gate). */
+  frozenShadow?: boolean;
   resizing: boolean;
   dragDx: number;
   /** A stationary column of an in-flight drag (the parting shift's transition). */
@@ -65,6 +74,10 @@ function HeaderCell({
   column,
   colIndex,
   first,
+  frozen = false,
+  frozenLeft,
+  frozenEnd = false,
+  frozenShadow = false,
   resizing,
   dragDx,
   dragShifted,
@@ -99,13 +112,13 @@ function HeaderCell({
   // stand; a separate element, never part of the rename's input).
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
   // The in-flight drag's live stand (the parting preview / the dragged
-  // column's own shift).
-  const dragStyle: CSSProperties | null =
+  // column's own shift). The frozen cell keeps its sticky position (the
+  // transform applies over it); the unfrozen cell takes the relative
+  // position for the transform.
+  const dragTransform: CSSProperties | null =
     dragDx !== 0
       ? {
           transform: `translateX(${dragDx}px)`,
-          position: "relative",
-          zIndex: dragShifted ? undefined : 10,
           transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
         }
       : null;
@@ -140,12 +153,25 @@ function HeaderCell({
       // The header row's explicit placement: the row's resize strip spans
       // every track of the same row, so the header cells never stand the
       // auto-placement's flow (the data rows fill from the next row).
-      style={{ gridRow: 1, gridColumn: colIndex + 1, ...dragStyle }}
+      style={{
+        gridRow: 1,
+        gridColumn: colIndex + 1,
+        ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
+        ...(dragTransform !== null
+          ? {
+              ...dragTransform,
+              position: frozen ? undefined : ("relative" as const),
+              zIndex: dragShifted ? undefined : 20,
+            }
+          : {}),
+        ...(frozenEnd && frozenShadow ? { boxShadow: "var(--docblocks-database-frozen-shadow)" } : {}),
+      }}
       className={cn(
         `
           relative flex min-w-0 items-center gap-1 border-b-(length:--docblocks-table-border-width)
           border-(--docblocks-table-border-color) bg-muted/40 px-2 py-1 select-none
         `,
+        frozen && "bg-muted",
         !readOnly && !isSystem && "cursor-grab active:cursor-grabbing",
         first && "rounded-tl-(--docblocks-radius)",
         !first && "border-l-(length:--docblocks-table-border-width)"

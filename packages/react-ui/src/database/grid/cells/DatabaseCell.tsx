@@ -15,6 +15,7 @@ import {
   CHECKBOX_TOGGLE_GUARD_MS,
   GRID_DRAG_TRANSITION,
 } from "../constants";
+import type { DatabaseRowHeight } from "../row-height";
 import type { RefTableData } from "../use-ref-tables";
 import { cellKeyOf, dateOnly, hasTime, parseCellDateTime } from "../utils";
 import { DatabaseCellContent } from "./DatabaseCellContent";
@@ -53,6 +54,16 @@ interface DatabaseCellProps {
   /** The ref table's data (the enum's dict options + the row-link's
    *  displays — the grid loads it per the column's `refTableId`). */
   refTableData?: RefTableData;
+  /** The resolved data-row height preset (the text cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
+  /** The frozen group's stand (the sticky left's stand). */
+  frozen?: boolean;
+  /** The frozen cell's sticky left offset (px). */
+  frozenLeft?: number;
+  /** The frozen group's last cell (the separator shadow's stand). */
+  frozenEnd?: boolean;
+  /** The horizontal overflow's stand (the separator shadow's gate). */
+  frozenShadow?: boolean;
 }
 /**
  * The cell (the column annotation's editor). The interaction stand
@@ -86,6 +97,11 @@ function DatabaseCell({
   onEditEnd,
   booleanPress,
   refTableData,
+  rowHeight = "normal",
+  frozen = false,
+  frozenLeft,
+  frozenEnd = false,
+  frozenShadow = false,
 }: DatabaseCellProps) {
   const annotation: BridgeColumnAnnotation = columnAnnotation(column);
   // The system column's stand (the consumer's id / created / updated): the
@@ -100,12 +116,10 @@ function DatabaseCell({
   const dateValue = isDate || isDateTime ? parseCellDateTime(value) : null;
   const rawValue = value === undefined || value === null ? "" : String(value);
   const isManyRef = column.refKind !== undefined && column.refMany === true;
-  const dragStyle =
+  const dragTransform =
     dragDx !== 0
       ? {
           transform: `translateX(${dragDx}px)`,
-          position: "relative" as const,
-          zIndex: dragShifted ? undefined : 10,
           transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
         }
       : undefined;
@@ -165,6 +179,7 @@ function DatabaseCell({
       commitDateTime={commitDateTime}
       closeCommittedRef={closeCommittedRef}
       dateTimeCancelledRef={dateTimeCancelledRef}
+      rowHeight={rowHeight}
     />
   );
 
@@ -235,13 +250,24 @@ function DatabaseCell({
       data-editing={editing ? "true" : undefined}
       className={cn(
         CELL_WRAP,
+        frozen && "bg-card",
         pasteHighlighted && "relative",
         !first && "border-l-(length:--docblocks-table-border-width)",
         !lastRow && "border-b-(length:--docblocks-table-border-width)",
         first && lastRow && "rounded-bl-(--docblocks-radius)",
         selected && (singleSelected ? CELL_SELECTED : CELL_SELECTED_MULTI)
       )}
-      style={dragStyle}
+      style={{
+        ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
+        ...(dragTransform !== undefined
+          ? {
+              ...dragTransform,
+              position: frozen ? undefined : ("relative" as const),
+              zIndex: dragShifted ? undefined : 20,
+            }
+          : {}),
+        ...(frozenEnd && frozenShadow ? { boxShadow: "var(--docblocks-database-frozen-shadow)" } : {}),
+      }}
       onPointerDown={onPointerDown}
       onClick={onCellClick}
       onDoubleClick={onCellDoubleClick}
