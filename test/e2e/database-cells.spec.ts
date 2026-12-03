@@ -69,7 +69,7 @@ async function statusOptionId(page: Page, label: string): Promise<string> {
   return id;
 }
 
-test("the enum cell stands the package's EnumPicker (the pick commits over the pane's bridge; the doc stands); the number cell suppresses the spin buttons", async ({
+test("the enum cell stands the package's EnumPicker (the pick commits over the pane's bridge; the doc stands); the number cell's edit stands the text field over the decimal keypad", async ({
   browser,
 }) => {
   const context = await editorContext(browser);
@@ -96,19 +96,20 @@ test("the enum cell stands the package's EnumPicker (the pick commits over the p
     await expect(enumCellA).toHaveText("todo", SETTLE);
     await expect(enumCellA.locator("select")).toHaveCount(0);
 
-    // The number cell stands the spin-button suppression (the structural
-    // rule reaches the inner edit input: the webkit spin pseudo elements are
-    // gone, the appearance is a plain text field).
+    // The number cell's edit input stands the text field over the decimal
+    // keypad (the caret's observability's stand — the minus's position's
+    // gate reads the caret; no spin buttons of their own).
     const numberCellA = a.locator("[data-slot='docblocks/database-cell'][data-kind='number']").first();
     await expect(numberCellA).toHaveCount(1, SETTLE);
     await numberCellA.dblclick();
-    const numberInput = numberCellA.locator("input[type='number']");
+    const numberInput = numberCellA.locator("[data-slot='docblocks/database-cell-input']");
     await expect(numberInput).toBeVisible(SETTLE);
-    const numberStyle = await numberInput.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return { appearance: style.appearance };
-    });
-    expect(numberStyle.appearance).toBe("textfield");
+    const numberAttrs = await numberInput.evaluate((el) => ({
+      type: el.getAttribute("type"),
+      inputMode: el.getAttribute("inputmode"),
+    }));
+    expect(numberAttrs.type).toBe("text");
+    expect(numberAttrs.inputMode).toBe("decimal");
     await a.keyboard.press("Escape");
 
     // The pick over the real mouse: the double press opens the picker, the

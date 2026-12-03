@@ -1,12 +1,15 @@
 /**
  * The number cell's edit input's rules: the accepted characters, the
- * fraction's digit cap, and the draft's shape's gate. A `type="number"`
- * input has no exposed caret (`selectionStart` is null), so the position
- * rules read the draft only: the second dot never enters, the minus is
- * gated by the column's `allowNegative` (its position is the browser's own
- * insert — a mid-value minus leaves the input's value empty with a
- * `badInput` flag, and the input's change stand restores the draft), and
- * a digit past the cap cuts the fraction's tail on the change.
+ * fraction's digit cap, and the draft's shape's gate. The input stands a
+ * plain text field (`inputmode="decimal"`), so the caret is observable —
+ * a character stands only where the browser's insertion (the selection's
+ * replace + the insert at the caret) keeps the draft a valid number:
+ * the minus at the head only (a mid-value minus never enters — the value
+ * and the caret stand put), the dot once, a digit anywhere. A digit past
+ * the cap cuts the fraction's tail on the change; a non-typed value that
+ * does not fit the shape (the autofill / the IME's paths) restores the
+ * draft over the same change's stand; the commit's parse is the final
+ * gate.
  */
 import type { BridgeColumn } from "../../bridge";
 import { INTEGER_NUMBER_TYPES } from "../number-display";
@@ -60,13 +63,17 @@ function truncateFraction(raw: string, cap: number): string {
   return raw.slice(0, cap === 0 ? dot : dot + cap + 1);
 }
 
-/** The typed character's stand (the keydown's filter): the digits stand,
- *  the second dot and the dot in an integer column never do, and the minus
- *  stands over the `allowNegative`'s gate only. */
-function allowsNumberChar(draft: string, char: string, rules: NumberInputRules): boolean {
+/** The typed character's stand over the caret (the keydown's filter): a
+ *  digit stands anywhere; the dot and the minus stand only where the
+ *  browser's insertion keeps the draft a valid number — the minus at the
+ *  head only (over the `allowNegative`'s gate), the dot once (and never in
+ *  an integer column). */
+function allowsNumberCharAt(draft: string, start: number, end: number, char: string, rules: NumberInputRules): boolean {
   if (DIGIT.test(char)) return true;
-  if (char === ".") return rules.decimals !== 0 && !draft.includes(".");
-  return char === "-" && rules.allowNegative;
+  const standsAfterInsert = (fragment: string) =>
+    isNumberDraft(`${draft.slice(0, start)}${fragment}${draft.slice(end)}`, rules);
+  if (char === ".") return rules.decimals !== 0 && standsAfterInsert(".");
+  return char === "-" && standsAfterInsert("-");
 }
 
 /** The change's stand: null = the raw value does not fit the column's
@@ -105,7 +112,7 @@ function hasInsertableNumber(fragment: string): boolean {
 }
 
 export {
-  allowsNumberChar,
+  allowsNumberCharAt,
   hasInsertableNumber,
   isNumberDraft,
   normalizeNumberDraft,

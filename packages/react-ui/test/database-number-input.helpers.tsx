@@ -122,10 +122,17 @@ function typeKey(input: HTMLInputElement, key: string): boolean {
   return fireEvent.keyDown(input, { key });
 }
 
+/** The typed character's stand over the caret (the selection's set + the
+ * keydown — the caret's position's stand). */
+function typeKeyAt(input: HTMLInputElement, key: string, start: number, end = start): boolean {
+  input.setSelectionRange(start, end);
+  return fireEvent.keyDown(input, { key });
+}
+
 /** The change over the field (the browser's own input stand). */
 function typeChange(input: HTMLInputElement, value: string): void {
   fireEvent.change(input, { target: { value } });
 }
 
-export { cellAt, cellValue, openCell, renderGrid, settleGrid, typeChange, typeKey };
+export { cellAt, cellValue, openCell, renderGrid, settleGrid, typeChange, typeKey, typeKeyAt };
 export type { Seeded };

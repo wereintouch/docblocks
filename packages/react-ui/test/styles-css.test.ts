@@ -120,19 +120,6 @@ describe("dist/styles.css contract", () => {
     expect(STYLES_CSS).not.toContain(".z-modal");
   });
 
-  it("ships the database number cell's spin-button suppression (structural)", () => {
-    // The webkit spin pseudo elements stand no utility hook — the
-    // suppression ships in the structural section, scoped to the number
-    // cell's data-slot (the moz appearance falls back to a plain field).
-    expect(STYLES_CSS).toContain(
-      '[data-slot="docblocks/database-cell"][data-kind="number"] input[type="number"]::-webkit-inner-spin-button'
-    );
-    expect(STYLES_CSS).toContain(
-      '[data-slot="docblocks/database-cell"][data-kind="number"] input[type="number"]::-webkit-outer-spin-button'
-    );
-    expect(STYLES_CSS).toContain("-moz-appearance: textfield");
-  });
-
   it("ships the page content column's max-width tokens (the centered stand; the block content's width over the paddings)", () => {
     // The page view's content column stands the max width over the
     // centered stand (the consumer's override hook): the block content's

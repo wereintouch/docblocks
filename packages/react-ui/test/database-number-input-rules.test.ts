@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { BridgeColumn } from "../src/database/bridge";
 import {
-  allowsNumberChar,
+  allowsNumberCharAt,
   hasInsertableNumber,
   isNumberDraft,
   normalizeNumberDraft,
@@ -49,29 +49,43 @@ describe("the number column's input rules", () => {
   });
 });
 
-describe("the typed character's filter", () => {
-  it("accepts the digits", () => {
-    for (const char of ["0", "5", "9"]) expect(allowsNumberChar("", char, DECIMAL_2)).toBe(true);
-    expect(allowsNumberChar("1.2", "7", DECIMAL_2)).toBe(true);
+describe("the typed character's filter (the caret's position's stand)", () => {
+  it("accepts the digits anywhere", () => {
+    for (const char of ["0", "5", "9"]) expect(allowsNumberCharAt("", 0, 0, char, DECIMAL_2)).toBe(true);
+    expect(allowsNumberCharAt("1.2", 3, 3, "7", DECIMAL_2)).toBe(true);
   });
 
   it("rejects the exponent, the plus, and the letters", () => {
     for (const char of ["e", "E", "+", "a", ",", " "]) {
-      expect(allowsNumberChar("33", char, INTEGER)).toBe(false);
-      expect(allowsNumberChar("33", char, DECIMAL_2)).toBe(false);
+      expect(allowsNumberCharAt("33", 2, 2, char, INTEGER)).toBe(false);
+      expect(allowsNumberCharAt("33", 2, 2, char, DECIMAL_2)).toBe(false);
     }
   });
 
   it("stands one dot over a decimal column and none over an integer", () => {
-    expect(allowsNumberChar("33", ".", DECIMAL_2)).toBe(true);
-    expect(allowsNumberChar("33.5", ".", DECIMAL_2)).toBe(false);
-    expect(allowsNumberChar("33", ".", INTEGER)).toBe(false);
-    expect(allowsNumberChar("33", ".", FLOAT)).toBe(true);
+    expect(allowsNumberCharAt("33", 2, 2, ".", DECIMAL_2)).toBe(true);
+    expect(allowsNumberCharAt("33.5", 2, 2, ".", DECIMAL_2)).toBe(false);
+    expect(allowsNumberCharAt("33", 2, 2, ".", INTEGER)).toBe(false);
+    expect(allowsNumberCharAt("33", 2, 2, ".", FLOAT)).toBe(true);
   });
 
-  it("stands the minus over the allowNegative's gate", () => {
-    expect(allowsNumberChar("", "-", INTEGER)).toBe(true);
-    expect(allowsNumberChar("", "-", UNSIGNED)).toBe(false);
+  it("stands the minus at the head only (over the allowNegative's gate)", () => {
+    // The empty value, the head caret, and the selection's replace stand.
+    expect(allowsNumberCharAt("", 0, 0, "-", INTEGER)).toBe(true);
+    expect(allowsNumberCharAt("7", 0, 0, "-", INTEGER)).toBe(true);
+    expect(allowsNumberCharAt("7", 0, 1, "-", INTEGER)).toBe(true);
+    expect(allowsNumberCharAt("12", 0, 1, "-", INTEGER)).toBe(true);
+    // The mid-value minus never stands (the selection outside the head
+    // keeps the minus in the value's middle).
+    expect(allowsNumberCharAt("7", 1, 1, "-", INTEGER)).toBe(false);
+    expect(allowsNumberCharAt("12", 1, 1, "-", INTEGER)).toBe(false);
+    expect(allowsNumberCharAt("12", 1, 2, "-", INTEGER)).toBe(false);
+    // The second minus never stands (the value already carries the sign).
+    expect(allowsNumberCharAt("-", 1, 1, "-", INTEGER)).toBe(false);
+    expect(allowsNumberCharAt("-7", 0, 0, "-", INTEGER)).toBe(false);
+    // The allowNegative's gate.
+    expect(allowsNumberCharAt("", 0, 0, "-", UNSIGNED)).toBe(false);
+    expect(allowsNumberCharAt("3", 0, 0, "-", UNSIGNED)).toBe(false);
   });
 });
 

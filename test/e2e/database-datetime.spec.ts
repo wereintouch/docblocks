@@ -238,10 +238,12 @@ test("the number column: the create form's attributes stand the cell's display (
     );
     expect(row).toBe(555222);
 
-    // The cell's edit stands the column's step stand (the integer's step):
-    // the double press opens the number input.
+    // The cell's edit stands the number input (the text field over the
+    // decimal keypad — the column's decimals' stand over the value's
+    // format, not the input's step):
+    // the double press opens the input.
     await cellA.dblclick();
-    const input = cellA.locator("input[type='number']");
+    const input = cellA.locator("[data-slot='docblocks/database-cell-input']");
     await expect(input).toBeVisible(SETTLE);
     await a.keyboard.press("Escape");
   } finally {

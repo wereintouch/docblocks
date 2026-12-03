@@ -16,7 +16,7 @@ import type { BridgeColumn } from "../../bridge";
 import { formatNumberValue } from "../../number-format";
 import { dateTimeLabel } from "../cell-datetime";
 import { PICKER_SIDE_OFFSET_PX } from "../constants";
-import { numberDisplayAttrs, numberStepFor } from "../number-display";
+import { numberDisplayAttrs } from "../number-display";
 import { columnDisplayName } from "../system-columns";
 import { CellDisplay } from "./CellDisplay";
 import { CellEditInput } from "./CellEditInput";
@@ -44,10 +44,7 @@ function NumberCell({ column, empty, editing, rawValue, textDraft, setTextDraft,
   return editing ? (
     <CellEditInput
       draft={textDraft ?? ""}
-      kind="number"
       rules={numberInputRulesOf(column)}
-      min={column.allowNegative === false ? 0 : undefined}
-      step={numberStepFor(column)}
       onDraftChange={setTextDraft}
       onEnd={onEnd}
       onCancel={onCancel}

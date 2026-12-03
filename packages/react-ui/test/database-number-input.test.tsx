@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
 // The number cell's edit input over the grid: the typed filter (the
-// rejected characters never enter), the fraction's cap, the minus's gate,
-// the pasted fragment's sanitized stand, the badInput residue's restore,
+// rejected characters never enter), the fraction's cap, the minus's
+// position's gate over the caret, the pasted fragment's sanitized stand,
 // and the unchanged commit.
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cellValue, openCell, renderGrid, settleGrid, typeChange, typeKey } from "./database-number-input.helpers";
+import {
+  cellValue,
+  openCell,
+  renderGrid,
+  settleGrid,
+  typeChange,
+  typeKey,
+  typeKeyAt,
+} from "./database-number-input.helpers";
 
 afterEach(() => cleanup());
 
@@ -42,17 +50,21 @@ describe("the number cell's typed filter", () => {
     expect(await cellValue(seeded, seeded.columns.dec)).toBe(1.2);
   });
 
-  it("stands the minus over the allowNegative's gate", async () => {
+  it("stands the minus at the head only (over the allowNegative's gate)", async () => {
     const { seeded } = await renderGrid();
     const negative = await openCell(1);
-    // The integer column allows the negative values (the absent stand).
-    expect(typeKey(negative, "-")).toBe(true);
+    // The integer column allows the negative values (the absent stand);
+    // the head caret's minus stands over the selection's replace.
+    expect(typeKeyAt(negative, "-", 0)).toBe(true);
+    typeChange(negative, "-7"); // the browser's insertion's stand
+    expect(negative.value).toBe("-7");
     fireEvent.blur(negative);
     await settleGrid();
+    expect(await cellValue(seeded, seeded.columns.n)).toBe(-7);
 
     const unsigned = await openCell(3);
     expect(unsigned.value).toBe("3");
-    expect(typeKey(unsigned, "-")).toBe(false);
+    expect(typeKeyAt(unsigned, "-", 0)).toBe(false);
     fireEvent.blur(unsigned);
     await settleGrid();
     expect(await cellValue(seeded, seeded.columns.unsigned)).toBe(3);
@@ -79,22 +91,23 @@ describe("the number cell's typed filter", () => {
   });
 });
 
-describe("the number cell's badInput residue", () => {
-  it("restores the draft instead of blanking the field (the value never nulls)", async () => {
+describe("the number cell's mid-value minus", () => {
+  it("never enters: the value and the caret stand put (the head minus stands)", async () => {
     const { seeded } = await renderGrid();
     const input = await openCell(1);
     expect(input.value).toBe("7");
-    // The engine's rejected typed character: the field's value is blank
-    // while the user's text stands on screen — the badInput flag.
-    Object.defineProperty(input, "validity", {
-      configurable: true,
-      value: { badInput: true, valid: false },
-    });
-    typeChange(input, "");
+    // The caret over the value's middle: the minus never enters (no
+    // blanking, no caret's re-seat over the restore — the field stands).
+    expect(typeKeyAt(input, "-", 1, 1)).toBe(false);
     expect(input.value).toBe("7");
+    expect(input.selectionStart).toBe(1);
+    // The head caret's minus stands (the value's sign's flip).
+    expect(typeKeyAt(input, "-", 0, 0)).toBe(true);
+    typeChange(input, "-7"); // the browser's insertion's stand
+    expect(input.value).toBe("-7");
     fireEvent.blur(input);
     await settleGrid();
-    expect(await cellValue(seeded, seeded.columns.n)).toBe(7);
+    expect(await cellValue(seeded, seeded.columns.n)).toBe(-7);
   });
 });
 

@@ -101,7 +101,7 @@ test("the integer cell: the exponent never enters, the value and its commit stan
     const cell = cellOf(a, count);
     await expect(cell).toHaveText("1", SETTLE);
     await cell.dblclick();
-    const input = cell.locator("input[type='number']");
+    const input = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(input).toHaveValue("1", SETTLE);
 
     // The select-all + the typed replacement with the rejected exponent:
@@ -116,13 +116,46 @@ test("the integer cell: the exponent never enters, the value and its commit stan
 
     // The letters / the plus stand the same filter.
     await cell.dblclick();
-    const again = cell.locator("input[type='number']");
+    const again = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(again).toHaveValue("33", SETTLE);
     await again.press("Control+a");
     await a.keyboard.type("+7");
     await expect(again).toHaveValue("7");
     await a.keyboard.press("Escape");
     await expect.poll(async () => cellValue(a, tableId, count), SETTLE).toBe(33);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a mid-value minus never enters: the value and the caret stand, the head minus stands", async ({ browser }) => {
+  const context = await editorContext(browser);
+  const a = await context.newPage();
+  try {
+    await openPane(a, "a", `db-num-minus-${Math.random().toString(36).slice(2, 8)}`);
+    const { tableId, count } = await openGrid(a);
+    const cell = cellOf(a, count);
+    await expect(cell).toHaveText("1", SETTLE);
+    await cell.dblclick();
+    const input = cell.locator("[data-slot='docblocks/database-cell-input']");
+    await expect(input).toBeVisible(SETTLE);
+    await input.press("Control+a");
+    await a.keyboard.type("123");
+    await expect(input).toHaveValue("123");
+
+    // The mid-value minus never enters (the caret's stand — the value and
+    // the caret stand put, no field's blanking over the restore).
+    await a.keyboard.press("ArrowLeft");
+    await a.keyboard.press("-");
+    await expect(input).toHaveValue("123");
+
+    // The head minus stands (the select-all's replace + the typed digits).
+    await a.keyboard.press("Control+a");
+    await a.keyboard.type("-5");
+    await expect(input).toHaveValue("-5");
+    await a.keyboard.press("Enter");
+    await expect.poll(async () => cellValue(a, tableId, count), SETTLE).toBe(-5);
+    await expect(cell).toHaveText("-5", SETTLE);
   } finally {
     await context.close();
   }
@@ -138,7 +171,7 @@ test("the decimal cell: the fraction past the cap cuts, and a valid decimal comm
     await expect(cell).toHaveCount(1, SETTLE);
 
     await cell.dblclick();
-    const input = cell.locator("input[type='number']");
+    const input = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(input).toBeVisible(SETTLE);
     // The third fraction digit never lands (the cap is 2).
     await a.keyboard.type("1.234");
@@ -149,7 +182,7 @@ test("the decimal cell: the fraction past the cap cuts, and a valid decimal comm
     // The plain decimal stands the input's own step (the second dot never
     // enters, the value commits as typed).
     await cell.dblclick();
-    const next = cell.locator("input[type='number']");
+    const next = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(next).toHaveValue("1.23", SETTLE);
     await next.press("Control+a");
     await a.keyboard.type("33.5");
