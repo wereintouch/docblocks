@@ -245,7 +245,9 @@ test("a phrase-only same-type pick leaves an empty block of the same type; one u
 
   // The block keeps its id and type (no replacement): the phrase-only text
   // strips to an empty paragraph.
-  await expect(a.locator(`[data-slot="docblocks/block"][data-block-id="${seedId}"][data-block-type="paragraph"]`)).toHaveCount(1);
+  await expect(
+    a.locator(`[data-slot="docblocks/block"][data-block-id="${seedId}"][data-block-type="paragraph"]`)
+  ).toHaveCount(1);
   expect(
     await a.evaluate((id) => {
       const doc = window.__paneDocs?.a ?? null;
