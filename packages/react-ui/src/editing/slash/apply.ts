@@ -28,8 +28,6 @@ function applySlashPlan(
   scope: ParentNode
 ): void {
   switch (plan.kind) {
-    case "noop":
-      return;
     case "replace": {
       let tableId: BlockId | null = null;
       let caretId: BlockId | null = null;

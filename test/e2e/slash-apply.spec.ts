@@ -247,3 +247,74 @@ test("a same-type command is an attrs update: the kind swap keeps the text", asy
   await expect.poll(async () => outCount(a, "a")).toBe(outBefore + 1); // the wire log lags the update — polled
   await close();
 });
+
+test("a same-type same-attrs pick strips the trigger phrase and seats the caret at the slash", async ({ browser }) => {
+  const { a, close } = await openPanes(browser, "slash-sametype");
+  const target = inner(a, "a");
+  await target.click();
+  await a.keyboard.type("abc /text");
+  await expect(menu(a)).toBeVisible();
+  await expect(menu(a).locator('[role="menuitem"]')).toHaveText("Text");
+  const outBefore = await outCount(a, "a");
+  await a.keyboard.press("Enter");
+  await expect(menu(a)).toHaveCount(0);
+
+  // The block keeps its paragraph type; the phrase "/text" is stripped and
+  // the prefix "abc " survives (the block id is unchanged — no replacement).
+  const text = () =>
+    a.evaluate((c) => {
+      const doc = window.__paneDocs?.[c as "a" | "b"] ?? null;
+      if (doc === null) return null;
+      const id = doc.getChildren(doc.toJSON().id)[0];
+      return id === undefined ? null : doc.getText(id);
+    }, "a");
+  expect(await text()).toBe("abc ");
+  // One composed command: one wire update.
+  await expect.poll(async () => outCount(a, "a")).toBe(outBefore + 1); // the wire log lags the update — polled
+  // The caret seats at the slash position (after "abc "): a typed letter
+  // lands there, not at the old query end.
+  await a.keyboard.type("X");
+  expect(await text()).toBe("abc X");
+  await close();
+});
+
+test("a phrase-only same-type pick leaves an empty block of the same type; one undo restores the phrase", async ({
+  browser,
+}) => {
+  const { a, close } = await openPanes(browser, "slash-sametype-empty");
+  const seedId = await a.evaluate(() => {
+    const doc = window.__paneDocs?.a ?? null;
+    if (doc === null) return null;
+    return doc.insertBlock("paragraph");
+  });
+  expect(seedId).not.toBeNull();
+  const target = a.locator(`[data-block-id="${seedId}"] [data-slot="docblocks/block-content"]`);
+  await target.click();
+  await a.keyboard.type("/text");
+  await expect(menu(a)).toBeVisible();
+  await a.keyboard.press("Enter");
+  await expect(menu(a)).toHaveCount(0);
+
+  // The block keeps its id and type (no replacement): the phrase-only text
+  // strips to an empty paragraph.
+  await expect(a.locator(`[data-slot="docblocks/block"][data-block-id="${seedId}"][data-block-type="paragraph"]`)).toHaveCount(1);
+  expect(
+    await a.evaluate((id) => {
+      const doc = window.__paneDocs?.a ?? null;
+      if (doc === null) return null;
+      return doc.getText(id as string);
+    }, seedId ?? "")
+  ).toBe("");
+
+  const outBefore = await outCount(a, "a");
+  await a.keyboard.press("Control+z");
+  await expect.poll(async () => outCount(a, "a")).toBe(outBefore + 1); // the wire log lags the update — polled
+  expect(
+    await a.evaluate((id) => {
+      const doc = window.__paneDocs?.a ?? null;
+      if (doc === null) return null;
+      return doc.getText(id as string);
+    }, seedId ?? "")
+  ).toBe("/text");
+  await close();
+});

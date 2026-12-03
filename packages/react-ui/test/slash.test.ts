@@ -99,9 +99,31 @@ describe("filterCommands", () => {
 });
 
 describe("planSlashApply", () => {
-  it("is a no-op when the command equals the block's current shape", () => {
+  it("strips the trigger phrase when the command equals the block's current shape (same type, same attrs)", () => {
     const block = textBlock("heading", "note/head", { level: 2 });
-    expect(planSlashApply(command("Heading 2"), block, "note/head", 4, false)).toEqual({ kind: "noop" });
+    expect(planSlashApply(command("Heading 2"), block, "note/head", 4, false)).toEqual({
+      kind: "update",
+      deleteFrom: 4,
+      deleteTo: 9,
+    });
+  });
+
+  it("strips the trigger phrase for the same plain-text pick (Text over a paragraph)", () => {
+    const block = textBlock("paragraph", "abc /text def");
+    expect(planSlashApply(command("Text"), block, "abc /text def", 4, false)).toEqual({
+      kind: "update",
+      deleteFrom: 4,
+      deleteTo: 9,
+    });
+  });
+
+  it("leaves an empty block of the same type when the phrase was the block's whole text", () => {
+    const block = textBlock("paragraph", "/text");
+    expect(planSlashApply(command("Text"), block, "/text", 0, false)).toEqual({
+      kind: "update",
+      deleteFrom: 0,
+      deleteTo: 5,
+    });
   });
 
   it("replaces a phrase-only block with the command's type (the v1 empty-block path)", () => {
@@ -161,9 +183,13 @@ describe("planSlashApply", () => {
     expect(plan).toEqual({ kind: "convert", deleteFrom: 8, deleteTo: 14 });
   });
 
-  it("is a no-op when the block is already a quote", () => {
+  it("strips the trigger phrase when the block is already a quote", () => {
     const block = textBlock("quote", "note/quote");
-    expect(planSlashApply(command("Quote"), block, "note/quote", 4, false)).toEqual({ kind: "noop" });
+    expect(planSlashApply(command("Quote"), block, "note/quote", 4, false)).toEqual({
+      kind: "update",
+      deleteFrom: 4,
+      deleteTo: 10,
+    });
   });
 
   it("updates the attrs and strips the phrase when the block's attrs differ only by the patch's scope (a heading level change)", () => {
