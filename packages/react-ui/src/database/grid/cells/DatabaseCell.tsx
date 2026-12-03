@@ -61,10 +61,6 @@ interface DatabaseCellProps {
   frozen?: boolean;
   /** The frozen cell's sticky left offset (px). */
   frozenLeft?: number;
-  /** The frozen group's last cell (the separator shadow's stand). */
-  frozenEnd?: boolean;
-  /** The horizontal overflow's stand (the separator shadow's gate). */
-  frozenShadow?: boolean;
 }
 /**
  * The cell (the column annotation's editor). The interaction stand
@@ -101,8 +97,6 @@ function DatabaseCell({
   rowHeight = "normal",
   frozen = false,
   frozenLeft,
-  frozenEnd = false,
-  frozenShadow = false,
 }: DatabaseCellProps) {
   const annotation: BridgeColumnAnnotation = columnAnnotation(column);
   // The system column's stand (the consumer's id / created / updated): the
@@ -267,7 +261,6 @@ function DatabaseCell({
               zIndex: dragShifted ? undefined : 20,
             }
           : {}),
-        ...(frozenEnd && frozenShadow ? { boxShadow: "var(--docblocks-database-frozen-shadow)" } : {}),
       }}
       onPointerDown={onPointerDown}
       onClick={onCellClick}

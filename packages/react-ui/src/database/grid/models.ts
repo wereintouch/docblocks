@@ -178,6 +178,9 @@ interface GridTableProps {
    *  Absent = no reset stand (the read-only's parity). */
   onHeaderHeightReset?: () => void;
   tableRef: { current: HTMLDivElement | null };
+  /** The grid's scroll container (the frozen shadow's gate + the strip's
+   *  height). */
+  scrollerRef: { current: HTMLDivElement | null };
   onTableKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   onTablePaste: (event: ClipboardEvent<HTMLDivElement>) => void;
   onTableContextMenu: (event: MouseEvent<HTMLDivElement>) => void;

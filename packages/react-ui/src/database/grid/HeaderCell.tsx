@@ -30,10 +30,6 @@ interface HeaderCellProps {
   /** The frozen cell's sticky left offset (px — the preceding frozen
    *  columns' cumulative width). */
   frozenLeft?: number;
-  /** The frozen group's last cell (the separator shadow's stand). */
-  frozenEnd?: boolean;
-  /** The horizontal overflow's stand (the separator shadow's gate). */
-  frozenShadow?: boolean;
   resizing: boolean;
   dragDx: number;
   /** A stationary column of an in-flight drag (the parting shift's transition). */
@@ -76,8 +72,6 @@ function HeaderCell({
   first,
   frozen = false,
   frozenLeft,
-  frozenEnd = false,
-  frozenShadow = false,
   resizing,
   dragDx,
   dragShifted,
@@ -165,7 +159,6 @@ function HeaderCell({
               zIndex: dragShifted ? undefined : 20,
             }
           : {}),
-        ...(frozenEnd && frozenShadow ? { boxShadow: "var(--docblocks-database-frozen-shadow)" } : {}),
       }}
       className={cn(
         `

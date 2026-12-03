@@ -1,8 +1,9 @@
 // The frozen columns' stand over the block's `frozenColumns` attr: the
 // manager's pin / unpin's commits (the frozen / unfrozen's lists' split),
 // the sticky's left's offsets over the pin order, the opaque's background
-// + the separator's shadow over the horizontal overflow, and the group's
-// re-order's stand (the frozen group's order never leaves the group).
+// + the separator's shadow (one strip gated by the horizontal scroll
+// position), and the group's re-order's stand (the frozen group's order
+// never leaves the group).
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, editorContext, openPane } from "./helpers";
@@ -91,8 +92,34 @@ test("the pin's stand (the sticky's offsets, the opaque's background, the manage
     await expect.poll(() => headerOrderOf(a), SETTLE).toEqual([x, w, y, z, ...columnIds.slice(4)]);
     await expect.poll(() => blockFrozen(a, blockId), SETTLE).toEqual([x, w]);
     expect(await headerOf(w!).evaluate((el) => getComputedStyle(el).left)).toBe("160px");
-    expect(await cellOf(w!).evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+    // The separator's shadow stands one strip along the frozen edge, gated
+    // by the horizontal scroll position: the leftmost position stands none
+    // even under the horizontal overflow; the first scrolled position
+    // stands it over the whole grid's height.
+    const scroller = a.locator("[data-slot='docblocks/database-grid']");
+    const shadow = a.locator("[data-slot='docblocks/database-frozen-shadow']");
+    expect(await cellOf(w!).evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
     expect(await cellOf(x!).evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
+    await expect(shadow).toHaveCount(0);
+    await scroller.evaluate((el) => {
+      el.scrollLeft = 120;
+    });
+    await expect(shadow).toHaveCount(1, SETTLE);
+    expect(await shadow.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
+    expect(await shadow.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
+    expect(await shadow.evaluate((el) => el.getBoundingClientRect().width)).toBe(320);
+    expect(await shadow.evaluate((el) => el.getBoundingClientRect().height)).toBe(
+      await scroller.evaluate((el) =>
+        Math.min(
+          el.clientHeight,
+          el.querySelector<HTMLElement>("[data-slot='docblocks/database-table']")?.offsetHeight ?? 0
+        )
+      )
+    );
+    await scroller.evaluate((el) => {
+      el.scrollLeft = 0;
+    });
+    await expect(shadow).toHaveCount(0, SETTLE);
 
     // The manager's lists' split: the pinned's rows stand over the frozen's
     // list (the pinned's mark), the rest over the unfrozen's.

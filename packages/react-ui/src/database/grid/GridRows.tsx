@@ -63,8 +63,6 @@ interface GridRowsProps {
   frozenCount?: number;
   /** The frozen columns' cumulative left offsets (px, per visible index). */
   frozenLefts?: number[];
-  /** The horizontal overflow's stand (the separator shadow's gate). */
-  frozenShadow?: boolean;
 }
 
 function GridRows({
@@ -86,7 +84,6 @@ function GridRows({
   rowHeight = "normal",
   frozenCount = 0,
   frozenLefts,
-  frozenShadow = false,
 }: GridRowsProps) {
   const { t } = useTranslation("database");
   const [rowMenu, setRowMenu] = useState<string | null>(null);
@@ -159,8 +156,6 @@ function GridRows({
                 rowHeight={rowHeight}
                 frozen={index < frozenCount}
                 frozenLeft={index < frozenCount ? frozenLefts?.[index] : undefined}
-                frozenEnd={index === frozenCount - 1}
-                frozenShadow={frozenShadow}
               />
             );
           })}

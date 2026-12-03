@@ -201,6 +201,7 @@ function GridBody({
               onHeaderHeightChange={onHeaderHeightChange}
               onHeaderHeightReset={onHeaderHeightReset}
               tableRef={tableRef}
+              scrollerRef={scrollerRef}
               onTableKeyDown={onTableKeyDown}
               onTablePaste={onTablePaste}
               onTableContextMenu={rangeMenu.onTableContextMenu}
