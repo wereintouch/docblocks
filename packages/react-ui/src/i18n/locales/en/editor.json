@@ -59,11 +59,15 @@
     }
   },
   "mention": {
-    "searching": "Searching…",
-    "people": "People",
+    "changeTitle": "Change title",
     "documents": "Documents",
     "error": "Couldn't load mention results.",
-    "retry": "Retry"
+    "menuAria": "Mention actions",
+    "people": "People",
+    "reset": "Reset title",
+    "retry": "Retry",
+    "searching": "Searching…",
+    "titleAria": "Mention title"
   },
   "shared": {
     "swatch": "{label} color {index}",

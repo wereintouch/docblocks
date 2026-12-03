@@ -20,7 +20,7 @@ import { cn } from "../../shared/ui/cn";
 import { ChevronsUpDown, Plus } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
 import { SortRow } from "./SortRow";
-import { pointerYOf } from "./utils";
+import { pointerYOf } from "./pointer";
 
 interface GridSortMenuProps {
   /** The columns' catalog (the keys' pickers; a system column sorts as

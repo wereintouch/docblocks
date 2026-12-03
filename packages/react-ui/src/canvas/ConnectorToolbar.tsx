@@ -36,7 +36,7 @@ import { Separator } from "../shared/ui/Separator";
 import { ArrowRight, Circle, Curve, Dashed, Diagonal, Elbow, Minus, Stroke } from "../shared/ui/icons";
 import { ConnectorBendButton } from "./ConnectorBendButton";
 import { ZOrderMenu } from "./ZOrderMenu";
-import { setConnectorVariant } from "./connector-variant";
+import { resetConnectorRoute, setConnectorVariant } from "./connector-variant";
 import { ColorSection } from "./shape-toolbar/ColorSection";
 import { BORDER_WIDTH_POINTS } from "./shape-toolbar/constants";
 import { TOOLTIP_SIDE_OFFSET_PX } from "./viewport/constants";
@@ -94,10 +94,13 @@ function ConnectorToolbar({
     });
   };
 
-  // The variant switch: the orthogonal / the curved route carries no
-  // waypoints — the stored bends drop in the same transaction.
+  // The variant switch: the orthogonal / the curved route carries no waypoints
+  // (the stored bends drop; a re-pick of the current type stands the AUTO route's restore).
   const applyVariant = (next: "straight" | "orthogonal" | "curved") => {
-    if (next === variant) return;
+    if (next === variant) {
+      resetConnectorRoute(doc, id); // the re-pick's AUTO route's restore
+      return;
+    }
     setConnectorVariant(doc, id, next);
   };
 

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// the commit's wire instant stands the tz-independent stand
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,10 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { instantLabel } from "./instant-label";
+
+// @vitest-environment jsdom
+process.env.TZ = "UTC+03:00";
 
 // the datetime cell's draft contract spec — part 3 of 7.
 
@@ -266,8 +270,8 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     // close callback — the popover unmounts before its deferred dispatch):
     // the cell's teardown stand commits the draft.
     await closeByOutsidePress();
-    expect(await value()).toBe("2026-10-05T07:45");
+    expect(await value()).toBe("2026-10-05T04:45:00Z");
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
-    expect(cell().textContent).toContain("05.10.2026 07:45");
+    expect(cell().textContent).toContain(instantLabel("2026-10-05T04:45:00Z"));
   });
 });

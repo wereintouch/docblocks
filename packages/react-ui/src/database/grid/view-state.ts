@@ -65,6 +65,7 @@ interface GridViewAttrs {
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
+  frozenColumns?: string[];
 }
 
 /**
@@ -94,6 +95,9 @@ function pruneColumnFromView(
   }
   if (attrs.hiddenColumns !== undefined && attrs.hiddenColumns.includes(columnId)) {
     patch.hiddenColumns = attrs.hiddenColumns.filter((id) => id !== columnId);
+  }
+  if (attrs.frozenColumns !== undefined && attrs.frozenColumns.includes(columnId)) {
+    patch.frozenColumns = attrs.frozenColumns.filter((id) => id !== columnId);
   }
   if (attrs.columnWidths !== undefined) {
     const visibleIndex = columns.findIndex((column) => column.id === columnId);

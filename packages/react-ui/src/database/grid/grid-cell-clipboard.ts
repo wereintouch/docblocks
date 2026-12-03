@@ -1,11 +1,11 @@
 import type { BridgeColumn, CellValueParse } from "../bridge";
 import { columnAnnotation, parseCellValue } from "../bridge";
 import type { DatabaseTableRow } from "../use-database-table/models";
+import { cellTextOf } from "./cell-text";
 import { cellValueOf, systemCellText } from "./system-columns";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
 import type { RefTableData, RefTableDataMap } from "./use-ref-tables";
-import { cellTextOf } from "./utils";
 
 const DATABASE_GRID_MIME = "application/x-docblocks-database-grid";
 const DATABASE_GRID_PAYLOAD_VERSION = 1;
@@ -58,10 +58,12 @@ function buildDatabaseGridClipboard(ctx: BuildGridClipboardContext): DatabaseGri
       const row = rows[r];
       const column = columns[c];
       // The system columns' values are the row's own fields (the copy's
-      // text stands the cell's display); they join no structured payload
-      // (the paste never writes a system column).
+      // text stands the cell's display). The structured payload carries
+      // their raw wire values: the time roles as the wire instants (a date
+      // and time target accepts them), the id as the row id. The paste
+      // still never writes a system column (the target's gate).
       const value = row === undefined || column === undefined ? null : cellValueOf(row, column);
-      rawCells.push(column === undefined || column.system !== undefined ? null : (value ?? null));
+      rawCells.push(value ?? null);
       textCells.push(column === undefined ? "" : displayTextOf(column, value, refTableData, locale));
     }
     textRows.push(textCells.join("\t"));

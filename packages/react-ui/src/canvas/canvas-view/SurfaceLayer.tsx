@@ -35,6 +35,7 @@ import { useBlock } from "../../hooks";
 import { BlockContext, useBlockContextValue } from "../../shared/providers/block-context";
 import { CanvasItem } from "../CanvasItem";
 import { ConnectorArrowDefs } from "../ConnectorArrowDefs";
+import { CanvasTextEditInertProvider } from "../canvas-text-edit-context";
 import { effectiveGeometry, portsOf } from "../geometry";
 import { CanvasViewportStoreContext, EMPTY_VIEWPORT_STORE, usePortSnap, useShowPorts } from "../viewport";
 import { SURFACE_BG } from "./constants";
@@ -106,13 +107,17 @@ function SurfaceLayer({
     // ports' dots stand off (the tool's chrome is not the copy's stand). The
     // EMPTY viewport store's re-provide: the copies' items' subscriptions
     // stand the stable stand (the in-flight preview does not ride the copy
-    // — the committed geometry's render only).
+    // — the committed geometry's render only). The inert text-edit session's
+    // re-provide: no edit stands on the copies (a copy's inline editor would
+    // take the live edit's focus — the same block renders in both layers).
     return (
       <BlockContext.Provider value={contextValue}>
         <CanvasViewportStoreContext.Provider value={EMPTY_VIEWPORT_STORE}>
-          <div className="pointer-events-none relative" style={{ width: 0, height: 0 }}>
-            {content}
-          </div>
+          <CanvasTextEditInertProvider>
+            <div className="pointer-events-none relative" style={{ width: 0, height: 0 }}>
+              {content}
+            </div>
+          </CanvasTextEditInertProvider>
         </CanvasViewportStoreContext.Provider>
       </BlockContext.Provider>
     );

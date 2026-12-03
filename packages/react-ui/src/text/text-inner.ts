@@ -24,7 +24,7 @@
  * text DOM re-syncs from the store (the doc is the source of truth; a
  * lagging DOM is discarded, never committed back).
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 
 import type { Block, BlockId, BlockType, MentionKind } from "docblocks-core";
@@ -38,6 +38,7 @@ import { useSlashMenuApi } from "../editing/slash";
 import { diffTexts } from "../editing/text-diff";
 import { useEditorContext } from "../editor-provider";
 import type { BlockContextValue } from "../shared/providers/block-context";
+import { renderRunsInto } from "./runs-dom";
 import { EMPTY_RUNS, textOf, useTextInnerRebuildApply, useTextInnerRebuildCapture } from "./text-inner-rebuild";
 import type { PendingRebuild } from "./text-inner-rebuild";
 
@@ -60,7 +61,7 @@ interface UseTextInner {
 }
 
 function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInnerOptions): UseTextInner {
-  const { doc, store, selection: selectionRef, mentionProvider } = useEditorContext();
+  const { doc, store, selection: selectionRef, mentionProvider, viewMode } = useEditorContext();
 
   // The chip's live label over the target's id (the consumer's `resolveLabel`;
   // the absent stand keeps the insertion-time label — the run's text).
@@ -97,6 +98,11 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
   const commitDomDelta = useCallback(() => {
     const el = innerRef.current;
     if (el === null) return;
+    // The view mode's stand: a DOM mutation that stands over the read-only's
+    // mode (the engine's residual session's stand over the contenteditable's
+    // flip) never commits — the read-only's mode stands no write; the
+    // resync discards the lagging DOM when the selection leaves the block.
+    if (viewMode) return;
     // A cross-block range is owned by the range operations: a cross DOM
     // selection must not feed the single-region diff (it would commit a
     // garbage region — the store stays the source of truth).
@@ -112,7 +118,7 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
       if (delta.deleteLen > 0) doc.deleteText(id, delta.from, delta.from + delta.deleteLen);
       if (delta.inserted.length > 0) doc.insertText(id, delta.from, delta.inserted);
     });
-  }, [doc, id, selectionRef, store]);
+  }, [doc, id, selectionRef, store, viewMode]);
 
   const { onKeyDown: onInputKeyDown, onPaste } = useBlockInput({
     id,
@@ -137,6 +143,11 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
    */
   const onKeydown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
+      // The view mode's stand: the inner is non-editable, and the engine
+      // can still deliver a keydown over a residual focus (the
+      // contenteditable's flip's stand) — the block's gesture stands the
+      // no-op (never a write over the read-only's mode).
+      if (viewMode) return;
       // The block chrome (the header's controls) owns its keys: a keydown
       // that bubbles from a control outside the editable content (and the
       // wrapper itself, the gutter selection's focus) stands no block
@@ -152,11 +163,28 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
       if (event.defaultPrevented) return;
       onInputKeyDown(event);
     },
-    [id, onGestureKeyDown, onInputKeyDown, slash, mention]
+    [id, onGestureKeyDown, onInputKeyDown, slash, mention, viewMode]
   );
 
   useTextInnerRebuildCapture({ id, store, innerRef, pendingRef });
   useTextInnerRebuildApply({ block, storeRuns, innerRef, pendingRef, localCaretRef, appliedRef, resolveMentionLabel });
+
+  // The edit mode's entry's resync: the inner's editable's flip over the
+  // read-only's mode discards the lagging DOM (the engine's residual
+  // session's phantom's stand over the non-editable inner) over the
+  // store's runs — the doc is the source of truth. The no-legitimate
+  // selection's stand (the mode's control's mousedown clears it) keeps
+  // the selection's no-restore: a selection standing inside over the
+  // flip is the residue itself.
+  const editableRef = useRef(!viewMode);
+  useLayoutEffect(() => {
+    const el = innerRef.current;
+    const editable = !viewMode;
+    const previous = editableRef.current;
+    editableRef.current = editable;
+    if (el === null || editable === false || previous) return;
+    renderRunsInto(storeRuns, el, resolveMentionLabel);
+  }, [viewMode, storeRuns, resolveMentionLabel]);
 
   // The page surface's dispatch registration (the container-level
   // handlers' source over this block's gestures and commit).
@@ -176,7 +204,7 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
     return () => document.removeEventListener("selectionchange", update);
   }, []);
 
-  usePageSurfaceRegistration(id, innerRef, { onKeydown, onInput: commitDomDelta, onPaste });
+  usePageSurfaceRegistration(id, innerRef, { onKeydown, onInput: commitDomDelta, onPaste }, viewMode);
 
   return { innerRef, onInput: commitDomDelta, onPaste, onKeydown };
 }
@@ -196,16 +224,24 @@ function usePageSurfaceRegistration(
     onKeydown: (event: ReactKeyboardEvent<HTMLElement>) => void;
     onInput: () => void;
     onPaste: (event: ReactClipboardEvent<HTMLElement>) => void;
-  }
+  },
+  /** The editor's view mode (the read-only's stand). The mode's flip is the
+   * effect's own dependency: a block that mounted / last re-ran over the
+   * view mode's non-editable stand stands no entry, and the flip back to
+   * the edit's mode must re-run the registration (the inner's editable's
+   * flip alone stands no effect re-run — the handlers' identities stand
+   * stable over the mode's switch). */
+  viewMode: boolean
 ): void {
   const registry = usePageSurface();
   const { onKeydown, onInput, onPaste } = handlers;
   useEffect(() => {
+    if (viewMode) return; // the view mode's stand: the container's non-editable's, the registration's absence
     const inner = innerRef.current;
     if (registry === null || inner === null || isPageSurfaceInner(inner) === false) return;
     registry.register(id, { onKeydown, onInput, onPaste });
     return () => registry.unregister(id);
-  }, [registry, id, innerRef, onKeydown, onInput, onPaste]);
+  }, [registry, id, innerRef, onKeydown, onInput, onPaste, viewMode]);
 }
 
 export { textOf } from "./text-inner-rebuild";

@@ -97,6 +97,11 @@ const CANVAS_BLOCK_SPECS: Pick<
         },
       },
       points: { kind: "array" },
+      // The user's fixed sectors (the parallel-drag's commitment — the
+      // carrier line + the boundary's angles). The tuple / object's shape
+      // is the validator's canvas branch's check (like points's);
+      // the registry's spec lets through any array.
+      sectors: { kind: "array" },
       label: { kind: "string" },
       // The line's shape (absent = "straight"): straight = the edge-to-
       // edge segment, orthogonal = the right-angled elbow, curved = the

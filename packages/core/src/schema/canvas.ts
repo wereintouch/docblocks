@@ -93,6 +93,29 @@ interface ShapeAttrs {
   zIndex?: number;
 }
 
+/**
+ * A user-FIXED sector of an orthogonal connector's route (the
+ * parallel-drag commitment). The sector is a straight run on a CARRIER
+ * LINE (the axis's direction + the offset's perpendicular coordinate) with
+ * a SLIDING extent (the from/to boundary bends on that line — the routing
+ * of the neighbours re-solves them; the line itself is the absolute stand
+ * over the obstacles).
+ */
+interface ConnectorSector {
+  /** The sector's axis: "h" (the horizontal carrier line) or "v" (the
+   * vertical). */
+  axis: "h" | "v";
+  /** The carrier line's perpendicular coordinate (y over "h", x over
+   * "v"; canvas px, the surface's local space). */
+  offset: number;
+  /** The sector's boundary bend at one end (the [x, y] pair on the
+   * carrier line). */
+  from: [number, number];
+  /** The sector's boundary bend at the other end (the [x, y] pair on the
+   * carrier line). */
+  to: [number, number];
+}
+
 interface ConnectorAttrs {
   /** The start endpoint (a block ref with an optional port, or a free x/y point). */
   start: CanvasRef;
@@ -100,6 +123,13 @@ interface ConnectorAttrs {
   end: CanvasRef;
   /** Waypoints [x, y][] in surface-local px relative to the surface center. */
   points?: [number, number][];
+  /** The user-FIXED sectors (the parallel-drag commitment): each entry stands
+   * one straight run's carrier line (the axis + the offset) and its boundary
+   * bends (the from/to extent on that line). The orthogonal route is the
+   * fixed sectors' chain stitched by the auto links (the router's re-run); the
+   * old `points` stand the all-fixed legacy stand (the read-only stand — the
+   * next parallel-drag commit converts to sectors). */
+  sectors?: ConnectorSector[];
   /** A label rendered at the midpoint. */
   label?: string;
   /** The line's shape (absent = "straight"). Pure rendering data: the
@@ -233,6 +263,7 @@ export type {
   CanvasTextBlock,
   ConnectorAttrs,
   ConnectorBlock,
+  ConnectorSector,
   FrameAttrs,
   FrameBlock,
   Geometry,

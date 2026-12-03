@@ -5,14 +5,21 @@
 type MentionKind = "user" | "doc";
 
 /** A mention: a weak ref to a consumer user / document. The mark stands
- *  the target's identity only (the kind + the stable id) — the label is
- *  the consumer's resolution (the `MentionProvider`'s `resolveLabel`, the
- *  run's text over the insertion-time label). The legacy `label` snapshot
+ *  the target's identity (the kind + the stable id) — the display label
+ *  is the consumer's resolution (the `MentionProvider`'s `resolveLabel`,
+ *  the run's text over the insertion-time label) unless the user set a
+ *  display title (the `title`, the writer-supported override that stands
+ *  over the live resolution at render time). The legacy `label` snapshot
  *  (pre-id-only stands) stands tolerated and ignored. Non-cascading (a
  *  removed target leaves the run's text standing). */
 interface MentionMark {
   kind: MentionKind;
   id: string;
+  /** The user-set display title (the override's stand: it stands over the
+   *  consumer's live resolution at render; the absence is the default's
+   *  stand — the live label over the run's text). The run's text (the
+   *  logical text's source) stands untouched over a title's set / reset. */
+  title?: string;
   /** The legacy label snapshot (tolerated over the lenient read; the
    *  writer stands the id-only mark). */
   label?: string;
@@ -29,8 +36,9 @@ interface MarkSet {
   /** http/https URL (the protocol-relative `//host` stands the same
    *  absolute class), `mailto:` email, `tel:` phone, or relative path. */
   link?: { href: string };
-  /** A weak ref to a user / document (the id-only stand; the legacy
-   *  label snapshot is tolerated). */
+  /** A weak ref to a user / document (the id-only stand; the user-set
+   *  display title is the optional `title`, the legacy label snapshot is
+   *  tolerated). */
   mention?: MentionMark;
   /** Text color, hex `#RRGGBB` (alpha optional). */
   color?: { value: string };

@@ -20,7 +20,10 @@ const zoomToolbar = (page: Page, client: "a" | "b") =>
 const worldTransform = async (page: Page, client: "a" | "b"): Promise<string> =>
   canvasView(page, client)
     .locator('[data-slot="docblocks/canvas-world"]')
-    .evaluate((el) => el.style.transform);
+    // The zoom's read stands over the string (the world's zoom's layout stand:
+    // the transform's translate stands in the zoomed's local space, the zoom's
+    // change moves it).
+    .evaluate((el) => `${el.style.transform} | zoom: ${getComputedStyle(el).zoom}`);
 
 /** The zoom label (the "Reset zoom" button's text). */
 const zoomPercent = (page: Page, client: "a" | "b") => zoomToolbar(page, client).getByLabel("Reset zoom");

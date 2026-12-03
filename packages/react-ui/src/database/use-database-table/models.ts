@@ -67,7 +67,10 @@ interface UseDatabaseTable {
   /** The negotiated protocol capabilities (the optional paths' gate — the
    *  row / column restore, the CAS, the server sort stands). */
   capabilities: readonly ProtocolCapability[];
-  insertRow(cells?: Record<string, unknown>): Promise<string>;
+  /** Creates an empty row. `options.beforeRowId` seats the row before the
+   *  given row id (null = the table's tail); the default (absent) is the
+   *  tail — the "+ Add row" button's stand. */
+  insertRow(cells?: Record<string, unknown>, options?: { beforeRowId?: string | null }): Promise<string>;
   /** The row's write: the pinned revision (the cell's draft session's
    *  open stand) selects the compare-and-swap over it; its absence stands
    *  the live revision (the LWW's default). */

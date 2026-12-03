@@ -1,6 +1,24 @@
 /** The database grid's session + draft types: the add-column type catalog
- *  entry, the add-column form draft, the enum option draft, and the column
- *  drag / resize sessions. */
+ *  entry, the add-column form draft, the enum option draft, the column
+ *  drag / resize sessions, and the grid's component props (the table's /
+ *  the body's). */
+import type {
+  ClipboardEvent,
+  ComponentType,
+  FocusEvent,
+  KeyboardEvent,
+  MouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
+
+import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+
+import type { BridgeColumn, DatabaseBridge } from "../bridge";
+import type { useDatabaseTable } from "../use-database-table";
+import type { DatabaseTableRow } from "../use-database-table/models";
+import type { DatabaseRowHeight } from "./row-height";
+import type { useColumnForm } from "./use-column-form";
+import type { RefTableDataMap } from "./use-ref-tables";
 
 /** The add-column type catalog (the 10 types — the plain PostgreSQL
  *  columns + the relation declarations). Every entry stands the create
@@ -76,6 +94,8 @@ interface ColumnDragSession {
   ids: string[];
   /** The full column id sequence, including hidden columns. */
   order: string[];
+  /** The frozen column id sequence at the press (the stale-drop guard). */
+  frozen: string[];
   /** The drag has crossed the threshold (a sub-threshold press is a click). */
   started: boolean;
   /** The dragged column's width at the press (the parting preview's shift step). */
@@ -112,11 +132,128 @@ interface GridHeaderResizeSession {
   height: number;
 }
 
+/** The grid's table's props (the column tracks' stand: the header's
+ * cells / the add-column's chip / the data rows over the grid's shared
+ * pointer model). */
+interface GridTableProps {
+  columns: BridgeColumn[];
+  /** The full column set (the drag's order's stand includes hidden). */
+  allColumns: BridgeColumn[];
+  columnOrder?: string[];
+  hiddenColumns?: string[];
+  columnWidths?: number[];
+  /** The frozen column ids in the pin order (the sticky left group). */
+  frozenColumns?: string[];
+  /** The visible frozen columns' count (the sticky prefix's length). */
+  frozenCount?: number;
+  onViewChange: (patch: Record<string, unknown>) => void;
+  data: ReturnType<typeof useDatabaseTable>;
+  rows: DatabaseTableRow[];
+  selectedCells: Set<string>;
+  pasteRange: Set<string>;
+  editingCell: string | null;
+  setEditingCell: (key: string | null) => void;
+  onCellPointerDown: (
+    rowId: string,
+    columnId: string,
+    rowIndex: number,
+    colIndex: number
+  ) => (event: ReactPointerEvent<HTMLDivElement>) => void;
+  booleanPressRef: { current: { armed: boolean; toggledTs: number } };
+  pendingRowId: string | null;
+  refTableData: RefTableDataMap;
+  filter?: DatabaseFilterPayload;
+  readOnly?: boolean;
+  /** The resolved header-row height (the block's attr over the table
+   *  section's value); undefined = the auto height. */
+  headerHeight?: number;
+  /** The resolved data-row height preset (the track's height + the text
+   *  cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
+  /** The header resize's release commit (the block attr / the section
+   *  value — the caller's write stand). */
+  onHeaderHeightChange?: (height: number) => void;
+  /** The header's double-click's reset commit (the default height's
+   *  return — the block attr's removal / the section value's clear).
+   *  Absent = no reset stand (the read-only's parity). */
+  onHeaderHeightReset?: () => void;
+  tableRef: { current: HTMLDivElement | null };
+  /** The grid's scroll container (the frozen shadow's gate + the strip's
+   *  height). */
+  scrollerRef: { current: HTMLDivElement | null };
+  onTableKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onTablePaste: (event: ClipboardEvent<HTMLDivElement>) => void;
+  onTableContextMenu: (event: MouseEvent<HTMLDivElement>) => void;
+  onTableBlur: (event: FocusEvent<HTMLDivElement>) => void;
+  /** The add-column form's session (the create / the edit's stand). */
+  form: ReturnType<typeof useColumnForm>;
+  /** The column's removal (the caller fixes the view's params before the
+   *  bridge call — the view's prune stands in `GridBody`). */
+  onDeleteColumn: (columnId: string) => void;
+  OptionsEditor: ComponentType<{
+    options: EnumOptionDraft[];
+    onChange: (next: EnumOptionDraft[]) => void;
+  }>;
+}
+
+/** The grid's body's props (the toolbar / the table's stand over the
+ *  block's view attrs — the standalone's stand: the internal state's
+ *  merge + the consumer's `onViewChange` persistence hook). */
+interface GridBodyProps {
+  /** The block id's structural hook (the data attribute's stand — the
+   *  standalone's stand is absent, the data attribute stands off). */
+  blockId?: BlockId;
+  bridge: DatabaseBridge;
+  tableId: string;
+  filter?: DatabaseFilterPayload;
+  /** The row sort (the block's view attr). */
+  sort?: DatabaseSortKey[];
+  columnOrder?: string[];
+  hiddenColumns?: string[];
+  columnWidths?: number[];
+  /** The frozen column ids in the pin order (the sticky left group). */
+  frozenColumns?: string[];
+  /** The document block's explicit total height (px); absent = auto. */
+  height?: number;
+  /** The block's own header-row height (px — the document-level stand). */
+  headerHeight?: number;
+  /** The block's data-row height preset (absent = "normal"). */
+  rowHeight?: DatabaseRowHeight;
+  /** The table section's header-row height (the consumer's per-table
+   *  value): the block's own attr wins over it. */
+  sectionHeaderHeight?: number;
+  /** The consumer's authoritative total-row read; absent = loaded rows. */
+  getRowCount?: (tableId: string) => number | undefined;
+  /** The document block height's release commit. */
+  onHeightChange?: (height: number) => void;
+  /** The header resize's release commit (the caller's write stand:
+   *  the block's attr over the document, the section's value over its
+   *  own grid). */
+  onHeaderHeightChange?: (height: number) => void;
+  /** The header's double-click's reset commit (the default height's
+   *  return — the block attr's removal / the section value's clear;
+   *  absent = no reset stand). */
+  onHeaderHeightReset?: () => void;
+  /** The view-attrs' write stand (the block's stand: one `updateBlock`
+   *  — the CRDT data, the undo step, the wire update; the standalone's
+   *  stand: the internal state's merge + the consumer's `onViewChange`
+   *  persistence hook). */
+  onViewChange: (patch: Record<string, unknown>) => void;
+  /** The current column order's read at call time (the async tail's stand
+   *  — the render-time `columnOrder` prop stands stale over the await).
+   *  The absent order stands the bridge's schema order (the attr's no-op). */
+  readColumnOrder: () => string[] | undefined;
+  /** The read-only stand (the view / published's modes): the grid's data stands rendered, every editing's path (the cells' selection / edit, the rows / columns' operations, the view's attrs, the bridge's writes) stands off. */
+  readOnly?: boolean;
+}
+
 export type {
   AddColumnFormDraft,
   AddColumnTypeEntry,
   ColumnDragSession,
+  GridBodyProps,
   GridColumnResizeSession,
   GridHeaderResizeSession,
+  GridTableProps,
   EnumOptionDraft,
 };

@@ -99,6 +99,39 @@ test("the label's inline edit over the wire (the line's double-click, the select
   }
 });
 
+// The endpoint's handle stands over the line's own band while the line is
+// selected: the double-click near the endpoint resolves the handle's DOM
+// (the hit circle) and stands no ghost text — the label's edit stands on
+// the line's geometry.
+test("the line's double-click at the endpoint handle stands the label's edit (no ghost text)", async ({ browser }) => {
+  const { a, close } = await twoPanes(browser, "canvas-conn-label-handle");
+  try {
+    await switchPaneView(a, "a", "canvas");
+    await seedLine(a, "a");
+    const view = a.locator('[data-testid="doc-a"] [data-slot="docblocks/canvas-view"]');
+    await expect(a.locator("[data-connector-id]")).toHaveCount(1);
+    const box = (await view.boundingBox())!;
+    const y = box.y + box.height / 2;
+    // The line's START endpoint (the left box's right edge) at the 100%
+    // zoom / no pan: the canvas center + the endpoint's x.
+    const startX = box.x + box.width / 2 - 50;
+    const point = { x: startX + 5, y };
+
+    // The plain click selects the line: the endpoint handles stand.
+    await a.mouse.click(point.x, point.y);
+    await expect(a.locator('[data-connector-endpoint="start"]')).toHaveCount(1);
+
+    // The double-click at the handle (5 px inside the line's end, over the
+    // handle's hit circle): the label's edit stands, the ghost text stands
+    // off.
+    await a.mouse.dblclick(point.x, point.y);
+    await expect(a.locator('[data-slot="docblocks/connector-label-edit"]')).toBeVisible();
+    await expect(a.locator('[data-slot="docblocks/canvas-text-ghost"]')).toHaveCount(0);
+  } finally {
+    await close();
+  }
+});
+
 // The label's CHIP: the chip stands always
 // (not only in the edit) — the opaque theme background over the 1px frame
 // of the line's own color, at the line's midpoint. The selected line's

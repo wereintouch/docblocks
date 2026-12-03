@@ -89,6 +89,55 @@ function validateCanvasBlock(
   }
 
   if (type === "connector") {
+    // The fixed sectors (the parallel-drag's commitment): an array of
+    // { axis: "h" | "v", offset: a finite number, from / to: [x, y]
+    // pairs of finite numbers on the carrier line }. The object spec
+    // cannot express the pair's shape — the check stands here (the
+    // points' tuple parity).
+    const sectors = attrs.sectors;
+    if (sectors !== undefined && !Array.isArray(sectors)) {
+      errors.push({
+        path: `${path}.attrs.sectors`,
+        message: `The connector's sectors attr must be an array (got ${show(sectors)}).`,
+      });
+    } else if (Array.isArray(sectors)) {
+      sectors.forEach((item, index) => {
+        if (!isPlainObject(item)) {
+          errors.push({
+            path: `${path}.attrs.sectors[${index}]`,
+            message: `A sector entry must be an object with the axis / offset / from / to (got ${show(item)}).`,
+          });
+          return;
+        }
+        const { axis, offset } = item;
+        if (axis !== "h" && axis !== "v") {
+          errors.push({
+            path: `${path}.attrs.sectors[${index}].axis`,
+            message: `A sector's axis must stand "h" or "v" (got ${show(axis)}).`,
+          });
+        }
+        if (typeof offset !== "number" || !Number.isFinite(offset)) {
+          errors.push({
+            path: `${path}.attrs.sectors[${index}].offset`,
+            message: `A sector's offset must be a finite number (got ${show(offset)}).`,
+          });
+        }
+        for (const boundary of ["from", "to"] as const) {
+          const pair = item[boundary];
+          const valid =
+            Array.isArray(pair) &&
+            pair.length === 2 &&
+            pair.every((coordinate) => typeof coordinate === "number" && Number.isFinite(coordinate));
+          if (!valid) {
+            errors.push({
+              path: `${path}.attrs.sectors[${index}].${boundary}`,
+              message: `A sector's ${boundary} must be a [x, y] pair of finite numbers (got ${show(pair)}).`,
+            });
+          }
+        }
+      });
+    }
+
     for (const key of ["start", "end"] as const) {
       const ref = attrs[key];
       if (!isPlainObject(ref)) continue; // a malformed ref is reported by the object spec

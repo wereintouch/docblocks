@@ -18,6 +18,8 @@ import type { ClipboardEvent, KeyboardEvent, PointerEvent, RefObject } from "rea
 
 import { useEditorContext } from "../../editor-provider";
 import { useCrossDrag } from "../cross-drag";
+import { useMentionChipCaret } from "../mention/use-mention-caret";
+import { shortcutLetter } from "../shortcut-letter";
 import { handleBlocksSelectionKeys } from "./blocks-keys";
 import { createCopyHandler } from "./copy-handler";
 import { handleDocumentEdge, handleSelectAll } from "./document-keys";
@@ -41,6 +43,10 @@ function useEditing(): EditingHandle {
   const crossDrag = useCrossDrag(rootRef, doc, viewMode);
 
   useSelectionTracking(doc, rootRef, selectionRef, viewMode);
+  // The chip's click seats the caret on the pressed side (the atomic
+  // inline's native stand seats it before the chip wherever the press
+  // lands).
+  useMentionChipCaret(rootRef, viewMode);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -72,8 +78,8 @@ function useEditing(): EditingHandle {
       if (view !== null && handleBlocksSelectionKeys(event, { doc, rootBlockId, root, view })) return;
       const mod = event.metaKey || event.ctrlKey;
       if (!mod) return;
-      const key = event.key.toLowerCase();
-      if (key === "z" && !event.shiftKey) {
+      const letter = shortcutLetter(event);
+      if (letter === "z" && !event.shiftKey) {
         event.preventDefault();
         doc.undo();
         // The inverse step may remount the restored selection's block (a
@@ -84,7 +90,7 @@ function useEditing(): EditingHandle {
         // then reads the restored state, not the residue).
         selectionRef.reseatUntil.current = Date.now() + RESEAT_WINDOW_MS;
         scheduleHistoryReseat(doc, view, root);
-      } else if ((key === "z" && event.shiftKey) || key === "y") {
+      } else if ((letter === "z" && event.shiftKey) || letter === "y") {
         event.preventDefault();
         doc.redo();
         // The redo's step is the same remount case in the other direction

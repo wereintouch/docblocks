@@ -2,7 +2,7 @@
  * right-edge resize seam). */
 import { useTranslation } from "react-i18next";
 
-import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/DropdownMenu";
@@ -12,7 +12,8 @@ import { cn } from "../../shared/ui/cn";
 import { Ellipsis } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
 import { columnTypeIcon } from "./column-type-icon";
-import { GRID_DRAG_TRANSITION, PICKER_SIDE_OFFSET_PX } from "./constants";
+import { PICKER_SIDE_OFFSET_PX } from "./constants";
+import { columnDragStyle } from "./drag-style";
 import { columnDisplayName } from "./system-columns";
 
 interface HeaderCellProps {
@@ -25,6 +26,11 @@ interface HeaderCellProps {
   column: BridgeColumn;
   colIndex: number;
   first: boolean;
+  /** The frozen group's stand (the sticky left's stand). */
+  frozen?: boolean;
+  /** The frozen cell's sticky left offset (px — the preceding frozen
+   *  columns' cumulative width). */
+  frozenLeft?: number;
   resizing: boolean;
   dragDx: number;
   /** A stationary column of an in-flight drag (the parting shift's transition). */
@@ -35,6 +41,9 @@ interface HeaderCellProps {
   /** The enum's options' edit (the form's edit mode's open — the enum's
    *  columns only; the absent stand stands no menu entry). */
   onEditOptions?: () => void;
+  /** The pin / unpin's commit (the header's menu — the same write as the
+   *  columns popover's). */
+  onPinToggle: () => void;
   onHide: () => void;
   onShow: () => void;
   onDelete: () => void;
@@ -65,6 +74,8 @@ function HeaderCell({
   column,
   colIndex,
   first,
+  frozen = false,
+  frozenLeft,
   resizing,
   dragDx,
   dragShifted,
@@ -72,6 +83,7 @@ function HeaderCell({
   onMenuChange,
   onRename,
   onEditOptions,
+  onPinToggle,
   onHide,
   onShow,
   onDelete,
@@ -86,8 +98,9 @@ function HeaderCell({
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
   // The system column's stand (the consumer's id / created / updated): the
-  // definition stands read-only (the rename / the delete / the type change
-  // are the consumer's), the column stands pinned last (no drag).
+  // definition stands read-only (the rename / the type change are the
+  // consumer's), the order / the visibility / the delete behave as a plain
+  // column's.
   const isSystem = column.system !== undefined;
   // The header's label (the system column's stands the package's localized
   // label — the consumer's wire name is the schema's identity).
@@ -100,15 +113,7 @@ function HeaderCell({
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
   // The in-flight drag's live stand (the parting preview / the dragged
   // column's own shift).
-  const dragStyle: CSSProperties | null =
-    dragDx !== 0
-      ? {
-          transform: `translateX(${dragDx}px)`,
-          position: "relative",
-          zIndex: dragShifted ? undefined : 10,
-          transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
-        }
-      : null;
+  const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const commitRename = (value: string): void => {
     const trimmed = value.trim();
     // The no-op's stand: the empty's / the unchanged's no-write (the write's
@@ -132,6 +137,10 @@ function HeaderCell({
     onMenuChange(false);
     onDelete();
   };
+  const onPinPress = () => {
+    onMenuChange(false);
+    onPinToggle();
+  };
 
   return (
     <div
@@ -140,19 +149,25 @@ function HeaderCell({
       // The header row's explicit placement: the row's resize strip spans
       // every track of the same row, so the header cells never stand the
       // auto-placement's flow (the data rows fill from the next row).
-      style={{ gridRow: 1, gridColumn: colIndex + 1, ...dragStyle }}
+      style={{
+        gridRow: 1,
+        gridColumn: colIndex + 1,
+        ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
+        ...(dragStyle ?? {}),
+      }}
       className={cn(
         `
           relative flex min-w-0 items-center gap-1 border-b-(length:--docblocks-table-border-width)
           border-(--docblocks-table-border-color) bg-muted/40 px-2 py-1 select-none
         `,
-        !readOnly && !isSystem && "cursor-grab active:cursor-grabbing",
+        frozen && "bg-muted",
+        !readOnly && "cursor-grab active:cursor-grabbing",
         first && "rounded-tl-(--docblocks-radius)",
         !first && "border-l-(length:--docblocks-table-border-width)"
       )}
-      onPointerDown={readOnly || isSystem ? undefined : onPointerDown}
-      onPointerMove={readOnly || isSystem ? undefined : onPointerMove}
-      onPointerUp={readOnly || isSystem ? undefined : onPointerUp}
+      onPointerDown={readOnly ? undefined : onPointerDown}
+      onPointerMove={readOnly ? undefined : onPointerMove}
+      onPointerUp={readOnly ? undefined : onPointerUp}
       onDoubleClick={onDoubleClickReset}
     >
       <ColumnIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -194,8 +209,9 @@ function HeaderCell({
               <div className="flex flex-col gap-1">
                 {isSystem ? (
                   // The system column's name stands read-only (the consumer's
-                  // schema owns the definition — no rename, no delete, no
-                  // type change).
+                  // schema owns the definition — no rename, no type change);
+                  // the order / the visibility / the delete stand as a plain
+                  // column's.
                   <span data-slot="docblocks/database-system-name" className="px-2 py-1 text-sm text-foreground">
                     {label}
                   </span>
@@ -225,14 +241,15 @@ function HeaderCell({
                   {t("header.editOptions")}
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem data-slot="docblocks/database-column-pin-toggle" onClick={onPinPress}>
+                {frozen ? t("header.unpin") : t("header.pin")}
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={hidden ? onShow : onHide}>
                 {hidden ? t("header.show") : t("header.hide")}
               </DropdownMenuItem>
-              {!isSystem && (
-                <DropdownMenuItem data-destructive onClick={onDeletePress}>
-                  {t("header.delete")}
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem data-destructive onClick={onDeletePress}>
+                {t("header.delete")}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

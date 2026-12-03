@@ -1,7 +1,9 @@
 /**
  * The image figure's hover menu (top-right over the figure; the code header's
  * controls idiom — the hover reveal): the download (the resolved url, the
- * `download` attribute), the caption (the code block's caption mechanism —
+ * `download` attribute), the fullscreen's entry (a view state — no doc
+ * write, and no mode gate: the readers of a view / a published document
+ * expand the image too), the caption (the code block's caption mechanism —
  * the `caption` attr), and the three align controls
  * (`updateBlock({ align })` — "left" restores the absent attr).
  */
@@ -12,7 +14,7 @@ import type { BlockId, ImageBlock as ImageBlockType, TextAlign } from "docblocks
 import { useEditorContext } from "../editor-provider";
 import { Button } from "../shared/ui/Button";
 import { cn } from "../shared/ui/cn";
-import { Captions, Download, TextAlignCenter, TextAlignEnd, TextAlignStart } from "../shared/ui/icons";
+import { Captions, Download, Maximize, TextAlignCenter, TextAlignEnd, TextAlignStart } from "../shared/ui/icons";
 import { isSafeDownloadHref, preventDefault } from "../shared/utils";
 import { requestBlockCaption } from "./BlockCaption";
 
@@ -28,9 +30,11 @@ interface ImageMenuProps {
   block: ImageBlockType;
   url: string;
   name?: string;
+  /** The fullscreen's open (the figure's view state). */
+  onMaximize: () => void;
 }
 
-function ImageMenu({ id, block, url, name }: ImageMenuProps) {
+function ImageMenu({ id, block, url, name, onMaximize }: ImageMenuProps) {
   const { t } = useTranslation("blocks");
   const { doc, store, viewMode } = useEditorContext();
   const align = block.attrs.align ?? "left";
@@ -88,6 +92,18 @@ function ImageMenu({ id, block, url, name }: ImageMenuProps) {
             <Download className="size-4" />
           </button>
         )}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        data-slot="docblocks/image-maximize"
+        aria-label={t("image.fullscreen")}
+        title={t("image.fullscreenTitle")}
+        className="size-7"
+        onClick={onMaximize}
+      >
+        <Maximize className="size-4" />
       </Button>
       {viewMode ? null : (
         <>

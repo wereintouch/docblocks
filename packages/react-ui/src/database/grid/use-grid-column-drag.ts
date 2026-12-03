@@ -11,9 +11,15 @@ import { useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 import type { BridgeColumn } from "../bridge";
+import {
+  frozenColumnIds,
+  moveFrozenColumn,
+  moveVisibleColumn,
+  normalizeColumnOrder,
+  reorderItems,
+} from "./column-order";
 import { DRAG_START_THRESHOLD_PX } from "./constants";
 import type { ColumnDragSession } from "./models";
-import { moveVisibleColumn, normalizeColumnOrder, reorderItems } from "./utils";
 
 interface GridColumnDragDeps {
   /** The visible columns (the press-time snapshot's source). */
@@ -23,6 +29,8 @@ interface GridColumnDragDeps {
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
+  /** The frozen column ids in the pin order (the sticky left group). */
+  frozenColumns?: string[];
   /** The view's commit (the column order's `updateBlock`). */
   updateView: (patch: Record<string, unknown>) => void;
   /** The table element (the live DOM — the drop measurement reads it). */
@@ -35,18 +43,18 @@ function useGridColumnDrag({
   columnOrder,
   hiddenColumns,
   columnWidths,
+  frozenColumns,
   updateView,
   tableRef,
 }: GridColumnDragDeps) {
   // The column drag session (the header cell's press).
   const [drag, setDrag] = useState<{ id: string; dx: number; toIndex: number | null; startWidth: number } | null>(null);
   const dragSession = useRef<ColumnDragSession | null>(null);
+  const frozenIds = frozenColumnIds(allColumns, frozenColumns, hiddenColumns);
+  const frozenCount = frozenIds.length;
 
   // --- The column drag session (the header cell's press).
   const onColumnPointerDown = (column: BridgeColumn, event: ReactPointerEvent<HTMLDivElement>) => {
-    // A system column stands pinned last (the consumer's contract): no drag
-    // session (the order's write would stand nowhere).
-    if (column.system !== undefined) return;
     // The menu's own controls (the Ellipsis trigger, the rename input) own
     // their presses: no drag session over them. The menu's content stands
     // portaled outside the cell's DOM — but inside its REACT tree, so a
@@ -67,6 +75,7 @@ function useGridColumnDrag({
       startX: event.clientX,
       ids: columns.map((entry) => entry.id),
       order: normalizeColumnOrder(allColumns, columnOrder),
+      frozen: frozenIds,
       started: false,
       startWidth: event.currentTarget.getBoundingClientRect().width,
     };
@@ -92,8 +101,7 @@ function useGridColumnDrag({
    *  live position is excluded) — the position among the stationary
    *  columns IS the final visible index (the splice into the stationary
    *  order). The release's commit and the parting preview share the
-   *  measurement; the drop clamps to the user block (the system columns
-   *  are pinned last). */
+   *  measurement; the drop clamps to the dragged column's group. */
   const columnDropIndexAt = (clientX: number, excludeId: string): number | null => {
     const table = tableRef.current;
     if (table === null) return null;
@@ -109,10 +117,14 @@ function useGridColumnDrag({
     for (const mid of midpoints) {
       if (clientX > mid) position += 1;
     }
-    // The user block's bound: a drop over the pinned system tail stands the
-    // last user seat (the system columns never move).
-    const userCount = columns.filter((column) => column.system === undefined).length;
-    return Math.max(0, Math.min(position, userCount - 1));
+    // The drop clamps to the dragged column's group: a frozen column moves
+    // only within the frozen prefix, an unfrozen one within the unfrozen
+    // group.
+    if (frozenIds.includes(excludeId)) {
+      return Math.max(0, Math.min(position, frozenCount - 1));
+    }
+    const unfrozenCount = columns.filter((column) => !frozenIds.includes(column.id)).length;
+    return Math.max(frozenCount, Math.min(position, frozenCount + unfrozenCount - 1));
   };
 
   const onColumnPointerUp = (column: BridgeColumn, event: ReactPointerEvent<HTMLDivElement>) => {
@@ -133,16 +145,33 @@ function useGridColumnDrag({
     // mid-drag invalidates the drop — no commit, the grid resyncs).
     if (!columns.map((entry) => entry.id).every((value, i) => session.ids[i] === value)) return;
     if (!normalizeColumnOrder(allColumns, columnOrder).every((value, i) => session.order[i] === value)) return;
+    if (!frozenIds.every((value, i) => session.frozen[i] === value)) return;
     // The drop position among the stationary columns (the live preview's
     // measurement, re-read at the release).
     const toIndex = columnDropIndexAt(event.clientX, session.columnId);
     if (toIndex === null || toIndex === session.index) return;
-    // The visible drop maps into the full order, so hidden columns keep
-    // their positions and the positional widths follow the visible move.
-    updateView({
-      columnOrder: moveVisibleColumn(allColumns, columnOrder, hiddenColumns, session.columnId, toIndex),
-      ...(columnWidths !== undefined ? { columnWidths: reorderItems(columnWidths, session.index, toIndex) } : {}),
-    });
+    const widths = columnWidths !== undefined ? reorderItems(columnWidths, session.index, toIndex) : undefined;
+    // The frozen group's move writes the frozen list; the unfrozen group's
+    // move maps the visible drop into the full order (hidden columns keep
+    // their positions) and the positional widths follow the visible move.
+    if (frozenIds.includes(session.columnId)) {
+      updateView({
+        frozenColumns: moveFrozenColumn(allColumns, frozenColumns, hiddenColumns, session.columnId, toIndex),
+        ...(widths !== undefined ? { columnWidths: widths } : {}),
+      });
+    } else {
+      updateView({
+        columnOrder: moveVisibleColumn(
+          allColumns,
+          columnOrder,
+          hiddenColumns,
+          frozenColumns,
+          session.columnId,
+          toIndex - frozenCount
+        ),
+        ...(widths !== undefined ? { columnWidths: widths } : {}),
+      });
+    }
   };
 
   // --- The cell selection (pure view state): the single click stands the

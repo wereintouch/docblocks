@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// the commit's wire instant stands the tz-independent stand
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,9 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+
+// @vitest-environment jsdom
+process.env.TZ = "UTC+03:00";
 
 // the datetime cell's draft contract spec — part 4 of 7.
 
@@ -262,7 +265,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     )!;
     fireEvent.pointerDown(otherCell, { button: 0 });
     await settleGrid();
-    expect(await value()).toBe("2026-10-06T09:00");
+    expect(await value()).toBe("2026-10-06T06:00:00Z");
     expect(otherCell.getAttribute("data-selected")).toBe("true");
     expect(cell().getAttribute("data-editing")).toBeNull();
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();

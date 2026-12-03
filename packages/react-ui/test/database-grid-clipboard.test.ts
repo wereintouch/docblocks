@@ -73,7 +73,7 @@ describe("the database grid clipboard payload", () => {
     expect(clipboard?.mime).toBe(DATABASE_GRID_MIME);
   });
 
-  it("copies a system column as its display text (the id raw, the instants localized) and keeps it out of the structured payload", () => {
+  it("copies a system column as its display text and carries its raw wire value in the structured payload", () => {
     const systemColumns: BridgeColumn[] = [
       { id: "pk", name: "ID", type: "uuid", system: "id" },
       { id: "created", name: "Created", type: "timestamptz", system: "created" },
@@ -97,10 +97,17 @@ describe("the database grid clipboard payload", () => {
       )
     );
     expect(textText).toBe("hello");
-    // The structured payload stands no system value (the paste never
-    // writes one).
+    // The structured payload stands the raw wire values (the time roles
+    // as the instants, the id as the row id): a date-and-time target
+    // accepts the instant instead of clearing the cell. The paste still
+    // never writes a system column (the target's gate).
     const payload = JSON.parse(clipboard?.payload ?? "{}") as { cells: unknown[][] };
-    expect(payload.cells).toEqual([[null, null, "hello"]]);
+    expect(payload.cells).toEqual([["row-42", "2026-10-05T12:30:00Z", "hello"]]);
+    const datetimeColumn: BridgeColumn = { id: "dt", name: "dt", type: "timestamptz" };
+    const resolvedInstant = resolveStructuredGridCell(datetimeColumn, payload.cells[0]![1]);
+    expect(resolvedInstant).toEqual({ ok: true, value: "2026-10-05T12:30:00Z" });
+    const textColumn: BridgeColumn = { id: "text", name: "text", type: "text" };
+    expect(resolveStructuredGridCell(textColumn, payload.cells[0]![0])).toEqual({ ok: true, value: "row-42" });
   });
 
   it("writes the custom JSON and plain-text flavors together", async () => {

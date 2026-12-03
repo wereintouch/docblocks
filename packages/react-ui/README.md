@@ -696,9 +696,13 @@ conditions and the groups bound by the group's left connector line. The field,
 the operator, and the values are the package's popover pickers — the native
 `select` stands nowhere in the filter. Enum and row-link values pick through
 the cell editors' lists (the display label on the trigger, the option's id or
-the row's id in the payload); a boolean value stands exactly two options and
-no empty entry, because a boolean cell is never null (its catalog keeps the
-`is` / `is not` operators only). Number and text values keep their inputs, and
+the row's id in the payload); the `in` / `not in` operators over those
+columns stand the same list's checkboxes with the selected labels on the
+trigger and the id array on the wire (reachable over the consumer's
+`operators` override — the package's default ref catalog keeps
+`is` / `is not` / the emptiness checks). A boolean value stands exactly two
+options and no empty entry, because a boolean cell is never null (its
+catalog keeps the `is` / `is not` operators only). Number and text values keep their inputs, and
 date / datetime values their pickers. The logic's labels, the operator picker,
 and the boolean options stand the UI's locale (en/ru), while the filter
 payload keeps its English wire operators and the refs' raw ids. Every other
@@ -707,6 +711,14 @@ commits the draft as the view's `filter` attr (the block's write stand);
 `Clear` resets it. A filter change keeps the current rows rendered until the
 new snapshot arrives; loading and empty states remain limited to the initial
 load and the arrived result.
+
+Enum and row-link labels resolve from the referenced table (the option
+dictionary / the linked table), loaded separately from the grid's own page.
+Until that first load lands, the ref cells and the filter's value trigger
+stand a skeleton instead of the raw row id; the label renders once the data
+arrives, and a live refresh keeps the current labels until the replacement
+lands. A loaded table that lacks the referenced row id (a deleted option or
+linked row, a failed reference load) keeps the lenient raw-id display.
 
 Deleting a column drops it from the block's view before the bridge call: the
 filter's conditions over it (and the nested groups left empty), the sort keys,
@@ -759,11 +771,19 @@ created / updated columns stand the row wire's `createdAt` / `updatedAt`
 instants (the ISO strings the consumer supplies; absent = the empty cell).
 The cells stay selectable, copyable (the copy stands the display text, ready
 for a spreadsheet) and sortable / filterable, but every write path skips
-them: no edit session, no clear, no paste, no header rename / delete. The id
+them: no edit session, no clear, no paste, no header rename, no options'
+edit. The id
 renders in the monospace font; the instants render over the UI locale and the
-browser's time zone. The system columns stand pinned last in the display
-order (whatever the stored `columnOrder`; the consumer's own columns always
-precede them), cannot be dragged or arrow-moved, and stay hideable. The
+browser's time zone. The ordinary date and date-and-time cells use the same
+locale formatter (`medium` date, `short` time — a midnight-zero value keeps
+the date-only stand). The order, the pinning, and the visibility follow the
+table's state like a plain column's: the stored `columnOrder`, the frozen
+list, and the columns popover keep the role's seat. The header menu's delete
+hides the role — the consumer's wire schema drops it (a system role takes no
+physical removal) — and the add-column menu lists the roles the schema does
+not carry, adding one through a `createColumn` carrying `system` (the
+consumer maps the role to its own column; the request's name and type stand
+placeholders). The
 reference in-memory bridge (`apps/playground/src/memory-bridge/`) implements
 the contract: it stamps the row instants and rejects a write to a system
 column's cell. The playground's localStorage reload keeps the column roles
@@ -774,8 +794,10 @@ A multi-cell edit-mode selection opens a context menu over the right-clicked
 cell: **Clear range** writes one batch, and **Delete rows** removes every
 selected row in one batch. Each action has one grid-history undo step when the
 bridge supports row restoration. Copy writes plain-text TSV plus the
-`application/x-docblocks-database-grid` raw-value JSON flavor; paste uses the
-raw values within the same table and resolves external enum labels and unique
+`application/x-docblocks-database-grid` raw-value JSON flavor (the system
+columns join it with their raw wire values — the created / updated instants
+and the row id — while their display text stays the localized cell display);
+paste uses the raw values within the same table and resolves external enum labels and unique
 row-link displays from TSV. The changed cells carry a distinct paste-range
 frame until the next grid interaction.
 
@@ -942,13 +964,26 @@ run of the text line, no pill of its own. The chip carries the target id
 `resolveLabel(kind, id)` live resolution where it resolves (the rename's
 live stand) and the insertion-time label (the run's text) otherwise — a
 renamed / removed target never changes the document.
-Copying a mention stands the `@label` plain text. Without the prop the `@`
-is plain text (no picker). The mark is non-exclusive (it composes with the
-other marks).
+The doc kind's chip additionally carries the user-set display title:
+the right-click's context menu (the edit mode's stand — the read-only's
+stand keeps the native's menu, the user kind stands no menu) opens the
+title's editor — the input's prefill over the chip's current display, the
+check's / the Enter's commit, the circular arrow's reset to the default
+(the consumer's live resolution). The confirmed title stands in the
+document (the mention mark's optional `title` — synced and undoable) and
+precedes the live `resolveLabel` in the display; the reset / the Escape /
+the blur / the empty's close stands no write. Copying a mention stands the
+`@label` plain text over the display (the title's stand included).
+Without the prop the `@` is plain text (no picker). The mark is
+non-exclusive (it composes with the other marks).
 
 The optional `mentionInteractions` prop stands the chip's hover card and the
 chip's click (independent of the `mentionProvider` — the card stands for any
-mention in the document). The package stands the card's position and the
+mention in the document). The click's caret stand: the first click over an
+unfocused editor is the editing surface's focus's entry over the plain text's
+click's parity (the block's editable host takes the focus without a scroll
+jump and the caret seats over the chip's pressed half), and the consumer's
+`onClick` still receives the native event. The package stands the card's position and the
 lifecycle only (the portaled host anchored at the chip, the hover's open
 delay, the exit / Escape / scroll's close, and the anchor chip's removal's
 close — a doc change that re-renders the chip closes the card); the design
@@ -970,10 +1005,12 @@ const mentionInteractions: MentionInteractions = {
 ```
 
 The target stands the document's `mention` mark (the core's `MentionMark`
-— the `kind` and the stable `id` — the id-only stand; the legacy `label`
+— the `kind` and the stable `id` — the id-only stand, the optional user-set
+display `title` over the writer-supported override; the legacy `label`
 snapshot is tolerated over the lenient read): resolve the current data
 over the `id` (the catalog, the URL) and stand the removed state
-yourself — the document stores the identity only. The value is read per
+yourself — the document stores the identity (the title's display override
+included). The value is read per
 render into the provider context: pass a stable reference.
 A nested provider that supplies none inherits the enclosing one.
 

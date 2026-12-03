@@ -55,7 +55,9 @@
     "document": "документ",
     "resize": "Изменить размер изображения",
     "download": "Скачать изображение",
-    "downloadTitle": "Скачать"
+    "downloadTitle": "Скачать",
+    "fullscreen": "Развернуть изображение на весь экран",
+    "fullscreenTitle": "На весь экран"
   },
   "file": {
     "placeholder": "файл",

@@ -48,6 +48,7 @@ function SyncPane({
   innerScroll,
   longdoc,
   publishedCopyable,
+  initialMode,
 }: {
   client: "a" | "b";
   syncUrl: string;
@@ -63,6 +64,8 @@ function SyncPane({
   longdoc: number;
   /** The published stand's selection policy (`?publishedCopyable=1`). */
   publishedCopyable: boolean;
+  /** The document's initial mode (`?mode=view` — the read-mode's open's stand). */
+  initialMode: EditorMode;
 }) {
   const docAreaRef = useRef<HTMLDivElement | null>(null);
 
@@ -86,7 +89,7 @@ function SyncPane({
   /** The view mode (page / canvas): view state only — switching writes nothing to the doc. */
   const [view, setView] = useState<EditorView>(canvas || heavy ? "canvas" : "page");
   /** The consumer's document mode: the editor's mode is controlled; the viewer's mode is forced to published (the package's resolution — the harness stands the editor's controlled stand). */
-  const [mode, setMode] = useState<EditorMode>("edit");
+  const [mode, setMode] = useState<EditorMode>(initialMode);
   /** The published snapshot (the consumer's publish stand: the room's shared localStorage stand, the publish.ts); null over the absent stand. */
   const [publishedDoc, setPublishedDoc] = useState<Doc | null>(() => loadPublishedSnapshot(room));
   /** The snapshot stand's seq (a fresh instance per load — the viewer's provider remounts over the new stand: the doc instance must not change over a mounted provider). */

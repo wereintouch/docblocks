@@ -19,12 +19,13 @@ import { cn } from "../../shared/ui/cn";
 import type { BridgeColumn } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
+import { cellKeyOf } from "./cell-text";
 import { DatabaseCell, RowMenuCell } from "./cells";
 import { GRID_CHROME_FRAME } from "./constants";
+import type { DatabaseRowHeight } from "./row-height";
 import { cellValueOf, isSystemColumn } from "./system-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
-import { cellKeyOf } from "./utils";
 
 /** The column drag's live preview (the hook's stand — the dragged
  *  column's dx + the drop's index + the press's width). */
@@ -56,6 +57,12 @@ interface GridRowsProps {
   refTableData: RefTableDataMap;
   filter?: DatabaseFilterPayload;
   readOnly?: boolean;
+  /** The resolved data-row height preset (the text cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
+  /** The visible frozen columns' count (the sticky prefix's length). */
+  frozenCount?: number;
+  /** The frozen columns' cumulative left offsets (px, per visible index). */
+  frozenLefts?: number[];
 }
 
 function GridRows({
@@ -74,6 +81,9 @@ function GridRows({
   refTableData,
   filter,
   readOnly = false,
+  rowHeight = "normal",
+  frozenCount = 0,
+  frozenLefts,
 }: GridRowsProps) {
   const { t } = useTranslation("database");
   const [rowMenu, setRowMenu] = useState<string | null>(null);
@@ -143,6 +153,9 @@ function GridRows({
                 refTableData={refTableData[refEntryKey(refEntryOf(column) ?? { tableId: "" })]}
                 onEditEnd={cellEditEnd}
                 booleanPress={booleanPressRef}
+                rowHeight={rowHeight}
+                frozen={index < frozenCount}
+                frozenLeft={index < frozenCount ? frozenLefts?.[index] : undefined}
               />
             );
           })}

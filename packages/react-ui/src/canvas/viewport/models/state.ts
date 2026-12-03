@@ -181,13 +181,18 @@ interface CanvasViewportState {
    * the line re-draws live through the preview point; the release commits
    * the waypoint's new position (one updateBlock). `pointer` is the
    * container-space, center-relative point (the screenToCanvas input).
+   * Over the `seed` argument (the straight line's press-drag) the session
+   * stands the NEW waypoint at `index` (the route's insert position — the
+   * seed's point stands the route's nearest point): the release commits the
+   * insert (one updateBlock); the no-drag release writes nothing.
    */
   beginConnectorWaypoint: (
     connectorId: string,
     index: number,
     pointer: ScreenPoint,
     startClientX: number,
-    startClientY: number
+    startClientY: number,
+    seed?: CanvasPoint
   ) => void;
   /** Feeds the waypoint drag with a pointer move (the live re-draw). */
   moveConnectorWaypoint: (pointer: ScreenPoint) => void;

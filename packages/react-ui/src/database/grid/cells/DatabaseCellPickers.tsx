@@ -3,7 +3,6 @@
  * datetime's pickers, the boolean's checkbox — the cell's content's stand
  * renders them over the value input's kind).
  */
-import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
 
 import { Calendar } from "../../../shared/ui/Calendar";
@@ -14,11 +13,13 @@ import { TimeSegments } from "../../../shared/ui/TimeSegments";
 import { cn } from "../../../shared/ui/cn";
 import type { BridgeColumn } from "../../bridge";
 import { formatNumberValue } from "../../number-format";
+import { dateCellLabel, dateTimeCellLabel } from "../cell-datetime";
 import { PICKER_SIDE_OFFSET_PX } from "../constants";
+import { numberDisplayAttrs } from "../number-display";
 import { columnDisplayName } from "../system-columns";
-import { dateTimeLabel, numberDisplayAttrs, numberStepFor } from "../utils";
 import { CellDisplay } from "./CellDisplay";
 import { CellEditInput } from "./CellEditInput";
+import { numberInputRulesOf } from "./number-input";
 
 interface NumberCellProps {
   column: BridgeColumn;
@@ -42,9 +43,7 @@ function NumberCell({ column, empty, editing, rawValue, textDraft, setTextDraft,
   return editing ? (
     <CellEditInput
       draft={textDraft ?? ""}
-      kind="number"
-      min={column.allowNegative === false ? 0 : undefined}
-      step={numberStepFor(column)}
+      rules={numberInputRulesOf(column)}
       onDraftChange={setTextDraft}
       onEnd={onEnd}
       onCancel={onCancel}
@@ -63,10 +62,11 @@ interface DateCellProps {
 }
 
 function DateCell({ dateValue, editing, dateOnOpenChange, onDateSelect }: DateCellProps) {
+  const { i18n } = useTranslation("database");
   return (
     <Popover open={editing} onOpenChange={dateOnOpenChange}>
       <PopoverTrigger asChild>
-        <CellDisplay text={dateValue !== null ? format(dateValue, "dd.MM.yyyy") : ""} />
+        <CellDisplay text={dateValue !== null ? dateCellLabel(dateValue, i18n.language) : ""} />
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={PICKER_SIDE_OFFSET_PX} className="w-auto p-0">
         <Calendar
@@ -107,10 +107,11 @@ function DateTimeCell({
   onDateTimePopoverKeyDown,
   cancelDateTimeDraft,
 }: DateTimeCellProps) {
+  const { i18n } = useTranslation("database");
   return (
     <Popover open={editing} onOpenChange={dateTimeOnOpenChange}>
       <PopoverTrigger asChild>
-        <CellDisplay text={dateValue !== null ? dateTimeLabel(dateValue) : ""} />
+        <CellDisplay text={dateValue !== null ? dateTimeCellLabel(dateValue, i18n.language) : ""} />
       </PopoverTrigger>
       <PopoverContent
         align="start"

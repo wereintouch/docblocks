@@ -33,8 +33,8 @@ function parseCellValue(kind: BridgeValueInput, raw: string): CellValueParse {
     case "date":
       return isValidDate(raw) ? { ok: true, value: raw } : { ok: false, error: "The value is not a valid date" };
     case "datetime":
-      return !Number.isNaN(Date.parse(raw))
-        ? { ok: true, value: raw }
+      return isValidDateTime(raw)
+        ? { ok: true, value: normalizeDateTime(raw) }
         : { ok: false, error: "The value is not a valid date and time" };
     default:
       return { ok: true, value: raw };
@@ -44,6 +44,31 @@ function parseCellValue(kind: BridgeValueInput, raw: string): CellValueParse {
 /** A valid ISO calendar date (`YYYY-MM-DD` that resolves to a real day). */
 function isValidDate(raw: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw));
+}
+
+/** The ISO-8601 datetime shapes the backend's `fromisoformat` accepts: the
+ *  calendar date with the optional time (the fractional seconds) and the
+ *  optional `Z` / `±HH:MM` offset. The shape gate excludes the locale / the
+ *  RFC forms that `Date.parse` alone would admit (they stand the backend's
+ *  422). */
+function isValidDateTime(raw: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2}(:\d{2})?)?)?$/.test(raw) &&
+    !Number.isNaN(Date.parse(raw))
+  );
+}
+
+/** The canonical datetime value the engine commits: the UTC's instant
+ *  (`YYYY-MM-DDTHH:mm:ssZ`) over the entered local calendar (the browser's
+ *  timezone is the only tz context the wire carries — the backend's tz-less
+ *  read of a wall-clock stand the shifted instant), the date-only stand
+ *  over the midnight zero. A wire instant (an offset / the fractional
+ *  seconds) normalizes to the same instant form over its own instant. */
+function normalizeDateTime(raw: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw; // the date-only's stand
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  return `${date.toISOString().slice(0, 19)}Z`;
 }
 
 /** The timestamp of a date / datetime cell value (the `before` / `after`
@@ -122,9 +147,21 @@ function conditionMatches(op: string, value: unknown, expected: unknown): boolea
   }
 }
 
+/** The date / datetime's shape stand (the instant's compare's gate — the
+ *  text / the number's stands the string / the number's compare). */
+const DATE_LIKE_SHAPE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2}(:\d{2})?)?)?$/;
+
 function equalsLoose(a: unknown, b: unknown): boolean {
   if (typeof a === "boolean" || typeof b === "boolean") return a === b;
   if (typeof a === "number" || typeof b === "number") return numberOr(a) === numberOr(b);
+  // The date / datetime's stand: the same instant over the different
+  // forms (the legacy's offsetless stand and the wire's instant) stands
+  // the match over the instants, not the raw strings.
+  if (typeof a === "string" && typeof b === "string" && DATE_LIKE_SHAPE.test(a) && DATE_LIKE_SHAPE.test(b)) {
+    const instantA = timestampOf(a);
+    const instantB = timestampOf(b);
+    if (instantA !== null && instantB !== null) return instantA === instantB;
+  }
   return stringOf(a) === stringOf(b);
 }
 

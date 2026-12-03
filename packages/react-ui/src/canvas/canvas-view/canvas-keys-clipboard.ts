@@ -10,6 +10,7 @@ import type { Doc } from "docblocks-core";
 
 import { copyCanvasItems, findParentSurface, firstSurface, pasteCanvasItems, screenToCanvas } from "../../canvas";
 import type { CanvasViewportState } from "../../canvas";
+import { shortcutLetter } from "../../editing/shortcut-letter";
 import type { SelectionRef } from "../../editor-provider";
 import type { EditorStore } from "../../state";
 
@@ -26,7 +27,7 @@ interface CanvasClipboardDeps {
 function handleCanvasClipboard(deps: CanvasClipboardDeps, event: ReactKeyboardEvent<HTMLDivElement>): boolean {
   const { viewport, selection, doc, store, containerRef, lastPointerRef } = deps;
   if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return false;
-  const modKey = event.key.toLowerCase();
+  const modKey = shortcutLetter(event);
   if (modKey === "c") {
     const sel = selection.view?.get();
     if (sel?.kind !== "blocks" || sel.ids.length === 0) return false;

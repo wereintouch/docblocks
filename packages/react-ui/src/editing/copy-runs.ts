@@ -41,7 +41,8 @@ function wrapRun(text: string, marks: TextRun["marks"]): string {
   // (no command's validation) can break the clipboard HTML's attributes
   // — the escape closes the third-party paste target (the local paste
   // re-parses through the whitelist).
-  if (marks.mention !== undefined) out = `<span data-mention="${escapeHtml(marks.mention.kind)}">${out}</span>`;
+  if (marks.mention !== undefined)
+    out = `<span data-mention="${escapeHtml(marks.mention.kind)}" data-mention-id="${escapeHtml(marks.mention.id)}">${out}</span>`;
   return out;
 }
 

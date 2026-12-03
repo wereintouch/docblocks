@@ -20,6 +20,12 @@
     "columns": "Columns",
     "apply": "Apply"
   },
+  "rowHeight": {
+    "button": "Row height",
+    "normal": "Normal",
+    "medium": "Medium",
+    "large": "Large"
+  },
   "rename": {
     "aria": "Rename {name}"
   },
@@ -29,7 +35,11 @@
   "columns": {
     "empty": "No columns yet.",
     "move": "Move {name}",
-    "visibility": "Show {name}"
+    "visibility": "Show {name}",
+    "frozen": "Frozen",
+    "unfrozen": "Unfrozen",
+    "pin": "Pin {name}",
+    "unpin": "Unpin {name}"
   },
   "system": {
     "id": "ID",
@@ -71,6 +81,8 @@
   "header": {
     "editOptions": "Edit options",
     "show": "Show column",
+    "pin": "Pin column",
+    "unpin": "Unpin column",
     "hide": "Hide column",
     "delete": "Delete column",
     "resizeHeight": "Resize the header row"

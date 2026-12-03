@@ -23,8 +23,10 @@ import { useDatabaseTable } from "../use-database-table";
 import { ColumnManager } from "./ColumnManager";
 import { GridHistoryButtons } from "./GridHistoryButtons";
 import { GridRowCount } from "./GridRowCount";
+import { GridRowHeightMenu } from "./GridRowHeightMenu";
 import { GridSortMenu } from "./GridSortMenu";
 import { GRID_CHROME_FRAME } from "./constants";
+import type { DatabaseRowHeight } from "./row-height";
 import type { RefTableDataMap } from "./use-ref-tables";
 
 interface GridToolbarProps {
@@ -41,6 +43,11 @@ interface GridToolbarProps {
   columnOrder?: string[];
   hiddenColumns?: string[];
   columnWidths?: number[];
+  /** The frozen column ids in the pin order (the sticky left group). */
+  frozenColumns?: string[];
+  /** The resolved row-height preset (the block's `rowHeight` attr over the
+   *  normal fallback). */
+  rowHeight?: DatabaseRowHeight;
   onViewChange: (patch: Record<string, unknown>) => void;
   refTableData: RefTableDataMap;
   /** The name's display stand (the standalone's stand is off — the
@@ -61,6 +68,8 @@ function GridToolbar({
   columnOrder,
   hiddenColumns,
   columnWidths,
+  frozenColumns,
+  rowHeight = "normal",
   onViewChange,
   refTableData,
   showName,
@@ -167,12 +176,14 @@ function GridToolbar({
             columnOrder={columnOrder}
             hiddenColumns={hiddenColumns}
             columnWidths={columnWidths}
+            frozenColumns={frozenColumns}
             onViewChange={onViewChange}
           />
         )}
         {readOnly ? null : (
           <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
         )}
+        {readOnly ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
         {readOnly ? null : (
           <Popover open={filterOpen} onOpenChange={onFilterOpenChange}>
             <PopoverTrigger asChild>

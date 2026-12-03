@@ -25,6 +25,10 @@ interface DatabaseTableView {
   hiddenColumns?: string[];
   /** The columns' widths (px, over the `columnOrder` positions). */
   columnWidths?: number[];
+  /** The frozen column ids in the pin order (the sticky left group). */
+  frozenColumns?: string[];
+  /** The data-row height preset (absent = "normal"). */
+  rowHeight?: "normal" | "medium" | "large";
 }
 
 /** The `useTableList`'s return: the catalog's read projection + the create / rename's mutations. */

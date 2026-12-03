@@ -13,12 +13,12 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 
 import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
+import { cellKeyOf } from "./cell-text";
 import { DRAG_START_THRESHOLD_PX } from "./constants";
 import { handleGridCellKeyDown } from "./grid-cell-keyboard";
 import { handleGridCellPaste } from "./grid-cell-paste";
 import { useGridRangeMenu } from "./use-grid-range-menu";
 import type { RefTableDataMap } from "./use-ref-tables";
-import { cellKeyOf } from "./utils";
 
 interface GridCellInteractionDeps {
   tableId: string;

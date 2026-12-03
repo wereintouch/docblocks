@@ -1,52 +1,47 @@
 /**
  * The orthogonal connector's route: the port stubs (the anchored endpoint
- * leaves / enters along its outward normal), the reader's stored bends (the
- * custom route — the automatic avoidance off), the automatic avoidance's
- * candidate selection (the shortest clear route over the single-bend pool +
- * the two-bend-line U's; the obstacle-free scene stands the default elbow
- * byte-for-byte), and the live segment drag's parallel move. The returned
- * vertices are the drawn polyline (the route's own order).
+ * leaves / enters along its outward normal; the free point stands the
+ * zero-length stub — its own point), the reader's stored bends (the custom
+ * route — the automatic avoidance off), the automatic avoidance's candidate
+ * selection (the shortest clear route over the single-bend pool + the
+ * two-bend-line U's — the length stands first, then the bend count, then
+ * the pool's deterministic order; the obstacle-free scene stands the default
+ * elbow — the single candidate's stand, no selection), and the live segment
+ * drag's parallel move. The returned vertices are the route's CANONICAL
+ * stand (the explicit stub's vertices included — the segment editing's
+ * pick / move / commit space); the drawn `d` deduplicates them (the zero
+ * runs collapse, the look and the label's seat stand preserved).
  */
-import { customRouteOf, moveSegmentRoute, simplifyRoute } from "../../connector-segment";
+import { customRouteOf, moveSegmentRoute } from "../../connector-segment";
 import { ORTHO_AVOID_MARGIN_PX, ORTHO_DETOUR_PX, ORTHO_STUB_PX, SINGLE_BEND_EDGE_CAP, U_EDGE_CAP } from "../constants";
 import type { EndpointPoint, RoutePoint } from "../models";
 import type { ConnectorPathOptions } from "./connector-options";
 import { OBSTACLE_GRID_MIN, buildObstacleGrid, routeHitsGrid, topKSpanEdges } from "./obstacles";
-import { routeBends, routeHitsObstacles, routeLength } from "./route";
+import { hasEndSpike, routeBends, routeHitsObstacles, routeKeyLess, routeKeyOf, routeLength } from "./route";
 
 /** The ortho route's vertices (the stub points + the bends). */
 function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPathOptions): RoutePoint[] {
-  const { obstacles, custom, segment, noStub = false } = options;
+  const { obstacles, custom, segment } = options;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   if (dx === 0 && dy === 0) return [a, b];
   // The port's STUB: the anchored endpoint (the non-zero normal) leaves
   // / is entered along its OUTWARD normal for the fixed offset — the
   // approach stands outside the block (the side run is parallel to the
-  // edge at the 12-px offset and turns into the port at a right
-  // angle); the free point (the zero normal) stands no stub (the elbow
-  // reaches it directly).
-  const aAnchored = !noStub && (a.nx !== 0 || a.ny !== 0);
-  const bAnchored = !noStub && (b.nx !== 0 || b.ny !== 0);
+  // edge at the 18-px offset and turns into the port at a right
+  // angle); the free point (the zero normal) stands the zero-length stub
+  // (its own point — the explicit vertex the segment's index space needs).
+  const aAnchored = a.nx !== 0 || a.ny !== 0;
+  const bAnchored = b.nx !== 0 || b.ny !== 0;
   const aOut = aAnchored ? { x: a.x + a.nx * ORTHO_STUB_PX, y: a.y + a.ny * ORTHO_STUB_PX } : a;
   const bIn = bAnchored ? { x: b.x + b.nx * ORTHO_STUB_PX, y: b.y + b.ny * ORTHO_STUB_PX } : b;
-  const stubEnds = { first: aAnchored, last: bAnchored };
-  // The adaptered route: the stored bends hold the middle (the reader's
-  // own route — the automatic avoidance stands off: the drawn route is
-  // what was set). The live segment drag stands over it (or over the
-  // auto route when no bends stand yet — the gesture's first move).
-  const customRoute = (bends: readonly [number, number][]): RoutePoint[] =>
-    customRouteOf(a, b, aOut, bIn, bends, stubEnds);
   // The reader's own route: the stored bends hold the middle (the automatic
   // avoidance stands off — the drawn route is what was set); the live segment
-  // drag stands over it.
+  // drag stands over the canonical stand (the collinear neighbour's jog's
+  // insert keeps the route orthogonal).
   if (custom !== undefined && custom.length > 0) {
-    const route = customRoute(custom);
-    const moved =
-      segment !== undefined && segment !== null
-        ? moveSegmentRoute(route, segment.index, segment.delta, stubEnds)
-        : route;
-    return simplifyRoute(moved);
+    const base = customRouteOf(a, b, aOut, bIn, custom);
+    return segment !== undefined && segment !== null ? moveSegmentRoute(base, segment.index, segment.delta) : base;
   }
   // The bend-line candidates (the deterministic order — the default
   // elbow stands first, so an obstacle-free scene stands
@@ -114,31 +109,40 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
     horizontal ? tsOf(aOut.y, bIn.y, false) : tsOf(aOut.x, bIn.x, true),
   ];
   // The route = the stubs + the bend's two points (the stubs stand at
-  // the stub-less points when the endpoint stands no normal).
+  // the stub-less points when the endpoint stands no normal — the
+  // zero-length stub's explicit vertex).
   const routeOf = (bend: RoutePoint[]): RoutePoint[] => {
-    const points: RoutePoint[] = [a];
-    if (aAnchored) points.push(aOut);
+    const points: RoutePoint[] = [a, aOut];
     points.push(...bend);
-    if (bAnchored) points.push(bIn);
-    points.push(b);
+    points.push(bIn, b);
     return points;
   };
   // The selection pool: the single-bend's CLEAR candidates stand first
   // (the list order — the default elbow first), the U's append (the
-  // sealed corridor's only clear set). The shortest stands; the equal
-  // length prefers the FEWER bends (the straighter route); the pool's
-  // order breaks the remaining ties (deterministic).
-  const pool: { points: RoutePoint[]; length: number; bends: number }[] = [];
+  // sealed corridor's only clear set).
+  const pool: { points: RoutePoint[]; length: number; bends: number; key: number[] }[] = [];
   for (let i = 0; i < structures.length; i++) {
     const structure = structures[i];
     const ts = tsList[i];
     if (structure === undefined || ts === undefined) continue;
     for (const t of ts) {
       const candidate = routeOf(structure(t));
+      // The END SPIKE's candidate (the approach runs into the port and
+      // right back) stands off the pool: the drawn route's collapse drops
+      // the port's approach run (the arrowhead reads off the normal).
+      if (hasEndSpike(candidate)) continue;
       if (avoid && hits(candidate)) continue;
       // The obstacle-free scene: the lengths stand equal (0) and the
       // pool's first entry (the default elbow) stands the pick.
-      pool.push({ points: candidate, length: avoid ? routeLength(candidate) : 0, bends: routeBends(candidate) });
+      pool.push({
+        points: candidate,
+        // The FIXED PRECISION (the 2-decimal's rounding): the mathematically
+        // equal-length's routes (the slide's telescope) stand no fp-noise
+        // split — the tie resolves over the bends / the key.
+        length: Math.round(routeLength(candidate) * 100) / 100,
+        bends: routeBends(candidate),
+        key: routeKeyOf(candidate),
+      });
     }
   }
   if (avoid) {
@@ -166,7 +170,13 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
           { x: x1, y: y1 },
           { x: bIn.x, y: y1 },
         ]);
-        if (!hits(f1)) pool.push({ points: f1, length: routeLength(f1), bends: routeBends(f1) });
+        if (!hits(f1) && !hasEndSpike(f1))
+          pool.push({
+            points: f1,
+            length: Math.round(routeLength(f1) * 100) / 100,
+            bends: routeBends(f1),
+            key: routeKeyOf(f1),
+          });
         // F2: aOut -> (aOut.x, y1) -> (x1, y1) -> (x1, bIn.y) -> bIn
         // (the exit vertical first).
         const f2 = routeOf([
@@ -174,24 +184,39 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
           { x: x1, y: y1 },
           { x: x1, y: bIn.y },
         ]);
-        if (!hits(f2)) pool.push({ points: f2, length: routeLength(f2), bends: routeBends(f2) });
+        if (!hits(f2) && !hasEndSpike(f2))
+          pool.push({
+            points: f2,
+            length: Math.round(routeLength(f2) * 100) / 100,
+            bends: routeBends(f2),
+            key: routeKeyOf(f2),
+          });
       }
     }
   }
   let points: RoutePoint[] | null = null;
   if (pool.length > 0) {
+    // The selection (the strict TOTAL ORDER — the unique winner): the
+    // LENGTH first (the shortest clear route — the near detour's stand over
+    // the far's, the resting route's flip stands only over the true
+    // length's crossing), then the BENDS (the straighter over the equal
+    // length), then the route's OWN canonical geometric key (the
+    // deduplicated vertex sequence's lexicographic comparison — the pool's
+    // index and the generation's order stand off: the equal-fitness's
+    // routes always resolve to the same winner, stable over the small's
+    // shifts until the geometry crosses a threshold).
     let best = 0;
-    for (let i = 1; i < pool.length; i++) {
+    for (let i = 1; i < pool.length; i += 1) {
       const candidate = pool[i]!;
       const current = pool[best]!;
-      // The (length, bends) order: the shorter route stands; the equal
-      // length prefers the FEWER bends (the straighter route). The bend
-      // tiebreaker stands only over the obstacle scene (the avoid flag) —
-      // the obstacle-free scene's equal lengths (0) keep the list order
-      // (the default elbow byte-for-byte). The list order breaks the
-      // remaining ties (stability).
-      const fewerBends = avoid && candidate.length === current.length && candidate.bends < current.bends;
-      if (candidate.length < current.length || fewerBends) best = i;
+      if (
+        candidate.length < current.length ||
+        (candidate.length === current.length &&
+          (candidate.bends < current.bends ||
+            (candidate.bends === current.bends && routeKeyLess(candidate.key, current.key))))
+      ) {
+        best = i;
+      }
     }
     points = pool[best]!.points;
   }
@@ -199,14 +224,10 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
   // OWN axis (the crossing stands when no route is clear).
   const midCoord = horizontal ? (aOut.x + bIn.x) / 2 : (aOut.y + bIn.y) / 2;
   const final = points ?? routeOf(structures[0]!(midCoord));
-  // The degenerate bends (the bend point at the stub's point) stand no
-  // redundant L (the duplicate points collapse).
-  const deduped = final.filter((p, i) => i === 0 || p.x !== final[i - 1]!.x || p.y !== final[i - 1]!.y);
   // The live segment drag (the gesture's first move materializes the auto
-  // route): the auto route's own index space.
-  return segment !== undefined && segment !== null
-    ? simplifyRoute(moveSegmentRoute(deduped, segment.index, segment.delta, stubEnds))
-    : deduped;
+  // route): the canonical stand's own index space (the stub's / the
+  // collinear neighbour's jog's insert keeps the route orthogonal).
+  return segment !== undefined && segment !== null ? moveSegmentRoute(final, segment.index, segment.delta) : final;
 }
 
 export { orthoRouteOf };

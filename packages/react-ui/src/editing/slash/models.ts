@@ -46,7 +46,6 @@ interface SlashDerivation {
 
 /** The apply decision (pure): what a picked command does to the trigger block. */
 type SlashApplyPlan =
-  | { kind: "noop" }
   | { kind: "replace" }
   | { kind: "update"; deleteFrom: number; deleteTo: number }
   | { kind: "convert"; deleteFrom: number; deleteTo: number };

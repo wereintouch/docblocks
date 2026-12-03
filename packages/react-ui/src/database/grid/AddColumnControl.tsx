@@ -1,19 +1,25 @@
-/** The add-column type menu and its create/edit form. */
+/** The add-column type menu and its create/edit form (the system roles
+ *  the schema does not carry stand as the menu's tail entries). */
 import { useTranslation } from "react-i18next";
 
 import type { ComponentType } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/DropdownMenu";
+import { Separator } from "../../shared/ui/Separator";
 import { Plus } from "../../shared/ui/icons";
+import type { ColumnSystem } from "../bridge";
 import { AddColumnForm } from "./AddColumnForm";
-import { columnTypeIcon } from "./column-type-icon";
+import { columnTypeIcon, systemColumnIcon } from "./column-type-icon";
 import { ADD_COLUMN_TYPES } from "./constants";
 import type { AddColumnTypeEntry, EnumOptionDraft } from "./models";
 import type { useColumnForm } from "./use-column-form";
 
 interface AddColumnControlProps {
   form: ReturnType<typeof useColumnForm>;
+  /** The system roles the schema does not carry (the show's entries — a
+   *  role the consumer's wire carries stands as a plain column). */
+  systemRoles: readonly ColumnSystem[];
   OptionsEditor: ComponentType<{
     options: EnumOptionDraft[];
     onChange: (next: EnumOptionDraft[]) => void;
@@ -22,9 +28,10 @@ interface AddColumnControlProps {
   withLabel?: boolean;
 }
 
-function AddColumnControl({ form, OptionsEditor, className, withLabel = false }: AddColumnControlProps) {
+function AddColumnControl({ form, systemRoles, OptionsEditor, className, withLabel = false }: AddColumnControlProps) {
   const { t } = useTranslation("database");
   const openEntry = (entry: AddColumnTypeEntry) => () => form.openCreateForm(entry);
+  const showSystemRole = (role: ColumnSystem) => () => form.showSystemColumn(role);
 
   return (
     <>
@@ -48,6 +55,16 @@ function AddColumnControl({ form, OptionsEditor, className, withLabel = false }:
               <DropdownMenuItem key={entry.key} data-column-entry={entry.key} onClick={openEntry(entry)}>
                 <EntryIcon className="size-4 shrink-0 text-muted-foreground" />
                 {t(entry.labelKey)}
+              </DropdownMenuItem>
+            );
+          })}
+          {systemRoles.length > 0 && <Separator />}
+          {systemRoles.map((role) => {
+            const RoleIcon = systemColumnIcon(role);
+            return (
+              <DropdownMenuItem key={role} data-system-role={role} onClick={showSystemRole(role)}>
+                <RoleIcon className="size-4 shrink-0 text-muted-foreground" />
+                {t(`system.${role}`)}
               </DropdownMenuItem>
             );
           })}

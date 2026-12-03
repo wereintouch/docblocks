@@ -4,7 +4,7 @@ import { createDoc } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
 import { EditorProvider } from "../src/editor-provider";
-import type { MentionInteractions } from "../src/editor-provider";
+import type { MentionInteractions, MentionProvider } from "../src/editor-provider";
 
 const CREATED_AT = "2026-10-10T00:00:00.000Z";
 type TestDoc = ReturnType<typeof createDoc>;
@@ -25,6 +25,9 @@ interface RenderOptions {
   mode?: "edit" | "view";
   /** The doc's seed over the render (the mark's write, the text's stand). */
   prepare?: (doc: TestDoc, blockId: string) => void;
+  /** The consumer's mention provider (the live label's resolution over
+   *  the run's text); absent stands the insertion-time label. */
+  provider?: MentionProvider;
 }
 
 /**
@@ -40,7 +43,12 @@ function renderMentionChip(options: RenderOptions = {}): Harness {
   doc.setMark(blockId, 6, 10, { type: "mention", kind: "user", id: "u1" });
   if (options.prepare !== undefined) options.prepare(doc, blockId);
   render(
-    <EditorProvider doc={doc} mentionInteractions={options.interactions} mode={options.mode}>
+    <EditorProvider
+      doc={doc}
+      mentionInteractions={options.interactions}
+      mentionProvider={options.provider}
+      mode={options.mode}
+    >
       <Editor />
     </EditorProvider>
   );

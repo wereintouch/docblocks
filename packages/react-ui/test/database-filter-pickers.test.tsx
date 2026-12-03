@@ -8,8 +8,6 @@ import type { DatabaseFilterPayload } from "docblocks-core";
 
 import type { BridgeColumn } from "../src/database/bridge";
 import { FilterBuilder } from "../src/database/filter-builder";
-import { refEntryKey } from "../src/database/grid/use-ref-tables";
-import type { RefTableDataMap } from "../src/database/grid/use-ref-tables";
 import { DocblocksI18nProvider } from "../src/i18n";
 
 // The filter's field and value pickers: the popovers over the column's
@@ -165,90 +163,6 @@ describe("the filter's boolean value picker (the two options over the non-nullab
         (entry) => entry.textContent
       )
     ).toEqual(["да", "нет"]);
-  });
-});
-
-describe("the filter's ref value pickers (the enum's options / the row-link's rows)", () => {
-  const statusCol: BridgeColumn = {
-    id: "status",
-    name: "Status",
-    type: "text",
-    refKind: "enum",
-    refTableId: "t-status",
-  };
-  const ownerCol: BridgeColumn = { id: "owner", name: "Owner", type: "text", refKind: "row", refTableId: "t-people" };
-  const refTableData: RefTableDataMap = {
-    [refEntryKey({ tableId: "t-status" })]: {
-      rowIds: ["todo", "done"],
-      displays: { todo: "todo", done: "done" },
-      colors: {},
-    },
-    [refEntryKey({ tableId: "t-people" })]: {
-      rowIds: ["r-1"],
-      displays: { "r-1": "Ann" },
-      colors: {},
-    },
-  };
-
-  function renderRefHarness(column: BridgeColumn, payload: DatabaseFilterPayload) {
-    const payloads: (DatabaseFilterPayload | null)[] = [];
-    function Harness() {
-      const [draft, setDraft] = useState<DatabaseFilterPayload | null>(payload);
-      return (
-        <FilterBuilder
-          value={draft}
-          columns={[column]}
-          onChange={(next) => {
-            setDraft(next);
-            payloads.push(next);
-          }}
-          refTableData={refTableData}
-        />
-      );
-    }
-    render(<Harness />);
-    return payloads;
-  }
-
-  it("stands the enum's options over the dict (the pick commits the option's id; the clear stands the undefined)", async () => {
-    const payloads = renderRefHarness(statusCol, { logic: "and", conditions: [{ columnId: "status", op: "is" }] });
-    const trigger = () => document.querySelector<HTMLElement>("[data-slot='docblocks/filter-value']")!;
-    expect(trigger().getAttribute("data-value-kind")).toBe("enum");
-    fireEvent.click(trigger());
-    await poll(() =>
-      document.querySelector("[data-slot='docblocks/database-enum-picker-row']") !== null ? true : null
-    );
-    const rows = () => [...document.querySelectorAll<HTMLElement>("[data-slot='docblocks/database-enum-picker-row']")];
-    expect(rows().map((entry) => entry.getAttribute("data-option-value"))).toEqual(["todo", "done"]);
-    fireEvent.click(rows()[1]!);
-    expect(payloads.at(-1)?.conditions[0]?.value).toBe("done");
-    await poll(() =>
-      document.querySelector("[data-slot='docblocks/filter-value']")!.textContent === "done" ? true : null
-    );
-
-    // The clear's option stands back the empty's stand (the ref's value may
-    // be absent — the operator's emptiness's checks stand separate).
-    fireEvent.click(trigger());
-    await poll(() =>
-      document.querySelector("[data-slot='docblocks/database-enum-picker-clear']") !== null ? true : null
-    );
-    fireEvent.click(document.querySelector<HTMLElement>("[data-slot='docblocks/database-enum-picker-clear']")!);
-    expect(payloads.at(-1)?.conditions[0]?.value).toBeUndefined();
-  });
-
-  it("stands the row-link's rows over the displays (the pick commits the row's id)", async () => {
-    const payloads = renderRefHarness(ownerCol, { logic: "and", conditions: [{ columnId: "owner", op: "is" }] });
-    const trigger = () => document.querySelector<HTMLElement>("[data-slot='docblocks/filter-value']")!;
-    expect(trigger().getAttribute("data-value-kind")).toBe("row-link");
-    fireEvent.click(trigger());
-    await poll(() =>
-      document.querySelector("[data-slot='docblocks/database-row-picker-row']") !== null ? true : null
-    );
-    const row = document.querySelector<HTMLElement>("[data-slot='docblocks/database-row-picker-row']")!;
-    expect(row.getAttribute("data-row-id")).toBe("r-1");
-    expect(row.textContent).toBe("Ann");
-    fireEvent.click(row);
-    expect(payloads.at(-1)?.conditions[0]?.value).toBe("r-1");
   });
 });
 

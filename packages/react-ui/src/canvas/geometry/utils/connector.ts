@@ -5,10 +5,23 @@
  * route (`./ortho-route`: the port stubs, the reader's bends, the obstacle
  * avoidance), the curved bow.
  */
+import { simplifyRoute } from "../../connector-segment";
+import { ORTHO_STUB_PX } from "../constants";
 import type { ConnectorPath, ConnectorVariant, EndpointPoint, RoutePoint } from "../models";
 import type { ConnectorPathOptions } from "./connector-options";
 import { orthoRouteOf } from "./ortho-route";
 import { cubicMid, longestSegmentMid } from "./route";
+
+/**
+ * The orthogonal endpoint's STUB point: the anchored endpoint (the non-zero
+ * normal) stands the outward normal's offset beyond the port point; the free
+ * point (the zero normal) stands its own point (the zero-length stub's
+ * stand).
+ */
+function orthoStubOf(point: EndpointPoint): RoutePoint {
+  if (point.nx === 0 && point.ny === 0) return { x: point.x, y: point.y };
+  return { x: point.x + point.nx * ORTHO_STUB_PX, y: point.y + point.ny * ORTHO_STUB_PX };
+}
 
 /**
  * The connector's path over the RESOLVED endpoint points — the free-port
@@ -62,17 +75,80 @@ function connectorPathPoints(
   };
 }
 
-/** The route's path stand over its vertices (the `d` + the label's seat). */
+/**
+ * The seat's on-line guard: the point's stand over the polyline within
+ * `eps` (the segment's clamp's distance). The drawn stand's collapse (the
+ * backtrack's spike's shrink over the moved endpoint) can pull the
+ * canonical seat off the drawn line — where the projection's stand.
+ */
+function pointOnRoute(point: { x: number; y: number }, points: readonly RoutePoint[], eps: number): boolean {
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) {
+      if (Math.hypot(point.x - a.x, point.y - a.y) <= eps) return true;
+      continue;
+    }
+    const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / len2));
+    if (Math.hypot(point.x - (a.x + dx * t), point.y - (a.y + dy * t)) <= eps) return true;
+  }
+  return false;
+}
+
+/** The nearest point of `point` over the polyline (the segments' clamps). */
+function nearestPointOnRoute(point: { x: number; y: number }, points: readonly RoutePoint[]): { x: number; y: number } {
+  let best = { x: point.x, y: point.y };
+  let bestDist = Infinity;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / len2));
+    const px = a.x + dx * t;
+    const py = a.y + dy * t;
+    const dist = (point.x - px) * (point.x - px) + (point.y - py) * (point.y - py);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = { x: px, y: py };
+    }
+  }
+  return best;
+}
+
+/**
+ * The route's path stand over its vertices: the DRAWN `d` stands the
+ * SIMPLIFIED stand (the collinear middles drop — a run that would backtrack
+ * over its neighbour (the moved endpoint's own stand) shrinks to the stub's
+ * line instead of spiking; the stub's zero runs collapse). The label's seat
+ * stands the DEDUPLICATED route's longest run (the stub's short runs keep
+ * the seat off the line's ends — the simplified stand's merged run would
+ * shift it) and stands PROJECTED onto the drawn polyline when the
+ * backtrack's collapse pulls it off the line (the seat is always on the
+ * drawn line — the chip never floats in the air). The `points` output stands
+ * the route's OWN vertices (the segment editing's pick / move / commit space
+ * — the explicit stub's stand kept).
+ */
 function routePathOf(points: readonly RoutePoint[], end: { x: number; y: number }): ConnectorPath {
-  const d = points.map((point, i) => `${i === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+  const deduped: RoutePoint[] = [];
+  for (const point of points) {
+    const last = deduped[deduped.length - 1];
+    if (last !== undefined && last.x === point.x && last.y === point.y) continue;
+    deduped.push(point);
+  }
+  const drawn = simplifyRoute(points);
+  const d = drawn.map((point, i) => `${i === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+  const seat = longestSegmentMid(deduped);
   return {
     d,
     end: { x: end.x, y: end.y },
-    // The seat stands on the polyline's longest run (the visible line — not
-    // the stubs, not the endpoints' straight mid).
-    mid: longestSegmentMid(points),
+    mid: pointOnRoute(seat, drawn, 0.01) ? seat : nearestPointOnRoute(seat, drawn),
     points: points.map((point) => ({ x: point.x, y: point.y })),
   };
 }
 
-export { connectorPathPoints, routePathOf };
+export { connectorPathPoints, orthoStubOf, routePathOf };

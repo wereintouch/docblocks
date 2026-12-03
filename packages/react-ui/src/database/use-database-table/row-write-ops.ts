@@ -18,7 +18,11 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
   const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, setRows, setPendingRow } = ctx;
   const { pushUndo, refresh, noteError, casOf, sameIdentity } = ctx;
 
-  const insertRow = async (cells: Record<string, unknown> = {}): Promise<string> => {
+  const insertRow = async (
+    cells: Record<string, unknown> = {},
+    options?: { beforeRowId?: string | null }
+  ): Promise<string> => {
+    const beforeRowId = options?.beforeRowId ?? null;
     // The row id is bridge-assigned (the `c-` / `r-` allocation), so the
     // insert waits for the receipt (no optimistic row id to reconcile).
     // The identity cell (the `let` the inverse reads) stands the row the
@@ -31,7 +35,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     try {
       const receipt = await bridge.batchRows(
         tableId,
-        { ops: [{ op: "create", row: cells, beforeRowId: null }] },
+        { ops: [{ op: "create", row: cells, beforeRowId }] },
         newMutationContext()
       );
       const created = receipt.result.rows[0];
@@ -55,7 +59,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
         forward: async () => {
           const receipt = await bridge.batchRows(
             tableId,
-            { ops: [{ op: "create", row: cells, beforeRowId: null }] },
+            { ops: [{ op: "create", row: cells, beforeRowId }] },
             newMutationContext()
           );
           const created = receipt.result.rows[0];

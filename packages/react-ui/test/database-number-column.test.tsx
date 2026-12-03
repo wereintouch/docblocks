@@ -264,12 +264,13 @@ describe("the number column (the display format + the create form)", () => {
 
     const cell = () =>
       document.querySelector<HTMLElement>(`[data-slot='docblocks/database-cell'][data-column-id='${pos}']`);
-    // The double press enters the edit (the input stands min=0).
+    // The double press enters the edit (the text input over the decimal
+    // keypad — the caret's observability's stand).
     fireEvent.pointerDown(cell()!, { button: 0 });
     fireEvent.doubleClick(cell()!);
-    const input = () => cell()!.querySelector<HTMLInputElement>("input[type='number']");
+    const input = () => cell()!.querySelector<HTMLInputElement>("[data-slot='docblocks/database-cell-input']");
     expect(input()).not.toBeNull();
-    expect(input()!.getAttribute("min")).toBe("0");
+    expect(input()!.getAttribute("inputmode")).toBe("decimal");
 
     // The negative's commit reverts (no write over the bridge).
     fireEvent.change(input()!, { target: { value: "-5" } });

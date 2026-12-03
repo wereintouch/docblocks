@@ -111,14 +111,22 @@ describe("the block structure → the paste blocks", () => {
     ]);
   });
 
-  it("the a[href] survives only the http/https and the fragment (the mailto / the javascript stand the degrade)", () => {
+  it("the a[href] survives over the core's link's contract (the javascript / the data stand the degrade)", () => {
     const blocks = htmlToBlocks(
-      '<p><a href="https://e.com">ok</a> <a href="mailto:a@b.c">mail</a> <a href="javascript:alert(1)">js</a> <a href="/rel">rel</a></p>'
+      '<p><a href="https://e.com">ok</a> <a href="//e.com/p">proto</a> <a href="/rel">rel</a> <a href="mailto:a@b.c">mail</a> <a href="tel:1234567">tel</a> <a href="javascript:alert(1)">js</a></p>'
     );
     expect(runsOf(blocks[0]!.runs)).toEqual([
       ["ok", { link: { href: "https://e.com" } }],
-      // The rejected links keep their text; the plain runs merge.
-      [" mail js rel", {}],
+      [" ", {}],
+      ["proto", { link: { href: "//e.com/p" } }],
+      [" ", {}],
+      ["rel", { link: { href: "/rel" } }],
+      [" ", {}],
+      ["mail", { link: { href: "mailto:a@b.c" } }],
+      [" ", {}],
+      ["tel", { link: { href: "tel:1234567" } }],
+      // The rejected link keeps its text; the plain runs merge.
+      [" js", {}],
     ]);
   });
 

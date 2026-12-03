@@ -12,6 +12,7 @@ import type { BlockRendererMap } from "../src/blocks/renderers";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { dayLabel } from "./instant-label";
 
 // the grid's cells spec — part 2 of 5.
 
@@ -229,7 +230,7 @@ describe("the grid's cells (the type editors)", () => {
     // double press over the cell itself.
     expect(cell()!.tagName).toBe("DIV");
     expect(cell()!.querySelector("input")).toBeNull();
-    expect(cell()!.textContent).toContain("19.10.2026");
+    expect(cell()!.textContent).toContain(dayLabel(2026, 9, 19));
     expect(cell()!.getAttribute("data-empty")).toBeNull();
 
     // The pick: the calendar stands in the portaled content; the day's
@@ -239,7 +240,7 @@ describe("the grid's cells (the type editors)", () => {
     fireEvent.click(document.querySelector("button[data-day='10/20/2026']")!);
     await settleGrid();
     expect((await cellsOf(bridge, tableId, rowId))[due]).toBe("2026-10-20");
-    expect(cell()!.textContent).toContain("20.10.2026");
+    expect(cell()!.textContent).toContain(dayLabel(2026, 9, 20));
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
 
     // The same-day pick clears the cell (the day-picker's toggle; the cell

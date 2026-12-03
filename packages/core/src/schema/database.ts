@@ -62,6 +62,10 @@ interface DatabaseSavedView {
   sort?: DatabaseSortKey[];
   columnOrder?: string[];
   hiddenColumns?: string[];
+  /** The data-row height preset (absent = "normal"). */
+  rowHeight?: "normal" | "medium" | "large";
+  /** The frozen column ids in their pinned order (the sticky left group). */
+  frozenColumns?: string[];
 }
 
 interface DatabaseAttrs {
@@ -103,6 +107,16 @@ interface DatabaseAttrs {
    *  auto height). The data level checks the positivity only — the auto
    *  height is the rendering stand, not a stored bound. */
   height?: number;
+  /** The data-row height preset (the external-form view state; absent =
+   *  "normal" — the one-line track). The medium / large presets wrap the
+   *  text cells over two / four lines; an unknown value falls back to the
+   *  normal preset at render time. */
+  rowHeight?: "normal" | "medium" | "large";
+  /** The frozen column ids in their pinned order (the external-form view
+   *  state): the sticky left group's order is the pin order — a newly
+   *  frozen column lands at the end of the list (right of the already
+   *  frozen ones). Unknown / dangling ids drop at read time. */
+  frozenColumns?: string[];
   /** The saved views (the per-block instance). */
   views?: DatabaseSavedView[];
   /** The current view type (the v1 set; an unknown value falls back to

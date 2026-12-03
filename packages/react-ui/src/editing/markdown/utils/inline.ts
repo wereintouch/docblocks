@@ -31,13 +31,14 @@ function decodeEntities(value: string): string {
 }
 
 /** The data model's link href contract — a pass-through over the core's
- *  public `isSafeLinkHref` (the single stand: the trimmed form is an
- *  http/https URL or a no-scheme relative path — the browser trims the
- *  leading C0 controls before the scheme detection, so the trimmed check
- *  is the writer's contract itself, and a run the parser accepts can
- *  never be rejected by the strict writer). The other scheme (the mailto
- *  / the javascript / any custom) stands the degrade (the literal text),
- *  not the mark. */
+ *  public `isSafeLinkHref` (the single stand: the web's URL over the
+ *  explicit http/https and the protocol-relative, the `mailto:`'s email,
+ *  the `tel:`'s phone, the scheme-less's relative path — the browser trims
+ *  the leading C0 controls before the scheme detection, so the trimmed
+ *  check is the writer's contract itself, and a run the parser accepts can
+ *  never be rejected by the strict writer). The other scheme (the
+ *  javascript / the data / any custom) stands the degrade (the literal
+ *  text), not the mark. */
 function isLinkHrefOf(href: string): boolean {
   return isSafeLinkHref(href);
 }

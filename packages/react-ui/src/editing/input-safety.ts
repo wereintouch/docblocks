@@ -12,7 +12,7 @@ import { useMentionMenuApi } from "./mention";
 import { handleBlocksSelectionKeys, handleCanvasEscapeKey, handlePageLineKeys } from "./selection-keys";
 import { mapDomSelection, selectionsEqual } from "./selection-mapping";
 import { useSlashMenuApi } from "./slash";
-import { handleBackspaceKey, handleEnterKey, handleRangeDeleteKey } from "./text-entry-keys";
+import { handleBackspaceKey, handleDeleteKey, handleEnterKey, handleRangeDeleteKey } from "./text-entry-keys";
 import { handleTriggerKeys } from "./trigger-keys";
 import { useBlockPaste } from "./use-block-paste";
 
@@ -165,6 +165,7 @@ function useBlockInput({
       if (handleEnterKey(event, gestures)) return;
       if (handleRangeDeleteKey(event, gestures)) return;
       if (handleBackspaceKey(event, gestures)) return;
+      if (handleDeleteKey(event, gestures)) return;
       if (handleTabKey(event, gestures)) return;
     },
     [blockType, context, declareLocalCaret, doc, id, innerRef, rootBlockId, selectionRef, slash, store, wrapperRef]

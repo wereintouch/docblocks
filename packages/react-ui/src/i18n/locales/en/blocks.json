@@ -55,7 +55,9 @@
     "document": "document",
     "resize": "Resize the image",
     "download": "Download the image",
-    "downloadTitle": "Download"
+    "downloadTitle": "Download",
+    "fullscreen": "Expand the image to fullscreen",
+    "fullscreenTitle": "Fullscreen"
   },
   "file": {
     "placeholder": "file",

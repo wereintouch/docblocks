@@ -9,6 +9,7 @@
  */
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from "react";
 
+import { shortcutLetter } from "../../editing/shortcut-letter";
 import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
 import { clearGridCells } from "./grid-cell-actions";
@@ -68,7 +69,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
   // the selection's rectangle over the grid's own columns, the rows
   // top → bottom, the cells left → right. The edit's own input keeps its
   // native text copy; the no-selection stands no copy.
-  if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "c") {
+  if ((event.metaKey || event.ctrlKey) && !event.shiftKey && shortcutLetter(event) === "c") {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     if (selectionFrame === null) return;
     event.preventDefault();
@@ -87,7 +88,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
   // The undo / redo hotkey over the table's focus: the grid's own stack
   // (the bridge operations — the doc's undo does not cover them). The
   // focused input keeps its own history (the browser's edit commands).
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+  if ((event.metaKey || event.ctrlKey) && shortcutLetter(event) === "z") {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     event.preventDefault();
     event.stopPropagation();
@@ -102,6 +103,35 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     event.stopPropagation();
     setSelectionFrame(null);
     setEditingCell(null);
+    return;
+  }
+  // The Shift+Enter's row insert: a single-cell selection (the press / the
+  // arrows' seat) inserts an empty row right after the selected row (the
+  // default sort's position — the seat stands the visible successor) and
+  // re-seats the selection in the same column of the new row. A rectangle /
+  // no selection / the edit's own input stand no stand (the textarea's
+  // native line break stays).
+  if (event.key === "Enter" && event.shiftKey) {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+    if (selectionFrame === null) return;
+    if (selectionFrame.anchorR !== selectionFrame.cursorR || selectionFrame.anchorC !== selectionFrame.cursorC) return;
+    event.preventDefault();
+    // The row insert is the grid's own gesture: the editor root's Enter
+    // (the text block's split) must not fire over the table's focus.
+    event.stopPropagation();
+    const rowIndex = selectionFrame.anchorR;
+    const colIndex = selectionFrame.anchorC;
+    const beforeRowId = rows[rowIndex + 1]?.rowId ?? null;
+    void data
+      .insertRow({}, { beforeRowId })
+      .then(() => {
+        setSelectionFrame((frame) =>
+          frame === null || frame.anchorR !== rowIndex
+            ? frame
+            : { anchorR: rowIndex + 1, anchorC: colIndex, cursorR: rowIndex + 1, cursorC: colIndex }
+        );
+      })
+      .catch(() => undefined);
     return;
   }
   // The keyboard's selection stand: the arrow stands the region's slide

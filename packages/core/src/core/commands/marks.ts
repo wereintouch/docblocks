@@ -20,7 +20,7 @@ import { contentTextLength, requireTextBlock } from "./text";
 type MarkInput =
   | { type: "bold" | "italic" | "strike" | "underline" | "code" }
   | { type: "link"; href: string }
-  | { type: "mention"; kind: MentionKind; id: string }
+  | { type: "mention"; kind: MentionKind; id: string; title?: string }
   | { type: "color"; value: string }
   | { type: "highlight"; value?: string };
 
@@ -32,8 +32,15 @@ function markInputToMark(mark: MarkInput): { name: MarkName; markSet: MarkSet } 
       return { name: "link", markSet: { link: { href: mark.href } } };
     case "mention":
       // The id-only mark (the legacy label snapshot is not written; the
-      // display label is the run's text + the consumer's resolution).
-      return { name: "mention", markSet: { mention: { kind: mark.kind, id: mark.id } } };
+      // display label is the run's text + the consumer's resolution) with
+      // the user-set display title over the input's stand (the absence is
+      // the default's stand — a title's reset stands the id-only mark).
+      return {
+        name: "mention",
+        markSet: {
+          mention: { kind: mark.kind, id: mark.id, ...(mark.title !== undefined ? { title: mark.title } : {}) },
+        },
+      };
     case "color":
       return { name: "color", markSet: { color: { value: mark.value } } };
     case "highlight":

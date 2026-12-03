@@ -8,9 +8,6 @@ interface ConnectorPathOptions {
   custom?: readonly [number, number][];
   /** The live segment drag (the stepped parallel move over the route). */
   segment?: { index: number; delta: number } | null;
-  /** The legacy attachment (the plain-ref pair): no stub — the ends stand the
-   *  edge anchors, the pre-variant look preserved. */
-  noStub?: boolean;
 }
 
 export type { ConnectorPathOptions };

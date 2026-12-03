@@ -113,7 +113,12 @@ describe("connectorMidpoint", () => {
     expect(mid).not.toEqual({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   });
 
-  it("the stored points' polyline stands the endpoints' midpoint (the points stand the route, not the seat)", () => {
+  it("the stored points' seat stands the polyline's longest run (on the line, not the chord's mid)", () => {
+    // The route is (−50,0) → (0,10) → (0,30) → (50,40): the first and last
+    // runs tie (√2600) and stand longer than the middle (20) — the seat
+    // stands the FIRST longest run's mid (the deterministic order), on the
+    // drawn line. The former's chord's mid (0, 20) stands in the air off
+    // the bent line.
     expect(
       connectorMidpoint(
         CONN,
@@ -127,7 +132,27 @@ describe("connectorMidpoint", () => {
           ],
         })
       )
-    ).toEqual({ x: 0, y: 20 });
+    ).toEqual({ x: -25, y: 5 });
+  });
+
+  it("the backtrack's spike seat stands projected onto the drawn line (the chip is never in the air)", () => {
+    // The route overshoots the end (−50, 0) -> (200, 0) -> (50, 0): the
+    // drawn stand's simplify shrinks it to the (−50, 0) -> (50, 0) run,
+    // but the canonical longest run's mid (75, 0) stands PAST the drawn
+    // line's end — the seat's projection clamps it onto the line (the
+    // line's end), never in the air.
+    expect(
+      connectorMidpoint(
+        CONN,
+        IDS,
+        withConn({
+          start: { x: -50, y: 0 },
+          end: { x: 50, y: 0 },
+          variant: "orthogonal",
+          points: [[200, 0]],
+        })
+      )
+    ).toEqual({ x: 50, y: 0 });
   });
 
   it("the unresolved endpoint stands null (the lenient posture — the line stands nothing)", () => {

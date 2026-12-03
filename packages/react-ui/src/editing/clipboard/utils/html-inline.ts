@@ -5,20 +5,20 @@
  * set, the subtree's runs walk, the table's rows, the block content's
  * runs, and the pre's language.
  */
-import type { MarkSet, TextRun } from "docblocks-core";
-import { isHexColor } from "docblocks-core";
+import type { MarkSet, MentionKind, TextRun } from "docblocks-core";
+import { isHexColor, isSafeLinkHref } from "docblocks-core";
 
 import { LINE_ANCHOR_SLOT } from "../../../text/runs-dom";
 import { appendRun, tagEmphasisMarks } from "../../mark-utils";
 
-/** Whether a link href survives the paste whitelist (the data model's link
- *  contract — the core's rejection stand: the mailto / the javascript / any
- *  custom scheme stands the degrade, the text without the mark). */
-function allowedHref(href: string): boolean {
-  if (href.startsWith("#")) return true;
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1]?.toLowerCase();
-  if (scheme === undefined) return false; // no scheme: a relative URL is dropped
-  return scheme === "http" || scheme === "https";
+/** The link's href of a pasted anchor (the core's public link's contract
+ *  over the `isSafeLinkHref`'s stand — the web's URL over the explicit
+ *  http/https and the protocol-relative, the `mailto:`'s email, the
+ *  `tel:`'s phone, the scheme-less's relative path; any other scheme (the
+ *  javascript's / the data's stand) degrades to the text without the mark
+ *  — the data model's rejection's stand). */
+function pastedLinkHref(href: string): string | null {
+  return isSafeLinkHref(href) ? href : null;
 }
 
 /** The two style properties a span maps to; every other declaration is dropped. */
@@ -42,6 +42,20 @@ function styleMarksOf(style: string | null): { color?: string; highlight?: strin
   return result;
 }
 
+/**
+ * The mention chip's target over the pasted span: the clipboard's
+ * serialization carries `data-mention` (the kind) + `data-mention-id`, the
+ * chip's own DOM carries `data-mention-kind` — both are the editor's own
+ * stands. The identity needs both halves (the model's closed kind set, a
+ * non-empty id); a half-stated span degrades to its text.
+ */
+function mentionOf(element: Element): { kind: MentionKind; id: string } | null {
+  const kind = element.getAttribute("data-mention") ?? element.getAttribute("data-mention-kind");
+  const id = element.getAttribute("data-mention-id");
+  if ((kind !== "user" && kind !== "doc") || id === null || id === "") return null;
+  return { kind, id };
+}
+
 /** The mark one whitelisted element adds over its inherited marks; null when it maps to none. */
 function elementMarks(element: Element): MarkSet | null {
   const simple = tagEmphasisMarks(element.nodeName);
@@ -49,11 +63,14 @@ function elementMarks(element: Element): MarkSet | null {
   switch (element.nodeName.toUpperCase()) {
     case "A": {
       const href = element.getAttribute("href");
-      return href !== null && allowedHref(href) ? { link: { href } } : null;
+      const safe = href === null ? null : pastedLinkHref(href);
+      return safe !== null ? { link: { href: safe } } : null;
     }
     case "SPAN": {
       const style = styleMarksOf(element.getAttribute("style"));
       const marks: MarkSet = {};
+      const mention = mentionOf(element);
+      if (mention !== null) marks.mention = mention;
       if (style.color !== undefined) marks.color = { value: style.color };
       if (style.highlight !== undefined) marks.highlight = { value: style.highlight };
       return Object.keys(marks).length > 0 ? marks : null;

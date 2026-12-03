@@ -9,6 +9,7 @@ import { Button } from "../../../shared/ui/Button";
 import { Checkbox } from "../../../shared/ui/Checkbox";
 import { Input } from "../../../shared/ui/Input";
 import { cn } from "../../../shared/ui/cn";
+import { PickerSkeleton } from "./PickerSkeleton";
 import { OPTION_CHIP_INK } from "./constants";
 import type { RefOption } from "./models";
 
@@ -22,6 +23,7 @@ function OptionPickerList({
   onToggle,
   onClear,
   onEditEnd,
+  loading = false,
 }: {
   options: RefOption[];
   multi: boolean;
@@ -38,6 +40,9 @@ function OptionPickerList({
   onToggle: (value: string) => void;
   onClear?: () => void;
   onEditEnd: () => void;
+  /** The ref table's first load: the skeleton rows stand the list (never
+   *  the raw row ids). */
+  loading?: boolean;
 }) {
   const { t } = useTranslation("database");
   const [query, setQuery] = useState("");
@@ -56,6 +61,10 @@ function OptionPickerList({
       onEditEnd();
     }
   };
+
+  // The first load stands the skeleton list (no search over the empty data,
+  // no option rows — the raw row ids never render).
+  if (loading) return <PickerSkeleton />;
 
   return (
     <div className="flex flex-col gap-2">

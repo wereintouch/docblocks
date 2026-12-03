@@ -7,7 +7,9 @@ import { useState } from "react";
 import { Button } from "../../../shared/ui/Button";
 import { Input } from "../../../shared/ui/Input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/Popover";
+import { Skeleton } from "../../../shared/ui/Skeleton";
 import { PICKER_SIDE_OFFSET_PX } from "../constants";
+import { PickerSkeleton } from "./PickerSkeleton";
 
 interface RowLinkPickerProps {
   /** The ref table's row ids (the picker's list). */
@@ -17,6 +19,9 @@ interface RowLinkPickerProps {
   displays: Record<string, string>;
   /** The current value (the row id or the empty stand). */
   current: string;
+  /** The ref table's first load: the trigger stands a skeleton instead of
+   *  the raw row id. */
+  loading?: boolean;
   /** The session stand (the grid's edit session). */
   open: boolean;
   onPick: (rowId: string) => void;
@@ -32,6 +37,7 @@ function RowLinkPickerList({
   onPick,
   onClear,
   onEditEnd,
+  loading = false,
 }: Omit<RowLinkPickerProps, "current" | "open">) {
   const { t } = useTranslation("database");
   const [query, setQuery] = useState("");
@@ -54,6 +60,9 @@ function RowLinkPickerList({
           (rowId) => (displays[rowId] ?? rowId).toLowerCase().includes(needle) || rowId.toLowerCase().includes(needle)
         );
   const onQueryChange = (event: React.ChangeEvent<HTMLInputElement>) => setQuery(event.target.value);
+
+  // The first load stands the skeleton list (the raw row ids never render).
+  if (loading) return <PickerSkeleton />;
 
   return (
     <div className="flex flex-col gap-2">
@@ -103,7 +112,16 @@ function RowLinkPickerList({
  * client-side filter over the loaded page). The pick commits the row id
  * (one `updateRow`); the `—` entry clears the link.
  */
-function RowLinkPicker({ rowIds, displays, current, open, onPick, onClear, onEditEnd }: RowLinkPickerProps) {
+function RowLinkPicker({
+  rowIds,
+  displays,
+  current,
+  loading = false,
+  open,
+  onPick,
+  onClear,
+  onEditEnd,
+}: RowLinkPickerProps) {
   const onOpenChange = (isOpen: boolean) => {
     if (!isOpen) onEditEnd();
   };
@@ -114,7 +132,11 @@ function RowLinkPicker({ rowIds, displays, current, open, onPick, onClear, onEdi
           data-slot="docblocks/database-row-picker-trigger"
           className="pointer-events-none block w-full px-1 text-(length:--docblocks-font-size)"
         >
-          {current === "" ? null : <span className="line-clamp-1">{displays[current] ?? current}</span>}
+          {current === "" ? null : loading ? (
+            <Skeleton data-slot="docblocks/database-ref-cell-loading" className="h-4 w-24" />
+          ) : (
+            <span className="line-clamp-1">{displays[current] ?? current}</span>
+          )}
         </span>
       </PopoverTrigger>
       <PopoverContent
@@ -126,6 +148,7 @@ function RowLinkPicker({ rowIds, displays, current, open, onPick, onClear, onEdi
         <RowLinkPickerList
           rowIds={rowIds}
           displays={displays}
+          loading={loading}
           onPick={onPick}
           onClear={onClear}
           onEditEnd={onEditEnd}

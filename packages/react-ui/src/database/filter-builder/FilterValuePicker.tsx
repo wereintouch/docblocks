@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
+import { Skeleton } from "../../shared/ui/Skeleton";
 import { cn } from "../../shared/ui/cn";
 import { OptionPickerList, RowLinkPickerList } from "../grid/cells";
 import type { RefOption } from "../grid/cells";
@@ -47,6 +48,9 @@ function FilterValuePicker({ kind, value, onChange, refTable }: FilterValuePicke
   });
   const label =
     current === null ? null : kind === "boolean" ? t(`filter.boolean.${current}`) : (displays[current] ?? current);
+  // The ref table's first load: the trigger stands a skeleton instead of
+  // the raw row id, and the lists stand the skeleton rows.
+  const loading = kind !== "boolean" && refTable?.loading === true;
   const close = () => setOpen(false);
   const noToggle = () => undefined;
   const pickRef = (rowId: string) => onChange(rowId);
@@ -62,11 +66,11 @@ function FilterValuePicker({ kind, value, onChange, refTable }: FilterValuePicke
         <FilterTrigger
           data-slot="docblocks/filter-value"
           data-value-kind={kind}
-          data-value={current ?? undefined}
+          data-value={loading ? undefined : (current ?? undefined)}
           data-empty={current === null ? true : undefined}
           className="min-w-0 flex-1 justify-start data-[empty=true]:text-muted-foreground"
         >
-          {label ?? "—"}
+          {loading ? <Skeleton data-slot="docblocks/filter-value-loading" className="h-4 w-20" /> : (label ?? "—")}
         </FilterTrigger>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-60 p-2">
@@ -98,6 +102,7 @@ function FilterValuePicker({ kind, value, onChange, refTable }: FilterValuePicke
             multi={false}
             values={current === null ? [] : [current]}
             currentEmpty={current === null}
+            loading={loading}
             onPick={pickRef}
             onToggle={noToggle}
             onClear={clearRef}
@@ -108,6 +113,7 @@ function FilterValuePicker({ kind, value, onChange, refTable }: FilterValuePicke
           <RowLinkPickerList
             rowIds={rowIds}
             displays={displays}
+            loading={loading}
             onPick={pickRef}
             onClear={clearRef}
             onEditEnd={close}

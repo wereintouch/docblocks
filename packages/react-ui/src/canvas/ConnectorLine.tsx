@@ -54,13 +54,25 @@ function ConnectorLine({ id, interactive = true }: { id: BlockId; interactive?: 
     block !== undefined && block.type === "connector" && typeof block.attrs.end.blockId === "string"
       ? block.attrs.end.blockId
       : null;
-  const session = useLineSession(id, startBlockId, endBlockId);
   // The line's route stands over the siblings' geometry (the obstacles, the
   // endpoints' boxes): the chrome stamp keys the content memo on that data
   // (an O(1) read — the per-surface JSON digest stood the O(siblings) stand
   // per line per store notification); a stable stamp stands the memo (the
   // geometry stands, the content element stays — no svg reconciliation).
   const chromeStamp = useStore(store, (state) => state.chromeStamp);
+  // The line's obstacle siblings (the non-connector, non-group's figures —
+  // the avoidance's boxes): the set's memo stands the touch's read over
+  // the frame's (the subscription's idSet's iteration's cost's bound).
+  const obstacleIds = useMemo(() => {
+    const blocks = store.getState().blocks;
+    const set = new Set<string>();
+    for (const sibling of context.siblings) {
+      const item = blocks[sibling];
+      if (item !== undefined && item.type !== "connector" && item.type !== "group") set.add(sibling);
+    }
+    return set;
+  }, [context.siblings, chromeStamp, store]);
+  const session = useLineSession(id, startBlockId, endBlockId, obstacleIds);
   // The document's dark theme's stand (the line's data color's
   // render-time's transform — the flip's re-render).
   const isDark = useDarkTheme();

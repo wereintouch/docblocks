@@ -45,35 +45,54 @@ function createWaypointSessions(store: CanvasViewportStore, doc: Doc) {
     }
   };
 
-  // The waypoint's drag session (a stored point's handle): the press opens
-  // the session (the line re-draws live through the preview — pure render
-  // state, no doc write until the release), the release commits the point's
-  // new position in one updateBlock. The points stand in the surface-local
-  // canvas space (the same space the stored ones do).
+  // The waypoint's drag session (a stored point's handle OR the straight
+  // line's press-drag seed): the press opens the session (the line re-draws
+  // live through the preview — pure render state, no doc write until the
+  // release), the release commits the point's new position in one
+  // updateBlock (the seed's commit inserts the new point at its route
+  // index). The points stand in the surface-local canvas space (the same
+  // space the stored ones do).
   const beginConnectorWaypoint = (
     connectorId: string,
     index: number,
     pointer: { x: number; y: number },
     startClientX: number,
-    startClientY: number
+    startClientY: number,
+    seed?: CanvasPoint
   ) => {
     const state = store.getState();
     const block = doc.getBlock(connectorId);
     if (block === null || block.type !== "connector") return;
-    const points = pointsOf(connectorId);
-    const stored = points[index];
-    if (stored === undefined) return;
-    const canvas = screenToCanvas(pointer, state.zoom, state.pan);
+    if (seed === undefined) {
+      const stored = pointsOf(connectorId)[index];
+      if (stored === undefined) return;
+      const canvas = screenToCanvas(pointer, state.zoom, state.pan);
+      waypointRef.current = {
+        connectorId,
+        index,
+        startClientX,
+        startClientY,
+        dragging: false,
+        point: canvas,
+      };
+      state.setConnectorEndpoint({ connectorId, which: "waypoint", index });
+      state.setConnectorEndpointPreview({ point: { x: stored[0], y: stored[1] }, snap: null });
+      return;
+    }
+    // The seed's stand (the line's press-drag): the point stands the route's
+    // own nearest point (the surface-local px — the `points`' space) and
+    // belongs to NO stored index — the release's insert's commit.
     waypointRef.current = {
       connectorId,
       index,
       startClientX,
       startClientY,
       dragging: false,
-      point: canvas,
+      point: seed,
+      seeded: true,
     };
-    state.setConnectorEndpoint({ connectorId, which: "waypoint", index });
-    state.setConnectorEndpointPreview({ point: { x: stored[0], y: stored[1] }, snap: null });
+    state.setConnectorEndpoint({ connectorId, which: "waypoint", index, seeded: true });
+    state.setConnectorEndpointPreview({ point: seed, snap: null });
   };
 
   const moveConnectorWaypoint = (pointer: { x: number; y: number }) => {
@@ -104,6 +123,14 @@ function createWaypointSessions(store: CanvasViewportStore, doc: Doc) {
       return;
     }
     const points = pointsOf(session.connectorId);
+    if (session.seeded) {
+      // The seed's commit (the line's press-drag): the insert at the route's
+      // index in the one write (the no-drag stand's no-op above keeps the
+      // plain click's no-write).
+      points.splice(session.index, 0, rounded(session.point));
+      writePoints(session.connectorId, points);
+      return;
+    }
     if (points[session.index] === undefined) return;
     points[session.index] = rounded(session.point);
     writePoints(session.connectorId, points);

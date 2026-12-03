@@ -8,6 +8,7 @@ import type { BlockId, Doc } from "docblocks-core";
 
 import { applyDomSelection } from "../block-commands";
 import { locatePosition } from "../dom-offset";
+import { shortcutLetter } from "../shortcut-letter";
 
 interface DocumentKeysDeps {
   doc: Doc;
@@ -46,7 +47,7 @@ function ownsDocumentKeys(target: Element | null, root: HTMLElement): boolean {
  * over the range). True = consumed.
  */
 function handleSelectAll(event: ReactKeyboardEvent<HTMLDivElement>, deps: DocumentKeysDeps): boolean {
-  if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "a" || event.shiftKey) return false;
+  if (!(event.metaKey || event.ctrlKey) || shortcutLetter(event) !== "a" || event.shiftKey) return false;
   if (!ownsDocumentKeys(deps.target, deps.root)) return false;
   event.preventDefault();
   const textIds = textBlockIdsOf(deps.doc, deps.rootBlockId);

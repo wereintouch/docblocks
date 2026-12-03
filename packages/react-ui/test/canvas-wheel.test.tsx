@@ -48,11 +48,17 @@ function renderCanvas(doc: TestDoc) {
   return { ...utils, view: view as HTMLElement };
 }
 
-/** The world wrapper's transform (the pan + the zoom's carrier). */
+/** The world wrapper's transform (the pan + the zoom's carrier — the
+ * screen's read: the zoom's layout stand, the local's translate's zoom's
+ * multiplication back). */
 function worldTransform(view: HTMLElement): string {
   const world = view.querySelector<HTMLElement>('[data-slot="docblocks/canvas-world"]');
   if (world === null) throw new Error("the world wrapper is missing");
-  return world.style.transform;
+  const match = world.style.transform.match(/translate\(([-\d.]+)px, ([-\d.]+)px\)/);
+  const zoom = Number((world.style.zoom === "" ? 1 : parseFloat(world.style.zoom)).toFixed(4));
+  const x = match === null ? 0 : Number((parseFloat(match[1]!) * zoom).toFixed(2));
+  const y = match === null ? 0 : Number((parseFloat(match[2]!) * zoom).toFixed(2));
+  return `translate(${x}px, ${y}px) scale(${zoom})`;
 }
 
 describe("the wheel's gesture decision (the pure stand)", () => {

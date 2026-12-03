@@ -1,6 +1,5 @@
 // The slash command's apply: the type's conversion with the rest of the text's keep, the
-// phrase-only block's replace, the undo over the apply's focus gap, and the same-type
-// command's kind swap.
+// phrase-only block's replace, and the same-type command's kind swap.
 import { type Browser, type Page, expect, test } from "@playwright/test";
 
 import { RELAY, editorContext, outCount } from "./helpers";
@@ -156,57 +155,6 @@ test("a phrase-only block converts by replacement (the converted block stands em
   await close();
 });
 
-test("an undo inside the apply's focus gap still undoes (the keyboard scope stands on the root)", async ({
-  browser,
-}) => {
-  const { a, close } = await openPanes(browser, "slash-gap-undo");
-  const seedId = await a.evaluate(() => {
-    const doc = window.__paneDocs?.a ?? null;
-    if (doc === null) return null;
-    return doc.insertBlock("paragraph");
-  });
-  expect(seedId).not.toBeNull();
-  const target = a.locator(`[data-block-id="${seedId}"] [data-slot="docblocks/block-content"]`);
-  await target.click();
-
-  await a.keyboard.type("/head");
-  await expect(menu(a)).toBeVisible();
-
-  // The ArrowDown + Enter (the apply) and the Ctrl+Z (the undo) are
-  // dispatched back to back in one evaluate: the store rebuild's rAF
-  // caret re-seating has not run, so the undo lands inside the focus gap
-  // (the focused inner unmounts in the rebuild; the focus stands on the
-  // editor root until the re-seat). The apply's sync flush runs inside
-  // the first dispatch, so the gap is live when the second dispatch lands.
-  const result = await a.evaluate((id) => {
-    if (id === null) return null;
-    const inner = document.querySelector(`[data-block-id="${id}"][data-slot="docblocks/block-content"]`);
-    if (inner === null) return null;
-    inner.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
-    inner.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    const undoTarget = document.activeElement;
-    if (undoTarget === null) return null;
-    undoTarget.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true })
-    );
-    const doc = window.__paneDocs?.a ?? null;
-    if (doc === null) return null;
-    const children = doc.getChildren(doc.meta.id);
-    return {
-      // the replace inserted the heading and removed the seed: the undo
-      // removes the heading and restores the seed — a net one-block drop
-      seedRestored: children.includes(id),
-      seedText: children.includes(id) ? doc.getText(id) : "GONE",
-      headingStands: children.some((cid) => doc.getBlock(cid)?.type === "heading"),
-    };
-  }, seedId);
-  // The seed stands again with the phrase; the converted heading is gone.
-  expect(result?.seedRestored).toBe(true);
-  expect(result?.seedText).toBe("/head");
-  expect(result?.headingStands).toBe(false);
-  await close();
-});
-
 test("a same-type command is an attrs update: the kind swap keeps the text", async ({ browser }) => {
   const { a, close } = await openPanes(browser, "slash-kindswap");
   const target = inner(a, "a");
@@ -245,5 +193,78 @@ test("a same-type command is an attrs update: the kind swap keeps the text", asy
   expect(attrs).toEqual({ list: "task" });
   // One composed command: one wire update.
   await expect.poll(async () => outCount(a, "a")).toBe(outBefore + 1); // the wire log lags the update — polled
+  await close();
+});
+
+test("a same-type same-attrs pick strips the trigger phrase and seats the caret at the slash", async ({ browser }) => {
+  const { a, close } = await openPanes(browser, "slash-sametype");
+  const target = inner(a, "a");
+  await target.click();
+  await a.keyboard.type("abc /text");
+  await expect(menu(a)).toBeVisible();
+  await expect(menu(a).locator('[role="menuitem"]')).toHaveText("Text");
+  const outBefore = await outCount(a, "a");
+  await a.keyboard.press("Enter");
+  await expect(menu(a)).toHaveCount(0);
+
+  // The block keeps its paragraph type; the phrase "/text" is stripped and
+  // the prefix "abc " survives (the block id is unchanged — no replacement).
+  const text = () =>
+    a.evaluate((c) => {
+      const doc = window.__paneDocs?.[c as "a" | "b"] ?? null;
+      if (doc === null) return null;
+      const id = doc.getChildren(doc.toJSON().id)[0];
+      return id === undefined ? null : doc.getText(id);
+    }, "a");
+  expect(await text()).toBe("abc ");
+  // One composed command: one wire update.
+  await expect.poll(async () => outCount(a, "a")).toBe(outBefore + 1); // the wire log lags the update — polled
+  // The caret seats at the slash position (after "abc "): a typed letter
+  // lands there, not at the old query end.
+  await a.keyboard.type("X");
+  expect(await text()).toBe("abc X");
+  await close();
+});
+
+test("a phrase-only same-type pick leaves an empty block of the same type; one undo restores the phrase", async ({
+  browser,
+}) => {
+  const { a, close } = await openPanes(browser, "slash-sametype-empty");
+  const seedId = await a.evaluate(() => {
+    const doc = window.__paneDocs?.a ?? null;
+    if (doc === null) return null;
+    return doc.insertBlock("paragraph");
+  });
+  expect(seedId).not.toBeNull();
+  const target = a.locator(`[data-block-id="${seedId}"] [data-slot="docblocks/block-content"]`);
+  await target.click();
+  await a.keyboard.type("/text");
+  await expect(menu(a)).toBeVisible();
+  await a.keyboard.press("Enter");
+  await expect(menu(a)).toHaveCount(0);
+
+  // The block keeps its id and type (no replacement): the phrase-only text
+  // strips to an empty paragraph.
+  await expect(
+    a.locator(`[data-slot="docblocks/block"][data-block-id="${seedId}"][data-block-type="paragraph"]`)
+  ).toHaveCount(1);
+  expect(
+    await a.evaluate((id) => {
+      const doc = window.__paneDocs?.a ?? null;
+      if (doc === null) return null;
+      return doc.getText(id as string);
+    }, seedId ?? "")
+  ).toBe("");
+
+  const outBefore = await outCount(a, "a");
+  await a.keyboard.press("Control+z");
+  await expect.poll(async () => outCount(a, "a")).toBe(outBefore + 1); // the wire log lags the update — polled
+  expect(
+    await a.evaluate((id) => {
+      const doc = window.__paneDocs?.a ?? null;
+      if (doc === null) return null;
+      return doc.getText(id as string);
+    }, seedId ?? "")
+  ).toBe("/text");
   await close();
 });

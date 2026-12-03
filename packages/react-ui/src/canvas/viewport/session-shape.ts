@@ -12,6 +12,7 @@ import { boxContains, effectiveGeometry } from "../geometry";
 import { resizeBox, screenDeltaToCanvas, unionBox } from "./geometry";
 import type { Box, DropIndicator, MoveSession, ResizeHandle, ResizeSession } from "./models";
 import { computeDropIndicators, containersOf } from "./session-shape-drop";
+import { pruneDeadSectors } from "./session-shape-prune";
 import type { CanvasViewportStore } from "./viewport-store";
 
 /**
@@ -201,6 +202,10 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
           }
         }
       }
+      // The sector's model's prune: the dead's sectors (the extent ≤ 0
+      // over the moved's geometry) stand the data's prune (the extent
+      // ≤ 0's stand) — the one transact's parity over the geometry's write.
+      pruneDeadSectors(doc);
     });
   };
 
@@ -270,6 +275,9 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
       const box = session.box;
       if (box === null) return;
       doc.setGeometry(session.id, { x: box.x, y: box.y, w: box.w, h: box.h });
+      // The sector's model's prune (the extent ≤ 0's stand over the resized's
+      // geometry — the one transact's parity).
+      pruneDeadSectors(doc);
     });
   };
 

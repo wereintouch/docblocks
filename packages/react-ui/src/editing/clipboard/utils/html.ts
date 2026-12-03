@@ -6,10 +6,11 @@
  * the same multi-block pipeline as the markdown paste (one transaction,
  * one undo step, one wire update). Everything outside the inline whitelist
  * contributes its text content only; `style` is kept for the two mapped
- * properties. A link href survives only when it is an `http:`, `https:`,
- * or a same-document `#fragment` (the data model's link contract — the
- * mailto / the javascript / any custom scheme stands the degrade, the
- * text without the mark). `br` is a soft line
+ * properties. A link href stands the mark over the core's public link's
+ * contract (the web's URL over the explicit http/https and the
+ * protocol-relative, the `mailto:`'s email, the `tel:`'s phone, the
+ * scheme-less's relative path; the javascript / the data / any custom
+ * scheme stands the degrade, the text without the mark). `br` is a soft line
  * break (the `\n` in the run text); `script`/`style` are metadata, not
  * content; `img` is dropped (the schema's image source is an opaque blob
  * key, not an external URL). The generic wrappers (div/section/...) are

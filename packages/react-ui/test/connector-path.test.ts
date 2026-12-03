@@ -18,35 +18,43 @@ describe("connectorPathPoints", () => {
     expect(path.mid).toEqual({ x: 0, y: 0 });
   });
 
-  it("orthogonal: the elbow through the dominant axis' midpoint (free points included)", () => {
+  it("orthogonal: the straighter L stands over the midpoint elbow (the total order's stand)", () => {
+    // The L (the 1-bend) and the midpoint's Z (the 2-bend) stand the equal
+    // length (the Manhattan's span) — the BENDS' stand picks the
+    // straighter's (the strict total order: the length's -> the bends' -> the
+    // key's strict total order).
     const horizontal = connectorPathPoints(
       { x: 0, y: -100, nx: 0, ny: 0 },
       { x: 400, y: 100, nx: 0, ny: 0 },
       "orthogonal"
     );
-    expect(horizontal.d).toBe("M 0 -100 L 200 -100 L 200 100 L 400 100");
+    expect(horizontal.d).toBe("M 0 -100 L 0 100 L 400 100");
     const vertical = connectorPathPoints({ x: 0, y: -300, nx: 0, ny: 0 }, { x: 0, y: 300, nx: 0, ny: 0 }, "orthogonal");
-    expect(vertical.d).toBe("M 0 -300 L 0 0 L 0 300");
+    expect(vertical.d).toBe("M 0 -300 L 0 300");
   });
 
   it("orthogonal: the port endpoints stand the right-angle approach (the 18-px stub along the outward normal)", () => {
-    // The side approach: the line arrives at the NORTH port along the
-    // edge's line (the old shape ran along the edge and merged into it).
-    // The stub runs parallel to the edge at the offset OUTSIDE the block
-    // (y = 100 - 18 = 82, the port's outward side) and turns into the
-    // port at a right angle. The run clears the arrowhead's 11-px body
-    // with 7 px to spare, so the line leaves the arrow's base centre.
+    // The side approach: the line stands the L at the START's own line (the
+    // 1-bend's stand over the 2-bend's midpoint's elbow — the equal length,
+    // the bends' stand), the run over the port's stub's line (y = 100 - 18
+    // = 82, the port's outward side) into the north port. The run clears
+    // the arrowhead's 11-px body with 7 px to spare (the stub's 18-px
+    // offset), so the line leaves the arrow's base centre.
     const side = connectorPathPoints({ x: 0, y: 100, nx: 0, ny: 0 }, { x: 200, y: 100, nx: 0, ny: -1 }, "orthogonal");
-    expect(side.d).toBe("M 0 100 L 100 100 L 100 82 L 200 82 L 200 100");
+    expect(side.d).toBe("M 0 100 L 0 82 L 200 82 L 200 100");
     // Both anchored (the east / west ports): the stubs stand 18px OUTSIDE
-    // the edges (the approach leaves / enters along the normal).
+    // the edges (the approach leaves / enters along the normal). The L at
+    // the START's stub's column stands over the midpoint's elbow (the equal
+    // length, the equal bends — the key's stand: the start's column's
+    // smaller coordinate); the label's seat stands the longest run's mid
+    // (the horizontal's run over the end's line).
     const anchored = connectorPathPoints(
       { x: -200, y: -100, nx: 1, ny: 0 },
       { x: 200, y: 100, nx: -1, ny: 0 },
       "orthogonal"
     );
-    expect(anchored.d).toBe("M -200 -100 L -182 -100 L 0 -100 L 0 100 L 182 100 L 200 100");
-    expect(anchored.mid).toEqual({ x: 0, y: 0 });
+    expect(anchored.d).toBe("M -200 -100 L -182 -100 L -182 100 L 200 100");
+    expect(anchored.mid).toEqual({ x: 0, y: 100 });
   });
 
   it("orthogonal: the stub clears the endpoint's arrowhead (the line leaves the arrow's base centre)", () => {
@@ -76,21 +84,17 @@ describe("connectorPathPoints", () => {
     });
     expect(blocked.d).toBe("M 0 0 L 0 -62 L 400 -62 L 400 0");
 
-    // The box between the endpoints' own lines (the L-shape's clear
-    // candidate stands first — the detour stands no longer):
-    // the default elbow (x = 200) crosses the box, the other axis'
-    // midpoint (y = 0) crosses it too, the L at b (x = 400) crosses the
-    // box's right side... the L at a (x = 0) is clear.
+    // The box between the endpoints' own lines: the L-shapes stand the
+    // clear candidates (the equal length — the Manhattan's span; the
+    // midpoint's elbow crosses the box). The KEY's stand (the lexicographic
+    // vertex sequence) picks the L at the START's own line (x = 0).
     const sideBox = connectorPathPoints(
       { x: 0, y: -100, nx: 0, ny: 0 },
       { x: 400, y: 100, nx: 0, ny: 0 },
       "orthogonal",
       { obstacles: [{ x: 200, y: 0, w: 100, h: 100 }] }
     );
-    // H t = 400 (the L at b): the horizontal at y = -100 (clear of the
-    // box's y -50..50), the vertical at x = 400 (clear of the box's
-    // x 150..250), into b.
-    expect(sideBox.d).toBe("M 0 -100 L 400 -100 L 400 100");
+    expect(sideBox.d).toBe("M 0 -100 L 0 100 L 400 100");
 
     // No clear candidate (the obstacles cover every route): the DEFAULT
     // elbow stands (the best effort — the crossing stands).
@@ -122,7 +126,7 @@ describe("connectorPathPoints", () => {
       }
     );
     expect(sealedCorridor.d).toBe(
-      "M -569.50390625 -157.51171875 L -551.50390625 -157.51171875 L -551.50390625 -219.51171875 L -781.50390625 -219.51171875 L -781.50390625 -59.33984375 L -684.703125 -59.33984375 L -666.703125 -59.33984375"
+      "M -569.50390625 -157.51171875 L -551.50390625 -157.51171875 L -551.50390625 -219.51171875 L -781.50390625 -219.51171875 L -781.50390625 -59.33984375 L -666.703125 -59.33984375"
     );
   });
 
@@ -143,9 +147,13 @@ describe("connectorPathPoints", () => {
     // The side shape stands no effect: the route stands byte-for-byte.
     expect(withSide.d).toBe(withoutSide.d);
     // The route detours the end's bottom (the start's bottom edge + the
-    // 12-px margin) — NOT over the side shape's top edge.
+    // 12-px margin) — NOT over the side shape's top edge (the near's clear
+    // column stands over the far's — the length's stand). The start's
+    // slide back over the stub's line (the spike's start stand — the
+    // drawn stand keeps the port's exit run) stands the 12-px margin's
+    // column over the stub's own (the key's tie-break: the equal length).
     expect(withSide.d).toBe(
-      "M 525.9049479166666 -247.91731770833334 L 543.9049479166666 -247.91731770833334 L 543.9049479166666 -166.85677083333334 L 252.1484375 -166.85677083333334 L 252.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
+      "M 525.9049479166666 -247.91731770833334 L 537.9049479166666 -247.91731770833334 L 537.9049479166666 -166.85677083333334 L 252.1484375 -166.85677083333334 L 252.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
     );
     // The clear scene stands the default elbow byte-for-byte (the pool's
     // first entry — the elbow is the shortest clear candidate).
@@ -179,23 +187,22 @@ describe("connectorPathPoints", () => {
     // the enclosing box -> the pool is empty -> the fallback elbow crosses C.
     const G = { x: 0, y: 0, w: 400, h: 300 };
     const bugged = connectorPathPoints(a, b, "orthogonal", { obstacles: [G, A, B, C] });
-    expect(bugged.d).toBe("M -60 0 L -42 0 L 0 0 L 42 0 L 60 0");
+    expect(bugged.d).toBe("M -60 0 L 60 0");
   });
 
-  it("orthogonal: the equal-length tie prefers the FEWER bends (the obstacle scene only)", () => {
-    // a = (0, 0), b = (100, 60): the default elbow (t = 50, 2 bends) and the
-    // L-shapes (t = 100 / t = 0, 1 bend) all stand the same length (160 — the
-    // Manhattan span). A far obstacle keeps the scene's avoid flag (the
-    // actual lengths stand), so the 1-bend L-shape wins over the 2-bend
-    // elbow (the list order picks the earliest of the equal set — t = 100).
+  it("orthogonal: the equal-length tie stands the straighter (the key's stand over both scenes)", () => {
+    // a = (0, 0), b = (100, 60): the default elbow (t = 50, the 2-bend) and
+    // the L-shapes (t = 0 / t = 100, the 1-bend) stand the same length
+    // (160 — the Manhattan's span). The BENDS' stand picks the 1-bend's L
+    // (over the obstacle scene AND the obstacle-free one — the selection's
+    // strict total order stands always), the KEY's stand (the lexicographic
+    // vertex sequence) picks the L at the START's own line (x = 0).
     const withObs = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 100, y: 60, nx: 0, ny: 0 }, "orthogonal", {
       obstacles: [{ x: 500, y: 500, w: 100, h: 100 }],
     });
-    expect(withObs.d).toBe("M 0 0 L 100 0 L 100 60");
-    // The obstacle-free scene (the equal lengths stand 0) keeps the list
-    // order — the default elbow byte-for-byte (the bend tiebreaker stands off).
+    expect(withObs.d).toBe("M 0 0 L 0 60 L 100 60");
     const noObs = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 100, y: 60, nx: 0, ny: 0 }, "orthogonal");
-    expect(noObs.d).toBe("M 0 0 L 50 0 L 50 60 L 100 60");
+    expect(noObs.d).toBe("M 0 0 L 0 60 L 100 60");
   });
 
   it("curved: the anchored normals bow out; the free point bows perpendicular to the segment", () => {

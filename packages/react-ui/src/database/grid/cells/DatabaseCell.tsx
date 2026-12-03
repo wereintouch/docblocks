@@ -7,16 +7,18 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { columnAnnotation } from "../../bridge";
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
+import { dateOnly, hasTime, parseCellDateTime } from "../cell-datetime";
+import { cellKeyOf } from "../cell-text";
 import {
   CELL_PASTE_RANGE,
   CELL_SELECTED,
   CELL_SELECTED_MULTI,
   CELL_WRAP,
   CHECKBOX_TOGGLE_GUARD_MS,
-  GRID_DRAG_TRANSITION,
 } from "../constants";
+import { columnDragStyle } from "../drag-style";
+import type { DatabaseRowHeight } from "../row-height";
 import type { RefTableData } from "../use-ref-tables";
-import { cellKeyOf, dateOnly, hasTime, parseCellDateTime } from "../utils";
 import { DatabaseCellContent } from "./DatabaseCellContent";
 import { DatabaseCellText } from "./DatabaseCellText";
 import { useCellEditSession } from "./use-cell-edit-session";
@@ -53,6 +55,12 @@ interface DatabaseCellProps {
   /** The ref table's data (the enum's dict options + the row-link's
    *  displays — the grid loads it per the column's `refTableId`). */
   refTableData?: RefTableData;
+  /** The resolved data-row height preset (the text cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
+  /** The frozen group's stand (the sticky left's stand). */
+  frozen?: boolean;
+  /** The frozen cell's sticky left offset (px). */
+  frozenLeft?: number;
 }
 /**
  * The cell (the column annotation's editor). The interaction stand
@@ -86,6 +94,9 @@ function DatabaseCell({
   onEditEnd,
   booleanPress,
   refTableData,
+  rowHeight = "normal",
+  frozen = false,
+  frozenLeft,
 }: DatabaseCellProps) {
   const annotation: BridgeColumnAnnotation = columnAnnotation(column);
   // The system column's stand (the consumer's id / created / updated): the
@@ -100,16 +111,7 @@ function DatabaseCell({
   const dateValue = isDate || isDateTime ? parseCellDateTime(value) : null;
   const rawValue = value === undefined || value === null ? "" : String(value);
   const isManyRef = column.refKind !== undefined && column.refMany === true;
-  const dragStyle =
-    dragDx !== 0
-      ? {
-          transform: `translateX(${dragDx}px)`,
-          position: "relative" as const,
-          zIndex: dragShifted ? undefined : 10,
-          transition: dragShifted ? GRID_DRAG_TRANSITION : undefined,
-        }
-      : undefined;
-
+  const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const {
     textDraft,
     setTextDraft,
@@ -165,6 +167,7 @@ function DatabaseCell({
       commitDateTime={commitDateTime}
       closeCommittedRef={closeCommittedRef}
       dateTimeCancelledRef={dateTimeCancelledRef}
+      rowHeight={rowHeight}
     />
   );
 
@@ -235,13 +238,17 @@ function DatabaseCell({
       data-editing={editing ? "true" : undefined}
       className={cn(
         CELL_WRAP,
+        frozen && "bg-card",
         pasteHighlighted && "relative",
         !first && "border-l-(length:--docblocks-table-border-width)",
         !lastRow && "border-b-(length:--docblocks-table-border-width)",
         first && lastRow && "rounded-bl-(--docblocks-radius)",
         selected && (singleSelected ? CELL_SELECTED : CELL_SELECTED_MULTI)
       )}
-      style={dragStyle}
+      style={{
+        ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
+        ...(dragStyle ?? {}),
+      }}
       onPointerDown={onPointerDown}
       onClick={onCellClick}
       onDoubleClick={onCellDoubleClick}

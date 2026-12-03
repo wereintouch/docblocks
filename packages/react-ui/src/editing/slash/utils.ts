@@ -46,14 +46,6 @@ function deriveSlash(text: string, slashOffset: number, caret: number): SlashDer
   return { closed, query: text.slice(slashOffset + 1, queryEnd), queryEnd };
 }
 
-/** The command's attrs equal the block's current attrs (the no-op close)? */
-function sameAttrs(block: Block, command: SlashCommand): boolean {
-  if (command.type !== block.type) return false;
-  const current = "attrs" in block ? block.attrs : undefined;
-  const next = "attrs" in command ? command.attrs : undefined;
-  return JSON.stringify(current ?? null) === JSON.stringify(next ?? null);
-}
-
 /**
  * Plan the command's application. The trigger phrase ("/" + the query) is
  * always stripped; the stripped block is empty only when the phrase was
@@ -73,7 +65,6 @@ function planSlashApply(
   slashOffset: number,
   hasFollowers: boolean
 ): SlashApplyPlan {
-  if (sameAttrs(block, command)) return { kind: "noop" };
   const queryEnd = deriveSlash(text, slashOffset, text.length).queryEnd;
   const stripped = text.slice(0, slashOffset) + text.slice(queryEnd);
   if (command.type === "table") {

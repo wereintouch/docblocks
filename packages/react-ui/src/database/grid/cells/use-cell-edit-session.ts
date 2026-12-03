@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { parseCellValue } from "../../bridge";
 import type { BridgeColumn } from "../../bridge";
-import { dateOnly, formatCellDateTime } from "../utils";
+import { dateOnly, formatCellDateTime } from "../cell-datetime";
 
 /** The session's inputs (the cell's props' stand over the draft's state). */
 interface CellEditSessionParams {

@@ -9,7 +9,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { caretOffsetIn, locatePosition } from "../src/editing/dom-offset";
+import { caretOffsetIn, locatePosition, logicalTextOf } from "../src/editing/dom-offset";
+import { textLengthOf } from "../src/editing/dom-offset-nodes";
 
 function chipOf(label: string): HTMLElement {
   const chip = document.createElement("span");
@@ -17,6 +18,15 @@ function chipOf(label: string): HTMLElement {
   chip.setAttribute("contenteditable", "false");
   chip.textContent = label;
   return chip;
+}
+
+/** The block-boundary's zero-width caret seat (the renderer's stand over
+ * a first / last mention run). */
+function seatOf(): HTMLElement {
+  const seat = document.createElement("span");
+  seat.setAttribute("data-slot", "docblocks/mention-seat");
+  seat.textContent = "\u200B";
+  return seat;
 }
 
 function containerOf(...children: Array<string | HTMLElement>): HTMLElement {
@@ -87,6 +97,54 @@ describe("the mention chip's atomic stand (the flat offset's mapping)", () => {
     expect(between.node).toBe(root);
     expect((between as { offset: number }).offset).toBe(1);
     expect(caretOffsetIn(root, root, 1)).toBe(2);
+    root.remove();
+  });
+});
+
+describe("the mention chip's block-boundary seat (the zero-width stand)", () => {
+  // The renderer's stand over a block-boundary mention: a leading seat
+  // when the first run is a mention, a trailing seat when the last is
+  // (a single chip stands both).
+  it("the seat stands no logical character (the length's + the logical text's stand)", () => {
+    const root = containerOf(seatOf(), chipOf("cd"), seatOf());
+    expect(textLengthOf(root)).toBe(2);
+    expect(logicalTextOf(root)).toBe("cd");
+    root.remove();
+  });
+
+  it("a flat offset at a chip's boundary stands the adjacent seat's text (the read-back's parity)", () => {
+    const root = containerOf(seatOf(), chipOf("cd"), seatOf());
+    const leadingSeat = (root.firstChild as HTMLElement).firstChild as Text;
+    const trailingSeat = (root.lastChild as HTMLElement).firstChild as Text;
+
+    // The block's start (the leading seat's text — never the element's
+    // slot, the engines' zero-rect stand).
+    const start = locatePosition(root, 0);
+    expect(start.node).toBe(leadingSeat);
+    expect(caretOffsetIn(root, leadingSeat, 0)).toBe(0);
+
+    // The chip's start boundary: the leading seat's end (the seat's
+    // zero-width character stands no offset of its own — the read-back's
+    // parity over both of the seat's text's offsets).
+    expect(locatePosition(root, 2).node).toBe(trailingSeat);
+    expect(caretOffsetIn(root, trailingSeat, 0)).toBe(2);
+    expect(caretOffsetIn(root, trailingSeat, 1)).toBe(2);
+    root.remove();
+  });
+
+  it("the user's text over the seat stands its logical (the input's transient)", () => {
+    const root = containerOf(chipOf("cd"), seatOf());
+    const seatText = (root.lastChild as HTMLElement).firstChild as Text;
+    seatText.nodeValue = "\u200BXy";
+    expect(logicalTextOf(root)).toBe("cdXy");
+    expect(textLengthOf(root)).toBe(4);
+    // The flat offsets over the seat map over the zero-width character's
+    // stripped's index (the seat's text's start over the chip's boundary's
+    // stand — the zero-width character is visually transparent).
+    expect(locatePosition(root, 2)).toEqual({ node: seatText, offset: 0 });
+    expect(locatePosition(root, 4)).toEqual({ node: seatText, offset: 3 });
+    expect(caretOffsetIn(root, seatText, 1)).toBe(2);
+    expect(caretOffsetIn(root, seatText, 3)).toBe(4);
     root.remove();
   });
 });

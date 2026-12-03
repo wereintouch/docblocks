@@ -6,4 +6,9 @@ export { DatabaseCell } from "./DatabaseCell";
 export { RowMenuCell } from "./RowMenuCell";
 export { OptionPickerList } from "./OptionPickerList";
 export { RowLinkPickerList } from "./RowLinkPicker";
+export { RefValueChips } from "./RefValueChips";
+// The number draft's rules (the filter builder's value input stands the
+// cell's input's parity over the caret's gate).
+export { allowsNumberCharAt, hasInsertableNumber, isNumberDraft, sanitizeNumberFragment } from "./number-input";
+export type { NumberInputRules } from "./number-input";
 export type { RefOption } from "./models";

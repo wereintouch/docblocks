@@ -72,10 +72,10 @@ test("the chip's click stands the consumer's stand (the delivery, no package car
   const chip = editorOf(a, "a").locator('[data-slot="docblocks/mention"]');
   await expect.poll(async () => chip.count(), SETTLE).toBe(1);
 
-  // The press's stand (the cross drag's island guard): the chip is a
-  // non-editable island, so the click starts no caret session — the text
-  // editable takes no focus and the scroll port does not move to the
-  // chip's line. The tall page stands the scroll's stand (the content
+  // The press's stand (the focus's preventScroll's no-jump's stand): the
+  // chip is a non-editable island, and the click's focus's entry (the first
+  // click's parity over the plain text's click) must not drag the port to
+  // the chip's line. The tall page stands the scroll's stand (the content
   // grows so the port can scroll).
   await a.evaluate(() => {
     const doc = window.__paneDocs?.a ?? null;
@@ -118,16 +118,22 @@ test("the chip's click stands the consumer's stand (the delivery, no package car
       document.activeElement !== null &&
       document.activeElement.closest?.('[data-slot="docblocks/block-content"]') !== null,
   }));
-  expect(pressAfter.scrollY, "the click's scroll's stand (no jump to the chip's line)").toBe(pressBefore.scrollY);
-  expect(pressAfter.innerFocused, "the chip's click takes no caret seat in the text editable").toBe(false);
-  // The island's press plants no focus: the focus stands where it stood
-  // (the press's own point's handlers run over the stable's port).
-  expect(pressAfter.activeSlot, "the chip's click plants no focus of its own").toBe(pressBefore.activeSlot);
+  expect(pressAfter.scrollY, "the click's scroll's stand (the focus's preventScroll's no-jump's stand)").toBe(
+    pressBefore.scrollY
+  );
+  // The first click's focus's entry (the plain text's click's parity — the
+  // island stands no dead zone): the editor's shared page host takes the
+  // focus, the block's inner stands the caret's seat (never the focus's
+  // target over the page view).
+  expect(pressAfter.activeSlot, "the first click's editor's focus's stand").toBe("docblocks/page");
+  expect(pressAfter.innerFocused, "the focus's host stands the page's container (the inner's seat's stand)").toBe(
+    false
+  );
 
   await close();
 });
 
-test("the chip's click over the focus outside the editor stands no editor's focus (the island's press's no-focus's stand)", async ({
+test("the chip's first click over the focus outside the editor seats the caret (the no-jump's focus's stand)", async ({
   browser,
 }) => {
   const { a, close } = await twoPanes(browser, "mention-card-click-focus");
@@ -159,8 +165,10 @@ test("the chip's click over the focus outside the editor stands no editor's focu
   expect(pressBefore.activeTag).toBe("BODY");
 
   // The click: the delivery stands (the consumer's navigation's stand),
-  // the port's scroll stands stable (no jump over the press), and the
-  // focus stands where it stood (the island's press plants no focus).
+  // the port's scroll stands stable (the focus's preventScroll's no-jump's
+  // stand), and the editor takes the focus over the first click (the plain
+  // text's click's parity — the island stands no dead zone for the first
+  // press).
   await chip.click();
   const banner = a.locator('[data-slot="playground/mention-banner"]');
   await expect.poll(async () => banner.isVisible(), SETTLE).toBe(true);
@@ -173,8 +181,8 @@ test("the chip's click over the focus outside the editor stands no editor's focu
         : null,
   }));
   expect(pressAfter.scrollY, "the chip's click stands no scroll's pull over the press").toBe(pressBefore.scrollY);
-  expect(pressAfter.activeTag, "the chip's click plants no editor's focus").toBe("BODY");
-  expect(pressAfter.activeSlot, "the chip's click plants no focus over the editor's slot").toBeNull();
+  expect(pressAfter.activeTag, "the first click's focus's entry over the page's host").toBe("DIV");
+  expect(pressAfter.activeSlot, "the first click's editor's focus's stand").toBe("docblocks/page");
 
   await close();
 });

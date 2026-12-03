@@ -21,7 +21,9 @@
  * The mapping is declared on the editor root, not on `:root`: `var()`
  * inside a custom property resolves at computed-value time on the
  * declaring element, so a `:root` mapping would pin the light value and
- * never follow the `.dark` flip of the inputs.
+ * never follow the `.dark` flip of the inputs. The media fullscreen overlay
+ * stands the same mapping: its portaled surface renders outside the editor
+ * root, where the root's tokens do not inherit.
  *
  * Dark theme: activated by the `dark` class on the editor root or any
  * ancestor (typically `<html>`, the shadcn convention). The consumer's
@@ -66,7 +68,8 @@
  * theme-independent (sizes, spacing, typography scale, shadows) are plain
  * literals.
  */
-[data-slot="docblocks/editor"] {
+[data-slot="docblocks/editor"],
+[data-slot="docblocks/media-fullscreen-overlay"] {
   /* Typography. */
   --docblocks-font-family: var(--font-sans, "Inter", system-ui, -apple-system, "Segoe UI", sans-serif);
   --docblocks-font-size: 16px;
@@ -246,6 +249,11 @@
      column type stands the one height — the cell's trigger / the input fit
      the content box, the row never grows over its content). */
   --docblocks-database-row-height: 32px;
+  /* The frozen group's right-edge separator shadow (the sticky left group's
+     stand): one strip along the frozen edge, cast only while the content
+     has scrolled under the frozen group (the grid's `scrollLeft` gate), the
+     pointer-events stand off (the resize seams stay reachable). */
+  --docblocks-database-frozen-shadow: 8px 0 8px -8px rgba(0, 0, 0, 0.35);
   /* The header row's sticky trailing rail (the add-column cell): the
      opaque stand of the header's translucent tint over the card, so the
      columns scrolling under it never show through. */
@@ -327,7 +335,12 @@
  * structural rules (below) and the components' classes are theme-agnostic:
  * they read the tokens, so they follow the active set.
  */
-:is(.dark [data-slot="docblocks/editor"], [data-slot="docblocks/editor"].dark) {
+:is(
+  .dark [data-slot="docblocks/editor"],
+  [data-slot="docblocks/editor"].dark,
+  .dark [data-slot="docblocks/media-fullscreen-overlay"],
+  [data-slot="docblocks/media-fullscreen-overlay"].dark
+) {
   --docblocks-text-color: var(--foreground, #e6edf3);
   --docblocks-placeholder-color: var(--muted-foreground, #8b949e);
   --docblocks-marker-color: var(--muted-foreground, #8b949e);
@@ -503,10 +516,14 @@
    attribute carries the provider's placeholder text. The empty page's
    input stand shows its hint over its :empty stand (the page holds no
    blocks, so the stand is the page's only affordance — it stands visible
-   before the first focus, inviting the first input). */
-[data-slot="docblocks/block-content"]:empty:focus::before,
-[data-slot="docblocks/block-content"]:empty[data-caret-inside]::before,
-[data-slot="docblocks/empty-page"]:empty::before {
+   before the first focus, inviting the first input). The hint is an
+   editing affordance: the read-only's stand (the stale caret's attribute
+   / the focus over the mode's switch) stands it off over the
+   read-only root. */
+[data-slot="docblocks/editor"]:not([data-readonly]) [data-slot="docblocks/block-content"]:empty:focus::before,
+[data-slot="docblocks/editor"]:not([data-readonly])
+  [data-slot="docblocks/block-content"]:empty[data-caret-inside]::before,
+[data-slot="docblocks/editor"]:not([data-readonly]) [data-slot="docblocks/empty-page"]:empty::before {
   content: attr(data-placeholder);
   color: var(--docblocks-placeholder-color);
   pointer-events: none;
@@ -524,22 +541,6 @@
 [data-slot="docblocks/cell-activation"]:empty::after,
 [data-slot="docblocks/empty-page"]:empty::after {
   content: "\200b";
-}
-
-/* The database number cell suppresses the browser's spin buttons (the
-   stepper is not part of the cell's affordances): the webkit pseudo
-   elements are hidden and the moz appearance falls back to a plain
-   text field. The value still commits through the input's blur. The
-   `database-cell` slot stands on the cell wrapper (the interaction
-   unit), so the rule reaches the inner `type="number"` input. */
-[data-slot="docblocks/database-cell"][data-kind="number"] input[type="number"]::-webkit-inner-spin-button,
-[data-slot="docblocks/database-cell"][data-kind="number"] input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-[data-slot="docblocks/database-cell"][data-kind="number"] input[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
 }
 
 /* The database header's name: the single-line's ellipsis stand (the

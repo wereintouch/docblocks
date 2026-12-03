@@ -12,7 +12,7 @@ import type { FocusEvent } from "react";
 
 import { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
-import { cellKeyOf } from "./utils";
+import { cellKeyOf } from "./cell-text";
 
 interface UseGridPendingRowContext {
   /** The effective pending row (the row absent from the filtered page). */

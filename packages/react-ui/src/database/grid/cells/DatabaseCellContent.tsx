@@ -3,22 +3,22 @@
  * editors — the display / the edit stand per the value input's kind, the
  * ref value's stand — the many cardinality's chips / the checkbox list).
  */
-import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
 
 import type { ReactNode } from "react";
 
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
+import { DATABASE_ROW_HEIGHT_LINES } from "../row-height";
+import type { DatabaseRowHeight } from "../row-height";
 import { systemCellText } from "../system-columns";
 import type { RefTableData } from "../use-ref-tables";
-import { dateOnly } from "../utils";
 import { CellDisplay } from "./CellDisplay";
 import { BooleanCell, DateCell, DateTimeCell, NumberCell } from "./DatabaseCellPickers";
 import { EnumPicker } from "./EnumPicker";
-import { RefMultiEditor } from "./RefMultiEditor";
-import { RefValueChips } from "./RefValueChips";
+import { RefManyValue } from "./RefManyValue";
 import { RowLinkPicker } from "./RowLinkPicker";
 import type { RefOption } from "./models";
+import { useCellContentActions } from "./use-cell-content-actions";
 
 interface DatabaseCellContentProps {
   rowId: string;
@@ -47,6 +47,8 @@ interface DatabaseCellContentProps {
   commitDateTime: () => void;
   closeCommittedRef: { current: boolean };
   dateTimeCancelledRef: { current: boolean };
+  /** The resolved data-row height preset (the text cell's line-clamp). */
+  rowHeight?: DatabaseRowHeight;
 }
 
 function DatabaseCellContent({
@@ -74,14 +76,20 @@ function DatabaseCellContent({
   commitDateTime,
   closeCommittedRef,
   dateTimeCancelledRef,
+  rowHeight = "normal",
 }: DatabaseCellContentProps) {
   const { i18n } = useTranslation("database");
+  const lines = DATABASE_ROW_HEIGHT_LINES[rowHeight];
   // The ref table's stand (the enum's options — the option's row id stands
   // the value, the display stands the label (the dict's legacy PK-as-label
   // stand stands the display too), the `color` column stands the chip's
   // color; the row-link's displays — the dead row id keeps the raw stand,
   // the lenient read).
   const refRowIds = refTableData?.rowIds ?? [];
+  // The entry's first load: the ref cells stand the skeletons (the raw
+  // row ids never render over the load; the loaded-but-missing id keeps
+  // the lenient raw stand).
+  const refLoading = refTableData?.loading === true;
   const refDisplays = refTableData?.displays ?? {};
   const refOptions: RefOption[] = refRowIds.map((rowId) => ({
     value: rowId,
@@ -101,19 +109,20 @@ function DatabaseCellContent({
       : [];
   if (isManyRef || Array.isArray(value)) {
     // The many cardinality (the multi-enum / the row-links): the edit is
-    // the popover's checkbox list (the toggle commits immediately — one
-    // `updateRow` per option, the draft stands none; the commit stands the
-    // array always — the first pick over the empty cell stands `[value]`),
-    // the display stands the option's chips (the train over the cell — the
-    // joined text is out; the non-ref array keeps the raw join — the
-    // lenient stand).
-    if (editing && column.refKind !== undefined) {
-      content = <RefMultiEditor values={refValues} options={refOptions} onCommit={onChange} onEditEnd={onEditEnd} />;
-    } else if (column.refKind !== undefined) {
-      content = <RefValueChips values={refValues} options={refOptions} fade />;
-    } else {
-      content = <CellDisplay text={refValues.join(", ")} />;
-    }
+    // the popover's checkbox list, the display the option's chip train (the
+    // non-ref array keeps the raw join — the lenient stand).
+    content = (
+      <RefManyValue
+        column={column}
+        values={refValues}
+        options={refOptions}
+        loading={refLoading}
+        editing={editing}
+        onCommit={onChange}
+        onEditEnd={onEditEnd}
+        rowHeight={rowHeight}
+      />
+    );
   } else if (column.system !== undefined) {
     // The system column's stand (the id / the created / the updated): the
     // value comes from the row's own system field and stands read-only —
@@ -124,68 +133,30 @@ function DatabaseCellContent({
         data-system={column.system}
         text={systemCellText(column, value, i18n.language)}
         mono={column.system === "id"}
+        lines={lines}
       />
     );
   } else {
-    const noOp = () => undefined;
-    const clearValue = () => onChange(null);
-    const dateOnOpenChange = (open: boolean) => {
-      if (!open) onEditEnd();
-    };
-    const onDateSelect = (day: Date | undefined) => {
-      // The pick commits the ISO date (the same-day pick clears it — the
-      // day-picker's toggle) + closes the popover.
-      const next = day === undefined || day === null ? null : dateOnly(day);
-      onChange(next === null ? null : format(next, "yyyy-MM-dd"));
-      onEditEnd();
-    };
-    // The day-picker's same-day toggle (the undefined stand) resets no
-    // draft date: the datetime's commit is deferred to the close, so the
-    // toggle would clear the draft date and lose the typed time (the clear
-    // stand is the date cell's immediate-commit contract only).
-    const onDateTimeDaySelect = (day: Date | undefined) => {
-      if (day === undefined || day === null) return;
-      setDraftDate(dateOnly(day));
-    };
-    const dateTimeOnOpenChange = (open: boolean) => {
-      if (!open) {
-        closeCommittedRef.current = true;
-        // The Escape's cancel stand: the flag keeps the commit out (the
-        // onEscapeKeyDown's preventDefault stands the radix's own close
-        // out — the guard stands the radix's close paths' parity).
-        if (!dateTimeCancelledRef.current) commitDateTime();
-        onEditEnd();
-      }
-    };
-    // The Escape's cancel: the draft's drop (no write over the wire) — the
-    // session's close stands over the grid's teardown stand (the flag's
-    // guard above keeps the commit out).
-    const cancelDateTimeDraft = () => {
-      dateTimeCancelledRef.current = true;
-      onEditEnd();
-    };
-    // The Enter's commit stand (the popover's keys): the commit + the close
-    // stand the draft (the date + the time as set); the day's button keeps
-    // the native's activation (the `data-day` hook's stand — the pick
-    // stands the draft, the popover stands open over the time's input).
-    const onDateTimePopoverKeyDown = (event: React.KeyboardEvent) => {
-      if (event.key !== "Enter") return;
-      if ((event.target as HTMLElement).closest("[data-day]") !== null) return;
-      event.preventDefault();
-      closeCommittedRef.current = true;
-      commitDateTime();
-      onEditEnd();
-    };
-    // The press stands the toggle only over the armed stand (the cell
-    // stood the sole selection at the press — the selecting press stands
-    // no toggle; the double press's second click is the detail guard).
-    // The toggle's timestamp arms the wrapper's dblclick guard.
-    const onCheckboxPress = (event: React.MouseEvent<HTMLSpanElement>) => {
-      if (event.detail > 1) return;
-      if (!booleanPress.current.armed) return;
-      booleanPress.current.toggledTs = Date.now();
-      onChange(value === true ? false : true);
-    };
+    const {
+      noOp,
+      clearValue,
+      dateOnOpenChange,
+      onDateSelect,
+      onDateTimeDaySelect,
+      dateTimeOnOpenChange,
+      cancelDateTimeDraft,
+      onDateTimePopoverKeyDown,
+      onCheckboxPress,
+    } = useCellContentActions({
+      value,
+      onChange,
+      onEditEnd,
+      setDraftDate,
+      commitDateTime,
+      closeCommittedRef,
+      dateTimeCancelledRef,
+      booleanPress,
+    });
 
     switch (annotation.valueInput) {
       case "number":
@@ -246,6 +217,7 @@ function DatabaseCellContent({
           <EnumPicker
             options={refOptions}
             current={value === undefined || value === null ? null : String(value)}
+            loading={refLoading}
             open={editing}
             onPick={onChange}
             onClear={clearValue}
@@ -259,6 +231,7 @@ function DatabaseCellContent({
             rowIds={refRowIds}
             displays={refDisplays}
             current={empty ? "" : rawValue}
+            loading={refLoading}
             open={editing}
             onPick={onChange}
             onClear={clearValue}
@@ -276,7 +249,7 @@ function DatabaseCellContent({
         // soft break (the raw \n — no commit), the close (the blur / the
         // session's teardown) commits the draft in one updateRow, the
         // Escape cancels (no write).
-        content = editing && isText ? null : <CellDisplay text={empty ? "" : String(value)} />;
+        content = editing && isText ? null : <CellDisplay text={empty ? "" : String(value)} lines={lines} />;
     }
   }
   return content;

@@ -1,5 +1,260 @@
 # docblocks-react-ui
 
+## 0.35.0
+
+### Minor Changes
+
+- 10163de: The `in` / `not in` filter over enum and row-link columns uses the ref
+  picker instead of the comma-separated raw-id input: the trigger stands the
+  selected labels (a skeleton while the reference data loads), the popover the
+  shared option list's checkboxes, and the wire value stays the id array. The
+  plain types keep the comma list. The operators are reachable over the
+  consumer's `operators` override (the package's default ref catalog keeps
+  `is` / `is not` / the emptiness checks).
+- 19e87e0: The frozen columns' interactions: the header menu gains the pin / unpin
+  item (the same write as the columns popover, the system roles included),
+  the frozen group keeps its sticky seat while a column is dragged (the
+  parting preview rides over the sticky position instead of replacing it),
+  and pinning or hiding a column drops the columns popover's stale drag
+  draft, so a column never stands in both the frozen and the unfrozen list.
+- e300436: The system columns (`Column.system` `id` / `created` / `updated`) order,
+  move, hide, and delete as the table's state instead of standing pinned
+  last. The stored `columnOrder`, the frozen list, and the columns popover
+  keep the role's seat; the header menu's delete stands the consumer's hide
+  (the role leaves the wire schema), and the add-column menu lists the roles
+  the schema does not carry (the pick shows the role at once through
+  `createColumn` carrying `system`). The rename, the options' edit, and the
+  cell edits stay denied.
+
+### Patch Changes
+
+- aac1f68: The date and the date-and-time cells render over the UI locale (`medium`
+  date, `short` time — the system columns' formatter) instead of the fixed
+  `dd.MM.yyyy` / `HH:mm[:ss]` mask. A value whose time is the midnight zero
+  keeps the date-only stand; the committed wire value and the paste gates are
+  unchanged.
+- 1296b18: The frozen group's separator shadow stands one strip along the frozen
+  edge over the grid's full height instead of a per-cell shadow (the seams
+  between the cells' shadows are gone), and the gate is the horizontal
+  scroll position: the leftmost position casts no shadow even when the
+  content overflows, while the first scrolled pixel does.
+- 0a0cdaa: Enum and row-link cells stand a skeleton while the referenced table's
+  data loads, instead of briefly showing the raw row id and then swapping to
+  the label (the chip's color flashed the same way). The filter's value
+  trigger and the pickers' lists stand the same skeleton. A loaded table
+  that lacks the referenced row id (a deleted option or linked row, a
+  failed reference load) keeps the lenient raw-id display.
+- 34da345: The structured same-table clipboard payload carries the system columns'
+  raw wire values instead of null: the created / updated cells stand their
+  wire instants (a pasted system time resolves into a date-and-time cell, which
+  previously was cleared) and the id cell stands the row id. The display text
+  stays the localized cell display; the paste still never writes a system
+  column.
+- 2b19e4f: The datetime's cell / filter values commit as the UTC's instant (the
+  entered local calendar converted over the browser's timezone) instead of
+  the offsetless local wall-clock: the backend's tz-less read of a wall-clock
+  stood the shifted instant (the entered 11:00 stored and displayed as 14:00
+  over a UTC-backed store). The read path keeps the wire instants' instant
+  stand (the local-calendar display) and the legacy's offsetless stand; the
+  filter's `is` / `is not` compare the datetime's values over their instants
+  (the same instant over the different forms stands the match).
+
+## 0.34.0
+
+### Minor Changes
+
+- a419a09: The database block carries the frozen columns (`frozenColumns` — the sticky
+  left group's pin order). The column manager splits into the frozen / unfrozen
+  lists with the pin / unpin action; the header drag and the manager's reorder
+  stay within a group; the frozen cells stand sticky with an opaque background
+  and the separator shadow over the horizontal overflow.
+- a419a09: The database block carries the row-height preset (`rowHeight` — the normal /
+  medium / large stands over one / two / four lines). The grid's toolbar gains
+  the preset picker; the medium / large presets wrap the text cells with a
+  line clamp and derive the track height from the font's line-box metric.
+- a419a09: The grid's Shift+Enter inserts a row right under the single selected cell
+  (the visible successor's seat) and re-seats the selection in the same
+  column; `insertRow` carries the optional `beforeRowId` seat and the undo /
+  redo keeps the position.
+- c90b6bc: The image figure and the page-frame block stand the hover's fullscreen
+  entry: a body-portaled overlay renders the image at the viewport's 80%
+  share (the intrinsic proportions kept) and the frame's whole box contain-
+  fitted to the same share, in every mode; the X, the backdrop's click, and
+  Escape close it, and the body's scroll stands locked while it is open. The
+  overlay declares the `--docblocks-*` token mapping on its portaled surface,
+  where the editor root's tokens do not inherit.
+
+### Patch Changes
+
+- 725ce22: The column manager's drag release commits the reorder even when the live
+  preview has already reordered the list (the former no-op check stood over
+  the preview's draft — a settled preview discarded the write, so the list
+  snapped back to the committed order). The no-op check now stands over the
+  committed order.
+- a419a09: The datetime cell reads the backend's wire instants (the ISO 8601 `Z` /
+  `±HH:MM` offset and the fractional seconds) instead of rendering them empty,
+  and the paste / filter validation admits only the ISO shapes — the locale
+  forms are skipped rather than rejected by the backend with a 422.
+- c50b59e: Fix the number cell's edit input: a character the column rejects no longer
+  blanks the field (the commit could null the stored cell), the typed fraction
+  stops at the column's `decimals`, the minus stands only where the column
+  allows it, and a pasted fragment is filtered to its valid stand.
+- 92edb66: The filter's number value input stands a text field over `inputmode="decimal"`
+  (the cell's number input's parity): the minus stands only where the value
+  stays a valid number (a mid-value minus never enters — the condition's value
+  stands instead of the field blanking over the restore), and a partial draft
+  (the lone minus, the trailing dot) holds over the propagated value until it
+  stands a finite number.
+- e9f07a6: The number cell's edit input stands a text field over `inputmode="decimal"`:
+  the caret is observable, so the minus stands only where the value stays a
+  valid number (a mid-value minus never enters — the value and the caret stand
+  put instead of the field blanking over the restore) — the browser's spin
+  buttons' suppression stands removed with the `type="number"` stand.
+- c66dc6b: The slash menu's same-type pick (the command's type and attrs equal the
+  block's) strips the trigger phrase and seats the caret at the slash — the
+  former no-op left the "/query" text in the block. A phrase that was the
+  block's whole text leaves an empty block of the same type.
+- Updated dependencies [a419a09]
+- Updated dependencies [a419a09]
+  - docblocks-core@0.16.0
+
+## 0.33.3
+
+### Patch Changes
+
+- de8f6d9: The mention chip's first click over an unfocused editor is the editing
+  surface's focus's entry over the plain text's click's parity: the block's
+  editable host takes the focus (without a scroll jump) and the caret seats
+  over the chip's pressed half in the same press. The chip stands no dead
+  zone for the first click — a click over the chip now starts editing where
+  a click over plain text does, and the consumer's `mentionInteractions`
+  `onClick` delivery stands unchanged.
+- c41411f: The doc mention chip's display title: the right-click's context menu
+  (the edit's mode's stand over the doc kind — the read-only's / the user
+  kind's no-menu's stand) opens the title's editor (the input's prefill over
+  the chip's current display, the check's commit over the Enter, the circular
+  arrow's reset to the default's stand — the consumer's live resolution, the
+  Escape / the blur / the empty / the unchanged stands no write). The chip's
+  display stands the user-set title over the consumer's live resolution, the
+  stored-text projection untouched. The click's delivery + the caret's seat,
+  the hover's card, and the boundary's atomic deletion stand unchanged.
+- f3ca6bb: The rich `text/html` paste's link whitelist stands the core's public link's
+  contract (`isSafeLinkHref`): the scheme-less (relative) path and the
+  protocol-relative URL keep the `link` mark over the paste (the relative's
+  `href` no longer drops silently — the text without the mark), and the
+  `mailto:` / the `tel:` stands the mark over the parity with the markdown
+  paste's and the link editor's stands. The other scheme (the `javascript:`'s
+  / the `data:`'s stand) keeps the degrade over the text without the mark.
+- Updated dependencies [5322cd3]
+  - docblocks-core@0.15.1
+
+## 0.33.2
+
+### Patch Changes
+
+- 82b1351: The empty block's hint (the placeholder over the caret's stand) is an
+  editing affordance and now stands off over the read-only's modes: the
+  read-only root gates the hint's rule (the stale caret's attribute / the
+  focus over the mode's switch must not stand the hint over the view / the
+  published).
+- a27311e: The Enter's stand over a multi-line paragraph (the text carries soft line
+  breaks): over a non-empty caret line (the middle, the start, or the end of
+  the line) the gesture is the soft line break (the Shift+Enter's parity) —
+  the block stands one, the text after the caret moves to the new line. On an
+  empty line (between two breaks, or at a break-flanked block edge) the
+  gesture materializes the line: the text before keeps the block, the empty
+  line takes the caret as a block of its own, and the text after moves to the
+  next block (the breaks consumed; an absent part stands no block). Replaces
+  the 0.33.0's start-of-line gesture (the three-block split): the line's
+  start now takes the soft break, and the materialization stands on the
+  empty line's repeat.
+- 02118ea: The mention chip at a block boundary now stands a zero-width caret seat: a
+  click into the line's space next to the chip (or over the left half of a
+  leading chip) stands the visible caret at the chip's edge instead of the
+  line's far end, and Backspace / Delete at that position removes the whole
+  mention run atomically (no zero-width character residue in the document).
+- 183b365: The read-only mode (view / published) stands no write over the engine's
+  residual event delivery: the block's keydown gestures and the DOM input's
+  commit are gated over the mode, and the edit mode's entry re-syncs the
+  text DOM from the store's runs (the read mode's residual DOM stand — the
+  engine's leftover session over the non-editable inner — is discarded
+  instead of feeding the first edit's commit).
+- adfd158: Switching a mounted editor from the read-only (view / published) mode to
+  the edit mode — without a remount or a reload — re-arms the page's
+  per-block input handlers: a document opened in read mode (or switched to
+  read mode and reloaded) commits typed text and splits on Enter after the
+  switch, instead of leaving the browser's native phantom lines and throwing
+  an invalid-selection error over the diverged DOM.
+
+## 0.33.1
+
+### Patch Changes
+
+- 8c7ab50: The mention chip's stored text stays over an input near the chip. The chip's
+  display label (the consumer's `resolveLabel` live resolution over the target's
+  id) no longer feeds the text diff or the flat offset's mapping: the island
+  stands the run's text over a `data-mention-text` projection at render time,
+  the logical reads (the input-diff's text, the offset's mapping) count the chip
+  over it, and a selection endpoint the browser seats inside the island's label
+  reads back at the nearest stored boundary.
+
+## 0.33.0
+
+### Minor Changes
+
+- 42f3584: The orthogonal connector's fixed-sectors model: the connector block gains
+  the optional `sectors` attr (the `{ axis, offset, from, to }` fixed runs —
+  the exported `ConnectorSector` type over the strict validator's tuple
+  check; the reader's lenient posture over the unknown attr stands). The
+  parallel segment drag now commits the dragged run as a fixed sector (its
+  carrier line — the axis + the offset) and keeps the rest automatic (the
+  auto links re-route around the obstacles; the fixed run stands absolute
+  over them); a sector whose extent collapses to zero leaves the data (the
+  route stands stitched, the gesture's release and the commit stand the
+  prune). The old `points` custom lines keep their stored-bends behavior
+  until the next drag commit converts them to sectors (the `points` attr
+  then drops). The automatic orthogonal route's selection stands the strict
+  total order (the length, then the bend count, then the canonical geometric
+  key — one deterministic winner over the equal set).
+
+### Patch Changes
+
+- f13c3e4: The connector's label edit stands over the selected line's endpoint handles:
+  the double-click near an endpoint resolves the handle's hit circle (the DOM's
+  top), which read as empty canvas and opened the ghost text block. The ghost's
+  entry now requires the point's geometry to resolve no canvas object.
+- b84e1cb: Enter at the start of an internal line (the caret right after a soft line
+  break) stands the plain editor's empty line: the text before the break keeps
+  the block, an empty block takes the caret, and the caret's line and below
+  move to the next block. The break is consumed, so no ghost line survives in
+  either part.
+- 61f644f: The shape's inline text edit keeps its session under the page-frame block's
+  window: the window's inert copy of the surface re-provided no text-edit
+  session, so the copy of the same shape rendered its own editor and took the
+  focus from the live one (the blur closed the session). The inert layer
+  re-provides an empty session now — the copies render the committed text only.
+- f618afc: The letter shortcuts read the physical key (`event.code`) instead of the
+  layout's character: over a non-US layout the same key stands another letter,
+  so undo/redo, select-all, the mark shortcuts, the link's mod+k, the canvas's
+  clipboard / mode / group keys and the database grid's copy / undo never
+  matched. An AltGr letter (Ctrl+Alt+key on the layouts that stand it) is
+  character input and stands no shortcut; the typed triggers (the slash, the
+  mention) stay the character's.
+- a0d20ff: A click on the mention chip seats the caret on the side the press landed on:
+  the left half before the chip, the right half after it (the end of the word).
+  The chip's press suppresses the browser's default over the shared page
+  editable, so the package stands the seat itself; a drag's range stands
+  untouched. The seat stands over a live caret: a press from outside the
+  editing surface plants no focus.
+- e54223c: The mention chip survives the copy → paste round trip: the clipboard's html
+  carried the chip's kind but not the target's id, and the rich paste's
+  whitelist dropped the chip's span to plain text. The payload carries
+  `data-mention-id` now, and the paste re-stands the mark over such a span
+  (the chip's own `data-mention-kind` spelling included); a span without an id
+  or with an unknown kind degrades to its text.
+- Updated dependencies [42f3584]
+  - docblocks-core@0.15.0
+
 ## 0.32.1
 
 ### Patch Changes

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// the commit's wire instant stands the tz-independent stand
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,9 @@ import { Editor } from "../src/Editor";
 import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+
+// @vitest-environment jsdom
+process.env.TZ = "UTC+03:00";
 
 // the datetime cell's draft contract spec — part 7 of 7.
 
@@ -262,7 +265,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     fireEvent.change(hours2!, { target: { value: "10" } });
     fireEvent.change(minutes2!, { target: { value: "15" } });
     await closeByEnter();
-    expect(await value()).toBe("2026-10-01T10:15");
+    expect(await value()).toBe("2026-10-01T07:15:00Z");
   });
   it("the Enter over the day's button stands the day's select (the popover stays open)", async () => {
     const { value, openPicker } = await renderDateTime();
@@ -278,7 +281,7 @@ describe("the datetime cell's draft contract (the time/date order, the same-day 
     fireEvent.click(day);
     fireEvent.keyDown(document.querySelector("[data-slot='popover-content']")!, { key: "Enter", bubbles: true });
     await settleGrid();
-    expect(await value()).toBe("2026-10-05T18:00");
+    expect(await value()).toBe("2026-10-05T15:00:00Z");
     expect(document.querySelector("[data-slot='calendar']")).toBeNull();
   });
 });

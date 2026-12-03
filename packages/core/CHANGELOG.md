@@ -1,5 +1,49 @@
 # docblocks-core
 
+## 0.16.0
+
+### Minor Changes
+
+- a419a09: The database block carries the frozen columns (`frozenColumns` — the sticky
+  left group's pin order). The column manager splits into the frozen / unfrozen
+  lists with the pin / unpin action; the header drag and the manager's reorder
+  stay within a group; the frozen cells stand sticky with an opaque background
+  and the separator shadow over the horizontal overflow.
+- a419a09: The database block carries the row-height preset (`rowHeight` — the normal /
+  medium / large stands over one / two / four lines). The grid's toolbar gains
+  the preset picker; the medium / large presets wrap the text cells with a
+  line clamp and derive the track height from the font's line-box metric.
+
+## 0.15.1
+
+### Patch Changes
+
+- 5322cd3: The mention mark carries the optional user-set display title (`title`) —
+  the writer-supported override that stands over the consumer's live
+  resolution at render time. `setMark` accepts the title over the mention's
+  input (the absence is the default's stand — a title's reset stands the
+  id-only mark); the run's text (the logical text's source) stands untouched
+  over a title's set / reset.
+
+## 0.15.0
+
+### Minor Changes
+
+- 42f3584: The orthogonal connector's fixed-sectors model: the connector block gains
+  the optional `sectors` attr (the `{ axis, offset, from, to }` fixed runs —
+  the exported `ConnectorSector` type over the strict validator's tuple
+  check; the reader's lenient posture over the unknown attr stands). The
+  parallel segment drag now commits the dragged run as a fixed sector (its
+  carrier line — the axis + the offset) and keeps the rest automatic (the
+  auto links re-route around the obstacles; the fixed run stands absolute
+  over them); a sector whose extent collapses to zero leaves the data (the
+  route stands stitched, the gesture's release and the commit stand the
+  prune). The old `points` custom lines keep their stored-bends behavior
+  until the next drag commit converts them to sectors (the `points` attr
+  then drops). The automatic orthogonal route's selection stands the strict
+  total order (the length, then the bend count, then the canonical geometric
+  key — one deterministic winner over the equal set).
+
 ## 0.14.0
 
 ### Minor Changes

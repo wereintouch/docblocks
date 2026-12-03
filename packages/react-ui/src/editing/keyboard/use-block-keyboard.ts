@@ -9,6 +9,7 @@ import { useEditorContext } from "../../editor-provider";
 import { extendSelectionTo, focusCaretIn, moveSegmentInSequence, segmentRange } from "../block-commands";
 import { caretOffsetIn, editorRootOf, effectiveFocusEnd, textBlockOfNode } from "../dom-offset";
 import { syncDomSelection } from "../selection-mapping";
+import { shortcutLetter } from "../shortcut-letter";
 import type { BlockKeyboardProps, FormatMark } from "./models";
 import { cellDescendTarget, findSiblingTextBlock, markToggleAction, parentBlockIdOf } from "./utils";
 
@@ -88,18 +89,18 @@ function useBlockKeyboard({ id, blockType, context, innerRef }: BlockKeyboardPro
       // The format shortcuts: a caret or range selection inside this block;
       // code blocks reject marks, so they get no shortcut.
       if (mod && !event.nativeEvent.isComposing && blockType !== "code") {
-        const key = event.key.toLowerCase();
+        const letter = shortcutLetter(event);
         const mark: FormatMark | null = !event.shiftKey
-          ? key === "b"
+          ? letter === "b"
             ? "bold"
-            : key === "i"
+            : letter === "i"
               ? "italic"
-              : key === "u"
+              : letter === "u"
                 ? "underline"
-                : key === "e"
+                : letter === "e"
                   ? "code"
                   : null
-          : key === "x"
+          : letter === "x"
             ? "strike"
             : null;
         if (mark === null) return;
