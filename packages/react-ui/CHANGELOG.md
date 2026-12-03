@@ -1,5 +1,64 @@
 # docblocks-react-ui
 
+## 0.34.0
+
+### Minor Changes
+
+- a419a09: The database block carries the frozen columns (`frozenColumns` — the sticky
+  left group's pin order). The column manager splits into the frozen / unfrozen
+  lists with the pin / unpin action; the header drag and the manager's reorder
+  stay within a group; the frozen cells stand sticky with an opaque background
+  and the separator shadow over the horizontal overflow.
+- a419a09: The database block carries the row-height preset (`rowHeight` — the normal /
+  medium / large stands over one / two / four lines). The grid's toolbar gains
+  the preset picker; the medium / large presets wrap the text cells with a
+  line clamp and derive the track height from the font's line-box metric.
+- a419a09: The grid's Shift+Enter inserts a row right under the single selected cell
+  (the visible successor's seat) and re-seats the selection in the same
+  column; `insertRow` carries the optional `beforeRowId` seat and the undo /
+  redo keeps the position.
+- c90b6bc: The image figure and the page-frame block stand the hover's fullscreen
+  entry: a body-portaled overlay renders the image at the viewport's 80%
+  share (the intrinsic proportions kept) and the frame's whole box contain-
+  fitted to the same share, in every mode; the X, the backdrop's click, and
+  Escape close it, and the body's scroll stands locked while it is open. The
+  overlay declares the `--docblocks-*` token mapping on its portaled surface,
+  where the editor root's tokens do not inherit.
+
+### Patch Changes
+
+- 725ce22: The column manager's drag release commits the reorder even when the live
+  preview has already reordered the list (the former no-op check stood over
+  the preview's draft — a settled preview discarded the write, so the list
+  snapped back to the committed order). The no-op check now stands over the
+  committed order.
+- a419a09: The datetime cell reads the backend's wire instants (the ISO 8601 `Z` /
+  `±HH:MM` offset and the fractional seconds) instead of rendering them empty,
+  and the paste / filter validation admits only the ISO shapes — the locale
+  forms are skipped rather than rejected by the backend with a 422.
+- c50b59e: Fix the number cell's edit input: a character the column rejects no longer
+  blanks the field (the commit could null the stored cell), the typed fraction
+  stops at the column's `decimals`, the minus stands only where the column
+  allows it, and a pasted fragment is filtered to its valid stand.
+- 92edb66: The filter's number value input stands a text field over `inputmode="decimal"`
+  (the cell's number input's parity): the minus stands only where the value
+  stays a valid number (a mid-value minus never enters — the condition's value
+  stands instead of the field blanking over the restore), and a partial draft
+  (the lone minus, the trailing dot) holds over the propagated value until it
+  stands a finite number.
+- e9f07a6: The number cell's edit input stands a text field over `inputmode="decimal"`:
+  the caret is observable, so the minus stands only where the value stays a
+  valid number (a mid-value minus never enters — the value and the caret stand
+  put instead of the field blanking over the restore) — the browser's spin
+  buttons' suppression stands removed with the `type="number"` stand.
+- c66dc6b: The slash menu's same-type pick (the command's type and attrs equal the
+  block's) strips the trigger phrase and seats the caret at the slash — the
+  former no-op left the "/query" text in the block. A phrase that was the
+  block's whole text leaves an empty block of the same type.
+- Updated dependencies [a419a09]
+- Updated dependencies [a419a09]
+  - docblocks-core@0.16.0
+
 ## 0.33.3
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # docblocks-core
 
+## 0.16.0
+
+### Minor Changes
+
+- a419a09: The database block carries the frozen columns (`frozenColumns` — the sticky
+  left group's pin order). The column manager splits into the frozen / unfrozen
+  lists with the pin / unpin action; the header drag and the manager's reorder
+  stay within a group; the frozen cells stand sticky with an opaque background
+  and the separator shadow over the horizontal overflow.
+- a419a09: The database block carries the row-height preset (`rowHeight` — the normal /
+  medium / large stands over one / two / four lines). The grid's toolbar gains
+  the preset picker; the medium / large presets wrap the text cells with a
+  line clamp and derive the track height from the font's line-box metric.
+
 ## 0.15.1
 
 ### Patch Changes
