@@ -58,13 +58,18 @@ npm run dev -w apps/playground
 
 The command starts the Vite dev server on `http://localhost:5173` and,
 in-process with the server, a standard y-protocols WebSocket relay on
-`ws://localhost:5199`. Open the page in two browser tabs (the second with
-`?client=b`): each tab is a full client, the two panes of one room render
-the same document, and edits from either pane reach the other over the
-relay. The right-hand panel per pane carries the connection status, the
-relay's per-room chaos controls (drop / delay), and live
-inspectors for the document JSON, the wire traffic, and the presence
-peers.
+`ws://localhost:5199`. Use the sidebar to switch between Document, Canvas,
+Tables, Design System, and the demo scenarios. The center pane shows the
+selected work surface. The document's right-hand panel contains consumer
+controls, relay settings, and the live JSON, wire, presence, and bridge
+inspectors. In Tables, the right-hand panel contains the catalog and table
+controls. On narrow screens the navigation moves above the work surface
+and the controls move below it.
+
+Select **Open client B** in the debug panel to open the same room in
+another tab and see edits and presence travel between clients. **Open reader**
+opens the room's published snapshot. The original query URLs remain available
+for deep links and test fixtures.
 
 Query flags (combined freely):
 

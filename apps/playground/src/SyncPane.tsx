@@ -1,11 +1,11 @@
-import { Button, DocHeader, type EditorMode, type EditorView, type SyncEmbedResolver } from "docblocks-react-ui";
+import { DocHeader, type EditorMode, type EditorView, type SyncEmbedResolver } from "docblocks-react-ui";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { type Doc, type SyncEmbedRef } from "docblocks-core";
 
 import { DocArea } from "./DocArea";
-import { type InspectTab, PaneSystemPanel, TOGGLE_BTN } from "./PaneSystemPanel";
+import { PaneSystemPanel } from "./PaneSystemPanel";
 import { CATALOG_MASTER_ID } from "./master";
 import { MentionClickBanner } from "./mention-card";
 import { currentBlockOf } from "./pane-blocks";
@@ -30,10 +30,7 @@ import { useBlockLabels } from "./useBlockLabels";
  * live doc on `window.__catalogDoc`); `cycle` seeds the master with a
  * sync-embed referencing the outer doc (the cycle-guard e2e case).
  *
- * The pane's system panel (the right-hand column) shows its inspectors
- * (JSON / Wire / Presence tabs): all three stay mounted, the tabs only
- * toggle visibility — the subscriptions live in the runtime hook, so a
- * hidden inspector keeps updating and its testid stays queryable.
+ * The side panel contains the harness controls and live inspectors.
  */
 function SyncPane({
   client,
@@ -98,7 +95,7 @@ function SyncPane({
   const [dark, setDark] = useState(true);
   /** The cover preset's gallery's stand (the consumer's `coverPresets` prop's demo): on by default (the feature's visible stand), the toggle's off stands the no-preset's layout. */
   const [coverPresetsOn, setCoverPresetsOn] = useState(true);
-  const [tab, setTab] = useState<InspectTab>("json");
+  const [presenceControlsHost, setPresenceControlsHost] = useState<HTMLDivElement | null>(null);
   const currentId = useMemo(() => currentBlockOf(blocks), [blocks]);
 
   useBlockLabels(docAreaRef, blocks, currentId, client);
@@ -159,37 +156,19 @@ function SyncPane({
           stand over the provider's delivery). */}
       <MentionClickBanner />
       {/* The component under test: the page flow or the document canvas. */}
-      <section style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-        <header style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <h1 style={{ margin: 0, fontSize: 18 }}>docblocks — {client}</h1>
+      <section className="doc-workspace" aria-label="Document workspace">
+        <header className="doc-toolbar">
+          <h1 className="playground-sr-only">Document workspace</h1>
           {(role === "viewer" || runtime !== null) && (
-            <>
-              {role === "editor" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid={`publish-${client}`}
-                  className={TOGGLE_BTN}
-                  onClick={onPublish}
-                >
-                  publish
-                </Button>
-              )}
-              <DocHeader
-                // The viewer's stand: the doc is the published snapshot (the
-                // only stand the consumer passes — the live's doc stands no
-                // stand; the absent stand stands the header's neutral's
-                // stand over the placeholder's card).
-                doc={role === "viewer" ? (publishedDoc ?? undefined) : runtime?.doc}
-                view={view}
-                onViewChange={setView}
-                accessLevel={role}
-                mode={mode}
-                onModeChange={setMode}
-                publishedDoc={role === "viewer" ? null : publishedDoc}
-              />
-            </>
+            <DocHeader
+              doc={role === "viewer" ? (publishedDoc ?? undefined) : runtime?.doc}
+              view={view}
+              onViewChange={setView}
+              accessLevel={role}
+              mode={mode}
+              onModeChange={setMode}
+              publishedDoc={role === "viewer" ? null : publishedDoc}
+            />
           )}
         </header>
         <DocArea
@@ -208,6 +187,7 @@ function SyncPane({
           coverPresetsOn={coverPresetsOn}
           attrDemo={attrDemo}
           peerLetter={peerLetter}
+          presenceControlsHost={presenceControlsHost}
           docAreaRef={docAreaRef}
         />
       </section>
@@ -222,10 +202,10 @@ function SyncPane({
         coverPresetsOn={coverPresetsOn}
         onCoverPresetsChange={setCoverPresetsOn}
         runtime={runtime}
+        onPublish={role === "editor" && runtime !== null ? onPublish : undefined}
+        presenceControlsRef={setPresenceControlsHost}
         wire={wire}
         presence={presence}
-        tab={tab}
-        onTabChange={setTab}
         peerLetter={peerLetter}
       />
     </main>

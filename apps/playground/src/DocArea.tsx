@@ -10,6 +10,7 @@ import {
 } from "docblocks-react-ui";
 import { MermaidCodeRenderer } from "docblocks-react-ui/mermaid";
 import { PdfFirstPage } from "docblocks-react-ui/pdf";
+import { createPortal } from "react-dom";
 
 import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
@@ -111,6 +112,7 @@ function DocArea({
   coverPresetsOn,
   attrDemo,
   peerLetter,
+  presenceControlsHost,
   docAreaRef,
 }: {
   client: "a" | "b";
@@ -132,6 +134,7 @@ function DocArea({
   coverPresetsOn: boolean;
   attrDemo: boolean;
   peerLetter: "a" | "b";
+  presenceControlsHost: HTMLDivElement | null;
   docAreaRef: RefObject<HTMLDivElement | null>;
 }) {
   const demos = useConsumerDemos(attrDemo, coverPresetsOn);
@@ -248,9 +251,12 @@ function DocArea({
           >
             <Editor view={view} />
             <CoverGlowReporter hostRef={docAreaRef} />
-            {/* The harness's sharing's control (the consumer-side UI over the hook — the
-                 provider's context; the catalog's golden's fixture stands no control). */}
-            {!catalog && <PresenceShareControl client={client} peerUserId={`user-${peerLetter}`} />}
+            {!catalog && presenceControlsHost !== null
+              ? createPortal(
+                  <PresenceShareControl client={client} peerUserId={`user-${peerLetter}`} />,
+                  presenceControlsHost
+                )
+              : null}
           </EditorProvider>
         )
       )}

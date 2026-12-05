@@ -1,29 +1,61 @@
-import { Button, cn } from "docblocks-react-ui";
+import { Button } from "docblocks-react-ui";
+
+import type { Ref } from "react";
 
 import type { PresenceState } from "docblocks-core";
 
 import { ChaosBar } from "./ChaosBar";
-import { BridgeInspector } from "./inspect/BridgeInspector";
-import { JsonInspector } from "./inspect/JsonInspector";
-import { PresencePanel } from "./inspect/PresencePanel";
-import { type WireEvent, WireLog } from "./inspect/WireLog";
+import { PaneInspectors } from "./PaneInspectors";
+import type { WireEvent } from "./inspect/WireLog";
+import { paneHref } from "./playground-views";
 import type { Runtime } from "./use-sync-runtime";
 
-/** The inspector tabs in the pane's system panel. */
-const TABS = ["json", "wire", "presence", "bridge"] as const;
-type InspectTab = (typeof TABS)[number];
-
 const TOGGLE_BTN = "h-auto gap-0 rounded-md px-2.5 py-0.5 text-[13px] font-normal shadow-none";
-const TAB_BTN = "h-auto gap-0 rounded px-2 py-0.5 text-xs font-normal shadow-none";
 
-/**
- * The pane's system panel (the right-hand column): the harness' theme and
- * cover-preset toggles, the connection's status + the relay's per-room
- * chaos controls, and the live inspectors (JSON / Wire / Presence /
- * Bridge tabs): all four stay mounted, the tabs only toggle visibility —
- * the subscriptions live in the runtime hook, so a hidden inspector keeps
- * updating and its testid stays queryable.
- */
+function SettingToggle({
+  label,
+  enabled,
+  options: [on, off],
+  testId,
+  onChange,
+}: {
+  label: string;
+  enabled: boolean;
+  options: [string, string];
+  testId: string;
+  onChange: (enabled: boolean) => void;
+}) {
+  return (
+    <div className="playground-setting" role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="playground-control-row">
+        <Button
+          type="button"
+          variant={enabled ? "default" : "outline"}
+          size="sm"
+          data-testid={`${testId}-${on}`}
+          aria-pressed={enabled}
+          className={TOGGLE_BTN}
+          onClick={() => onChange(true)}
+        >
+          {on}
+        </Button>
+        <Button
+          type="button"
+          variant={!enabled ? "default" : "outline"}
+          size="sm"
+          data-testid={`${testId}-${off}`}
+          aria-pressed={!enabled}
+          className={TOGGLE_BTN}
+          onClick={() => onChange(false)}
+        >
+          {off}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function PaneSystemPanel({
   client,
   role,
@@ -35,10 +67,10 @@ function PaneSystemPanel({
   coverPresetsOn,
   onCoverPresetsChange,
   runtime,
+  onPublish,
+  presenceControlsRef,
   wire,
   presence,
-  tab,
-  onTabChange,
   peerLetter,
 }: {
   client: "a" | "b";
@@ -51,118 +83,88 @@ function PaneSystemPanel({
   coverPresetsOn: boolean;
   onCoverPresetsChange: (on: boolean) => void;
   runtime: Runtime | null;
+  onPublish?: () => void;
+  presenceControlsRef: Ref<HTMLDivElement>;
   wire: WireEvent[];
   presence: PresenceState[];
-  tab: InspectTab;
-  onTabChange: (tab: InspectTab) => void;
   peerLetter: "a" | "b";
 }) {
   return (
-    <aside className="doc-aside">
-      <div style={{ fontSize: 13, color: "var(--muted-foreground)", display: "flex", alignItems: "center", gap: 8 }}>
-        theme
-        <Button
-          type="button"
-          variant={dark ? "default" : "outline"}
-          size="sm"
-          data-testid={`theme-${client}-dark`}
-          aria-pressed={dark}
-          className={TOGGLE_BTN}
-          onClick={() => onDarkChange(true)}
-        >
-          dark
-        </Button>
-        <Button
-          type="button"
-          variant={!dark ? "default" : "outline"}
-          size="sm"
-          data-testid={`theme-${client}-light`}
-          aria-pressed={!dark}
-          className={TOGGLE_BTN}
-          onClick={() => onDarkChange(false)}
-        >
-          light
-        </Button>
-      </div>
-      {/* The cover preset's gallery's toggle (the consumer's `coverPresets`
-          prop's stand: on = the harness's fixed id's gallery, off = the
-          no-preset's layout's stand). */}
-      <div style={{ fontSize: 13, color: "var(--muted-foreground)", display: "flex", alignItems: "center", gap: 8 }}>
-        cover presets
-        <Button
-          type="button"
-          variant={coverPresetsOn ? "default" : "outline"}
-          size="sm"
-          data-testid={`coverpresets-${client}-on`}
-          aria-pressed={coverPresetsOn}
-          className={TOGGLE_BTN}
-          onClick={() => onCoverPresetsChange(true)}
-        >
-          on
-        </Button>
-        <Button
-          type="button"
-          variant={!coverPresetsOn ? "default" : "outline"}
-          size="sm"
-          data-testid={`coverpresets-${client}-off`}
-          aria-pressed={!coverPresetsOn}
-          className={TOGGLE_BTN}
-          onClick={() => onCoverPresetsChange(false)}
-        >
-          off
-        </Button>
-      </div>
-      <div style={{ fontSize: 13, color: "var(--muted-foreground)", display: "flex", alignItems: "center", gap: 8 }}>
-        <span data-testid={`status-${client}`}>{connected ? "connected" : "disconnected"}</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-testid={`reconnect-${client}`}
-          className="h-auto gap-0 px-2.5 py-0.5 text-[13px] font-normal"
-          onClick={onReconnect}
-        >
-          reconnect
-        </Button>
-      </div>
-      {role !== "viewer" && <ChaosBar syncUrl={syncUrl} />}
-      {runtime !== null && (
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", gap: 4 }}>
-            {TABS.map((name) => (
-              <Button
-                key={name}
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid={`inspecttab-${client}-${name}`}
-                aria-pressed={tab === name}
-                className={cn(TAB_BTN, tab === name ? "bg-accent" : "bg-muted")}
-                onClick={() => onTabChange(name)}
-              >
-                {name}
-              </Button>
-            ))}
-          </div>
-          <div style={{ overflowY: "auto", maxHeight: "60vh", marginTop: 8 }}>
-            <div style={{ display: tab === "json" ? undefined : "none" }}>
-              <JsonInspector client={client} doc={runtime.doc} />
-            </div>
-            <div style={{ display: tab === "wire" ? undefined : "none" }}>
-              <WireLog client={client} events={wire} />
-            </div>
-            <div style={{ display: tab === "presence" ? undefined : "none" }}>
-              <PresencePanel client={client} peerLabel={peerLetter} mountAt={runtime.mountedAt} peers={presence} />
-            </div>
-            <div style={{ display: tab === "bridge" ? undefined : "none" }}>
-              <BridgeInspector client={client} />
-            </div>
-          </div>
+    <aside className="playground-side-panel" aria-label="Document controls and diagnostics">
+      <header className="playground-panel-header">
+        <h2>Debug panel</h2>
+        <span className="playground-tag">Client {client.toUpperCase()}</span>
+      </header>
+      <section className="playground-panel-card" aria-label="Document controls">
+        <h3 className="playground-label">Document controls</h3>
+        <SettingToggle
+          label="Theme"
+          enabled={dark}
+          options={["dark", "light"]}
+          testId={`theme-${client}`}
+          onChange={onDarkChange}
+        />
+        <SettingToggle
+          label="Cover presets"
+          enabled={coverPresetsOn}
+          options={["on", "off"]}
+          testId={`coverpresets-${client}`}
+          onChange={onCoverPresetsChange}
+        />
+        <div className="playground-presence-slot" ref={presenceControlsRef} />
+        {onPublish !== undefined && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid={`publish-${client}`}
+            className={TOGGLE_BTN}
+            onClick={onPublish}
+          >
+            Publish snapshot
+          </Button>
+        )}
+      </section>
+      <section className="playground-panel-card" aria-label="Connection and relay">
+        <h3 className="playground-label">Connection & relay</h3>
+        <div className="playground-setting">
+          <span className="playground-status" data-connected={connected} data-testid={`status-${client}`}>
+            {connected ? "connected" : "disconnected"}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid={`reconnect-${client}`}
+            className={TOGGLE_BTN}
+            onClick={onReconnect}
+          >
+            reconnect
+          </Button>
         </div>
+        {role === "editor" && (
+          <>
+            <ChaosBar syncUrl={syncUrl} />
+            <div className="playground-control-row">
+              <Button asChild variant="outline" size="sm" className={TOGGLE_BTN}>
+                <a href={paneHref(peerLetter, "editor")} target="_blank" rel="noopener">
+                  Open client {peerLetter.toUpperCase()}
+                </a>
+              </Button>
+              <Button asChild variant="outline" size="sm" className={TOGGLE_BTN}>
+                <a href={paneHref(client, "viewer")} target="_blank" rel="noopener">
+                  Open reader
+                </a>
+              </Button>
+            </div>
+          </>
+        )}
+      </section>
+      {runtime !== null && (
+        <PaneInspectors client={client} runtime={runtime} wire={wire} presence={presence} peerLetter={peerLetter} />
       )}
     </aside>
   );
 }
 
-export { PaneSystemPanel, TOGGLE_BTN };
-export type { InspectTab };
+export { PaneSystemPanel };
