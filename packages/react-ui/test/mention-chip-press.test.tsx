@@ -124,6 +124,13 @@ describe("the chip's click (the caret's side)", () => {
     return { chip, inner };
   }
 
+  function clickChip(chip: HTMLElement, clientX: number): void {
+    const event = { button: 0, clientX, clientY: 5, bubbles: true, cancelable: true };
+    fireEvent.mouseDown(chip, event);
+    fireEvent.mouseUp(chip, event);
+    fireEvent.click(chip, { ...event, detail: 1 });
+  }
+
   /** The caret's flat offset of the block's inner (null when no caret). */
   function caretFlat(inner: HTMLElement): number | null {
     const selection = window.getSelection();
@@ -134,19 +141,13 @@ describe("the chip's click (the caret's side)", () => {
   it("the right half seats the caret after the chip (the end of the word)", () => {
     const { chip, inner } = chipWithBox();
     // "Hello Jane": the mention covers "Jane" (offsets 6..10).
-    act(() => {
-      chip.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 80, clientY: 5, bubbles: true }));
-      chip.dispatchEvent(new MouseEvent("mouseup", { button: 0, clientX: 80, clientY: 5, bubbles: true }));
-    });
+    clickChip(chip, 80);
     expect(caretFlat(inner)).toBe(10);
   });
 
   it("the left half seats the caret before the chip", () => {
     const { chip, inner } = chipWithBox();
-    act(() => {
-      chip.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 20, clientY: 5, bubbles: true }));
-      chip.dispatchEvent(new MouseEvent("mouseup", { button: 0, clientX: 20, clientY: 5, bubbles: true }));
-    });
+    clickChip(chip, 20);
     expect(caretFlat(inner)).toBe(6);
   });
 
@@ -172,10 +173,7 @@ describe("the chip's click (the caret's side)", () => {
       window.getSelection()?.removeAllRanges();
     });
     expect(document.activeElement).toBe(document.body);
-    act(() => {
-      chip.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 80, clientY: 5, bubbles: true }));
-      chip.dispatchEvent(new MouseEvent("mouseup", { button: 0, clientX: 80, clientY: 5, bubbles: true }));
-    });
+    clickChip(chip, 80);
     // The first click's focus's entry (the plain text's click's parity): the
     // editable host takes the focus and the caret seats over the chip's slot
     // (the right half — after the chip, "Hello Jane"'s offset 10).
@@ -192,10 +190,9 @@ describe("the chip's click (the caret's side)", () => {
     const selection = window.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
-    act(() => {
-      chip.dispatchEvent(new MouseEvent("mousedown", { button: 0, clientX: 80, clientY: 5, bubbles: true }));
-      chip.dispatchEvent(new MouseEvent("mouseup", { button: 0, clientX: 140, clientY: 30, bubbles: true }));
-    });
+    fireEvent.mouseDown(chip, { clientX: 80, clientY: 5 });
+    fireEvent.mouseUp(chip, { clientX: 140, clientY: 30 });
+    fireEvent.click(chip, { clientX: 140, clientY: 30, detail: 1 });
     expect(selection.isCollapsed).toBe(false);
     // The seat's zero-width character (the block-boundary stand) stands
     // stripped over the logical's stand — the range's own text.

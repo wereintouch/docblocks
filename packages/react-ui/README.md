@@ -110,7 +110,7 @@ mention catalog). The full props list:
 | `embedSandbox?`              | `(src) => string \| null` — the embed iframe's `sandbox` policy. The default grants the same-origin (the embedded app's own storage / cookies stand, so the real apps boot); `null` stands no sandbox (a fully trusted embed). Over an untrusted URL stand the `""`'s return (the opaque origin, no scripts); the opaque-origin's restriction stands over this policy.                    |
 | `pdfPreview?`                | A first-page preview component for PDF file blocks (and legacy PDF image blocks).                                                                                                                                                                                                                                                                                                         |
 | `mentionProvider?`           | The `@` mention picker's search catalog (see below).                                                                                                                                                                                                                                                                                                                                      |
-| `mentionInteractions?`       | The mention chip's hover card + the click's delivery (see below). Without the prop the chip stands inert (no card, the click is the browser's stand).                                                                                                                                                                                                                                     |
+| `mentionInteractions?`       | The mention chip's hover card and click handler (see below). Without the prop, a chip click only places the caret in edit mode.                                                                                                                                                                                                                                                           |
 | `rootBlockId?`               | Render the entry list of this block instead of the document root (the subtree view). Must not change after mount.                                                                                                                                                                                                                                                                         |
 | `commandPalettePlaceholder?` | The empty-block hint override; the default is localized (en/ru).                                                                                                                                                                                                                                                                                                                          |
 | `accessLevel?`               | The consumer's user access level (default `editor`): `viewer` forces the `published` mode (the current state is never rendered to a reader).                                                                                                                                                                                                                                              |
@@ -977,29 +977,26 @@ the blur / the empty's close stands no write. Copying a mention stands the
 Without the prop the `@` is plain text (no picker). The mark is
 non-exclusive (it composes with the other marks).
 
-The optional `mentionInteractions` prop stands the chip's hover card and the
-chip's click (independent of the `mentionProvider` — the card stands for any
-mention in the document). The click's caret stand: the first click over an
-unfocused editor is the editing surface's focus's entry over the plain text's
-click's parity (the block's editable host takes the focus without a scroll
-jump and the caret seats over the chip's pressed half), and the consumer's
-`onClick` still receives the native event. The package stands the card's position and the
-lifecycle only (the portaled host anchored at the chip, the hover's open
-delay, the exit / Escape / scroll's close, and the anchor chip's removal's
-close — a doc change that re-renders the chip closes the card); the design
-and the data are the consumer's:
+The optional `mentionInteractions` prop controls hover cards and chip clicks,
+independently of `mentionProvider`. A click on a chip calls the consumer's
+`onClick` in edit and read-only modes. In edit mode, call
+`event.preventDefault()` to handle the click without moving the caret. An
+unhandled chip click places the caret before or after the chip, depending on
+which half was pressed. A click beside the chip places the caret as usual and
+does not call `onClick`.
+
+The package positions the hover card and manages its lifecycle. The consumer
+provides the card content and decides what a click opens:
 
 ```ts
 const mentionInteractions: MentionInteractions = {
   // The hover card's content (the consumer's design + data); null stands no
   // card for this target (e.g. the removed target's stand).
   renderCard: (mention) => <MyMiniCard mention={mention} />,
-  // The chip's click: the consumer decides what opens (the navigation, the
-  // modal). The native event — event.preventDefault() keeps the caret in
-  // place. The package opens nothing on the click.
   onClick: (mention, event) => {
+    if (mention.kind !== "doc") return;
     event.preventDefault();
-    openUserOrDoc(mention.kind, mention.id);
+    openDocument(mention.id);
   },
 };
 ```
