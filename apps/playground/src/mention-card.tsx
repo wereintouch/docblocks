@@ -74,9 +74,8 @@ const mentionInteractions: MentionInteractions = {
     </div>
   ),
   onClick: (mention, event) => {
-    // The demo keeps the caret in place (the consumer's decision — the
-    // package stands no default).
-    event.preventDefault();
+    // Document clicks model navigation; user clicks retain the caret fallback.
+    if (mention.kind === "doc") event.preventDefault();
     window.__mentionClick = mention;
     emitBanner(mention);
   },

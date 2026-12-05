@@ -1,17 +1,6 @@
 /**
- * The mention interactions' card layer: the hover card (the consumer's
- * `renderCard` content over a plain portaled host — the package stands the
- * position and the lifecycle only, the design and the data are the
- * consumer's) and the chip's click delivery (the consumer's `onClick`
- * decides what opens; the package opens nothing and stands no default
- * behavior — the event is delivered native). The listeners stand over the
- * document, scoped at event time to this editor's root (a nested editor's
- * stand is its own instance's), so every nested text block and the
- * read-only's stand are covered. The card closes over the pointer's exit
- * (the chip and the card are the hover's zone), the Escape, any scroll
- * (the anchor's shift), and the anchor chip's removal (a MutationObserver
- * over the editor root — the text DOM is imperative, the re-rendered chip
- * stands no React signal).
+ * Positions consumer-provided hover cards. A card closes on pointer exit,
+ * Escape, scroll, or removal of the chip that anchors it.
  */
 import { createPortal } from "react-dom";
 
@@ -21,8 +10,8 @@ import type { ReactNode, RefObject } from "react";
 import type { MentionMark } from "docblocks-core";
 
 import { useEditorContext } from "../../editor-provider";
+import { CHIP_SELECTOR, mentionMarkOf } from "./mention-target";
 
-const CHIP_SELECTOR = '[data-slot="docblocks/mention"]';
 const CARD_SELECTOR = '[data-slot="docblocks/mention-card"]';
 const EDITOR_ROOT_SELECTOR = '[data-slot="docblocks/editor"]';
 
@@ -46,21 +35,6 @@ interface OpenStand {
   /** False before the first placement (the host measures itself, then
    *  stands visible — no first-frame flash). */
   placed: boolean;
-}
-
-/** The target over the chip's attrs (the label is the chip's text — the
- *  icon's svg stands no text of its own). Null over a malformed stand. */
-function mentionMarkOf(chip: HTMLElement): MentionMark | null {
-  // The mark is the identity (the id-only stand — the label is the
-  // consumer's resolution over the id, never the chip's rendered text, which
-  // stands the consumer's live label). The chip carries the kind + id.
-  const kind = chip.getAttribute("data-mention-kind");
-  const id = chip.getAttribute("data-mention-id");
-  if ((kind !== "user" && kind !== "doc") || id === null) return null;
-  // The user-set display title (the override's stand — the chip's stamp
-  // over its set; the absence is the default's stand).
-  const title = chip.getAttribute("data-mention-title");
-  return { kind, id, ...(title !== null ? { title } : {}) };
 }
 
 /** The editor root's mention card layer (the provider's `mentionInteractions`'
@@ -95,16 +69,10 @@ function useMentionCard(rootRef: RefObject<HTMLElement | null>): { node: ReactNo
     setOpen(null);
   }, []);
 
-  // The hover's machine + the click's delivery + the Escape/scroll's close.
-  // The listeners stand over the document (the root element's stand at
-  // mount stands no listener — the root ref is set post-commit) and scope
-  // at event time: the target is this editor root's (a nested editor's
-  // stand is excluded — its own instance stands its own card), and the
-  // card's hover is this instance's host (the portaled element, outside
-  // the root).
+  // Document listeners scope hover to this editor and its portaled card,
+  // excluding nested editor instances.
   useEffect(() => {
     if (mentionInteractions === null) return;
-    const interactions = mentionInteractions;
 
     /** The event target scoped to this editor's stand; null when the
      *  target stands outside it or over a nested editor's root. */
@@ -177,18 +145,6 @@ function useMentionCard(rootRef: RefObject<HTMLElement | null>): { node: ReactNo
       };
     };
 
-    const click = (event: Event) => {
-      const scoped = scopedTarget(event.target);
-      if (scoped === null) return;
-      const chip = scoped.closest<HTMLElement>(CHIP_SELECTOR);
-      if (chip === null) return;
-      const mark = mentionMarkOf(chip);
-      if (mark === null) return;
-      // The delivery only (no preventDefault's stand — the consumer's
-      // `event.preventDefault()` keeps the caret in place).
-      interactions.onClick?.(mark, event as MouseEvent);
-    };
-
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && openRef.current !== null) setOpen(null);
     };
@@ -199,12 +155,10 @@ function useMentionCard(rootRef: RefObject<HTMLElement | null>): { node: ReactNo
     };
 
     document.addEventListener("pointerover", over);
-    document.addEventListener("click", click);
     document.addEventListener("keydown", keydown);
     document.addEventListener("scroll", scroll, true);
     return () => {
       document.removeEventListener("pointerover", over);
-      document.removeEventListener("click", click);
       document.removeEventListener("keydown", keydown);
       document.removeEventListener("scroll", scroll, true);
       cancelTimers();

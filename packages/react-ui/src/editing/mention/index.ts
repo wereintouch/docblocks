@@ -5,6 +5,7 @@ import type { MentionDerivation } from "./models";
 export { MentionMenuContext, useMentionMenuApi } from "./context";
 export { useMentionCard } from "./mention-card";
 export { useMentionTitle } from "./mention-title";
+export { useMentionClick } from "./use-mention-click";
 export { useMentionMenu } from "./use-mention-menu";
 export { MentionPicker } from "./MentionPicker";
 export { deriveMention } from "./utils";

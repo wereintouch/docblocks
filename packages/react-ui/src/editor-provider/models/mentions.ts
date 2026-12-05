@@ -37,19 +37,16 @@ interface MentionProvider {
  * data — the package stands the position and the lifecycle only, over a
  * plain portaled host) and the chip's click (the consumer decides what
  * opens). The target stands the document's `mention` mark (the core's
- * `MentionMark`: the kind + the stable id) — the consumer resolves the
- * consumer resolves the current data over the id (the catalog, the URL).
- * Optional over the provider: without it the chip stands as before (no
- * card, the click is the browser's stand).
+ * `MentionMark`: the kind + the stable id). The consumer resolves the
+ * current data or URL from that id.
  */
 interface MentionInteractions {
   /** The hover card's content (the consumer's design + data); `null`
    *  stands no card for this target (e.g. the removed's target stand). */
   renderCard: (mention: MentionMark) => ReactNode | null;
-  /** The chip's click: the consumer decides what opens (the navigation,
-   *  the modal). The native event — the consumer's `preventDefault()`
-   *  keeps the caret in place (the atomic chip's default stand moves it).
-   *  The package stands no default behavior and opens nothing. */
+  /** Handles a click on the chip in edit or read-only mode. Call
+   * `event.preventDefault()` to skip edit mode's caret placement. The
+   * consumer supplies the action, such as navigation or opening a dialog. */
   onClick?: (mention: MentionMark, event: MouseEvent) => void;
   /**
    * The picker's empty state (the no-matches stand over the active query;

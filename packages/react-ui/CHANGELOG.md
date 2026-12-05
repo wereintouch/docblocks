@@ -1,5 +1,11 @@
 # docblocks-react-ui
 
+## 0.35.1
+
+### Patch Changes
+
+- 349ea86: Mention click handlers can prevent edit-mode caret movement with `event.preventDefault()`. This allows a single click on a document mention to open the document while clicks beside it still place the caret normally.
+
 ## 0.35.0
 
 ### Minor Changes
