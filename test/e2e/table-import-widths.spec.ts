@@ -111,7 +111,7 @@ test("a GFM-pasted widthless table spans the page column's content width (the he
   await openPane(a, "a", `tbl-import-widths-${Math.random().toString(36).slice(2, 8)}`);
   try {
     const md = [
-      "| A very long header name for the first column | B | Some medium |",
+      "| A long header name for the first column | B | Some medium |",
       "| --- | --- | --- |",
       "| x1 | x2 | x3 |",
     ].join("\n");
