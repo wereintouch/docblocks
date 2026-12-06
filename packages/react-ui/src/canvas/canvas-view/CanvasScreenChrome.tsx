@@ -37,6 +37,7 @@ type Targets = Pick<
 >;
 
 function CanvasScreenChrome({
+  worldSnap,
   containerSize,
   viewport,
   blocks,
@@ -55,6 +56,7 @@ function CanvasScreenChrome({
 }: {
   /** The canvas container's measured size (screen px; zero over the unmeasured stand). */
   containerSize: { width: number; height: number };
+  worldSnap: { x: number; y: number };
   viewport: CanvasViewportState;
   blocks: Record<BlockId, Block>;
   surfaces: { id: BlockId; children: BlockId[] }[];
@@ -111,7 +113,12 @@ function CanvasScreenChrome({
     canvasToScreen({ x: box.x, y: box.y }, viewport.zoom, viewport.pan).x;
   return (
     <>
-      <CanvasSelectionOverlay viewport={viewport} blocks={blocks} multiSelectionBox={multiSelectionBox} />
+      <CanvasSelectionOverlay
+        viewport={viewport}
+        blocks={blocks}
+        multiSelectionBox={multiSelectionBox}
+        worldSnap={worldSnap}
+      />
       {handleTarget !== null &&
         viewport.activeTool === null &&
         viewport.movePreview === null &&

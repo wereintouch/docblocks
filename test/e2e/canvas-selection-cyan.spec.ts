@@ -147,6 +147,8 @@ test.describe("the canvas mouse selection", () => {
     const { a, close } = await twoPanes(browser, "cvs-sel-multi");
     try {
       await toCanvas(a, "a");
+      // A fractional center exercises the world's raster snap independently of the playground layout.
+      await canvasView(a, "a").evaluate((el) => ((el as HTMLElement).style.width = "701.5px"));
       const { left, right } = await seedShapes(a, "a");
       const cL = await itemCenter(a, "a", left);
       const cR = await itemCenter(a, "a", right);

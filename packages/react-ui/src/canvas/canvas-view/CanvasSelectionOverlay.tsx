@@ -13,8 +13,10 @@ function CanvasSelectionOverlay({
   viewport,
   blocks,
   multiSelectionBox,
+  worldSnap,
 }: {
   viewport: CanvasViewportState;
+  worldSnap: { x: number; y: number };
   blocks: Record<string, Block>;
   multiSelectionBox: { left: number; top: number; width: number; height: number } | null;
 }) {
@@ -35,6 +37,8 @@ function CanvasSelectionOverlay({
           style={{
             left: `calc(50% + ${canvasToScreen({ x: multiSelectionBox.left, y: multiSelectionBox.top }, viewport.zoom, viewport.pan).x}px - var(--docblocks-canvas-selection-box-offset))`,
             top: `calc(50% + ${canvasToScreen({ x: multiSelectionBox.left, y: multiSelectionBox.top }, viewport.zoom, viewport.pan).y}px - var(--docblocks-canvas-selection-box-offset))`,
+            // Match the selected items' raster offset without shifting the pointer-driven marquee.
+            transform: `translate(${worldSnap.x}px, ${worldSnap.y}px)`,
             width: `calc(${multiSelectionBox.width * viewport.zoom}px + 2 * var(--docblocks-canvas-selection-box-offset))`,
             height: `calc(${multiSelectionBox.height * viewport.zoom}px + 2 * var(--docblocks-canvas-selection-box-offset))`,
           }}

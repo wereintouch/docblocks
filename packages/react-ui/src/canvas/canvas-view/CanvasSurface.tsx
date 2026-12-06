@@ -110,9 +110,6 @@ function CanvasSurface({
   onFit: () => void;
 }) {
   const { t } = useTranslation("canvas");
-  // The world's device-pixel snap (the container's centre over the display's
-  // ratio) and the viewport's culling keep their reads here: the surface's
-  // own re-render stands over the zoom / pan only.
   const devicePixelRatio = useDevicePixelRatio();
   const worldSnap = worldSnapOf(viewport.pan, containerSize, devicePixelRatio);
   const {
@@ -190,18 +187,7 @@ function CanvasSurface({
         )}
         style={
           {
-            // The zoom's layout stand (the CSS's `zoom` over the transform's
-            // scale): the world's content lays out at the zoomed LAYOUT size,
-            // so no raster is scaled over the zoom's ticks (the WebKit's
-            // transform-scaled layer's blurry-raster's stand — the Safari's
-            // crisp's parity with the Blink's). The zoom's inset-0's auto
-            // width stands the container's size over the zoom (the local's
-            // space's shrink), so the 50%'s anchor stands the zoomed's W/2 —
-            // the center's anchor's parity over the transform's origin-
-            // center's stand (the screen-to-world's math stands unchanged,
-            // the world's space stands the same). The translate stands in
-            // the zoomed's local space (the zoom scales the element's
-            // transform's offsets), so the pan's read stands over the zoom.
+            // CSS zoom keeps strokes sharp. Translate in local units so pan and snap remain screen pixels.
             transform: `translate(${(viewport.pan.x + worldSnap.x) / viewport.zoom}px, ${
               (viewport.pan.y + worldSnap.y) / viewport.zoom
             }px)`,
@@ -279,6 +265,7 @@ function CanvasSurface({
         />
       </div>
       <CanvasScreenChrome
+        worldSnap={worldSnap}
         containerSize={containerSize}
         viewport={viewport}
         blocks={blocks}
