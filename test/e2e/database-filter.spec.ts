@@ -4,7 +4,7 @@
 // focus's leave's dismissal).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, editorContext, openPane } from "./helpers";
+import { SETTLE, editorContext, openPane, selectAllKey } from "./helpers";
 
 /**
  * The pane's default-bridge demo table (the playground seeds it per page at
@@ -177,7 +177,7 @@ test("the number condition's value: a mid-value minus never enters, the head min
     await expect(value).toHaveValue("12");
 
     // The head minus stands (the select-all's replace + the typed digits).
-    await a.keyboard.press("Control+a");
+    await a.keyboard.press(selectAllKey());
     await a.keyboard.type("-5");
     await expect(value).toHaveValue("-5");
 

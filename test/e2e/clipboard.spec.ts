@@ -2,6 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 
 import {
   SETTLE,
+  copyShortcut,
   insertBlockType,
   pasteFromClipboard,
   readClipboardPayload,
@@ -131,7 +132,7 @@ test("a copy over a native table block stands the spreadsheet's grid (the html t
     .first()
     .click({ position: { x: 4, y: 4 } });
   await a.keyboard.press("Control+a");
-  await a.keyboard.press("Control+c");
+  await a.keyboard.press(copyShortcut());
   await expect
     .poll(async () => await readClipboardPayload(a), SETTLE)
     .toEqual({
@@ -143,7 +144,7 @@ test("a copy over a native table block stands the spreadsheet's grid (the html t
   const tableRow = a.locator('[data-slot="docblocks/row"]', { has: a.locator(`[data-block-id="${tableId}"]`) }).first();
   await tableRow.hover();
   await tableRow.locator('[data-slot="docblocks/gutter"]').first().click();
-  await a.keyboard.press("Control+c");
+  await a.keyboard.press(copyShortcut());
   await expect
     .poll(async () => await readClipboardPayload(a), SETTLE)
     .toEqual({

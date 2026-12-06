@@ -7,6 +7,7 @@ import { type Page, expect, test } from "@playwright/test";
 
 import {
   SETTLE,
+  copyShortcut,
   editorContext,
   grantClipboardPermissions,
   interceptClipboardWrites,
@@ -83,7 +84,7 @@ test("the copyable published policy serves the reader's selection and copy (the 
     expect(await editorRoot.evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
     await dragOverBlocks(page);
     await expect.poll(async () => page.evaluate(() => window.getSelection()?.toString() ?? "")).toContain("beta");
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press(copyShortcut());
     await expect
       .poll(async () => readClipboardPayload(page))
       .toEqual({

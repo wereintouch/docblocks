@@ -5,7 +5,7 @@
 // the same open.
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, expectStays, openPane } from "./helpers";
+import { SETTLE, expectStays, openPane, wordModifier } from "./helpers";
 
 const PANE = '[data-testid="doc-a"]';
 /** The article's paragraph count (well past the box's height). */
@@ -90,11 +90,15 @@ const boxFrame = (page: Page): Promise<Frame | null> =>
 async function selectLastWord(page: Page, blockId: string): Promise<void> {
   const target = page.locator(`${PANE} [data-block-id="${blockId}"] [data-slot="docblocks/block-content"]`);
   await target.click();
-  await page.keyboard.down("Control");
+  // The word motion's modifier is the platform's (darwin: Option, the
+  // others: Control) — the editor's text editing stands the browser's
+  // native word selection there.
+  const word = wordModifier();
+  await page.keyboard.down(word);
   await page.keyboard.down("Shift");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.up("Shift");
-  await page.keyboard.up("Control");
+  await page.keyboard.up(word);
   await expect.poll(() => selectionFrame(page)).not.toBeNull();
 }
 
