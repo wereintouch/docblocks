@@ -1292,6 +1292,38 @@ the `styles.css` import (same specificity — the later declaration wins) or
 on a wrapper around the editor (an element declaration beats the inherited
 `:root` value for everything inside it).
 
+### Accent palettes with light and dark variants
+
+Keep the palette and the light/dark mode independent. For example, set
+`data-palette="violet"` on `<html>` to select a palette and add `.dark` to
+that same element for its dark variant. Set the tokens on `<html>` so
+controls rendered in portals inherit the same palette. No editor prop is
+needed.
+
+To tint controls without replacing the editor's neutral surfaces or body
+text, override only the action colors and focus ring. Load these rules
+after `docblocks-react-ui/styles.css`:
+
+```css
+html[data-palette="violet"] {
+  --primary: #6d28d9;
+  --primary-foreground: #fff;
+  --ring: #7c3aed;
+}
+
+html[data-palette="violet"].dark {
+  --primary: #c4b5fd;
+  --primary-foreground: #2e1065;
+  --ring: #a78bfa;
+}
+```
+
+This changes primary buttons, checked checkboxes, and focus rings. Other
+UI that uses `--primary`, such as mentions and info callouts, also follows
+it. Leave `--accent` and `--accent-foreground` unchanged to keep the
+existing hover colors on ghost and outline buttons. The palette does not
+rewrite colors stored in the document.
+
 ### Overriding individual values
 
 Override a `--docblocks-*` token on a selector that matches the editor
