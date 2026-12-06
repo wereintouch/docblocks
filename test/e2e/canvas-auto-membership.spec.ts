@@ -4,7 +4,8 @@
 // pasted original keeps its own membership.
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, canvasCenter, canvasView, toCanvas, twoPanes } from "./helpers";
+import { zoomOut } from "./canvas-container-scene";
+import { SETTLE, canvasCenter, canvasView, screenAtZoom, toCanvas, twoPanes } from "./helpers";
 
 interface CanvasBlock {
   type: string;
@@ -103,13 +104,19 @@ test.describe("the canvas auto-membership", () => {
         return { source, member, target };
       });
       await expect.poll(async () => (await docBlocks(b, "b"))[ids.target] !== undefined, SETTLE).toBe(true);
+      // Keep both group centers visible while preserving their world coordinates.
+      const zoom = await zoomOut(a, "a", 50);
       // Copy the member, paste it inside the target container (the pointer
       // stands at the target's centre).
       const center = await canvasCenter(a, "a");
-      const memberPoint = { x: center.x - 400, y: center.y };
+      const memberPoint = screenAtZoom(center, -400, 0, zoom);
       await a.mouse.click(memberPoint.x, memberPoint.y);
+      await expect(canvasView(a, "a").locator('[data-slot="docblocks/canvas-item"][data-selected]')).toHaveAttribute(
+        "data-block-id",
+        ids.member
+      );
       await a.keyboard.press("Control+c");
-      const targetPoint = { x: center.x + 400, y: center.y };
+      const targetPoint = screenAtZoom(center, 400, 0, zoom);
       await a.mouse.move(targetPoint.x, targetPoint.y);
       await a.keyboard.press("Control+v");
       await expect.poll(async () => (await membersOf(b, "b", ids.target)).length, SETTLE).toBe(1);

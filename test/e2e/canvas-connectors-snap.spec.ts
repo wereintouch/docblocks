@@ -5,7 +5,8 @@
 // stick to the port, the self-pair's guard).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, canvasCenter, canvasView, toCanvas, twoPanes } from "./helpers";
+import { zoomOut } from "./canvas-container-scene";
+import { SETTLE, canvasCenter, canvasView, screenAtZoom, toCanvas, twoPanes } from "./helpers";
 
 // The two-pane's settle stands the default 30s budget at its edge (the 15s
 // SETTLE's panes + the page loads): the raised budget keeps the timeout
@@ -113,6 +114,8 @@ test.describe("the connector arrows", () => {
       await toCanvas(a, "a");
       await toCanvas(b, "b");
       const { left } = await seedShapes(a, "a");
+      // Keep the free endpoint outside the page card but inside the visible canvas.
+      const zoom = await zoomOut(a, "a", 50);
       const dock = canvasView(a, "a").getByRole("toolbar", { name: "Canvas tools" });
       await dock.getByLabel("Connector").click();
       const center = await canvasCenter(a, "a");
@@ -120,10 +123,10 @@ test.describe("the connector arrows", () => {
       // The press on the left shape, the drag far off it (well past the
       // threshold), the release on the empty canvas (the page card's right
       // band, the view's inside): the end commits as a free point at the
-      // release point (the world px — the 100% zoom / zero pan points
-      // stand as the center offsets).
-      const from = { x: center.x - 300, y: center.y - 100 };
-      const to = { x: center.x + 390, y: center.y };
+      // release point (the world px — the center offsets over the zoom's
+      // scale).
+      const from = screenAtZoom(center, -300, -100, zoom);
+      const to = screenAtZoom(center, 390, 0, zoom);
       await a.mouse.move(from.x, from.y);
       await a.mouse.down();
       await a.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 8 });
