@@ -1,5 +1,11 @@
 # docblocks-react-ui
 
+## 0.35.2
+
+### Patch Changes
+
+- 7b915ed: Align the canvas multi-selection outline with its items when the canvas center falls between device pixels.
+
 ## 0.35.1
 
 ### Patch Changes
