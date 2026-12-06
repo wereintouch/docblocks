@@ -142,8 +142,31 @@ docblocks/
 ├─ packages/core          # npm: docblocks-core
 ├─ packages/react-ui      # npm: docblocks-react-ui
 ├─ apps/playground        # Vite + React 19 dev harness
+├─ docs/                  # deep documentation (architecture, formats, contracts)
 └─ test/e2e               # Playwright specs
 ```
+
+## Documentation
+
+The package READMEs cover the consumer surface; `docs/` carries the deep
+reference:
+
+- [`docs/architecture.md`](docs/architecture.md) — the architecture in depth:
+  the API layers, every subsystem's contracts, the store re-render contract,
+  the data & state model, the invariants.
+- [`docs/data-format.md`](docs/data-format.md) — the document data format:
+  the JSON shape, the block-type dictionary, the marks model, the Yjs
+  layout mapping, and the versioning/compatibility rules.
+- [`docs/api.md`](docs/api.md) — the `docblocks-core` public API: the three
+  API layers, every command, the transport layer, and the attach/bootstrap
+  semantics.
+- [`docs/selection.md`](docs/selection.md) — the selection model: the
+  point rule, the rebase rules, and the public selection API.
+- [`docs/database-bridge.md`](docs/database-bridge.md) — the
+  `DatabaseBridge` contract for external database tables.
+- [`docs/gotchas.md`](docs/gotchas.md) — implementation notes: the pitfalls
+  the engine and the React layer carry (CRDT registration, text DOM
+  management, engine-specific selection behavior, and others).
 
 ## Compatibility
 

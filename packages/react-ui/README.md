@@ -1361,3 +1361,10 @@ Block anchors: the block's wrapper (and its inner editable) stand
 attributes over its own element (`data-slot="docblocks/row"`) — the block's
 DOM anchor for navigating to it by id (a table of contents scrolling to a
 heading).
+
+## Further reading
+
+The repository's `docs/` directory carries the deep reference: the
+architecture in depth (`docs/architecture.md`), the `DatabaseBridge` contract
+(`docs/database-bridge.md`), the data format (`docs/data-format.md`), and the
+implementation notes (`docs/gotchas.md`).
