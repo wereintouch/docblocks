@@ -428,9 +428,9 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   changes uses the core point rule (insertion exactly at the offset does
   not move it; a deletion covering it keeps it at the deletion start) —
   the UI rule must stay in lockstep with core's `selection/rebase.ts`
-  (pinned by unit + e2e). Known v1 limits (documented in the code): CJK
-  IME composition, mark-only changes while the caret is inside,
-  cross-block selections map to `blocks` kind.
+  (pinned by unit + e2e). A range with text endpoints in different blocks
+  maps to `kind: "text"` with block IDs and offsets. Selecting whole blocks
+  through the gutter uses `kind: "blocks"` instead.
 - **Text content is a single `Y.Text` (core layout).** The
   block's `content` is one `Y.Text` whose character attributes are the marks
   (the JSON runs are derived from `toDelta`). Yjs pitfalls pinned here:

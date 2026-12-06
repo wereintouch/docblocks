@@ -210,7 +210,7 @@ refusal, not a no-op). The bridge contract (RowWire,
 snapshot/subscribe/replay, idempotent writes) is implemented in
 `docblocks-react-ui`, a peer on core.
 
-### 2.6. Table commands (rows / columns)
+### 2.6. Table commands (rows, columns, and merged cells)
 
 ```ts
 // rows
@@ -239,7 +239,15 @@ doc.setTableColumnColor(tableId: string, index: number,
                         color: string | null): void
 doc.setTableColumnWidth(tableId: string, index: number, width: number): void
 // >= 50; setting the same value is a zero-byte no-op
+
+doc.mergeTableCells(tableId: string, first: TableGridPoint, second: TableGridPoint): void
+doc.splitTableCells(tableId: string, row: number, col: number): void
 ```
+
+A `TableGridPoint` is a zero-based `{ row, col }`. Merge takes opposite corners of a rectangle
+covering at least two grid positions inside the table, with no gaps. Its top-left position must
+be a cell anchor, and each merged region it touches must fit entirely inside. Only the top-left
+cell keeps its content; splitting the region restores empty cells, not their previous contents.
 
 ### 2.7. Canvas (geometry / z-order)
 
@@ -420,11 +428,12 @@ session.detach(): void
 - Explicit v1 scope cuts: no reconnect backoff, periodic resync, socket
   watchdog, sync-status.
 
-**Presence.** The payload per (peer, doc) is
-`PresenceState = { peerId, selection: PresenceSelection | null,
-updatedAt: number }` (unix ms; staleness handling is a consumer
-concern). The ~30 s TTL is the standard y-protocols Awareness built-in
-(the provider's internal doc).
+**Presence.** `onAwareness` delivers a `PresenceState` per remote peer: the provider-assigned
+`peerId`, `selection: PresenceSelection | null`, and `updatedAt` (Unix milliseconds).
+Optional fields are `userId` and `name` for identity, `selections: string[]` for encrypted
+entries, and `seq: number` to order publications from the same peer. See
+[selection sharing](selection.md#presence-other-clients-selections) for visibility defaults.
+The underlying y-protocols Awareness timeout is approximately 30 seconds.
 
 The join-flow skeleton (standard y-protocols):
 
@@ -546,7 +555,7 @@ The engine is designed against the following criteria:
 The package publishes from `packages/core/src/index.ts`. The public
 values: `PACKAGE`, `Doc`, `createDoc`, `openDoc`, `loadDoc`,
 `fromJSON`, `DEFAULT_TABLE_COLUMN_WIDTH`, `ATTRIBUTE_TYPES`,
-`createSelection`, `SelectionView`, `attach`, `presenceSelectionOf`,
+`resolveTableGrid`, `isMergeableRect`, `createSelection`, `SelectionView`, `attach`, `presenceSelectionOf`,
 `WsSyncProvider`, `BLOCK_REGISTRY`, `MARK_REGISTRY`,
 `PAGE_BLOCK_TYPES`, `LEAF_BLOCK_TYPES`, `CALLOUT_ICONS`, `flattenDoc`,
 `validateDoc`, `validateBlockAttrs`, `validateMarkSet`, `isHexColor`,
@@ -557,7 +566,7 @@ listed in §5.
 
 The public types: `AttrsFor`, `Change`, `CreateDocOptions`,
 `OpenDocOptions`, `InsertBlockArgs`, `InsertBlockPosition`,
-`MarkInput`, `Selection`, `TextPoint`, `ZOrderAction`,
+`MarkInput`, `Selection`, `TextPoint`, `ZOrderAction`, `TableGridPoint`, `TableGrid`, `GridAnchor`, `GridCellInput`,
 `PresenceSelection`, `PresenceState`, `SyncProvider`, `SyncSession`,
 `Unsubscribe`, `WsLike`, `WsSyncOptions`, `LinkHrefKind`, and the
 schema types: `Block` (plus `RootBlock` — without `RootAttrs`: root has
@@ -567,12 +576,12 @@ table-cell/image/file/embed/divider/database/sync-embed + canvas:
 surface/shape/connector/frame/canvas-text/group), `BlockAttrsPatch`,
 `BlockContent`, `BlockId`, `BlockSpec`, `BlockType`, `DocJSON`,
 `DocMeta`, `DocAttributeValue`, `OpaqueBlock`, `Geometry`, `CanvasRef`,
-`SyncEmbedRef`, `TextRun`, `MarkName`, `MarkSet`, `MarkSpec`,
+`ConnectorSector`, `SyncEmbedRef`, `TextRun`, `MarkName`, `MarkSet`, `MarkSpec`,
 `MarkFieldSpec`, `MentionKind`, `MentionMark`, `MentionRef`,
 `AttributeType`, `TypedAttributeValue`, `DatabaseColumn`,
 `DatabaseAttrs`, `DatabaseBlock`, `DatabaseCellValue`,
 `DatabaseCellType`, `DatabaseFilterCondition`, `DatabaseFilterPayload`,
-`DatabaseSavedView`, `ValidationError`, `TextAlign`.
+`DatabaseSavedView`, `DatabaseSortKey`, `ValidationError`, `TextAlign`.
 
 Note: `getPendingStats()` returns a `{ pendingBytes, overflow }`
 structure, but the `PendingStats` type is not part of the public export

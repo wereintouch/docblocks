@@ -80,11 +80,10 @@ string[] | MentionRef | TypedAttributeValue` — `InvalidAttributeError`), `last
   update is applied to, so `getLocalStateVector` is honest with or without
   an attached app document; a received update stands the app first (the
   `onUpdate` listeners), the internal doc mirrors it only if no listener
-  threw. The provider buffers `sendUpdate` / awareness frames while the
-  socket is not open (the offline buffer holds a byte count, not copies —
-  the coalesced state stands ONE flush frame on the open; `maxPendingBytes`
-  caps the count, a frame over `maxFrameBytes` is dropped whole; no
-  auto-reconnect). `attach(doc, provider)` is the glue: it routes doc ↔
+  threw. While the socket is closed, document updates accumulate in the internal doc.
+  `maxPendingBytes` caps the reported byte count and flags overflow; it does not truncate
+  the coalesced state sent on open. `maxFrameBytes` is a receive limit: the provider drops
+  an oversized incoming message before decoding it. Reconnection is explicit. `attach(doc, provider)` is the glue: it routes doc ↔
   provider with the origin-based suppression (the local origin symbol + the
   undo-manager origin are the local client; remote applies commit without
   an origin), registers the remote subscription BEFORE the bootstrap send
@@ -140,7 +139,7 @@ customization context. Props (each with the inheritance posture — an
 explicit value wins, then the enclosing provider, then a default):
 `blockRenderers` (a consumer renderer for a type replaces the built-in one
 — replacing a text-editable type swaps the whole block view, the editing
-affordance included), `blobStore` / legacy `blobResolver` (the blob bridge),
+affordance included), `blobStore` (the blob bridge),
 `databaseBridge` (the consumer's bridge; without it the external-form
 database block stands the not-connected placeholder — the package ships
 no default bridge), `syncEmbedResolver`,
@@ -211,9 +210,9 @@ multi-select | date` (a `select`/`multi-select` column carries its
   ships no inline-form grid.
 - **External form** — the `tableId` attr references the consumer's
   relational table; the rows and the schema live there. The block holds
-  only the reference + the view attrs (`filter`, `columnOrder`,
-  `hiddenColumns`, `columnWidths`, `views`, `viewType`, the display
-  override `name`) — all CRDT data written via `updateBlock`, undo-able.
+  the reference and its view settings, including the filter, sort keys, column order,
+  visibility, widths, pinned columns, and row height. These settings are undoable CRDT
+  data; see the [database block format](data-format.md#36-database) for the stored fields.
   The inline row commands refuse the external form with the typed
   `ExternalDatabaseError`; a raw `updateBlock({ tableId })` onto the
   inline form is rejected (the post-patch cross-field check — attrs are
@@ -491,7 +490,7 @@ cloud` (the `line` variant is gone; legacy data keeps its
   the FROZEN direction, the last anchor's side — kept while the endpoint
   stands off the blocks; the re-connection to an edge takes the edge's
   side over it — or legacy plain refs keep the box-based mid-edge anchor).
-  Plus `points?`, the label, `variant?` (`straight` default /
+  Plus `points?` (straight waypoints or legacy orthogonal bends), `sectors?` (fixed orthogonal segments), the label, `variant?` (`straight` default /
   `orthogonal` / `curved` — pure rendering data, the endpoints stay the
   block refs), the style attrs (`label?` (removed = the empty string),
   `strokeColor?` (a hex — data, not theme; the arrowheads follow it),
@@ -629,12 +628,10 @@ the sessions in `canvas/canvas-view/use-canvas-sessions.ts`):
   segment drag (`viewport/session-segment.ts`): the run moves PARALLEL to
   itself in 10-canvas-px steps (a run touching a port stub keeps the stub's
   point and gains a jog vertex instead), the line redraws live through the
-  `segmentDrag` session slice, and the release commits the drawn route's
-  bends in one `updateBlock` (the collinear runs merge on the release; an
-  emptied route drops the attr). The stored bends ARE the custom route: the
-  orthogonal line draws them between the stub points and the automatic
-  avoidance stands off (`geometry/utils/ortho-route.ts`) — the reader's
-  route is drawn as set.
+  `segmentDrag` session slice. On release the editor stores the fixed runs in `sectors` and removes
+  legacy `points` in the same transaction. Each sector fixes a horizontal or vertical line;
+  its ends can slide as the router reconnects the unfixed parts around obstacles. If no
+  sectors remain, the whole route is automatic.
 - The line's chrome: the 12-px hit path (the line's click is its
   selection — the data emphasis stands, the line takes no move/resize
   handles; the marquee stands the shapes only); the selected line stands

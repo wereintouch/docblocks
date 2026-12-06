@@ -276,13 +276,14 @@ error }` parses a typed cell / filter value (`null` for an empty string;
   label and row links by unique display; changed cells carry the paste
   range frame until the next grid action.
 - **Standalone surface** (the consumer's own page, not a document block;
-  public entry export): **`DatabaseTable`** — the same `GridBody` over a
-  bridge table id (props: `bridge`, `tableId`, `readOnly?` — the read-only
-  stand matching the block's, `view?` — a seed only at mount (no
-  controlled mode), `onViewChange?(patch)` — the persistence stand (the
-  patch carries only the changed view attributes: `filter` /
-  `columnOrder` / `hiddenColumns` / `columnWidths` / the legacy `name`),
-  `className?`, and `tableSection?` — `get/setHeaderHeight` for the header
+  public entry export): **`DatabaseTable`** renders `GridBody` for the supplied
+  `bridge` and `tableId`. `readOnly` disables editing; `view` seeds the initial
+  state at mount and is not a controlled prop. To persist later changes, merge
+  each `onViewChange` patch (`Partial<DatabaseTableView>`) into the saved view;
+  omitted fields are unchanged. View fields are `filter`, `sort`, `columnOrder`,
+  `hiddenColumns`, `columnWidths`, `frozenColumns`, `rowHeight`, and the
+  legacy `name`. The optional `className` applies to the root. `tableSection`
+  supplies `getHeaderHeight` / `setHeaderHeight` for the header
   height plus an optional `getRowCount(tableId): number | undefined` for
   the total counter (absent = the loaded `rows.length`; with an active
   filter, a separate loaded-visible badge). It is self-contained: its own

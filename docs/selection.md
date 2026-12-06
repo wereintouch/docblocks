@@ -254,21 +254,19 @@ serializable).
 
 Transport is y-protocols awareness via the direct channel
 `SyncProvider.setAwareness(state)` / `provider.onAwareness(peers)`
-(`attach` does not route it); the payload is per (peer, doc):
+(`attach` does not route it). In edit mode, visibility depends on the `EditorProvider` configuration:
 
-```
-{ selection: PresenceSelection | null, updatedAt: number }
-```
+| Configuration                                | What other participants receive                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| No `presence` prop                           | The active selection in plaintext, without a user identity.                                      |
+| `presence` configured, grant `off` (default) | Identity only; `selection` is `null`.                                                            |
+| Grant `everyone`                             | The selection in plaintext.                                                                      |
+| Targeted grant with `PresenceCrypto`         | `selection: null` and an opaque entry in `selections` per recipient. Entries carry no target ID. |
 
-Payload extensions: the sharing is grant-gated — the selection's
-visibility defaults to off; `everyone` publishes the plaintext wire shape,
-and a targeted grant encrypts the selection per recipient (the
-`PresenceCrypto` cipher; the entries carry no target id, and each recipient
-opens only its own entry).
-
-`WsSyncProvider.onAwareness` delivers `PresenceState[]`:
-`{ peerId, selection, updatedAt }` (the wire selection is parsed
-defensively: an unknown shape → `null`).
+Read-only mode does not publish the selection. `WsSyncProvider.onAwareness` delivers a `PresenceState[]`:
+`peerId`, `selection`, `updatedAt`, and optional `userId`, `name`, `selections`, and `seq`.
+An unrecognized selection shape is read as `null`. The publication counter `seq` lets a recipient
+ignore an older decryption result that finishes after a newer publication.
 
 Publishing (react-ui `EditorProvider`): on a change of the selection
 slice — a 50 ms debounce; `null` immediately on `blur` /
@@ -285,8 +283,8 @@ awareness TTL (the provider constructs `new Awareness(ydoc)` with no
 custom interval). The UI hides/renders presence by list membership; the
 TTL itself is a transport concern.
 
-Visibility: all document subscribers (the same `Doc.Read` holders as the
-content). Offsets → pixels is the renderer's job: core provides only the
+Room participants receive awareness frames; whether they can read a selection
+depends on the sharing configuration above. Offsets → pixels is the renderer's job: core provides only the
 offset and `getTextLength`. The overlay (react-ui
 `PresenceCaretOverlay`): caret → caret bar; range (including
 cross-block) → per-block segment boxes (the from-tail, the full
