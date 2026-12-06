@@ -7,6 +7,7 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 
 import {
+  copyShortcut,
   editorContext,
   grantClipboardPermissions,
   interceptClipboardWrites,
@@ -76,7 +77,7 @@ test("the view mode's text stands selectable and copyable (the table copies as t
     // over both flavors (the html table for the spreadsheet's paste, the
     // TSV over the plain text).
     await page.keyboard.press("Control+a");
-    await page.keyboard.press("Control+c");
+    await page.keyboard.press(copyShortcut());
     // The clipboard's read: the OS clipboard over the chromium, the
     // intercepted write over the engines without a readable clipboard.
     await expect

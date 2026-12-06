@@ -67,109 +67,14 @@ function TablesSection() {
   };
 
   return (
-    <main className="tables-section" data-testid="tables-section">
-      <header>
-        <h1 className="tables-title">docblocks — the standalone's database tables</h1>
-        <p className="tables-desc">
-          The <code>useTableList</code> + the <code>DatabaseTable</code>'s stand (the consumer's own page, not a
-          document block) over the harness's shared bridge.
-        </p>
-      </header>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
-        <input
-          className="tables-input"
-          data-testid="tables-create-input"
-          value={createName}
-          onChange={(event) => setCreateName(event.target.value)}
-          placeholder="the new table's name"
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void onCreate();
-          }}
-        />
-        <button
-          className="tables-btn"
-          data-testid="tables-create"
-          onClick={() => void onCreate()}
-          disabled={creating || createName.trim() === ""}
-        >
-          Create
-        </button>
-        <button className="tables-btn" data-testid="tables-refresh" onClick={() => void list.refresh()}>
-          Refresh
-        </button>
-        <label style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
-          <input
-            data-testid="tables-readonly"
-            type="checkbox"
-            checked={readOnly}
-            onChange={(event) => setReadOnly(event.target.checked)}
-          />
-          read-only
-        </label>
-      </div>
-
-      {list.error !== null && (
-        <div className="tables-error" data-testid="tables-error">
-          {list.error.code}: {list.error.message}
-        </div>
-      )}
-      {actionError !== null && (
-        <div className="tables-error" data-testid="tables-action-error">
-          {actionError}
-        </div>
-      )}
-
-      <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: 12, marginTop: 12, alignItems: "start" }}>
-        <ul className="tables-list" data-testid="tables-list">
-          {list.tables === null ? (
-            <li className="tables-item">{list.loading ? "loading…" : "no tables"}</li>
-          ) : (
-            list.tables.map((entry) => (
-              <li
-                key={entry.id}
-                className={entry.id === selectedId ? "tables-item tables-item--selected" : "tables-item"}
-                data-testid="tables-item"
-                data-table-id={entry.id}
-                onClick={() => setSelectedId(entry.id)}
-              >
-                {renamingId === entry.id ? (
-                  <input
-                    data-testid="tables-rename-input"
-                    value={renameName}
-                    onChange={(event) => setRenameName(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") void onRename(entry.id);
-                      if (event.key === "Escape") setRenamingId(null);
-                    }}
-                    onBlur={() => void onRename(entry.id)}
-                    autoFocus
-                  />
-                ) : (
-                  <>
-                    <span data-testid="tables-item-name">{entry.name}</span>
-                    <button
-                      className="tables-link"
-                      data-testid="tables-rename"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setRenamingId(entry.id);
-                        setRenameName(entry.name);
-                      }}
-                    >
-                      rename
-                    </button>
-                  </>
-                )}
-              </li>
-            ))
-          )}
-        </ul>
-
+    <main className="doc-main" data-testid="tables-section">
+      <section className="doc-workspace" aria-labelledby="tables-title">
+        <header className="playground-page-heading">
+          <h1 id="tables-title">Tables</h1>
+          <p>Standalone database tables connected to the playground bridge.</p>
+        </header>
         <div className="tables-grid" data-testid="tables-grid">
           {selected !== null ? (
-            // The `className`'s stand (the e2e's sizing's pin injects the
-            // `.tables-table`'s height's constraint over it).
             <DatabaseTable
               bridge={databaseBridge}
               tableId={selected.id}
@@ -178,10 +83,119 @@ function TablesSection() {
               tableSection={databaseTableSection}
             />
           ) : (
-            <p className="tables-desc">select a table</p>
+            <p className="tables-desc">Select a table to open it.</p>
           )}
         </div>
-      </div>
+      </section>
+
+      <aside className="playground-side-panel" aria-label="Table controls">
+        <header className="playground-panel-header">
+          <h2>Table controls</h2>
+        </header>
+        <section className="playground-panel-card" aria-label="Table settings">
+          <label className="playground-label" htmlFor="tables-create-name">
+            New table
+          </label>
+          <div className="playground-control-row tables-create-row">
+            <input
+              id="tables-create-name"
+              className="tables-input"
+              data-testid="tables-create-input"
+              value={createName}
+              onChange={(event) => setCreateName(event.target.value)}
+              placeholder="Table name"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void onCreate();
+              }}
+            />
+            <button
+              type="button"
+              className="tables-btn"
+              data-testid="tables-create"
+              onClick={() => void onCreate()}
+              disabled={creating || createName.trim() === ""}
+            >
+              Create
+            </button>
+          </div>
+          <div className="playground-setting">
+            <label className="playground-control-row">
+              <input
+                data-testid="tables-readonly"
+                type="checkbox"
+                checked={readOnly}
+                onChange={(event) => setReadOnly(event.target.checked)}
+              />
+              Read-only
+            </label>
+            <button
+              type="button"
+              className="tables-btn"
+              data-testid="tables-refresh"
+              onClick={() => void list.refresh()}
+            >
+              Refresh
+            </button>
+          </div>
+          {list.error !== null && (
+            <div className="tables-error" data-testid="tables-error">
+              {list.error.code}: {list.error.message}
+            </div>
+          )}
+          {actionError !== null && (
+            <div className="tables-error" data-testid="tables-action-error">
+              {actionError}
+            </div>
+          )}
+        </section>
+        <section className="playground-panel-card" aria-label="Table catalog">
+          <h3 className="playground-label">Table catalog</h3>
+          <ul className="tables-list" data-testid="tables-list">
+            {list.tables === null ? (
+              <li className="tables-item">{list.loading ? "loading…" : "no tables"}</li>
+            ) : (
+              list.tables.map((entry) => (
+                <li
+                  key={entry.id}
+                  className={entry.id === selectedId ? "tables-item tables-item--selected" : "tables-item"}
+                  data-testid="tables-item"
+                  data-table-id={entry.id}
+                  onClick={() => setSelectedId(entry.id)}
+                >
+                  {renamingId === entry.id ? (
+                    <input
+                      data-testid="tables-rename-input"
+                      value={renameName}
+                      onChange={(event) => setRenameName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void onRename(entry.id);
+                        if (event.key === "Escape") setRenamingId(null);
+                      }}
+                      onBlur={() => void onRename(entry.id)}
+                      autoFocus
+                    />
+                  ) : (
+                    <>
+                      <span data-testid="tables-item-name">{entry.name}</span>
+                      <button
+                        className="tables-link"
+                        data-testid="tables-rename"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setRenamingId(entry.id);
+                          setRenameName(entry.name);
+                        }}
+                      >
+                        rename
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))
+            )}
+          </ul>
+        </section>
+      </aside>
     </main>
   );
 }

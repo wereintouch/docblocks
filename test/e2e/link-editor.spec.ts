@@ -8,7 +8,7 @@
 // mode: the open + the copy only — the read-only's stand).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, interceptClipboardWrites, readClipboardPayload, twoPanes } from "./helpers";
+import { SETTLE, copyShortcut, interceptClipboardWrites, readClipboardPayload, twoPanes } from "./helpers";
 
 const HREF = "https://example.org/page";
 // The "world"'s run (the link's range over the text).
@@ -165,7 +165,7 @@ test("the mod+k opens the popover over the selection; the Escape closes without 
     await expect(toolbar(a)).toBeVisible(SETTLE);
     await expect.poll(() => a.evaluate(() => window.getSelection()?.toString() ?? "")).toBe(TEXT);
     await interceptClipboardWrites(a);
-    await a.keyboard.press("Control+c");
+    await a.keyboard.press(copyShortcut());
     await expect.poll(async () => (await readClipboardPayload(a)).plain ?? "", SETTLE).toContain(TEXT);
 
     // The mod+k's re-open over the closed's popover (the editor root's

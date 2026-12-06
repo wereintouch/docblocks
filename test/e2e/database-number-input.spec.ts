@@ -4,7 +4,7 @@
 // before.
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, editorContext, openPane } from "./helpers";
+import { SETTLE, editorContext, openPane, selectAllKey } from "./helpers";
 
 /** The demo table (the playground's seed — found by the name, not the
  *  position: the enum's system table stands first). */
@@ -107,7 +107,7 @@ test("the integer cell: the exponent never enters, the value and its commit stan
     // The select-all + the typed replacement with the rejected exponent:
     // the digits stand, the "e" never enters (the input's value — and the
     // caret — stay), and the commit keeps the typed integer.
-    await input.press("Control+a");
+    await input.press(selectAllKey());
     await a.keyboard.type("33e");
     await expect(input).toHaveValue("33");
     await a.keyboard.press("Enter");
@@ -118,7 +118,7 @@ test("the integer cell: the exponent never enters, the value and its commit stan
     await cell.dblclick();
     const again = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(again).toHaveValue("33", SETTLE);
-    await again.press("Control+a");
+    await again.press(selectAllKey());
     await a.keyboard.type("+7");
     await expect(again).toHaveValue("7");
     await a.keyboard.press("Escape");
@@ -139,7 +139,7 @@ test("a mid-value minus never enters: the value and the caret stand, the head mi
     await cell.dblclick();
     const input = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(input).toBeVisible(SETTLE);
-    await input.press("Control+a");
+    await input.press(selectAllKey());
     await a.keyboard.type("123");
     await expect(input).toHaveValue("123");
 
@@ -150,7 +150,7 @@ test("a mid-value minus never enters: the value and the caret stand, the head mi
     await expect(input).toHaveValue("123");
 
     // The head minus stands (the select-all's replace + the typed digits).
-    await a.keyboard.press("Control+a");
+    await a.keyboard.press(selectAllKey());
     await a.keyboard.type("-5");
     await expect(input).toHaveValue("-5");
     await a.keyboard.press("Enter");
@@ -183,7 +183,7 @@ test("the decimal cell: the fraction past the cap cuts, and a valid decimal comm
     await cell.dblclick();
     const next = cell.locator("[data-slot='docblocks/database-cell-input']");
     await expect(next).toHaveValue("1.23", SETTLE);
-    await next.press("Control+a");
+    await next.press(selectAllKey());
     await a.keyboard.type("33.5");
     await expect(next).toHaveValue("33.5");
     await a.keyboard.press("Enter");

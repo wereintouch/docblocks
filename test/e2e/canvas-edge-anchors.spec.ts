@@ -6,7 +6,8 @@
 // the edge commits the side + the position.
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, canvasCenter, canvasView, toCanvas, twoPanes } from "./helpers";
+import { zoomOut } from "./canvas-container-scene";
+import { SETTLE, canvasCenter, canvasView, screenAtZoom, toCanvas, twoPanes } from "./helpers";
 
 /** The seeded scene: the two boxes (the canvas-connectors spec's
  * geometry: left (−300, −100, 200x100), right (300, 100, 200x100)). */
@@ -162,22 +163,20 @@ test.describe("the edge anchors", () => {
     try {
       await toCanvas(a, "a");
       await seedShapes(a, "a");
+      // Keep the free endpoint outside the page card but inside the visible canvas.
+      const zoom = await zoomOut(a, "a", 50);
       const dock = canvasView(a, "a").getByRole("toolbar", { name: "Canvas tools" });
       await dock.getByLabel("Connector").click();
       const center = await canvasCenter(a, "a");
       // The press on the left box's north edge at the t = 0.75 point
       // (x = −250, 2px inside the box — the exact-edge press can miss
       // the item's fill at the sub-pixel boundary), the drag to the
-      // empty canvas (off the page miniature's card — a release on the
-      // card stands the root's ref, the commit guard drops it): the
-      // press inside the edge's snap band stands the free point at the
-      // snapped edge point + the frozen side (the continuous-edge stand
-      // — no block ref), the end stands the free point.
-      const from = { x: center.x - 250, y: center.y - 148 };
-      // The release inside the container (the view's box ~808x596 — the
-      // canvas x ∈ [−404, 404], y ∈ [−298, 298] against the center): an
-      // off-screen release stands no pointerup over the container.
-      const to = { x: center.x - 390, y: center.y + 250 };
+      // empty canvas off the page miniature's card: the press inside the
+      // edge's snap band stands the free point at the snapped edge point
+      // + the frozen side (the continuous-edge stand — no block ref), the
+      // end stands the free point.
+      const from = screenAtZoom(center, -250, -148, zoom);
+      const to = screenAtZoom(center, -390, 250, zoom);
       await a.mouse.move(from.x, from.y);
       await a.mouse.down();
       await a.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 8 });

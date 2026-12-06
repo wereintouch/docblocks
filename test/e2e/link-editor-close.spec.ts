@@ -5,7 +5,7 @@
 // land over the input, not the doc; the edit's commit over the prefill).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, twoPanes } from "./helpers";
+import { SETTLE, selectAllKey, twoPanes } from "./helpers";
 
 const HREF = "https://example.org/page";
 // The "world"'s run (the link's range over the text).
@@ -108,7 +108,7 @@ test("the popover's input's focus stand over a lost focus (the typing's land ove
 
     // The address's replace over the prefill (the select-all's stand) + the
     // commit (the href's change over the word's range, the text's stand).
-    await a.keyboard.press("Control+a");
+    await a.keyboard.press(selectAllKey());
     await a.keyboard.type("https://edited.example");
     await a.keyboard.press("Enter");
     await expect(popover(a)).toBeHidden(SETTLE);

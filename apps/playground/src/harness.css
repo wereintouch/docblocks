@@ -18,33 +18,6 @@ body {
   z-index: 60;
 }
 
-/* The harness's own chrome (the dev harness is not a consumer: its page
-   layout is plain CSS, not the shipped utility layer). */
-.chaosbar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-family: system-ui, sans-serif;
-}
-
-.doc-main {
-  font-family: system-ui, sans-serif;
-  padding: 16px;
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-}
-
-.doc-aside {
-  width: 420px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border-left: 1px solid var(--border);
-  padding-left: 16px;
-}
-
 .bridge-error {
   padding: 4px 8px;
   font-size: 11px;
@@ -81,30 +54,11 @@ body {
   font-size: 11px;
 }
 
-/* The standalone's tables section (`?tables=1`): the harness chrome over
-   the standard tokens (the page stands outside the editor's root — the
-   `--docblocks-*` scope is the standalone table's own stand). */
-.tables-section {
-  font-family: system-ui, sans-serif;
-  padding: 16px;
-  max-width: 1080px;
-}
-
-.tables-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
-
+/* The table catalog uses the playground's theme independently of the grid. */
 .tables-desc {
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--muted-foreground);
-}
-
-.tables-desc code {
-  font-family: monospace;
-  font-size: 12px;
 }
 
 .tables-btn {
@@ -136,11 +90,7 @@ body {
 .tables-list {
   list-style: none;
   margin: 0;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  min-width: 220px;
-  align-self: start;
+  padding: 0;
 }
 
 .tables-item {
@@ -152,11 +102,20 @@ body {
   cursor: pointer;
 }
 
-.tables-item--selected {
+.tables-item--selected,
+.tables-item:hover {
   background: var(--muted);
 }
 
+.tables-item > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .tables-item input {
+  min-width: 0;
+  width: 100%;
   padding: 2px 4px;
   border: 1px solid var(--border);
   border-radius: 4px;

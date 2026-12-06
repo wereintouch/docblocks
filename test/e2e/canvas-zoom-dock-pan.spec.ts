@@ -163,13 +163,14 @@ test.describe("the canvas pan", () => {
 
       // Drag from the page miniature's empty lower area (outside the
       // dock's band, not an editing surface): a +120/+50 screen delta.
+      const start = await worldTransform(a, "a");
       await a.mouse.move(center.x - 200, center.y + 100);
       await a.mouse.down();
       await a.mouse.move(center.x - 80, center.y + 150, { steps: 5 });
       await a.mouse.up();
       const moved = await worldTransform(a, "a");
-      expect(moved.tx).toBeCloseTo(120);
-      expect(moved.ty).toBeCloseTo(50);
+      expect(moved.tx - start.tx).toBeCloseTo(120);
+      expect(moved.ty - start.ty).toBeCloseTo(50);
       expect(moved.scale).toBe(1);
 
       // The pan is view state: the doc stands untouched.

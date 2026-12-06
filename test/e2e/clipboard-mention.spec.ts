@@ -5,6 +5,7 @@ import { type Page, expect, test } from "@playwright/test";
 
 import {
   SETTLE,
+  copyShortcut,
   interceptClipboardWrites,
   pasteFromClipboard,
   readClipboardPayload,
@@ -65,7 +66,7 @@ test("the chip survives the copy → paste round-trip (the target's id over the 
     // and the native copy.
     await a.locator(`[data-block-id="${blockA}"][data-slot="docblocks/block-content"]`).first().click();
     await a.keyboard.press("Control+a");
-    await a.keyboard.press("Control+c");
+    await a.keyboard.press(copyShortcut());
     const payload = await readClipboardPayload(a);
     expect(payload.html).toContain('data-mention="doc"');
     expect(payload.html).toContain('data-mention-id="d-42"');

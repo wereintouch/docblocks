@@ -6,11 +6,13 @@ import { expect, test } from "@playwright/test";
 import { RELAY } from "./helpers";
 
 const ROOT = '[data-testid="doc-a"]';
+// Leave at least 1100 px for the editor after the navigation and debug panel.
+const WIDE_VIEWPORT = { width: 1800, height: 900 };
 
 test("the page's content column stands the centered max width (the narrow stand full width; the wide stand's block zone 900 px + the symmetric margins; the token's override stands on the blocks; the `none`'s override stands the full width; the gutter follows the content)", async ({
   browser,
 }) => {
-  const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  const context = await browser.newContext({ viewport: WIDE_VIEWPORT });
   const a = await context.newPage();
   try {
     const room = `pagewidth-${Math.random().toString(36).slice(2, 8)}`;
@@ -107,7 +109,7 @@ test("the page's content column stands the centered max width (the narrow stand 
 test("the playground's doc area's page box hugs the page column (the fixed 1080 px stand over the wide window; the catalog mode keeps the golden pin)", async ({
   browser,
 }) => {
-  const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  const context = await browser.newContext({ viewport: WIDE_VIEWPORT });
   const a = await context.newPage();
   try {
     // The DEFAULT mode (the everyday view): the doc area's page box stands

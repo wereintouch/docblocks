@@ -42,6 +42,12 @@ async function zoomOut50(page: Page, client: "a" | "b"): Promise<number> {
   return parseInt(label, 10) / 100;
 }
 
+// Integer client coordinates survive native double-click dispatch even when the canvas center is fractional.
+function ghostClickPoint(center: { x: number; y: number }, zoom: number) {
+  const point = screenAtZoom(center, 450, 300, zoom);
+  return { x: Math.round(point.x), y: Math.round(point.y) };
+}
+
 /** The pane's doc's JSON (the no-write invariant's read). */
 async function docJson(page: Page, client: "a" | "b") {
   return page.evaluate(
@@ -99,7 +105,7 @@ test.describe("the canvas empty-area double-click (the ghost text block's entry)
       const center = await canvasCenter(a, "a");
       const jsonBefore = await docJson(a, "a");
       const outBefore = await outCount(a, "a");
-      const point = screenAtZoom(center, 450, 300, zoom);
+      const point = ghostClickPoint(center, zoom);
 
       await a.mouse.dblclick(point.x, point.y);
 
@@ -110,8 +116,10 @@ test.describe("the canvas empty-area double-click (the ghost text block's entry)
       expect(ghost.focused).toBe(true);
       expect(ghost.box?.w).toBeCloseTo(200 * zoom, 1);
       expect(ghost.box?.h).toBeCloseTo(40 * zoom, 1);
-      expect(ghost.box?.x).toBeCloseTo(point.x, 1);
-      expect(ghost.box?.y).toBeCloseTo(point.y, 1);
+      // The world snaps to the nearest device pixel; the logical click stays unsnapped.
+      const halfPixel = await a.evaluate(() => 0.5 / window.devicePixelRatio);
+      expect(Math.abs(ghost.box!.x - point.x)).toBeLessThanOrEqual(halfPixel);
+      expect(Math.abs(ghost.box!.y - point.y)).toBeLessThanOrEqual(halfPixel);
 
       // Nothing is written (the ghost is view state): the doc's JSON stands
       // (no new block), no selection stands, no wire update stands — and
@@ -137,7 +145,8 @@ test.describe("the canvas empty-area double-click (the ghost text block's entry)
       await toCanvas(b, "b");
       const zoom = await zoomOut50(a, "a");
       const center = await canvasCenter(a, "a");
-      const point = screenAtZoom(center, 450, 300, zoom);
+      const point = ghostClickPoint(center, zoom);
+      const geometry = { x: (point.x - center.x) / zoom + 100, y: (point.y - center.y) / zoom + 20, w: 200, h: 40 };
 
       await a.mouse.dblclick(point.x, point.y);
       expect(await ghostStand(a).then((g) => g.count)).toBe(1);
@@ -157,7 +166,7 @@ test.describe("the canvas empty-area double-click (the ghost text block's entry)
       const textA = Object.values(blocksA!.blocks).find((block) => block.type === "canvas-text");
       expect(textA).toBeDefined();
       expect(textA?.content?.map((run) => run.text).join("")).toBe("Hi there");
-      expect(textA?.geometry).toEqual({ x: 450 + 100, y: 300 + 20, w: 200, h: 40 });
+      expect(textA?.geometry).toEqual(geometry);
 
       // Pane B stands the block over the wire (the geometry + the content).
       await expect
@@ -168,7 +177,7 @@ test.describe("the canvas empty-area double-click (the ghost text block's entry)
             ? null
             : { text: textB.content?.map((run) => run.text).join(""), geometry: textB.geometry };
         }, SETTLE)
-        .toEqual({ text: "Hi there", geometry: { x: 550, y: 320, w: 200, h: 40 } });
+        .toEqual({ text: "Hi there", geometry });
 
       // The caret seats into the real block (the inner's focus, the block's
       // own id).

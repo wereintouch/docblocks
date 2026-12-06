@@ -48,6 +48,7 @@ const relayPlugin: Plugin = {
 
 export default defineConfig({
   plugins: [react(), relayPlugin],
+  define: { "import.meta.env.VITE_DOCBLOCKS_RELAY_PORT": JSON.stringify(RELAY_PORT) },
   // Fixed at this port: the Playwright webServer probe and the ws relay
   // (5199) are addressed by the e2e specs at exactly these ports.
   server: { port: Number(process.env.DOCBLOCKS_PORT ?? 5173), strictPort: true },

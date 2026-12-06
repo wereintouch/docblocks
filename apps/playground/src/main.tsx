@@ -9,6 +9,7 @@ import { StrictMode } from "react";
 
 import { App } from "./App";
 import "./harness.css";
+import "./playground-layout.css";
 
 // The harness default theme: the dark token set (the `.dark` class on
 // `<html>`); the pane's theme toggle (SyncPane's system panel) is the

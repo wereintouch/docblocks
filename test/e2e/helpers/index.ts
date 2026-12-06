@@ -18,6 +18,7 @@ import {
   seedClipboardPayload,
 } from "./clipboard";
 import { editorContext, insertBlockType, openPane, pane, switchPaneView, twoPanes } from "./harness";
+import { copyShortcut, selectAllKey, wordModifier } from "./keys";
 import type { PaneDoc } from "./pane-doc";
 import { rowsSettled, slotEntered } from "./settle";
 import { caretIn } from "./text";
@@ -31,6 +32,7 @@ export {
   browserNameOf,
   canvasCenter,
   canvasView,
+  copyShortcut,
   editorContext,
   expectStays,
   grantClipboardPermissions,
@@ -47,9 +49,11 @@ export {
   screenAtZoom,
   seedClipboardPayload,
   seedShape,
+  selectAllKey,
   slotEntered,
   switchPaneView,
   toCanvas,
   twoPanes,
+  wordModifier,
 };
 export type { HitBlock, PaneDoc };

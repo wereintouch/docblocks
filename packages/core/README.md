@@ -185,3 +185,10 @@ This package is deliberately headless. It does not ship a UI (that is
 `docblocks-react-ui`), a server (any Yjs-compatible server is the receiving
 side), or blob resolution (the consumer provides a `BlobStore`). It holds no
 persistence — snapshot and update storage is a consumer-side concern.
+
+## Further reading
+
+The repository's `docs/` directory carries the deep reference: the full
+public API (`docs/api.md`), the data format and versioning rules
+(`docs/data-format.md`), the selection model (`docs/selection.md`), and the
+architecture in depth (`docs/architecture.md`).
