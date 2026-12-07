@@ -31,9 +31,9 @@ interface TableStand {
 }
 
 /** A 3x3 table (an optional merge before the mount), rendered standalone. */
-function renderTable(options: { mode?: "edit" | "view"; merge?: boolean } = {}): TableStand {
+function renderTable(options: { mode?: "edit" | "view"; merge?: boolean; id?: string } = {}): TableStand {
   const doc = createDoc({ id: "doc-range", createdAt: CREATED_AT });
-  const tableId = doc.insertBlock("table", { cols: 3 });
+  const tableId = doc.insertBlock("table", { cols: 3 }, options.id === undefined ? undefined : { id: options.id });
   for (let r = 0; r < 3; r += 1) {
     const rowId = doc.insertBlock("table-row", undefined, { parent: tableId });
     for (let c = 0; c < 3; c += 1) doc.insertBlock("table-cell", undefined, { parent: rowId });
@@ -220,8 +220,8 @@ describe("the merged regions over the range", () => {
     expect(drawn[0]![1]!.getAttribute("data-range")).toBeNull();
   });
 
-  it("clears the range over a press outside the table's cells", async () => {
-    renderTable({ merge: true });
+  it("clears the range outside a table with a quoted ID", async () => {
+    renderTable({ merge: true, id: 'Sales "Q4"' });
     standCellBoxes();
     const drawn = drawnRows();
     const grip = gripOf(drawn[0]![0]!);

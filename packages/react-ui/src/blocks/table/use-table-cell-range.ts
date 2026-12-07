@@ -227,10 +227,10 @@ function useTableCellRangeWiring({ doc, tableId, tableEl }: UseCellRangeArgs) {
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      const cell = target.closest("td[data-block-id]");
-      if (cell !== null && cell.closest(`[data-block-id="${tableId}"]`) !== null) return;
       if (target.closest('[data-slot="docblocks/editor"]') === null) return;
-      if (cell === null && target.closest(`[data-block-id="${tableId}"]`) !== null) return;
+      for (let node: Element | null = target; node !== null; node = node.parentElement) {
+        if (node.getAttribute("data-block-id") === tableId) return;
+      }
       clearRange();
     };
     window.addEventListener("keydown", onKeyDown);
