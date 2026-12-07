@@ -60,6 +60,11 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
   }
 
   const fromIndex = fromChildren.toArray().indexOf(id);
+  if (fromIndex === -1) {
+    // An orphan may still name this parent. Without a source slot, a move
+    // could remove an unrelated sibling instead.
+    throw new InvalidOperationError(`Block "${id}" is not in the children of its parent "${fromParent}".`);
+  }
   const toLength = toChildren.toArray().length;
   if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex > toLength) {
     throw new InvalidRangeError(`toIndex must be an integer in [0, ${toLength}] (got ${toIndex}).`);

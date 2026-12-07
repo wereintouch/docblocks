@@ -117,6 +117,35 @@ describe("setZOrder (the canvas z-order command)", () => {
     expect(() => doc.setZOrder(p, "forward")).toThrow(InvalidOperationError);
   });
 
+  it("keeps the derived z-order consistent inside an open doc.transact and after it", () => {
+    const doc = newDoc();
+    const { surface, ids } = surfaceWith(doc, ["rect", "ellipse", "rect"]);
+    const [a, b, c] = ids as [string, string, string];
+    let duringChildren: string[] = [];
+    let duringZ: number[] = [];
+    let duringErrors: ReturnType<typeof validateDoc> = [];
+    doc.transact(() => {
+      // The read before the reorder stands the derivation over the
+      // pre-mutation order; a nested transaction does not re-fire
+      // beforeTransaction, so a cache primed here must not stand stale
+      // over the reorder below.
+      expect(zOf(doc, a)).toBe(1);
+      doc.setZOrder(a, "toFront");
+      duringChildren = doc.getChildren(surface);
+      duringZ = zIndexesOf(doc, surface);
+      duringErrors = validateDoc(doc.toJSON());
+    });
+    // Mid-transaction: the children order and the derived z-order agree,
+    // and the doc validates.
+    expect(duringChildren).toEqual([b, c, a]);
+    expect(duringZ).toEqual([1, 2, 3]);
+    expect(duringErrors).toEqual([]);
+    // After the transaction: the same, and no stale cache survives the commit.
+    expect(doc.getChildren(surface)).toEqual([b, c, a]);
+    expect(zIndexesOf(doc, surface)).toEqual([1, 2, 3]);
+    expect(validateDoc(doc.toJSON())).toEqual([]);
+  });
+
   it("is one wire update (one transact)", () => {
     const doc = newDoc();
     const { surface, ids } = surfaceWith(doc, ["rect", "ellipse", "rect"]);
