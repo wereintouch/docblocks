@@ -12,7 +12,7 @@ import type { OpaqueBlock, TextRun } from "@docblocks-core/schema";
 
 import { markSetToAttrs } from "../text-model";
 import type { AnyMap } from "./models";
-import { isPlainObject, writeAttrValue } from "./write-value";
+import { isPlainObject, writeAttrValue, writeGeometry } from "./write-value";
 
 function writeOpaqueBlock(blocks: AnyMap, id: string, block: OpaqueBlock): void {
   const yblock = new Y.Map<unknown>();
@@ -27,16 +27,8 @@ function writeOpaqueBlock(blocks: AnyMap, id: string, block: OpaqueBlock): void 
     }
   }
 
-  if (isPlainObject(block.geometry)) {
-    const entries = Object.entries(block.geometry).filter(
-      ([, value]) => typeof value === "number" && Number.isFinite(value)
-    );
-    if (entries.length > 0) {
-      const geometry = new Y.Map<unknown>();
-      for (const [key, value] of entries) geometry.set(key, value);
-      yblock.set("geometry", geometry);
-    }
-  }
+  // Canvas geometry: known coordinates numbers-only, additive fields as-is (writeGeometry).
+  if (isPlainObject(block.geometry)) writeGeometry(yblock, block.geometry);
 
   if (Array.isArray(block.content)) {
     const text = new Y.Text();

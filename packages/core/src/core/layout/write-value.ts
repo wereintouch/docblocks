@@ -1,7 +1,8 @@
 /**
  * The layout's value writer: the primitive / nested-map / array storage of
  * one attr value (the block's attrs, the opaque block's fields, the geometry
- * subsets all go through it) and the plain-object guard the writers share.
+ * subsets all go through it), the geometry writer the two block writers
+ * share, and the plain-object guard.
  */
 import * as Y from "yjs";
 
@@ -29,4 +30,31 @@ function writeAttrValue(target: AnyMap, key: string, value: unknown): void {
   }
 }
 
-export { isPlainObject, writeAttrValue };
+/** The four known geometry coordinates (numbers-only contract); other keys are additive cross-minor data stored as-is. */
+const GEOMETRY_COORDINATES = new Set(["x", "y", "w", "h"]);
+
+/**
+ * Write one block's geometry as a nested Y.Map under `geometry`: the known
+ * coordinates keep the numbers-only contract (a corrupt non-finite value is
+ * dropped); additive keys stand the generic as-is write (writeAttrValue), so
+ * a save never loses a future minor's field. An empty result is never set.
+ */
+function writeGeometry(target: Y.Map<unknown>, geometry: Record<string, unknown>): void {
+  const entries = new Y.Map<unknown>();
+  let written = false;
+  for (const [key, value] of Object.entries(geometry)) {
+    if (value === undefined) continue;
+    if (GEOMETRY_COORDINATES.has(key)) {
+      if (typeof value === "number" && Number.isFinite(value)) {
+        entries.set(key, value);
+        written = true;
+      }
+    } else {
+      writeAttrValue(entries, key, value);
+      written = true;
+    }
+  }
+  if (written) target.set("geometry", entries);
+}
+
+export { isPlainObject, writeAttrValue, writeGeometry };

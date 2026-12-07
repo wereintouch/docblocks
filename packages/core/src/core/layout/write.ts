@@ -11,7 +11,7 @@ import { getBlocks, rootOrderOf, writeMeta } from "./layout";
 import type { AnyMap, WritableBlock } from "./models";
 import { loadOriginOf } from "./origins";
 import { writeOpaqueBlock } from "./write-opaque";
-import { isPlainObject, writeAttrValue } from "./write-value";
+import { isPlainObject, writeAttrValue, writeGeometry } from "./write-value";
 
 /** The layout's own top-level keys (the spec-gated writers + the CRDT
  *  owner field): everything else on a block entry is additive data of a
@@ -55,20 +55,8 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
     }
   }
 
-  // The canvas geometry of any block: a single-authored nested Y.Map of
-  // numbers, present only on blocks that carry it (the JSON object and the
-  // Y.Map are isomorphic). Non-numeric entries are dropped: the layout
-  // contract is numbers only.
-  if (isPlainObject(block.geometry)) {
-    const entries = Object.entries(block.geometry).filter(
-      ([, value]) => typeof value === "number" && Number.isFinite(value)
-    );
-    if (entries.length > 0) {
-      const geometry = new Y.Map<unknown>();
-      for (const [key, value] of entries) geometry.set(key, value);
-      yblock.set("geometry", geometry);
-    }
-  }
+  // Canvas geometry: known coordinates numbers-only, additive fields as-is (writeGeometry).
+  if (isPlainObject(block.geometry)) writeGeometry(yblock, block.geometry);
 
   // The text content is a single Y.Text written via applyDelta: each run is an
   // insert op carrying its marks as the character attributes. applyDelta (not a
