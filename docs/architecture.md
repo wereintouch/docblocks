@@ -437,10 +437,18 @@ stable column ids (the count is derived; the `cols` scalar is gone) — and
 each cell binds its column via the `columnId` attr (the insert path sets it
 automatically from the cell's position in the row's columnOrder; the
 strict validator checks the binding). The `columnWidths` positional array
-in the JSON is stored identity-keyed (`Y.Map` of `columnId → width`,
-derived at read time — an absent key stands the default width, min 50):
-a per-key LWW op, so a concurrent width-set + column-move converge (a
-positional array's element ops would not). A short row
+in the JSON is stored identity-keyed (a `Y.Map` of `columnId → width` under
+`attrs`, eagerly allocated on table creation; derived at read time — an
+absent key stands the default width, min 50): a per-key LWW op, so a
+concurrent width-set + column-move converge (a positional array's element
+ops would not). Saved bytes that predate the map stand a shared top-level
+`tableWidths` aux map (keys are JSON `[tableId, columnId]` tuples) — a
+mapless table stands its aux entry and mirrors it into the canonical map in
+one transaction (the canonical map stays authoritative; the mirror covers
+the columns a lost concurrent map creation orphaned), while a table whose
+eagerly allocated map stands uses the canonical map alone (no stale mirror
+can resurrect a width an old client removed; the aux never reaches the
+JSON). A short row
 (fewer cells than `columnOrder`) is a valid concurrent row × column race
 residue the validator tolerates; the column ops stand over (they skip the
 missing cell). The row/column commands above are element-level Yjs
@@ -1326,10 +1334,12 @@ exceptions:
   (above);
 - each non-root block carries the Yjs-layout-only `parent` field (above);
 - the table's `columnWidths` (positional `number[]` in the JSON) is stored
-  identity-keyed (`columnId → width`, derived at read time — an absent key
-  stands the default width) — a per-key LWW op, the same shape as the
-  canvas `zIndex` (the stored form is the identity map, the read form is
-  positional);
+  identity-keyed (`columnId → width`, the eagerly allocated `attrs` map,
+  derived at read time — an absent key stands the default width) — a
+  per-key LWW op, the same shape as the canvas `zIndex` (the stored form is
+  the identity map, the read form is positional); pre-map legacy bytes (the
+  mapless tables) stand the top-level `tableWidths` aux map (Yjs-layout-only,
+  never in the JSON); an eagerly mapped table stands the canonical map alone;
 - the canvas `zIndex` is the derived dense 1..N mirror — the read path
   derives it from the (converged) `children` order (`derivedZIndex`), and
   `fromJSON`/`loadDoc` run `normalizeZOrder` (the schema layer) to re-

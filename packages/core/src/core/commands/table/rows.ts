@@ -16,6 +16,7 @@ import { removeBlock } from "../blocks";
 import { getBlockMap, getBlocks } from "../structure";
 import {
   assertCellColor,
+  assertGeneratedId,
   assertInsertIndex,
   cellsOf,
   clearBlockChildren,
@@ -57,7 +58,14 @@ function insertTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, 
   // covered coordinates; the region's edges stay insertable.
   assertRowInsertAllowed(ydoc, tableId, index);
   const rowId = generateId();
-  const cellIds = Array.from({ length: cols }, () => generateId());
+  // The fresh ids are checked BEFORE the first write (a reserved id from a
+  // custom generator rejects the whole insert, the document untouched).
+  assertGeneratedId(rowId, "row");
+  const cellIds = Array.from({ length: cols }, () => {
+    const cellId = generateId();
+    assertGeneratedId(cellId, "cell");
+    return cellId;
+  });
   localTransact(ydoc, () => {
     const blocks = getBlocks(ydoc);
     const existingRows = rows.toArray();
@@ -151,6 +159,7 @@ function duplicateTableRow(ydoc: Y.Doc, generateId: () => string, tableId: strin
   if (fromIndex === -1) throw new DetachedBlockError(`Row "${rowId}" is not a child of table "${tableId}".`);
   assertRowDuplicateAllowed(ydoc, tableId, fromIndex);
   const snap = snapshotSubtree(ydoc, generateId, rowId);
+  for (const id of snap.newIds) assertGeneratedId(id, "cell");
   let newRowId = "";
   localTransact(ydoc, () => {
     newRowId = writeSubtreeCopy(ydoc, snap);

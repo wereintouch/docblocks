@@ -53,6 +53,9 @@ function clearBlockChildren(ydoc: Y.Doc, blockId: string): void {
  * indent; the content array starts empty.
  */
 function convertToParagraph(ydoc: Y.Doc, tableId: string): void {
+  // The type change drops the table-only attrs (cols/columnWidths) and the
+  // column set; the width aux entries of the table's columns die with it
+  // (changeBlockType sweeps them alongside the columnOrder removal).
   changeBlockType(ydoc, undefined, tableId, "paragraph", undefined);
 }
 

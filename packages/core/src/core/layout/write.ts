@@ -42,13 +42,24 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
 
   // The attrs map is kept by reference: an unattached Y.Map cannot be read
   // back through yblock.get (the read lands before the attach), so the
-  // type-specific branches below extend the local map instead.
+  // type-specific branches below extend the local map instead. The table
+  // stands its canonical (possibly empty) `columnWidths` Y.Map eagerly
+  // (the TABLE branch below): creation, import and type change all allocate
+  // it, so a concurrent first width lands as a per-key op of one shared map
+  // struct (an on-demand map creation would orphan the loser's entries).
+  // The empty map never materializes attrs in the JSON (the read stands its
+  // absence — the widthless stand).
+  const tableWidths = spec.columnOrder !== undefined;
   let attrs: Y.Map<unknown> | undefined;
-  if (spec.attrs !== undefined && isPlainObject(block.attrs)) {
+  if (spec.attrs !== undefined && (tableWidths || isPlainObject(block.attrs))) {
     // Count present attrs here (not via Y.Map size): a not-yet-integrated map
-    // reports size 0 until it is attached to the doc.
-    const attrEntries = Object.entries(block.attrs).filter(([, value]) => value !== undefined);
-    if (attrEntries.length > 0) {
+    // reports size 0 until it is attached to the doc. The table's
+    // columnWidths are skipped here: the canonical nested map stands in the
+    // TABLE branch below, not as a generic attr value.
+    const attrEntries = Object.entries(block.attrs ?? {}).filter(
+      ([key, value]) => value !== undefined && !(tableWidths && key === "columnWidths")
+    );
+    if (attrEntries.length > 0 || tableWidths) {
       attrs = new Y.Map<unknown>();
       for (const [key, value] of attrEntries) writeAttrValue(attrs, key, value);
       yblock.set("attrs", attrs);
@@ -107,34 +118,26 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
     for (const columnId of block.columnOrder ?? []) columnOrder.push([columnId]);
     yblock.set("columnOrder", columnOrder);
 
-    // The columnWidths are stored identity-keyed (a Y.Map of columnId →
-    // width): an element-level LWW op per column, so concurrent column
-    // moves / removes / inserts converge per key (a positional array's
-    // element ops would not — a concurrent set + move over one slot would
-    // leave a third entry). The positional number[] in the JSON is derived
-    // from this map and the columnOrder at read time (an absent key stands
-    // the default width) — the JSON↔Yjs image is a documented derivation,
-    // the same shape as the canvas zIndex (the stored form is the identity
-    // map, the read form is positional).
+    // The canonical `attrs.columnWidths` Y.Map (columnId → width), allocated
+    // eagerly (see the attrs stand above): the given positional JSON array
+    // zips with columnOrder; the absent input stands the empty map (the
+    // widthless stand). The positional number[] in the JSON is derived from
+    // the map and the columnOrder at read time (an absent entry stands the
+    // default width) — the JSON↔Yjs image is a documented derivation, the
+    // same shape as the canvas zIndex (the stored form is per column, the
+    // read form is positional). The import path never stands the legacy aux
+    // mirror: the map is always allocated here, so no concurrent creation
+    // can orphan these entries.
     const given = isPlainObject(block.attrs) ? (block.attrs as Record<string, unknown>).columnWidths : undefined;
-    if (Array.isArray(given)) {
-      // Count the plain entries, not the map's size: an unattached Y.Map
-      // reports size 0 until it is integrated into the doc.
-      const entries: Array<[string, number]> = [];
-      (block.columnOrder ?? []).forEach((columnId, i) => {
-        const value = given[i];
-        if (typeof value === "number" && Number.isFinite(value)) entries.push([columnId, value]);
-      });
-      if (entries.length > 0) {
-        const widths = new Y.Map<unknown>();
-        for (const [columnId, value] of entries) widths.set(columnId, value);
-        if (attrs instanceof Y.Map) attrs.set("columnWidths", widths);
-        else {
-          const fresh = new Y.Map<unknown>();
-          fresh.set("columnWidths", widths);
-          yblock.set("attrs", fresh);
-        }
+    if (attrs !== undefined) {
+      const widths = new Y.Map<unknown>();
+      if (Array.isArray(given)) {
+        (block.columnOrder ?? []).forEach((columnId, i) => {
+          const value = given[i];
+          if (typeof value === "number" && Number.isFinite(value)) widths.set(columnId, value);
+        });
       }
+      attrs.set("columnWidths", widths);
     }
   }
 

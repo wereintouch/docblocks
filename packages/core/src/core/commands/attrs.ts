@@ -30,7 +30,8 @@ import {
   indentJumpViolation,
   isPageSequence,
 } from "./structure";
-import { assertValidCellColumnBinding, columnOrderOf, writeColumnWidthsPatch } from "./table/common";
+import { assertValidCellColumnBinding, columnOrderOf, writeWidthsPatch } from "./table/common";
+import { clearWidthStore, widthStoreHas } from "./table/widths";
 
 /** A plain array of numbers (the table's positional columnWidths). */
 const isNumberArray = (value: unknown): value is number[] =>
@@ -154,11 +155,10 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
     const attrsMap = existing instanceof Y.Map ? existing : new Y.Map<unknown>();
     if (!(existing instanceof Y.Map)) block.set("attrs", attrsMap);
     for (const [key, value] of entries) {
-      // The table's positional columnWidths stand identity-keyed (columnId →
-      // width): the generic attr writer would leave a positional Y.Array that
-      // the read-time derivation (identity map + columnOrder) cannot see.
+      // The table's positional columnWidths stand identity-keyed in the
+      // canonical nested map (the dual storage of ./table/widths).
       if (key === "columnWidths" && tableColumnIds !== null && isNumberArray(value)) {
-        writeColumnWidthsPatch(block, tableColumnIds, value);
+        writeWidthsPatch(ydoc, id, block as Y.Map<unknown>, tableColumnIds, value);
         continue;
       }
       writeAttrValue(attrsMap, key, value);
@@ -169,16 +169,17 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
 /**
  * Removes one block attr (one transaction — one undo step, one wire
  * update): the key is deleted from the block's attrs map; the other
- * attrs stand. An absent key is the no-op stand (no write, no undo
- * step, no wire update — the `removeAttribute`'s parity). An unknown
- * block throws the typed `UnknownBlockError`, a block type without
- * attrs the typed `InvalidAttrsError` (the `updateBlock`'s stand); the
- * post-removal attrs must keep the registry's invariants (a required
- * attr's removal would leave an invalid block — the `updateBlock`'s
- * writer's stand); the `indent` removal over a page sequence is
- * rejected like the `updateBlock`'s outdent when the following block
- * would be stranded. The empty attrs' read stand is the omitted `attrs`
- * field (the read path's rule — the empty map needs no cleanup).
+ * attrs stand. The table's `columnWidths` clear stands the width entries of
+ * the canonical map (the container stays) and the aux entries, only when a
+ * real entry exists (an empty eagerly allocated width map or an absent key
+ * is the no-op stand — the `removeAttribute`'s parity). An unknown block
+ * throws the typed `UnknownBlockError`, a type without attrs the typed
+ * `InvalidAttrsError`; the post-removal attrs keep the registry's
+ * invariants (a required attr's removal is a rejection — the
+ * `updateBlock`'s writer's stand), and the `indent` removal over a page
+ * sequence is rejected like the `updateBlock`'s outdent when the
+ * following block would be stranded. The empty attrs' read stand is the
+ * omitted `attrs` field (the empty map needs no cleanup).
  */
 function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
   const type = blockTypeOf(ydoc, id);
@@ -189,7 +190,11 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
   const block = getBlockMap(ydoc, id);
   if (block === null) throw new UnknownBlockError(`Unknown block "${id}".`);
   const attrsMap = block.get("attrs");
-  if (!(attrsMap instanceof Y.Map) || !attrsMap.has(key)) return; // no-op
+  // The columnWidths removal stands only on a REAL entry (the widthless removal is a zero-update, zero-undo no-op).
+  const widthsRemoval = type === "table" && key === "columnWidths";
+  const widthsStand = widthsRemoval && widthStoreHas(ydoc, id, block as Y.Map<unknown>);
+  const hasEntry = widthsRemoval ? widthsStand : attrsMap instanceof Y.Map && attrsMap.has(key);
+  if (!hasEntry) return; // no-op
 
   // The post-removal attrs keep the writer's invariants: the registry's
   // rules (the required attr's removal is a rejection) + the canvas's
@@ -241,6 +246,10 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
   }
 
   localTransact(ydoc, () => {
+    if (widthsRemoval) {
+      clearWidthStore(ydoc, id, block as Y.Map<unknown>);
+      return;
+    }
     (attrsMap as Y.Map<unknown>).delete(key);
   });
 }

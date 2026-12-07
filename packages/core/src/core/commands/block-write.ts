@@ -75,9 +75,17 @@ function writeNewBlock(blocks: Y.Map<unknown>, id: string, type: BlockType, attr
   }
   if (spec.columnOrder) {
     // The fresh table holds no width entries yet (an absent entry stands
-    // the default width at read time); the insert transaction seeds the
-    // caller's widths identity-keyed, keyed by the generated column ids.
+    // the default width at read time); the canonical (empty) `columnWidths`
+    // Y.Map is allocated eagerly (an empty map stands the attribute's
+    // absence — the widthless stand), so a concurrent first width lands as
+    // a per-key op of one shared map struct. The insert transaction seeds
+    // the caller's widths identity-keyed, keyed by the generated column ids.
     yblock.set("columnOrder", new Y.Array<string>());
+    if (attrsMap === undefined) {
+      attrsMap = new Y.Map<unknown>();
+      yblock.set("attrs", attrsMap);
+    }
+    attrsMap.set("columnWidths", new Y.Map<unknown>());
   }
   blocks.set(id, yblock);
 }

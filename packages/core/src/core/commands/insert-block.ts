@@ -39,6 +39,7 @@ import {
   indentOfBlock,
   readCols,
 } from "./structure";
+import { assertGeneratedId, writeWidthEntry } from "./table/common";
 import { standsInMergedRegion } from "./table/merges";
 import { CANVAS_ZORDER_TYPES, refreshSurfaceZIndex } from "./z-order";
 
@@ -204,6 +205,17 @@ function insertBlock(
       `The block id "${id}" is reserved (it collides with Object.prototype) and cannot be used.`
     );
   }
+  // The table's initial column ids: generated and checked BEFORE the first
+  // write (a reserved id from a custom generator rejects the whole insert —
+  // a mid-transaction throw would leave a partially written table behind).
+  const initialColumnIds: string[] = [];
+  if (type === "table") {
+    for (let i = 0; i < initialCols; i += 1) {
+      const columnId = generateId();
+      assertGeneratedId(columnId, "column");
+      initialColumnIds.push(columnId);
+    }
+  }
   localTransact(ydoc, () => {
     // The explicit id is idempotent: a peer's concurrent insert of the
     // same id (the deterministic tail paragraph) wins — the entry and the
@@ -219,43 +231,27 @@ function insertBlock(
     if (blockMap instanceof Y.Map) blockMap.set("parent", parentId);
     // The table's initial column set (the columnOrder): a fresh table starts
     // with one column (the column commands add/remove the rest). Idempotent
-    // over the explicit-id race (only a fresh empty order is seeded).
+    // over the explicit-id race (only a fresh empty order is seeded) with
+    // the pre-generated, pre-checked ids.
     if (type === "table" && blockMap instanceof Y.Map) {
       const columnOrder = blockMap.get("columnOrder");
       if (columnOrder instanceof Y.Array && columnOrder.length === 0) {
-        for (let i = 0; i < initialCols; i += 1) {
-          const columnId = generateId();
-          // A reserved column id (a custom generateId) would be lost on the
-          // JSON export: reject it at the boundary.
-          if (isReservedId(columnId)) {
-            throw new InvalidOperationError(
-              `The column id "${columnId}" is reserved (it collides with Object.prototype) and cannot be used.`
-            );
-          }
-          columnOrder.push([columnId]);
-        }
+        for (const columnId of initialColumnIds) columnOrder.push([columnId]);
       }
-      // The caller's initial columnWidths (positional) stand identity-keyed
-      // (columnId → width): an explicit entry only for the given values —
-      // an absent key stands the default width at read time. Idempotent
-      // over the explicit-id race, like the columnOrder seed above.
+      // The caller's initial columnWidths (positional) stand per column in
+      // the canonical nested map (keyed by the seeded column ids; the dual
+      // storage of ./table/widths): an explicit entry only for the given
+      // values — an absent entry stands the default width at read time.
+      // Idempotent over the explicit-id race, like the columnOrder seed above.
       const callerWidths = isPlainObject(attrs) ? (attrs as Record<string, unknown>).columnWidths : undefined;
       if (Array.isArray(callerWidths)) {
         const order = blockMap.get("columnOrder");
         if (order instanceof Y.Array) {
-          let blockAttrs = blockMap.get("attrs");
-          if (!(blockAttrs instanceof Y.Map)) {
-            blockAttrs = new Y.Map<unknown>();
-            blockMap.set("attrs", blockAttrs);
-          }
-          let widths = blockAttrs.get("columnWidths");
-          if (!(widths instanceof Y.Map)) {
-            widths = new Y.Map<unknown>();
-            blockAttrs.set("columnWidths", widths);
-          }
           order.toArray().forEach((columnId, i) => {
             const value = callerWidths[i];
-            if (typeof value === "number" && Number.isFinite(value)) widths.set(columnId, value);
+            if (typeof value === "number" && Number.isFinite(value)) {
+              writeWidthEntry(ydoc, id, blockMap as Y.Map<unknown>, columnId as string, value);
+            }
           });
         }
       }
