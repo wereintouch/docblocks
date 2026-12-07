@@ -37,15 +37,8 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
   if (columnId === undefined || refTableId === "" || column === undefined) return;
   void (async () => {
     try {
-      // The option's columns stand by their names (the bridge assigns
-      // the ids); the cell's keys read the ids. The full page set's
-      // stand (the cursor's continuation to the tail): the single
-      // page's chunk would truncate the catalog over one page (the
-      // diff's delete set over the truncated rows stands the
-      // silent-ignored delete of the truncated option).
-      // The full page set (the cursor's churn over the retry bound lands
-      // the partial set — the lenient read; the catalog's refresh re-reads
-      // it over the next event).
+      // A catalog diff requires all pages. Cursor retries that cannot
+      // produce a complete catalog leave the form open without writing.
       const snapshot = await loadFullPages(bridge, refTableId);
       // The consumer-declared catalog columns (the reference's
       // `displayColumnId` / `colorColumnId`) over the legacy `name` /
