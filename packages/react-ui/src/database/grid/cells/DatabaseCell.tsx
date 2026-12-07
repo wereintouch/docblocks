@@ -1,13 +1,11 @@
 /** The grid's cell (the column annotation's editor): the interaction stand
  *  (the selection / the edit) over the column's value input. */
-import { format } from "date-fns";
-
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { cn } from "../../../shared/ui/cn";
 import { columnAnnotation } from "../../bridge";
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
-import { dateOnly, hasTime, parseCellDateTime } from "../cell-datetime";
+import { parseCellDateTime } from "../cell-datetime";
 import { cellKeyOf } from "../cell-text";
 import {
   CELL_PASTE_RANGE,
@@ -120,7 +118,6 @@ function DatabaseCell({
     textCancelledRef,
     textSettledRef,
     openValueRef,
-    openDateRef,
     openRevisionRef,
     draftDate,
     setDraftDate,
@@ -135,6 +132,7 @@ function DatabaseCell({
     isNumber,
     isDateTime,
     rawValue,
+    dateValue,
     revision,
     column,
     onChange,
@@ -210,15 +208,9 @@ function DatabaseCell({
       openRevisionRef.current = revision;
       setTextDraft(rawValue);
     }
-    // The datetime's drafts stand from the value at the open (the double
-    // press is the session's single entry; the mid-session value changes
-    // stand the draft untouched until the close commits).
-    if (isDateTime) {
-      openDateRef.current = dateValue;
-      openRevisionRef.current = revision;
-      setDraftDate(dateValue !== null ? dateOnly(dateValue) : null);
-      setDraftTime(dateValue !== null && hasTime(dateValue) ? format(dateValue, "HH:mm:ss") : null);
-    }
+    // The datetime's drafts stand from the value at the open over the
+    // session hook's open stand (the grid-opened edits share the entry:
+    // the hook's editing effect pins + initializes every open).
     onEditStart();
   };
   const cell = (
