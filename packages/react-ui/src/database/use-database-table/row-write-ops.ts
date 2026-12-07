@@ -8,7 +8,7 @@
 import { BridgeError, toBridgeError } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
-import { cellValueEqual, newMutationContext, rowOf } from "./utils";
+import { cellValueEqual, createAttemptContext, newMutationContext, rowOf } from "./utils";
 
 interface RowWriteOps {
   insertRow: UseDatabaseTable["insertRow"];
@@ -16,8 +16,8 @@ interface RowWriteOps {
 }
 
 function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
-  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, setPendingRow } = ctx;
-  const { pushUndo, refresh, noteError, casOf, sameIdentity } = ctx;
+  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, capabilitiesRef, setPendingRow } = ctx;
+  const { pushUndo, refresh, noteError, casOf, captureTail } = ctx;
 
   const insertRow = async (
     cells: Record<string, unknown> = {},
@@ -30,6 +30,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     // inverse addresses: the redo re-creates with a FRESH id (a fresh
     // logical operation), so every inverse stands the row the last
     // forward actually created.
+    const tail = captureTail();
     let liveRowId: string;
     let createdCells: Record<string, unknown> = {};
     let createdRevision: string | undefined;
@@ -44,24 +45,32 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
         throw new BridgeError("unavailable", "The insert's receipt carries no created row.");
       }
       liveRowId = created.id;
-      if (!sameIdentity()) return liveRowId;
+      // The superseded session's drop: the receipt of the previous table
+      // or of the dead one (the fatal death, the retry's revival past it)
+      // stands no revision seeding, no undo entry, no refetch over the
+      // fresh / broken grid.
+      if (!tail()) return liveRowId;
       createdCells = { ...created.cells };
       createdRevision = created.revision;
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
     } catch (operationError) {
-      // The relink's drop: the failure belongs to the previous table —
-      // its note + rollback would land over the fresh one's grid.
-      if (sameIdentity()) noteError(operationError);
+      // The superseded session's drop: the failure belongs to the previous
+      // table (or the dead one) — its note would land over the fresh /
+      // broken grid's stand (the fatal error survives until the retry).
+      if (tail()) noteError(operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
+    // The redo's attempt context: the retry of an ambiguous create (the
+    // lost response) replays under the same operation id (the bridge's
+    // dedup stands one row); a settled attempt stands a fresh id (a fresh
+    // logical operation).
+    const attempts = createAttemptContext();
     pushUndo(
       {
         label: `insert row ${liveRowId}`,
         forward: async () => {
-          const receipt = await bridge.batchRows(
-            tableId,
-            { ops: [{ op: "create", row: cells, beforeRowId }] },
-            newMutationContext()
+          const receipt = await attempts.run((context) =>
+            bridge.batchRows(tableId, { ops: [{ op: "create", row: cells, beforeRowId }] }, context)
           );
           const created = receipt.result.rows[0];
           if (created !== undefined) liveRowId = created.id;
@@ -86,6 +95,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     // The effective stand (the committed page row, else the pending row):
     // the filtered-out row stands no entry over rowsRef, and the no-op
     // guard / the undo entry must not strand over its absent entry.
+    const tail = captureTail();
     const current = rowOf(rowsRef, pendingRowRef, rowId);
     const cleaned = cleanCells(cells);
     // The unchanged patch stands no write (no bridge call, no refetch,
@@ -104,22 +114,28 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       const receipt = await bridge.batchRows(
         tableId,
         // The pinned revision (the draft session's open stand) stands
-        // the CAS over it; the absent pin stands the live revision.
+        // the CAS over it — but only over a negotiated `cas` capability:
+        // a baseline bridge stands the LWW default (no expectedRevision
+        // on the wire, pin or no pin); without a pin the live revision
+        // stands (`casOf`).
         {
           ops: [
             {
               op: "update",
               rowId,
               cells: cleaned,
-              ...(expectedRevision !== undefined ? { expectedRevision } : casOf(rowId)),
+              ...(expectedRevision !== undefined && capabilitiesRef.current.includes("cas")
+                ? { expectedRevision }
+                : casOf(rowId)),
             },
           ],
         },
         newMutationContext()
       );
-      // The relink's drop: the commit landed on the previous table — the
-      // revision map, the entry and the refetch belong to it.
-      if (!sameIdentity()) return;
+      // The superseded session's drop: the commit of the previous table or
+      // of the dead one — the revision map, the entry and the refetch
+      // belong to it.
+      if (!tail()) return;
       const { committedSeq } = receipt;
       settle(committedSeq);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
@@ -143,9 +159,10 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       }
       refresh();
     } catch (operationError) {
-      // The relink's drop: the rollback + the note stand the previous
-      // table's failure, not the fresh grid's state.
-      if (sameIdentity()) {
+      // The superseded session's drop: the rollback + the note stand the
+      // previous table's (or the dead one's) failure, not the fresh /
+      // broken grid's state.
+      if (tail()) {
         settle();
         noteError(operationError);
         refresh();

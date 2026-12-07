@@ -10,6 +10,9 @@ interface LoadMoreContext {
   tableId: string;
   nextCursor: string | null;
   loadTokenRef: RefCell<number>;
+  /** The stream session's liveness: the fatal death stands the page's
+   *  drop — a late continuation resurrects no cleared rows. */
+  streamAliveRef: RefCell<boolean>;
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   revisionsRef: RefCell<Map<string, string>>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
@@ -21,10 +24,13 @@ interface LoadMoreContext {
 /** The next page's continuation (the `nextCursor`'s stand over the
  *  cursor's snapshot boundary). */
 function createLoadMore(ctx: LoadMoreContext): () => Promise<void> {
-  const { bridge, tableId, nextCursor, loadTokenRef, pageRef, revisionsRef, setRows, setNextCursor } = ctx;
+  const { bridge, tableId, nextCursor, loadTokenRef, streamAliveRef, pageRef, revisionsRef, setRows, setNextCursor } =
+    ctx;
   const { noteError, refresh } = ctx;
   return async () => {
-    if (nextCursor === null) return;
+    // The dead session stands the drop (the fatal death's cleared cache);
+    // a start after the death resumes no page over it.
+    if (nextCursor === null || !streamAliveRef.current) return;
     // The token at the call's time: a fresh snapshot (the event refetch,
     // the retry, the rebaseline) bumps it, so the stale page stands no
     // state over the fresh one's rows + cursor.

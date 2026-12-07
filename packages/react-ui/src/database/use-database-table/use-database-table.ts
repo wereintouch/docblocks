@@ -64,6 +64,14 @@ function useDatabaseTable(
   // The subscription's generation: a re-subscription (the rebaseline, the
   // identity change) invalidates the previous subscription's deliveries.
   const subGenRef = useRef(0);
+  // The stream session's liveness: the fatal table's death stops the
+  // session — a late write tail's refetch stands no cache resurrection
+  // over the broken grid; the retry's fresh session revives it.
+  const streamAliveRef = useRef(true);
+  // The write session's generation: the death bumps it, so the dead
+  // session's in-flight write tails stand dropped even after the retry's
+  // revival (the liveness flag alone would admit their late receipts).
+  const sessionGenRef = useRef(0);
   // Returning to the same table after a relink starts a new grid session.
   // Late writes belong to the session that sent them, not just its table ID.
   const identityRef = useRef({ bridge, tableId });
@@ -72,6 +80,14 @@ function useDatabaseTable(
   }
   const identity = identityRef.current;
   const sameIdentity = (): boolean => identityRef.current === identity;
+  // The write tail's stand: the identity + the generation at the write's
+  // start. The completion's check drops the superseded session's late
+  // receipts (the relink's drop, the death's drop, the retry's revival):
+  // no revision seeding, no undo entry, no error overwrite over them.
+  const captureTail = () => {
+    const generation = sessionGenRef.current;
+    return () => sameIdentity() && streamAliveRef.current && sessionGenRef.current === generation;
+  };
   const projection = useRowProjection(identity, pageRef, rows, pendingRow);
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
@@ -103,6 +119,8 @@ function useDatabaseTable(
     pendingRowRef,
     loadTokenRef,
     subGenRef,
+    streamAliveRef,
+    sessionGenRef,
     setTable,
     setRows,
     setPendingRow,
@@ -133,8 +151,10 @@ function useDatabaseTable(
     (onApplied?: (snapshot: TableSnapshot) => void) => {
       // A stale closure's refetch (the write tail of a table the block
       // no longer shows) stands no load: its token bump would supersede
-      // the fresh identity's bootstrap and leave the phase loading.
-      if (!sameIdentity()) return;
+      // the fresh identity's bootstrap and leave the phase loading. The
+      // dead session's tail (the late write over the fatal death) stands
+      // no load either: the cleared cache stands cleared until the retry.
+      if (!sameIdentity() || !streamAliveRef.current) return;
       void (async () => {
         const token = ++loadTokenRef.current;
         try {
@@ -188,7 +208,7 @@ function useDatabaseTable(
     refresh,
     noteError,
     casOf,
-    sameIdentity,
+    captureTail,
   };
   const rowWrite = createRowWriteOps(rowCtx);
   const rowBatch = createRowBatchOps(rowCtx);
@@ -206,7 +226,7 @@ function useDatabaseTable(
     capabilitiesRef,
     pushUndo: history.pushUndo,
     noteError,
-    sameIdentity,
+    captureTail,
   };
   const column = createColumnOps(columnCtx);
 
@@ -215,6 +235,7 @@ function useDatabaseTable(
     tableId,
     nextCursor,
     loadTokenRef,
+    streamAliveRef,
     pageRef,
     revisionsRef,
     setRows,

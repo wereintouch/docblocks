@@ -13,7 +13,7 @@ import type { BatchOp } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
 import { cleanCells } from "./row-write-ops";
-import { cellValueEqual, newMutationContext, rowOf } from "./utils";
+import { cellValueEqual, createAttemptContext, newMutationContext, rowOf } from "./utils";
 
 interface RowBatchOps {
   updateRows: UseDatabaseTable["updateRows"];
@@ -22,7 +22,7 @@ interface RowBatchOps {
 
 function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
   const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef } = ctx;
-  const { pushUndo, refresh, noteError, casOf, sameIdentity } = ctx;
+  const { pushUndo, refresh, noteError, casOf, captureTail } = ctx;
 
   const updateRows = async (updates: Array<{ rowId: string; cells: Record<string, unknown> }>): Promise<void> => {
     if (updates.length === 0) return;
@@ -41,6 +41,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
     ) {
       return;
     }
+    const tail = captureTail();
     const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
     try {
@@ -51,9 +52,10 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
         },
         newMutationContext()
       );
-      // The relink's drop: the commit landed on the previous table — the
-      // revision map, the entry and the refetch belong to it.
-      if (!sameIdentity()) return;
+      // The superseded session's drop: the commit of the previous table or
+      // of the dead one — the revision map, the entry and the refetch
+      // belong to it.
+      if (!tail()) return;
       const { committedSeq } = receipt;
       settle(committedSeq);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
@@ -85,9 +87,10 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       );
       refresh();
     } catch (operationError) {
-      // The relink's drop: the rollback + the note stand the previous
-      // table's failure, not the fresh grid's state.
-      if (sameIdentity()) {
+      // The superseded session's drop: the rollback + the note stand the
+      // previous table's (or the dead one's) failure, not the fresh /
+      // broken grid's state.
+      if (tail()) {
         settle();
         noteError(operationError);
         refresh();
@@ -114,6 +117,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       return row === undefined || !Object.entries(cells).every(([key, value]) => cellValueEqual(row.cells[key], value));
     });
     if (!updatesChanged && creates.length === 0) return [];
+    const tail = captureTail();
     const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
     // The created rows' identity (the inverse's delete + the redo's
@@ -126,10 +130,10 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
         ...creates.map((row) => ({ op: "create" as const, row, beforeRowId })),
       ];
       const receipt = await bridge.batchRows(tableId, { ops }, newMutationContext());
-      // The relink's drop: the commit landed on the previous table — the
-      // created rows' ids, the revision map, the entry and the refetch
-      // belong to it.
-      if (!sameIdentity()) return [];
+      // The superseded session's drop: the commit of the previous table or
+      // of the dead one — the created rows' ids, the revision map, the
+      // entry and the refetch belong to it.
+      if (!tail()) return [];
       const { committedSeq } = receipt;
       settle(committedSeq);
       // The receipt's `rows` stand the created rows over the create
@@ -140,19 +144,27 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       const updatedIds = new Set(cleaned.map((entry) => entry.rowId));
       liveRowIds = receipt.result.rows.filter((row) => !updatedIds.has(row.id)).map((row) => row.id);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
+      // The redo's attempt context: the retry of an ambiguous paste (the
+      // committed batch's lost response) replays under the same operation
+      // id — the bridge's dedup stands one effect, never a duplicate
+      // create; a settled attempt stands a fresh id (a fresh logical
+      // operation).
+      const attempts = createAttemptContext();
       pushUndo(
         {
           label: `paste (${cleaned.length} updates + ${creates.length} creates)`,
           forward: async () => {
-            const redoReceipt = await bridge.batchRows(
-              tableId,
-              {
-                ops: [
-                  ...cleaned.map(({ rowId, cells }) => ({ op: "update" as const, rowId, cells })),
-                  ...creates.map((row) => ({ op: "create" as const, row, beforeRowId })),
-                ],
-              },
-              newMutationContext()
+            const redoReceipt = await attempts.run((context) =>
+              bridge.batchRows(
+                tableId,
+                {
+                  ops: [
+                    ...cleaned.map(({ rowId, cells }) => ({ op: "update" as const, rowId, cells })),
+                    ...creates.map((row) => ({ op: "create" as const, row, beforeRowId })),
+                  ],
+                },
+                context
+              )
             );
             liveRowIds = redoReceipt.result.rows.filter((row) => !updatedIds.has(row.id)).map((row) => row.id);
           },
@@ -173,9 +185,10 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       refresh();
       return liveRowIds;
     } catch (operationError) {
-      // The relink's drop: the rollback + the note stand the previous
-      // table's failure, not the fresh grid's state.
-      if (sameIdentity()) {
+      // The superseded session's drop: the rollback + the note stand the
+      // previous table's (or the dead one's) failure, not the fresh /
+      // broken grid's state.
+      if (tail()) {
         settle();
         noteError(operationError);
         refresh();

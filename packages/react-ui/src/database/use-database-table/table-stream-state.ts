@@ -1,0 +1,80 @@
+/**
+ * The stream's state surface: the shared state (the refs + the setters)
+ * the bootstrap and the live subscription operate over, and the snapshot
+ * apply — the single stand that stands the page state up over a snapshot
+ * (the bootstrap's, the refetch's), preserving a pending row's revision
+ * while its row is invisible and optionally clearing the error (the
+ * full-load stand).
+ */
+import type { Dispatch, SetStateAction } from "react";
+
+import type {
+  BridgeErrorCode,
+  BridgeTableDescription,
+  ProtocolCapability,
+  TableDescription,
+  TableSnapshot,
+} from "../bridge";
+import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
+import { descriptionToGrid, rowOfWire } from "./utils";
+import type { BlockView } from "./view-over-schema";
+
+interface TableStreamState {
+  pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
+  descriptionRef: RefCell<TableDescription | null>;
+  revisionsRef: RefCell<Map<string, string>>;
+  pendingRowRef: RefCell<DatabaseTableRow | null>;
+  loadTokenRef: RefCell<number>;
+  subGenRef: RefCell<number>;
+  /** The session's liveness (the fatal death stops it, the retry revives it). */
+  streamAliveRef: RefCell<boolean>;
+  /** The write session's generation: the death bumps it past the dead
+   *  session's late write tails; the retry's revival keeps the bumped
+   *  generation — the old receipt stands dropped over the fresh session. */
+  sessionGenRef: RefCell<number>;
+  setTable: (table: BridgeTableDescription | null) => void;
+  setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
+  setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
+  setNextCursor: (cursor: string | null) => void;
+  setCapabilities: (capabilities: readonly ProtocolCapability[]) => void;
+  setError: (error: string | null) => void;
+  setErrorCode: (code: BridgeErrorCode | null) => void;
+  setPhase: (phase: DatabaseTablePhase) => void;
+  rebaseRowStructure: (asOfSeq: number) => void;
+  resetRowStructure: () => void;
+  /** The stale view's normalized stand (the caller repairs the document's
+   *  view attrs over it; `undefined` clears the report). */
+  setNormalizedView: (view: BlockView | undefined) => void;
+}
+
+/** The snapshot state's apply (`clearError` = the full-load stand). */
+function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, clearError = false): void {
+  const { pageRef, descriptionRef, revisionsRef, pendingRowRef } = state;
+  const { setTable, setRows, setPendingRow, setNextCursor, setError, setErrorCode, setPhase } = state;
+  pageRef.current = { asOfSeq: snapshot.page.asOfSeq, fingerprint: snapshot.page.queryFingerprint };
+  descriptionRef.current = {
+    table: { ...snapshot.table },
+    columns: snapshot.columns.map((column) => ({ ...column })),
+    schemaRevision: snapshot.schemaRevision,
+  };
+  const visibleIds = new Set(snapshot.page.rows.map((row) => row.id));
+  const pendingBefore = pendingRowRef.current;
+  const pendingRevision = pendingBefore === null ? undefined : revisionsRef.current.get(pendingBefore.rowId);
+  revisionsRef.current = new Map(snapshot.page.rows.map((row) => [row.id, row.revision]));
+  if (pendingBefore !== null && !visibleIds.has(pendingBefore.rowId) && pendingRevision !== undefined) {
+    revisionsRef.current.set(pendingBefore.rowId, pendingRevision);
+  }
+  setTable(descriptionToGrid(snapshot));
+  setRows(snapshot.page.rows.map((row) => rowOfWire(row)));
+  state.rebaseRowStructure(snapshot.page.asOfSeq);
+  setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
+  setNextCursor(snapshot.page.nextCursor);
+  if (clearError) {
+    setError(null);
+    setErrorCode(null);
+  }
+  setPhase("ready");
+}
+
+export { applySnapshotState };
+export type { TableStreamState };
