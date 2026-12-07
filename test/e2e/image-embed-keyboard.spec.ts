@@ -97,7 +97,7 @@ test("the image's figure + menu stand over the keyboard (the focus's selection, 
     const w2 = (await imageAttrs(a, "a"))!.width;
     expect(w2 as number).toBeLessThanOrEqual(w1 as number);
     // The wire: pane B's doc carries the same width (the data only).
-    await expect.poll(async () => (await imageAttrs(b, "b"))!.width, SETTLE).toBe(w2);
+    await expect.poll(async () => (await imageAttrs(b, "b"))?.width, SETTLE).toBe(w2);
     // The widen's stand (the right's arrow's over the right's corner's, below
     // the max's): the width's increases.
     await a.keyboard.press("ArrowRight");
@@ -112,8 +112,8 @@ test("the image's figure + menu stand over the keyboard (the focus's selection, 
     const caption = a.locator('[data-slot="docblocks/image-caption"]');
     await expect(caption).toBeVisible(SETTLE);
     await a.keyboard.type("Fig Kbd");
-    await expect.poll(async () => (await imageAttrs(a, "a"))!.caption, SETTLE).toBe("Fig Kbd");
-    await expect.poll(async () => (await imageAttrs(b, "b"))!.caption, SETTLE).toBe("Fig Kbd");
+    await expect.poll(async () => (await imageAttrs(a, "a"))?.caption, SETTLE).toBe("Fig Kbd");
+    await expect.poll(async () => (await imageAttrs(b, "b"))?.caption, SETTLE).toBe("Fig Kbd");
   } finally {
     await close();
   }

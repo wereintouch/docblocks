@@ -61,8 +61,9 @@ test("the columns popover restores hidden columns and reorders by keyboard and m
     await expect(content).toBeVisible();
     await a.evaluate((id) => window.__paneDocs!.a!.updateBlock(id, { columnWidths: [120, 130, 140] }), dbId);
 
-    const grip = (columnId: string) =>
-      content.locator(`[data-slot='docblocks/database-column-move'][data-column-id='${columnId}']`);
+    const grips = content.locator("[data-slot='docblocks/database-column-move']");
+    const grip = (columnId: string) => grips.and(content.locator(`[data-column-id='${columnId}']`));
+    const draftOrder = () => grips.evaluateAll((elements) => elements.map((el) => el.getAttribute("data-column-id")));
     const headerOrder = () =>
       a
         .locator("[data-slot='docblocks/database-header-cell']")
@@ -70,24 +71,18 @@ test("the columns popover restores hidden columns and reorders by keyboard and m
     await grip(alpha!).focus();
     await a.keyboard.press("ArrowDown");
     await expect.poll(headerOrder, SETTLE).toEqual([beta, alpha, gamma]);
-    await expect(content).toBeVisible();
+    await expect.poll(draftOrder, SETTLE).toEqual([beta, alpha, gamma]);
 
+    // The grid updates before the popover rows finish their layout animation.
+    await expect(grip(alpha!).locator("..")).toHaveCSS("transform", "none", SETTLE);
+    await expect(grip(gamma!).locator("..")).toHaveCSS("transform", "none", SETTLE);
+    await grip(alpha!).hover();
     const from = (await grip(alpha!).boundingBox())!;
     const target = (await grip(gamma!).boundingBox())!;
-    await a.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await a.mouse.down();
     const endY = target.y + target.height + 12;
     await a.mouse.move(from.x + from.width / 2, endY, { steps: 12 });
-    // The drag's preview's settle over the release's position (the rAF's
-    // tick's stand over the engine's input's batching — the release before
-    // the settle stands the last slot's miss over the slow engine): the
-    // item's center stands the pointer's end position before the release.
-    await expect
-      .poll(async () => {
-        const box = (await grip(alpha!).boundingBox()) ?? null;
-        return box === null ? null : Math.abs(box.y + box.height / 2 - endY);
-      }, SETTLE)
-      .toBeLessThan(2);
+    await expect.poll(draftOrder, SETTLE).toEqual([beta, gamma, alpha]);
     await a.mouse.up();
     await expect.poll(headerOrder, SETTLE).toEqual([beta, gamma, alpha]);
 

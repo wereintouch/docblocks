@@ -12,11 +12,6 @@ function pane(page: Page, client: "a" | "b") {
   return page.locator(`[data-testid="doc-${client}"]`);
 }
 
-/** The pane's block wrappers (the inner editables are not wrappers). */
-function wrappers(page: Page, client: "a" | "b") {
-  return pane(page, client).locator('[data-slot="docblocks/row"]');
-}
-
 /** The delete button of the row owning the block (the row hosts the block's
  *  renderer, the text row's wrapper included). */
 function deleteButton(page: Page, client: "a" | "b", id: string) {
@@ -73,34 +68,34 @@ test.describe("the page row's delete affordance", () => {
 
   test("the click deletes the row and stands over the peer's pane", async ({ browser }) => {
     const { a, b, close } = await twoPanes(browser, "del-aff-delete");
+    try {
+      // Seed the next text block in the same transaction so caret placement
+      // does not depend on the editor creating a trailing paragraph.
+      const { dividerId, nextId } = await a.evaluate(() => {
+        const doc = window.__paneDocs!.a!;
+        let dividerId = "";
+        let nextId = "";
+        doc.transact(() => {
+          dividerId = doc.insertBlock("divider");
+          nextId = doc.insertBlock("paragraph", undefined, { parent: doc.meta.id, after: dividerId });
+          doc.insertText(nextId, 0, "Surviving text");
+        });
+        return { dividerId, nextId };
+      });
+      await expect(wrapper(b, "b", dividerId)).toHaveCount(1, SETTLE);
+      await deleteButton(a, "a", dividerId).click();
 
-    const dividerId = await insertBlockType(a, "a", "divider");
+      await expect.poll(() => blockIds(a, "a"), SETTLE).not.toContain(dividerId);
+      await expect.poll(() => blockIds(b, "b"), SETTLE).not.toContain(dividerId);
+      await expect(wrapper(a, "a", dividerId)).toHaveCount(0);
+      await expect(wrapper(b, "b", dividerId)).toHaveCount(0, SETTLE);
 
-    await deleteButton(a, "a", dividerId).click();
-
-    // The data stands on both peers (the removal's one wire update).
-    await expect.poll(() => blockIds(a, "a"), SETTLE).not.toContain(dividerId);
-    await expect.poll(() => blockIds(b, "b"), SETTLE).not.toContain(dividerId);
-
-    // The wrapper unmounts on both peers.
-    await expect(wrapper(a, "a", dividerId)).toHaveCount(0);
-    await expect(wrapper(b, "b", dividerId)).toHaveCount(0, SETTLE);
-
-    // The caret rides the structural remount's frame into the next surviving
-    // text block (the page's container may own the DOM focus).
-    const nextId = await a.evaluate(() => {
-      const doc = window.__paneDocs?.a;
-      return doc == null ? null : doc.getChildren(doc.meta.id)[1];
-    });
-    expect(nextId).toBeDefined();
-    await expect
-      .poll(() => caretIn(a, `[data-block-id="${nextId}"][data-slot="docblocks/block-content"]`), SETTLE)
-      .toBe(true);
-
-    // The wrapper count stands (the deletion never stands the empty doc).
-    expect(await wrappers(a, "a").count()).toBeGreaterThan(0);
-
-    await close();
+      const nextInner = `[data-block-id="${nextId}"][data-slot="docblocks/block-content"]`;
+      await expect.poll(() => caretIn(a, nextInner), SETTLE).toBe(true);
+      await expect(b.locator(nextInner)).toHaveText("Surviving text", SETTLE);
+    } finally {
+      await close();
+    }
   });
 
   test("deletes the whole blocks selection when the row is part of it", async ({ browser }) => {

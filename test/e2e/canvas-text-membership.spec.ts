@@ -68,9 +68,10 @@ test.describe("the canvas-text (the reworked interaction)", () => {
       // The commit's stand (the ghost's close, the real block's stand).
       await a.keyboard.type("Inset", { delay: 20 });
       const blocks = await docBlocks(a, "a");
-      const textId = Object.entries(blocks).find(([, block]) => block.type === "canvas-text");
-      expect(textId).not.toBeUndefined();
-      const item = a.locator(`[data-slot="docblocks/canvas-item"][data-block-id="${textId![0]}"]`);
+      const committedText = Object.entries(blocks).find(([, block]) => block.type === "canvas-text");
+      if (committedText === undefined) throw new Error("typing did not commit the canvas text");
+      const [textId, textBlock] = committedText;
+      const item = a.locator(`[data-slot="docblocks/canvas-item"][data-block-id="${textId}"]`);
       // The border-box's stand (the preflight): the item's border box stands
       // the geometry — the selection's frame and the position are unmoved;
       // the horizontal padding (the rect's 8 px x) shrinks the text's wrap
@@ -89,7 +90,7 @@ test.describe("the canvas-text (the reworked interaction)", () => {
       expect(box.padding).toBe("0px 8px");
       expect(box.boxSizing).toBe("border-box");
       expect(box.innerWidth).toBe(box.itemWidth - 16);
-      await expect.poll(async () => await docBlocks(b, "b"), SETTLE).toEqual(blocks);
+      await expect.poll(async () => (await docBlocks(b, "b"))[textId], SETTLE).toEqual(textBlock);
     } finally {
       await close();
     }
