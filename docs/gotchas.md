@@ -79,21 +79,21 @@ import.meta.url)` (the bare specifier, `src/pdf/pdf-worker.ts`) makes the
   the preview to the native viewer (the HEAD probe's `console.warn`);
   in jsdom the worker is never loaded (the fetch / canvas fails first),
   so the unit test pins the error→iframe fallback.
-- **The embed iframe's sandbox grants `allow-same-origin` by default.**
+- **The embed iframe's sandbox is maximally restrictive by default.**
   The default
   (`DEFAULT_EMBED_SANDBOX`, exported) is
-  `allow-scripts allow-same-origin allow-forms allow-popups`: the embedded
-  app boots with its own origin's storage / cookies (the real-app's
-  requirement — a dashboard over an opaque origin crashes over the
-  `localStorage` `SecurityError`). The frame's document
-  stands a separate document either way — a CROSS-origin embed cannot reach
-  the parent's DOM / state. The posture's consequence: a SAME-origin URL
-  (the page's own origin) reaches the parent over `window.parent` (the
-  document author's own choice to embed it). The restriction (the opaque
-  origin's stand, the `allow-same-origin`'s refuse) is the
-  `EditorProvider.embedSandbox` policy's job — `null` stands no sandbox (the
-  fully trusted embed). `postMessage` works across origins either way (the
-  e2e fixture's run-marker).
+  the empty string: no scripts, an opaque origin (no `allow-same-origin` —
+  the embedded content cannot reach the parent's DOM / state / cookies,
+  even a same-origin URL), no forms, no popups. The embedded content stands
+  untrusted by default — embed srcs are document-authored data. An
+  interactive or same-origin embed is the consumer's explicit opt-in over
+  the `EditorProvider.embedSandbox` policy (e.g.
+  `allow-scripts allow-same-origin` for a trusted app whose own storage
+  must stand — a dashboard over an opaque origin crashes over the
+  `localStorage` `SecurityError`); `null` stands no sandbox (the fully
+  trusted embed). Note the consequence of the default's `allow-scripts`
+  absence: an embedded app that needs scripts or its own storage renders
+  inert until the consumer grants them explicitly.
 - **The embed's pan/zoom is the doc's data over the wire (the persisted
   view) — the A/B panes share it.** A pane's gesture
   writes the block's `zoom` / `panX` / `panY` attrs (the 250 ms debounce's

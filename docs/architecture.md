@@ -145,9 +145,10 @@ database block stands the not-connected placeholder — the package ships
 no default bridge), `syncEmbedResolver`,
 `pdfPreview` (a `pdf`-subtype image's first-page renderer; the native
 iframe stands when absent), `mentionProvider` (the `@` picker's catalog),
-`embedSandbox` (the default policy grants the same-origin — the embedded
-app's own storage / cookies stand; the opaque-origin restriction stands
-over the policy), `rootBlockId` (the subtree entry; the sync-embed's
+`embedSandbox` (the default policy stands the maximally restrictive
+sandbox — the empty string: no scripts, opaque origin, no parent reach; an
+interactive / same-origin embed is the explicit grant over the policy),
+`rootBlockId` (the subtree entry; the sync-embed's
 scoped view), `commandPalettePlaceholder`, `accessLevel` (the
 `"viewer"` / `"editor"` stand — the consumer's session state, never the
 document's data; the viewer stands the forced `published` mode + the

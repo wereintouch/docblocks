@@ -12,6 +12,10 @@ import type { BlockRendererMap } from "../src/blocks/renderers";
 import { DEFAULT_EMBED_SANDBOX, EditorProvider, useEditorContext } from "../src/editor-provider";
 
 const CREATED_AT = "2026-10-10T00:00:00.000Z";
+
+// An explicit grant a consumer may opt into (an interactive same-origin embed);
+// no longer the package's default.
+const DEFAULT_EMBED_SANDBOX_LEGACY_INTERACTIVE = "allow-scripts allow-same-origin allow-forms allow-popups";
 type TestDoc = ReturnType<typeof createDoc>;
 
 // Captures the context at render time (the store handle for the unknown-kind test).
@@ -87,26 +91,38 @@ describe("built-in renderer: embed", () => {
     expect(iframe?.getAttribute("src")).toBe("https://example.com/page");
   });
 
-  it("stands the default sandbox over the iframe (the same-origin grant — the real-app's own storage stands)", () => {
+  it("stands the restrictive default sandbox over the iframe (the empty string: no scripts, opaque origin, no parent reach)", () => {
     renderDoc((doc) => doc.insertBlock("embed", { kind: "iframe", src: "https://example.com/page" }));
     const iframe = document.querySelector<HTMLIFrameElement>('[data-block-type="embed"] iframe');
-    // The default grants the same-origin: the embedded app runs with its own
-    // origin's storage / cookies (the real-app's boot requirement), scripts /
-    // forms / popups stand. The frame's document stands a separate document —
-    // a cross-origin embed cannot reach the parent's DOM or state.
+    // The default is the maximally restrictive sandbox: the empty string — no
+    // scripts, an opaque origin (the embedded content cannot reach the
+    // parent's DOM / state), no forms, no popups. An interactive or
+    // same-origin embed is the consumer's explicit `embedSandbox` grant.
     expect(iframe?.getAttribute("sandbox")).toBe(DEFAULT_EMBED_SANDBOX);
-    expect(iframe?.getAttribute("sandbox")).toContain("allow-same-origin");
+    expect(iframe?.getAttribute("sandbox")).toBe("");
+    expect(iframe?.getAttribute("sandbox")).not.toContain("allow-scripts");
+    expect(iframe?.getAttribute("sandbox")).not.toContain("allow-same-origin");
   });
 
-  it("applies the consumer's embedSandbox policy (the restriction's stand — the opaque origin over the untrusted)", () => {
+  it("applies the consumer's embedSandbox policy (the explicit trusted grant stands over the restrictive default)", () => {
     renderDoc((doc) => doc.insertBlock("embed", { kind: "iframe", src: "https://example.com/page" }), {
-      embedSandbox: () => "allow-scripts",
+      embedSandbox: () => "allow-scripts allow-forms",
     });
     const iframe = document.querySelector<HTMLIFrameElement>('[data-block-type="embed"] iframe');
-    // The consumer's policy stands the opaque-origin's posture (the
-    // allow-same-origin's refuse — the untrusted embed's restriction).
-    expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts");
-    expect(iframe?.getAttribute("sandbox")).not.toContain("allow-same-origin");
+    // The consumer's explicit grant stands as given (the trusted opt-in over
+    // the restrictive default).
+    expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+  });
+
+  it("applies the consumer's same-origin grant when explicitly opted in", () => {
+    renderDoc((doc) => doc.insertBlock("embed", { kind: "iframe", src: "https://example.com/page" }), {
+      embedSandbox: () => DEFAULT_EMBED_SANDBOX_LEGACY_INTERACTIVE,
+    });
+    const iframe = document.querySelector<HTMLIFrameElement>('[data-block-type="embed"] iframe');
+    // The interactive same-origin grant is an opt-in only: an explicit
+    // policy returning it renders unchanged.
+    expect(iframe?.getAttribute("sandbox")).toBe(DEFAULT_EMBED_SANDBOX_LEGACY_INTERACTIVE);
+    expect(iframe?.getAttribute("sandbox")).toContain("allow-same-origin");
   });
 
   it("stands no sandbox when the policy returns null (a fully trusted embed)", () => {
