@@ -23,6 +23,15 @@ async function createColumn(
   ctx: MutationContext
 ): Promise<MutationReceipt<Column>> {
   const table = core.tableOf(tableId);
+  // Replay uses the request, not the schema or the catalog IDs it created.
+  const fingerprint = core.fingerprintOf("createColumn", {
+    tableId,
+    column: input.column,
+    afterColumnId: input.afterColumnId ?? null,
+    enumOptions: input.enumOptions ?? null,
+  });
+  const committed = core.replay<Column>(ctx, fingerprint);
+  if (committed !== undefined) return committed;
   const reference = input.column.reference;
   // The options stand the enum column's CREATE (the reference kind "enum"
   // without the tableId — the consumer creates the dictionary). Over an
@@ -64,14 +73,8 @@ async function createColumn(
     ...input.column,
     ...(strictReference === undefined ? { reference: undefined } : { reference: strictReference }),
   };
-  validateColumnSpec(core.tables, table, columnSpec);
-  const fingerprint = core.fingerprintOf("createColumn", {
-    tableId,
-    column: columnSpec,
-    afterColumnId: input.afterColumnId ?? null,
-    enumOptions: input.enumOptions ?? null,
-  });
   return core.idempotent(ctx, fingerprint, () => {
+    validateColumnSpec(core.tables, table, columnSpec);
     let position: number;
     if (input.afterColumnId !== undefined) {
       const anchor = table.columns.findIndex((column) => column.id === input.afterColumnId);

@@ -65,6 +65,22 @@ describe("the idempotency — the operation id's stand", () => {
     expect(codeOf(unknown)).toBe("operation_unknown");
   });
 
+  it("replays a system column creation before validating the occupied role", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId } = await seedTable(bridge);
+    const mutation = ctx();
+    const body = { column: { name: "ID", type: "text", position: 0, nullable: false, system: "id" } } as const;
+    const first = await bridge.createColumn(tableId, body, mutation);
+    await expect(bridge.createColumn(tableId, body, mutation)).resolves.toEqual(first);
+    await expect(
+      bridge.createColumn(tableId, { column: { ...body.column, name: "Row ID" } }, mutation)
+    ).rejects.toMatchObject({ code: "idempotency_conflict" });
+    await expect(bridge.createColumn(tableId, body, ctx())).rejects.toMatchObject({ code: "validation" });
+    expect((await bridge.describeTable(tableId)).columns.filter((column) => column.system === "id")).toEqual([
+      first.result,
+    ]);
+  });
+
   it("the replay of a committed deleteColumn stands the stored receipt (not the not_found)", async () => {
     const bridge = createMemoryDatabaseBridge();
     const { tableId, ageColumnId } = await seedTable(bridge);
