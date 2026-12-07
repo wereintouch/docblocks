@@ -150,9 +150,10 @@ of a text block is `content: [{ text, marks }]` runs. JSON ↔ Yjs is
 isomorphic — every JSON field has exactly one Yjs image.
 
 The v1 registry covers the page types (`paragraph`, `quote`, `heading`,
-`list-item`, `callout`, `code`, `divider`, `image`, `file`, `embed`, `table` /
-`table-row` / `table-cell`, `database`), the five canvas types (`surface`,
-`shape`, `connector`, `frame`, `canvas-text`), and `root`. File-backed blocks
+`list-item`, `callout`, `code`, `divider`, `image`, `file`, `embed`,
+`sync-embed`, `table` / `table-row` / `table-cell`, `database`), the six
+canvas types (`surface`, `shape`, `connector`, `frame`, `canvas-text`,
+`group`), and `root`. File-backed blocks
 hold only consumer-owned ids: `file.attrs.fileId` for attachments/PDF and
 `image.attrs.src` for inline images; bytes and file metadata live outside the
 document. The v1 marks

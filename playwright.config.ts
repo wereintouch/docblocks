@@ -39,8 +39,9 @@ export default defineConfig({
   // The flake's one-shot stand over the loaded machine: the local Makefile
   // e2e targets export PLAYWRIGHT_RETRIES=1, and a load-induced timeout
   // redoes the test once over the same worker (a real failure fails twice
-  // and stays red). The CI's e2e step passes --retries=1 over the CLI (the
-  // runner's 2 vCPU's load class). The npm scripts' default stands zero.
+  // and stays red). The CI's e2e step passes --retries=2 over the CLI (two
+  // retries — three attempts; the runner's 2 vCPU's load class). The npm
+  // scripts' default stands zero.
   retries: Number(process.env.PLAYWRIGHT_RETRIES ?? 0),
   // The browser matrix: chromium is the baseline (the visual's goldens and
   // the CI's e2e stand over it); firefox and webkit are the cross-engine

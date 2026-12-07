@@ -1173,11 +1173,13 @@ has no `unformat`).
 `underline`, `code` (EXCLUSIVE — a run with it carries no others; range
 operations skip such runs), `link` (`href` — an unsafe scheme never
 renders the raw `<a>`; the `isSafeLinkHref` gate stands the plain text),
-`mention` (`{ kind: "user" | "doc", id, label }` — the first
+`mention` (`{ kind: "user" | "doc", id, title?, label? }` — the first
 multi-field mark; `MarkSpec.fields` carries the per-field spec; the
-non-cascading weak ref — the label stands the snapshot, the consumer may
-render a "removed" state by id; rendered as an atomic
-`contenteditable=false` chip), `color` (hex), `highlight` (hex; the
+non-cascading weak ref — `title` is the user-set display override, the
+display otherwise stands the consumer's live resolution over the id, the
+legacy `label` snapshot is tolerated and ignored (the writer stands the
+id-only mark), the consumer may render a "removed" state by id; rendered
+as an atomic `contenteditable=false` chip), `color` (hex), `highlight` (hex; the
 optional value). Text blocks also carry the optional `align` attr
 (`left|center|right` — `updateBlock` never removes attrs, so `left`
 restores the default). The react-ui render (`text/runs.tsx` the React
