@@ -11,6 +11,7 @@
 import { toBridgeError } from "../bridge";
 import type { BatchOp } from "../bridge";
 import type { DatabaseTableRow, RowOpsContext, UseDatabaseTable } from "./models";
+import { applyOptimisticCells } from "./optimistic-cells";
 import { cleanCells } from "./row-write-ops";
 import { cellValueEqual, newMutationContext, rowOf } from "./utils";
 
@@ -20,12 +21,11 @@ interface RowBatchOps {
 }
 
 function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
-  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, setRows, setPendingRow } = ctx;
+  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef } = ctx;
   const { pushUndo, refresh, noteError, casOf, sameIdentity } = ctx;
 
   const updateRows = async (updates: Array<{ rowId: string; cells: Record<string, unknown> }>): Promise<void> => {
     if (updates.length === 0) return;
-    const snapshot = rowsRef.current.map((row) => ({ rowId: row.rowId, cells: { ...row.cells } }));
     const pendingSnapshot = pendingRowRef.current;
     // The pre-operation cells of the touched rows (the inverse's
     // restore): the committed page rows + the pending row (the
@@ -48,7 +48,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
     ) {
       return;
     }
-    applyOptimistic(ctx, cleaned);
+    const settle = applyOptimisticCells(ctx, cleaned);
     try {
       const receipt = await bridge.batchRows(
         tableId,
@@ -60,6 +60,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // The relink's drop: the commit landed on the previous table — the
       // revision map, the entry and the refetch belong to it.
       if (!sameIdentity()) return;
+      settle(true);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
       const restore = restorePatchesOf(before, cleaned);
       pushUndo(
@@ -92,8 +93,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // The relink's drop: the rollback + the note stand the previous
       // table's failure, not the fresh grid's state.
       if (sameIdentity()) {
-        setRows(snapshot);
-        setPendingRow(pendingSnapshot);
+        settle(false);
         noteError(operationError);
         refresh();
       }
@@ -110,7 +110,6 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
   const pasteRows: UseDatabaseTable["pasteRows"] = async (input) => {
     const { updates, creates, beforeRowId } = input;
     if (updates.length === 0 && creates.length === 0) return [];
-    const snapshot = rowsRef.current.map((row) => ({ rowId: row.rowId, cells: { ...row.cells } }));
     const pendingSnapshot = pendingRowRef.current;
     // The pre-operation cells of the updated rows (the inverse's
     // restore): the committed page rows + the pending row (the effective
@@ -126,7 +125,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       return row === undefined || !Object.entries(cells).every(([key, value]) => cellValueEqual(row.cells[key], value));
     });
     if (!updatesChanged && creates.length === 0) return [];
-    if (updatesChanged) applyOptimistic(ctx, cleaned);
+    const settle = applyOptimisticCells(ctx, cleaned);
     // The created rows' identity (the inverse's delete + the redo's
     // fresh-id re-create stand the rows the last commit actually
     // created).
@@ -141,6 +140,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // created rows' ids, the revision map, the entry and the refetch
       // belong to it.
       if (!sameIdentity()) return [];
+      settle(true);
       // The receipt's `rows` stand the created rows over the create
       // op's order (the contract's stand) — the created rows are the
       // ones NOT in the update set (the create's id is fresh; the
@@ -188,10 +188,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // The relink's drop: the rollback + the note stand the previous
       // table's failure, not the fresh grid's state.
       if (sameIdentity()) {
-        if (updatesChanged) {
-          setRows(snapshot);
-          setPendingRow(pendingSnapshot);
-        }
+        settle(false);
         noteError(operationError);
         refresh();
       }
@@ -213,27 +210,6 @@ function seedPendingBefore(
 ): void {
   if (pending === null) return;
   if (updates.some(({ rowId }) => rowId === pending.rowId)) before.set(pending.rowId, pending.cells);
-}
-
-/** The optimistic apply over the cleaned patches (the single-row / the
- *  batch's shared stand: the rows' cells + the pending row's cells). */
-function applyOptimistic(
-  ctx: Pick<RowOpsContext, "setRows" | "setPendingRow">,
-  cleaned: Array<{ rowId: string; cells: Record<string, unknown> }>
-): void {
-  const { setRows, setPendingRow } = ctx;
-  const byId = new Map(cleaned.map((entry) => [entry.rowId, entry.cells]));
-  setRows((rows) =>
-    rows.map((row) => {
-      const patch = byId.get(row.rowId);
-      return patch === undefined ? row : { ...row, cells: { ...row.cells, ...patch } };
-    })
-  );
-  setPendingRow((current) => {
-    if (current === null) return null;
-    const patch = byId.get(current.rowId);
-    return patch === undefined ? current : { ...current, cells: { ...current.cells, ...patch } };
-  });
 }
 
 /** The inverse's restore patches over the pre-operation cells: the

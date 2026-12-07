@@ -7,6 +7,7 @@
  */
 import { BridgeError, toBridgeError } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
+import { applyOptimisticCells } from "./optimistic-cells";
 import { cellValueEqual, newMutationContext, rowOf } from "./utils";
 
 interface RowWriteOps {
@@ -15,7 +16,7 @@ interface RowWriteOps {
 }
 
 function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
-  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, setRows, setPendingRow } = ctx;
+  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, setPendingRow } = ctx;
   const { pushUndo, refresh, noteError, casOf, sameIdentity } = ctx;
 
   const insertRow = async (
@@ -84,9 +85,6 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
   };
 
   const updateRow = async (rowId: string, cells: Record<string, unknown>, expectedRevision?: string): Promise<void> => {
-    const snapshotRevisions = revisionsRef.current;
-    const previousRow = rowsRef.current.find((row) => row.rowId === rowId);
-    const previousPending = pendingRowRef.current;
     // The effective stand (the committed page row, else the pending row):
     // the filtered-out row stands no entry over rowsRef, and the no-op
     // guard / the undo entry must not strand over its absent entry.
@@ -101,10 +99,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     ) {
       return;
     }
-    setRows((rows) => rows.map((row) => (row.rowId === rowId ? { ...row, cells: { ...row.cells, ...cleaned } } : row)));
-    setPendingRow((current) =>
-      current?.rowId === rowId ? { ...current, cells: { ...current.cells, ...cleaned } } : current
-    );
+    const settle = applyOptimisticCells(ctx, [{ rowId, cells: cleaned }]);
     try {
       const receipt = await bridge.batchRows(
         tableId,
@@ -125,6 +120,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       // The relink's drop: the commit landed on the previous table — the
       // revision map, the entry and the refetch belong to it.
       if (!sameIdentity()) return;
+      settle(true);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
       if (current !== undefined) {
         const oldCells = { ...current.cells };
@@ -160,16 +156,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       // The relink's drop: the rollback + the note stand the previous
       // table's failure, not the fresh grid's state.
       if (sameIdentity()) {
-        // Applying a snapshot replaces the revision map and the rows together.
-        // A rejection must not restore rows from before that snapshot.
-        if (revisionsRef.current === snapshotRevisions) {
-          if (previousRow !== undefined) {
-            setRows((rows) => rows.map((row) => (row.rowId === rowId ? previousRow : row)));
-          }
-          if (previousPending?.rowId === rowId) {
-            setPendingRow((row) => (row?.rowId === rowId ? previousPending : row));
-          }
-        }
+        settle(false);
         noteError(operationError);
         refresh();
       }
