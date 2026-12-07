@@ -8,6 +8,9 @@ import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, canvasCenter, caretIn, toCanvas, twoPanes } from "./helpers";
 
+// Longer than the plain-click cycle window; Alt cycling ignores elapsed time.
+const BETWEEN_CLICKS_MS = 1_500;
+
 interface CanvasBlock {
   type: string;
   geometry?: { x: number; y: number; w: number; h: number };
@@ -112,9 +115,11 @@ test.describe("the canvas drill-down", () => {
       const { top, bottom } = await seedStack(a, "a");
       await expect.poll(async () => (await docBlocks(a, "a"))[top] !== undefined, SETTLE).toBe(true);
       const point = await shapeCenter(a, "a", top);
+      const now = Date.now();
+      await a.clock.setFixedTime(now);
       await altClick(a, point);
       expect(await selectedIds(a, "a")).toEqual([top]);
-      await a.waitForTimeout(1_500);
+      await a.clock.setFixedTime(now + BETWEEN_CLICKS_MS);
       await altClick(a, point);
       expect(await selectedIds(a, "a")).toEqual([bottom]);
     } finally {
@@ -129,6 +134,8 @@ test.describe("the canvas drill-down", () => {
       const { top, bottom } = await seedStack(a, "a");
       await expect.poll(async () => (await docBlocks(a, "a"))[top] !== undefined, SETTLE).toBe(true);
       const point = await shapeCenter(a, "a", top);
+      const now = Date.now();
+      await a.clock.setFixedTime(now);
       // The first click selects the top (the press's zone).
       await a.mouse.click(point.x, point.y);
       expect(await selectedIds(a, "a")).toEqual([top]);
@@ -137,7 +144,7 @@ test.describe("the canvas drill-down", () => {
       expect(await selectedIds(a, "a")).toEqual([bottom]);
       await expect(indicator(a)).toHaveAttribute("data-index", "2");
       // A fresh press after the window: a plain select of the top again.
-      await a.waitForTimeout(1_200);
+      await a.clock.setFixedTime(now + BETWEEN_CLICKS_MS);
       await a.mouse.click(point.x, point.y);
       expect(await selectedIds(a, "a")).toEqual([top]);
       // The click-then-drag moves the pressed figure (the drag wins over the

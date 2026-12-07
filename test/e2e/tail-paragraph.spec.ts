@@ -136,22 +136,27 @@ test("a drag that would land a non-text segment at the sequence's end stands the
   // preview's seat is clamped to just above the trailing paragraph (the
   // segment's non-text tail may not stand the doc's tail), and the commit
   // stands that same seat — no new paragraph, the trailing one stays last.
-  const rows = a.locator('[data-testid="doc-a"] [data-slot="docblocks/block"]');
-  const dbRow = a.locator('[data-testid="doc-a"] [data-slot="docblocks/block"][data-block-type="database"]');
-  const handle = dbRow.locator("xpath=..").locator('button[data-slot="docblocks/gutter"]').first();
+  const rows = a.locator('[data-testid="doc-a"] [data-slot="docblocks/rows"] > [data-slot="docblocks/row"]');
+  const dbRow = rows.and(a.locator('[data-block-type="database"]'));
+  const handle = dbRow.locator('button[data-slot="docblocks/gutter"]').first();
   await handle.hover();
   const hBox = (await handle.boundingBox())!;
   const lastBox = (await rows.last().boundingBox())!;
-  await a.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2);
+  const from = { x: hBox.x + hBox.width / 2, y: hBox.y + hBox.height / 2 };
+  const targetY = lastBox.y + lastBox.height - 4;
+  await a.mouse.move(from.x, from.y);
   await a.mouse.down();
-  // The webkit's drag's stand: the synthetic pointer's steps outrun the
-  // row's layout tracking (the row lags behind the pointer), so the
-  // release's seat lands short. The slow steps and the settle before the
-  // release keep the row's seat with the pointer's position.
-  for (let i = 1; i <= 24; i += 1) {
-    await a.mouse.move(hBox.x + hBox.width / 2, hBox.y + ((lastBox.y + lastBox.height - 4 - hBox.y) * i) / 24);
+  // Give layout tracking a rendered frame between pointer steps, then wait
+  // for the preview to put the dragged row immediately above the tail.
+  const steps = 24;
+  for (let i = 1; i <= steps; i += 1) {
+    await a.mouse.move(from.x, from.y + ((targetY - from.y) * i) / steps);
+    await a.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
   }
-  await a.waitForTimeout(400);
+  await expect(rows.nth(3)).toHaveAttribute("data-block-type", "database");
+  await expect(rows.last()).toHaveAttribute("data-block-type", "paragraph");
   await a.mouse.up();
   await expect
     .poll(async () => (await rootTypes(a)) ?? [], SETTLE)

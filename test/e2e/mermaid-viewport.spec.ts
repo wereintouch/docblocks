@@ -68,7 +68,7 @@ async function mermaidAttrs(page: Page, client: "a" | "b") {
 /**
  * The layer's scale over the settled boxes (the transform's matrix). The
  * boxes may settle once more after the height's write (the observer's pass),
- * so the read follows two identical samples a frame apart.
+ * so wait for two consecutive matching samples.
  */
 async function settledScale(viewport: Locator): Promise<number> {
   const read = () =>
@@ -76,15 +76,19 @@ async function settledScale(viewport: Locator): Promise<number> {
       const layer = el.querySelector<HTMLElement>('[data-slot="docblocks/mermaid-viewport-layer"]');
       return layer === null ? null : new DOMMatrix(getComputedStyle(layer).transform).a;
     });
-  let prev = await read();
-  for (let i = 0; i < 40; i++) {
-    await viewport.page().waitForTimeout(50);
-    const next = await read();
-    if (next !== null && next === prev) return next;
-    prev = next;
-  }
-  if (prev === null) throw new Error("the diagram's layer stands absent");
-  return prev;
+  let previous: number | null = null;
+  await expect
+    .poll(
+      async () => {
+        const next = await read();
+        const stable = next !== null && next === previous;
+        previous = next;
+        return stable;
+      },
+      { message: "the diagram scale settles", timeout: 2_000, intervals: [50] }
+    )
+    .toBe(true);
+  return previous!;
 }
 
 test("the preview's viewport: the height's resize + the pan/zoom over the persisted attrs (the panes' shared stand)", async ({

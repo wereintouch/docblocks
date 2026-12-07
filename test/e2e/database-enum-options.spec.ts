@@ -93,24 +93,14 @@ test("the options' block stands the standard's font, the shared color's palette 
     const gripBox = await grips.nth(1).boundingBox(); // alpha's row's grip
     await a.mouse.move(gripBox!.x + gripBox!.width / 2, gripBox!.y + gripBox!.height / 2);
     await a.mouse.down();
-    // The two rows' travel (the ~36 px pitch) over the gamma's seat.
-    // The webkit stand: the travel steps over the pitch boundaries with
-    // a settle at each — the one-shot move outruns the layout's tracking
-    // under load, and the reorder's swap is read from the tracked
-    // position, not the pointer's.
+    const order = () => rows.evaluateAll((elements) => elements.map((row) => row.querySelector("input")?.value));
+    // Cross one row at a time: the draft order confirms that layout tracking
+    // caught up before the pointer continues or releases.
     await a.mouse.move(gripBox!.x + gripBox!.width / 2, gripBox!.y + gripBox!.height / 2 + 36, { steps: 6 });
-    await a.waitForTimeout(150);
+    await expect.poll(order, SETTLE).toEqual(["", "beta", "alpha", "gamma"]);
     await a.mouse.move(gripBox!.x + gripBox!.width / 2, gripBox!.y + gripBox!.height / 2 + 72, { steps: 6 });
-    await a.waitForTimeout(150);
+    await expect.poll(order, SETTLE).toEqual(["", "beta", "gamma", "alpha"]);
     await a.mouse.up();
-    // The release commits over the order's state (the back-out's animation
-    // is visual only — the order's poll stands its settle).
-    await expect
-      .poll(
-        async () => rows.evaluateAll((els) => els.map((el) => (el.querySelector("input") as HTMLInputElement).value)),
-        SETTLE
-      )
-      .toEqual(["", "beta", "gamma", "alpha"]);
 
     // The commit's stand (the regression): the system's table's rows stand
     // the dragged's order.
