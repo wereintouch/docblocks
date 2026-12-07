@@ -95,13 +95,12 @@ function GridToolbar({
     setNameEditing(false);
     const trimmed = draft.trim();
     if (trimmed === "" || trimmed === data.table?.name) return;
-    // The rename is the bridge's (the table's attribute): every block over
-    // the tableId stands the new name over the table event — no doc write,
-    // the grid's undo stack covers it.
+    // The mutation hook reports failures through the grid's error note.
     void data.renameTable(trimmed).catch(() => undefined);
   };
-  const undoStep = () => void data.undo().catch(() => undefined);
-  const redoStep = () => void data.redo().catch(() => undefined);
+  // History actions report bridge failures without rejecting.
+  const undoStep = () => void data.undo();
+  const redoStep = () => void data.redo();
   const applyFilter = () => {
     onViewChange({ filter: filterDraft });
     setFilterOpen(false);
@@ -111,6 +110,7 @@ function GridToolbar({
     if (open) setFilterDraft(filter ?? null);
   };
   const resetFilterDraft = () => setFilterDraft(emptyFilter());
+  // The mutation hook reports insert failures through the grid's error note.
   const insertEmptyRow = () => void data.insertRow({}).catch(() => undefined);
 
   return (
