@@ -40,6 +40,7 @@
     "diagramFit": "Fit the diagram to the view",
     "diagramResizeHeight": "Resize the diagram height",
     "pdfPreviewUnavailable": "PDF preview unavailable ({error}). Showing the built-in viewer.",
+    "pdfPageRenderFailed": "PDF preview failed on page {page} ({error}).",
     "pdfLoading": "loading preview…",
     "pdfPrevPage": "Previous page",
     "pdfNextPage": "Next page",

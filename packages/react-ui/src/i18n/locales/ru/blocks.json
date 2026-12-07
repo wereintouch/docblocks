@@ -40,6 +40,7 @@
     "diagramFit": "Вписать диаграмму в область",
     "diagramResizeHeight": "Изменить высоту диаграммы",
     "pdfPreviewUnavailable": "Превью PDF недоступно ({error}). Показан встроенный просмотрщик.",
+    "pdfPageRenderFailed": "Не удалось отрисовать страницу {page} ({error}).",
     "pdfLoading": "Загрузка превью…",
     "pdfPrevPage": "Предыдущая страница",
     "pdfNextPage": "Следующая страница",

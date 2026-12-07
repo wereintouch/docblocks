@@ -11,8 +11,10 @@
  * scroller centers the page when it fits and keeps the overflow scrollable
  * when it does not). The overlay's open locks the body's scroll (a wheel
  * over the fixed portal chains to the document's scroll container — the
- * page behind must not scroll). */
-import { RenderingCancelledException } from "pdfjs-dist";
+ * page behind must not scroll). A page read's or render's failure reports
+ * to the parent preview (`onPageError`): the overlay unmounts under the
+ * fallback, and a superseded render drops its late failure.
+ */
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -24,6 +26,8 @@ import { Minimize, X } from "../shared/ui/icons";
 import { PdfPageControls } from "./PdfPageControls";
 import { PdfZoomControls } from "./PdfZoomControls";
 import { ZOOM_STEP } from "./constants";
+import { standPdfPageFailure } from "./pdf-page-failure";
+import type { PdfPageErrorHandler } from "./pdf-page-failure";
 import type { PdfPhase } from "./use-pdf-document";
 import { usePdfZoom } from "./use-pdf-zoom";
 
@@ -34,6 +38,7 @@ type PdfFullscreenOverlayProps = {
   totalPages: number;
   prevPage: () => void;
   nextPage: () => void;
+  onPageError: PdfPageErrorHandler;
   onClose: () => void;
 };
 
@@ -44,12 +49,18 @@ function PdfFullscreenOverlay({
   totalPages,
   prevPage,
   nextPage,
+  onPageError,
   onClose,
 }: PdfFullscreenOverlayProps) {
   const { t } = useTranslation("blocks");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { zoom, scale, setScale, zoomBy, fitWidth, fitHeight } = usePdfZoom(pdfDocRef, containerRef, currentPage);
+  const { zoom, scale, setScale, zoomBy, fitWidth, fitHeight } = usePdfZoom(
+    pdfDocRef,
+    containerRef,
+    currentPage,
+    onPageError
+  );
   const zoomOut = (): void => zoomBy(1 / ZOOM_STEP);
   const zoomIn = (): void => zoomBy(ZOOM_STEP);
 
@@ -74,39 +85,39 @@ function PdfFullscreenOverlay({
       const width = container.clientWidth;
       const height = container.clientHeight;
       if (width === 0 || height === 0) return;
-      const page = await pdf.getPage(currentPage);
-      if (cancelled || token !== renderToken) return;
-      const pageViewport = page.getViewport({ scale: 1 });
-      const fit = Math.min(width / pageViewport.width, height / pageViewport.height);
-      const effectiveScale = zoom ?? fit;
-      setScale(effectiveScale);
-      const ratio = window.devicePixelRatio || 1;
-      const viewport = page.getViewport({ scale: effectiveScale * ratio });
-      const storeWidth = Math.max(1, Math.floor(viewport.width));
-      const storeHeight = Math.max(1, Math.floor(viewport.height));
-      if (renderedOnce && canvas.width === storeWidth && canvas.height === storeHeight) return;
-      renderedOnce = true;
-      if (renderTask !== null) {
-        renderTask.cancel();
-        renderTask = null;
-      }
-      canvas.width = storeWidth;
-      canvas.height = storeHeight;
-      canvas.style.width = `${Math.max(1, Math.floor(viewport.width / ratio))}px`;
-      canvas.style.height = `${Math.max(1, Math.floor(viewport.height / ratio))}px`;
       try {
+        const page = await pdf.getPage(currentPage);
+        if (cancelled || token !== renderToken) return;
+        const pageViewport = page.getViewport({ scale: 1 });
+        const fit = Math.min(width / pageViewport.width, height / pageViewport.height);
+        const effectiveScale = zoom ?? fit;
+        setScale(effectiveScale);
+        const ratio = window.devicePixelRatio || 1;
+        const viewport = page.getViewport({ scale: effectiveScale * ratio });
+        const storeWidth = Math.max(1, Math.floor(viewport.width));
+        const storeHeight = Math.max(1, Math.floor(viewport.height));
+        if (renderedOnce && canvas.width === storeWidth && canvas.height === storeHeight) return;
+        renderedOnce = true;
+        if (renderTask !== null) {
+          renderTask.cancel();
+          renderTask = null;
+        }
+        canvas.width = storeWidth;
+        canvas.height = storeHeight;
+        canvas.style.width = `${Math.max(1, Math.floor(viewport.width / ratio))}px`;
+        canvas.style.height = `${Math.max(1, Math.floor(viewport.height / ratio))}px`;
         renderTask = page.render({ canvas, viewport });
         await renderTask.promise;
       } catch (cause) {
-        if (
-          cancelled ||
-          cause instanceof RenderingCancelledException ||
-          (cause instanceof DOMException && cause.name === "AbortError")
-        ) {
-          return;
-        }
-        // A render failure (a corrupt page) leaves the canvas at the
-        // previous page; the document stays viewable.
+        // A superseded render or a teardown stands no failure; the current
+        // render's real failure clears the stale bitmap and reports to the
+        // parent preview (its fallback unmounts this overlay).
+        standPdfPageFailure(cause, {
+          stale: cancelled || token !== renderToken,
+          page: currentPage,
+          canvas,
+          onPageError,
+        });
       }
     };
 
@@ -121,7 +132,7 @@ function PdfFullscreenOverlay({
       observer.disconnect();
       if (renderTask !== null) renderTask.cancel();
     };
-  }, [pdfDocRef, currentPage, phase, zoom]);
+  }, [pdfDocRef, currentPage, phase, zoom, onPageError]);
 
   // The Escape key closes the overlay; the arrow keys stand the page's
   // navigation (left = the previous, right = the next). A caret in a form
