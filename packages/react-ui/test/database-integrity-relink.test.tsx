@@ -99,6 +99,42 @@ describe("the forward-only undo/redo over the bridge", () => {
     expect((await cellsOf(firstBridge, first.result.id, firstRow))?.[firstValueCol]).toBe("B");
   });
 
+  it("a late insert receipt does not seed revisions for a different table", async () => {
+    const base = createMemoryDatabaseBridge();
+    const first = (await base.createTable({ name: "First" }, ctx())).result.id;
+    const second = (await base.createTable({ name: "Second" }, ctx())).result.id;
+    let release!: () => void;
+    const receiptGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const bridge: DatabaseBridge = {
+      ...base,
+      async batchRows(tableId, input, context) {
+        const receipt = await base.batchRows(tableId, input, context);
+        await receiptGate;
+        return receipt;
+      },
+    };
+    const { result, rerender } = renderHook(({ table }) => useDatabaseTable(bridge, table), {
+      initialProps: { table: first },
+    });
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    let insert!: Promise<string>;
+    await act(async () => {
+      insert = result.current.insertRow();
+    });
+    rerender({ table: second });
+    await waitFor(() => expect(result.current.table?.name).toBe("Second"));
+
+    let insertedId!: string;
+    await act(async () => {
+      release();
+      insertedId = await insert;
+    });
+    expect(result.current.revisionOf(insertedId)).toBeUndefined();
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("an in-flight op of the previous table stands no undo entry after the relink", async () => {
     const bridge = createMemoryDatabaseBridge();
     const first = await bridge.createTable({ name: "inflight first" }, ctx());

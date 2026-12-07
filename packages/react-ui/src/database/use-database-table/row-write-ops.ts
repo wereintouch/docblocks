@@ -43,6 +43,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
         throw new BridgeError("unavailable", "The insert's receipt carries no created row.");
       }
       liveRowId = created.id;
+      if (!sameIdentity()) return liveRowId;
       createdCells = { ...created.cells };
       createdRevision = created.revision;
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
@@ -52,7 +53,6 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       if (sameIdentity()) noteError(operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
-    if (!sameIdentity()) return liveRowId; // the relink's drop: no entry, no refetch over the fresh table
     pushUndo(
       {
         label: `insert row ${liveRowId}`,
@@ -84,8 +84,9 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
   };
 
   const updateRow = async (rowId: string, cells: Record<string, unknown>, expectedRevision?: string): Promise<void> => {
-    const snapshot = rowsRef.current.map((row) => ({ rowId: row.rowId, cells: { ...row.cells } }));
-    const pendingSnapshot = pendingRowRef.current;
+    const snapshotRevisions = revisionsRef.current;
+    const previousRow = rowsRef.current.find((row) => row.rowId === rowId);
+    const previousPending = pendingRowRef.current;
     // The effective stand (the committed page row, else the pending row):
     // the filtered-out row stands no entry over rowsRef, and the no-op
     // guard / the undo entry must not strand over its absent entry.
@@ -159,8 +160,16 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       // The relink's drop: the rollback + the note stand the previous
       // table's failure, not the fresh grid's state.
       if (sameIdentity()) {
-        setRows(snapshot);
-        setPendingRow(pendingSnapshot);
+        // Applying a snapshot replaces the revision map and the rows together.
+        // A rejection must not restore rows from before that snapshot.
+        if (revisionsRef.current === snapshotRevisions) {
+          if (previousRow !== undefined) {
+            setRows((rows) => rows.map((row) => (row.rowId === rowId ? previousRow : row)));
+          }
+          if (previousPending?.rowId === rowId) {
+            setPendingRow((row) => (row?.rowId === rowId ? previousPending : row));
+          }
+        }
         noteError(operationError);
         refresh();
       }
