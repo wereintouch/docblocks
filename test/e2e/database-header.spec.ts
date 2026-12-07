@@ -122,17 +122,21 @@ test("the header: the type stands in the menu only, the widths align with the ro
   await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await a.mouse.down();
   await a.mouse.move(box.x + box.width / 2 + 400, box.y + box.height / 2, { steps: 8 });
-  await a.waitForTimeout(300);
-  const midStands = await a.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>('[data-slot="docblocks/database-header-cell"]')).map((el) => ({
-      id: el.getAttribute("data-column-id"),
-      tf: el.style.transform,
-    }))
-  );
-  const draggedMid = midStands.find((entry) => entry.id === titleColId);
-  expect(draggedMid?.tf).toMatch(/translateX\((\d+(\.\d+)?px)\)/);
-  const stationaryShifted = midStands.filter((entry) => entry.id !== titleColId && entry.tf !== "");
-  expect(stationaryShifted.length).toBeGreaterThan(0);
+  // The preview's stands over the drag's state (the inline transforms): the
+  // mid-drag's sample polls the preview's establishment over a toPass
+  // window — the gesture stays held for its whole span.
+  await expect(async () => {
+    const midStands = await a.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-slot="docblocks/database-header-cell"]')).map((el) => ({
+        id: el.getAttribute("data-column-id"),
+        tf: el.style.transform,
+      }))
+    );
+    const draggedMid = midStands.find((entry) => entry.id === titleColId);
+    expect(draggedMid?.tf).toMatch(/translateX\((\d+(\.\d+)?px)\)/);
+    const stationaryShifted = midStands.filter((entry) => entry.id !== titleColId && entry.tf !== "");
+    expect(stationaryShifted.length).toBeGreaterThan(0);
+  }).toPass({ timeout: 5_000 });
   // No doc write mid-drag: the columnOrder attr stands absent.
   const midJson = await a.evaluate((id) => {
     const block = window.__paneDocs!.a!.toJSON().blocks[id];

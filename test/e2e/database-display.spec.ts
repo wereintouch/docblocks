@@ -275,20 +275,21 @@ test("the cell's display stands the single line (the text's ellipsis; the multi'
     // ---- Dark / light: the fade stands the same mask (theme-agnostic —
     // the chip's ink fades to the cell's own background over the theme).
     await a.evaluate(() => document.documentElement.classList.remove("dark"));
-    await a.waitForTimeout(50);
-    const lightMask = await a.evaluate(
-      ({ blockId, tagsColId }) => {
-        const grid = document.querySelector(
-          `[data-block-id="${blockId}"] [data-slot="docblocks/database-grid"]`
-        ) as HTMLElement | null;
-        const chips = grid?.querySelector(
-          `[data-slot="docblocks/database-cell"][data-column-id="${tagsColId}"][data-row="0"] [data-slot="docblocks/database-ref-chips"]`
-        ) as HTMLElement | null;
-        return chips !== null ? getComputedStyle(chips).getPropertyValue("mask-image") : null;
-      },
-      { blockId: blockA, tagsColId: colIds.tags }
-    );
-    expect(lightMask).toContain("linear-gradient");
+    // The light's mask read polls the theme's swap over the class's removal.
+    const readLightMask = () =>
+      a.evaluate(
+        ({ blockId, tagsColId }) => {
+          const grid = document.querySelector(
+            `[data-block-id="${blockId}"] [data-slot="docblocks/database-grid"]`
+          ) as HTMLElement | null;
+          const chips = grid?.querySelector(
+            `[data-slot="docblocks/database-cell"][data-column-id="${tagsColId}"][data-row="0"] [data-slot="docblocks/database-ref-chips"]`
+          ) as HTMLElement | null;
+          return chips !== null ? getComputedStyle(chips).getPropertyValue("mask-image") : null;
+        },
+        { blockId: blockA, tagsColId: colIds.tags }
+      );
+    await expect.poll(readLightMask, SETTLE).toContain("linear-gradient");
     await a.evaluate(() => document.documentElement.classList.add("dark"));
   } finally {
     await close();

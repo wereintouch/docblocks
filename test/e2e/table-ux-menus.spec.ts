@@ -3,6 +3,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, twoPanes } from "./helpers";
+import { colChipSel, rowChipSel, seedHover } from "./helpers/table-hover";
 
 // The two-pane's settle stands the default 30s budget at its edge (the 15s
 // SETTLE's panes + the page loads): the raised budget keeps the timeout
@@ -142,41 +143,6 @@ async function pressHandle(page: Page, kind: "row" | "column", index: number, co
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.up();
-}
-
-/**
- * Seeds the table's hover from a cell (the handles' chips need it to stand
- * pointer-events on — the handle band itself does not set the hover) and
- * waits for the chip of the cell's row / column to stand.
- */
-const rowChipSel = (index: number) => `[data-slot="docblocks/table-row-handle"][data-index="${index}"]`;
-const colChipSel = (index: number) => `[data-slot="docblocks/table-col-handle"][data-index="${index}"]`;
-
-/**
- * Seeds the table's hover from a cell (the handles' chips need it to stand
- * pointer-events on — the handle band itself does not set the hover) and
- * waits for the SPECIFIC chip to stand (a stale hover keeps the other chips
- * on — waiting for any of them would resolve before the new hover lands).
- */
-async function seedHover(page: Page, cellIndex: number, chipSel: string): Promise<void> {
-  const cellBox = await page.locator("td").nth(cellIndex).boundingBox();
-  if (cellBox === null) throw new Error("the cell has no box");
-  const cx = cellBox.x + cellBox.width / 2;
-  const cy = cellBox.y + cellBox.height / 2;
-  // A transient overlay (a still-animating closed menu) may swallow the
-  // first moves, so the moves are re-dispatched until the chip stands.
-  const deadline = Date.now() + 2000;
-  for (;;) {
-    await page.mouse.move(cx, cy);
-    await page.mouse.move(cx + 1, cy);
-    const pe = await page.evaluate((sel) => {
-      const chip = document.querySelector(sel);
-      return chip === null ? null : getComputedStyle(chip).pointerEvents;
-    }, chipSel);
-    if (pe !== null && pe !== "none") return;
-    if (Date.now() >= deadline) throw new Error("the chip never stood pointer-events on");
-    await page.waitForTimeout(50);
-  }
 }
 
 test("the row handle menu: insert / move / duplicate / clear (the wire reaches B; one undo step)", async ({

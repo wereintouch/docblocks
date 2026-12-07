@@ -114,9 +114,10 @@ test("the header's menu opens only over the Ellipsis (the name's press stands no
     await a.mouse.move(dragBox.x + 12, dragBox.y + dragBox.height / 2);
     await a.mouse.down();
     await a.mouse.move(lastColBox.x + lastColBox.width + 50, dragBox.y + dragBox.height / 2, { steps: 12 });
-    // The in-flight drag's preview (the gesture must stay held over the
-    // sample — the wall-clock's stand, not state-based).
-    await a.waitForTimeout(250);
+    // The in-flight drag's preview (the gesture stays held): the release
+    // commits over the established preview — the dragged header's inline
+    // transform's poll stands its readiness.
+    await expect.poll(() => headerA.evaluate((el: HTMLElement) => el.style.transform), { timeout: 5_000 }).not.toBe("");
     await a.mouse.up();
 
     // After the drag: the first column stands no longer first (the

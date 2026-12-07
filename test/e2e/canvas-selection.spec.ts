@@ -159,9 +159,9 @@ test.describe("the canvas mouse selection", () => {
       // The 25% zoom (the page miniature stands small — the marquee's
       // start point stands off the card, the shapes stand near the center).
       for (let i = 0; i < 8; i += 1) await zoomToolbar(a, "a").getByLabel("Zoom out").click();
-      // The zoom's reflow settle (the marquee's geometry stands over the
-      // settled transform — the transient's stand, not state-based).
-      await a.waitForTimeout(300);
+      // The settled zoom: the label rides the world's transform's render
+      // commit (the same viewport state's stand — no fixed reflow wait).
+      await expect(zoomToolbar(a, "a").getByLabel("Reset zoom")).toHaveText("25%");
 
       const cL = await itemCenter(a, "a", left);
       await a.mouse.click(cL.x, cL.y);

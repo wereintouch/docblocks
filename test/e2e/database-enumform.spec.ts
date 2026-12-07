@@ -142,7 +142,9 @@ test("the enum's create form (the options' editor: the reorder / the color / the
     await form.locator("[data-slot='docblocks/database-enum-option-color']").first().click();
     const paletteRed = a.locator("button[style*='rgb(247, 168, 168)']").first();
     await paletteRed.click();
-    await a.waitForTimeout(100);
+    // The palette's popover stands the close on the pick: the swatches'
+    // unmount stands it.
+    await expect(a.locator("[data-slot='docblocks/palette-swatch']")).toHaveCount(0, SETTLE);
     await form.locator("[data-slot='docblocks/database-add-column-name']").fill("Priority");
     await form.locator("[data-slot='docblocks/database-add-column-create']").click();
     await expect(form).toBeHidden(SETTLE);
@@ -182,28 +184,30 @@ test("the enum's create form (the options' editor: the reorder / the color / the
     expect(await cell.locator("[data-slot='docblocks/database-ref-chip']").count()).toBe(0);
     expect(await cell.getAttribute("data-empty")).toBe("true");
     await cell.click();
-    await a.waitForTimeout(100);
-    // The selected's stand (the outline's class over the sole selection).
-    expect(await cell.getAttribute("class")).toContain("outline");
+    // The selected's stand (the outline's class over the sole selection):
+    // the class's poll stands the selection's commit.
+    await expect.poll(() => cell.getAttribute("class"), SETTLE).toContain("outline");
     await cell.dblclick();
-    await a.waitForTimeout(150);
     // The picker's stand: the width = the cell's width (the trigger's
     // stand), the search stands the autofocus, the options' order, the
-    // clear's option.
+    // clear's option. The popover's enter animation's zoom scales the box
+    // during the settle window — the transform's rest stands the measure.
+    const pickerContent = a
+      .locator("[data-slot='popover-content']", {
+        has: a.locator("[data-slot='docblocks/database-enum-picker-search']"),
+      })
+      .last();
+    await expect(pickerContent).toHaveCSS("transform", "none", SETTLE);
     const triggerBox = await a
       .locator(`[data-block-id='${blockId}'] [data-slot='docblocks/database-enum-picker-trigger']`)
       .first()
       .boundingBox();
-    const contentBox = await a
-      .locator("[data-slot='popover-content']", {
-        has: a.locator("[data-slot='docblocks/database-enum-picker-search']"),
-      })
-      .last()
-      .boundingBox();
+    const contentBox = await pickerContent.boundingBox();
     if (triggerBox === null || contentBox === null) throw new Error("the picker's box stands none");
     expect(Math.abs(contentBox.width - triggerBox.width)).toBeLessThanOrEqual(2);
-    const focused = await a.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-slot"));
-    expect(focused).toBe("docblocks/database-enum-picker-search");
+    await expect
+      .poll(() => a.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-slot")), SETTLE)
+      .toBe("docblocks/database-enum-picker-search");
     const optionRow = (label: string) =>
       a.locator(`[data-slot='docblocks/database-enum-picker-row'][data-option-value]`, { hasText: label }).last();
     await expect(optionRow("high")).toBeVisible(SETTLE);
@@ -216,7 +220,6 @@ test("the enum's create form (the options' editor: the reorder / the color / the
     // The pick commits the option's id (the chip stands in the pane's
     // grid), the undo reverts (the focus stands over the cell's press).
     await optionRow("high").click();
-    await a.waitForTimeout(100);
     const chipA = cell.locator("[data-slot='docblocks/database-ref-chip']");
     await expect(chipA).toHaveText("high", SETTLE);
     expect(await chipA.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(247, 168, 168)");
@@ -247,9 +250,9 @@ test("the enum's create form (the options' editor: the reorder / the color / the
     const tintsColId = await awaitedLastColumnId(a, demo.id, 6);
     const multiCell = gridA.locator(`[data-column-id='${tintsColId}'][data-row='0']`);
     await multiCell.dblclick();
-    await a.waitForTimeout(150);
     const multiOption = (value: string) =>
       a.locator(`[data-slot='docblocks/database-ref-multi-option'][data-option-value='${value}']`);
+    await expect(a.locator("[data-slot='docblocks/database-ref-multi-option']").first()).toBeVisible(SETTLE);
     // The option values stand the system table's row ids (the pk's stand).
     const tintsTableId = (await a.evaluate(
       async ({ tableId, colId }) => {
@@ -263,22 +266,20 @@ test("the enum's create form (the options' editor: the reorder / the color / the
       return page.page.rows.map((row) => row.id);
     }, tintsTableId);
     await multiOption(tintsIds[0]!).click();
-    await a.waitForTimeout(100);
+    await expect(multiOption(tintsIds[0]!)).toHaveAttribute("data-state", "checked", SETTLE);
     await multiOption(tintsIds[1]!).click();
-    await a.waitForTimeout(100);
     // The chips' train (the two picks' stand; the order over the toggle's
     // sequence).
     const multiChips = multiCell.locator("[data-slot='docblocks/database-ref-chip']");
-    expect(await multiChips.count()).toBe(2);
+    await expect(multiChips).toHaveCount(2, SETTLE);
     expect(await multiChips.nth(0).textContent()).toBe("red");
     expect(await multiChips.nth(1).textContent()).toBe("blue");
     // The check's toggle over the list (the uncheck stands the array's
     // drop).
     await multiCell.dblclick();
-    await a.waitForTimeout(150);
+    await expect(multiOption(tintsIds[0]!)).toBeVisible(SETTLE);
     await multiOption(tintsIds[0]!).click();
-    await a.waitForTimeout(100);
-    expect(await multiChips.count()).toBe(1);
+    await expect(multiChips).toHaveCount(1, SETTLE);
     expect(await multiChips.first().textContent()).toBe("blue");
   } finally {
     await context.close();

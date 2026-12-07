@@ -52,10 +52,9 @@ async function seedContainer(page: Page, kind: "frame" | "group"): Promise<Seede
 async function zoomToHalf(page: Page): Promise<void> {
   const toolbar = page.getByRole("toolbar", { name: "Canvas zoom" });
   for (let i = 0; i < 5; i += 1) await toolbar.getByLabel("Zoom out").click();
+  // The settled zoom: the label rides the world's transform's render
+  // commit (the same viewport state's stand — no fixed reflow wait).
   await expect(toolbar.getByLabel("Reset zoom")).toHaveText("50%");
-  // The zoom's reflow settle (the marquee's geometry stands over the
-  // settled transform).
-  await page.waitForTimeout(300);
 }
 
 /** The marquee drag between two world points at the 50% zoom. */

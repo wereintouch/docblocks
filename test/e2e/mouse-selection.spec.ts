@@ -1,6 +1,6 @@
 import { type Browser, type Page, expect, test } from "@playwright/test";
 
-import { RELAY, editorContext, outCount } from "./helpers";
+import { RELAY, SETTLE, editorContext, outCount } from "./helpers";
 
 /**
  * The mouse selection gestures: a double-click selects the word under the
@@ -201,7 +201,24 @@ test("a click-then-shift+click extends the selection across the blocks (the nati
   // block's start over the Home's seat).
   await blocks.first().click();
   await a.keyboard.press("Home");
-  await a.waitForTimeout(200);
+  // The expected selection's stand before the extension: the caret sits
+  // collapsed at the first block's start over the Home's seat (the poll's
+  // stand, not a wall-clock's wait).
+  await expect
+    .poll(
+      async () =>
+        a.evaluate(() => {
+          const s = window.getSelection();
+          if (s === null || !s.isCollapsed || s.rangeCount === 0) return null;
+          const node = s.anchorNode instanceof Element ? s.anchorNode : s.anchorNode?.parentElement;
+          const block = node?.closest('[data-slot="docblocks/block-content"]');
+          const first = document.querySelector('[data-testid="doc-a"] [data-slot="docblocks/block-content"]');
+          if (block === null || block !== first) return null;
+          return s.anchorOffset;
+        }),
+      SETTLE
+    )
+    .toBe(0);
 
   // The shift+click at the third block's end: the browser's native
   // extension stands (the session's tear-down over the shift's press —

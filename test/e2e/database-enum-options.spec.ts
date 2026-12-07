@@ -78,7 +78,10 @@ test("the options' block stands the standard's font, the shared color's palette 
     const secondHex = (await swatches.nth(1).getAttribute("data-color"))!;
     await swatches.nth(1).click();
     await expect(colorTrigger).toHaveAttribute("data-color", secondHex, SETTLE);
-    await a.waitForTimeout(200); // the palette's popover stands the close on the pick (no Escape — it stands the form's close over the pick's draft)
+    // The palette's popover stands the close on the pick (no Escape — it
+    // stands the form's close over the pick's draft): the swatches'
+    // unmount stands the close.
+    await expect(swatches).toHaveCount(0, SETTLE);
 
     // The grip's live reorder (the framer's Reorder's stand over the
     // motion's editor — the playground's default): the first's option's
@@ -100,11 +103,14 @@ test("the options' block stands the standard's font, the shared color's palette 
     await a.mouse.move(gripBox!.x + gripBox!.width / 2, gripBox!.y + gripBox!.height / 2 + 72, { steps: 6 });
     await a.waitForTimeout(150);
     await a.mouse.up();
-    await a.waitForTimeout(400); // the back-out's settle
-    const orderAfter = await rows.evaluateAll((els) =>
-      els.map((el) => (el.querySelector("input") as HTMLInputElement).value)
-    );
-    expect(orderAfter).toEqual(["", "beta", "gamma", "alpha"]);
+    // The release commits over the order's state (the back-out's animation
+    // is visual only — the order's poll stands its settle).
+    await expect
+      .poll(
+        async () => rows.evaluateAll((els) => els.map((el) => (el.querySelector("input") as HTMLInputElement).value)),
+        SETTLE
+      )
+      .toEqual(["", "beta", "gamma", "alpha"]);
 
     // The commit's stand (the regression): the system's table's rows stand
     // the dragged's order.

@@ -173,10 +173,6 @@ test("undo of a type change re-seats the caret in the remounted block", async ({
   const para = paragraph(a, "a");
   await para.click();
   await a.keyboard.type("hello");
-  // The selectionchange mapping (the view's caret snapshot) settles
-  // after the last keystroke's event — the type change's snapshot reads
-  // the view at commit time.
-  await a.waitForTimeout(100);
 
   const id: string | null = await a.evaluate(() => {
     const doc = window.__paneDocs?.a;
@@ -184,6 +180,12 @@ test("undo of a type change re-seats the caret in the remounted block", async ({
     return doc.getChildren(doc.meta.id)[0] ?? null;
   });
   expect(id).not.toBeNull();
+
+  // The selectionchange mapping (the view's caret snapshot) settles after
+  // the last keystroke's event — the type change's snapshot reads the view
+  // at commit time, so the caret stands at the typed text's end first (the
+  // expected selection's poll, not a wall-clock's stand).
+  await expect.poll(async () => caretInBlock(a, id!, "a"), SETTLE).toBe(5);
 
   // The type change remounts the block (the div -> li swap): the forward
   // remount is driven by the doc command directly (the undo's inverse

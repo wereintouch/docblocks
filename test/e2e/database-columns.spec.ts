@@ -143,17 +143,19 @@ test("the create's column order stands the creation order (the new stands last);
         if (opened) break;
         if (attempt >= 3) throw new Error(`the add-column menu did not open (entry ${entryKey})`);
         await pane.keyboard.press("Escape");
-        await pane.waitForTimeout(250);
+        // The menu's close stands over the entries' unmount (the retried
+        // press must not land over the closing popper's capture).
+        await item.waitFor({ state: "hidden", timeout: 1500 });
       }
       await item.click();
       const form = pane.locator("[data-slot='docblocks/database-add-column-form']");
       await form.waitFor({ state: "visible", timeout: 5000 });
       await form.locator("[data-slot='docblocks/database-add-column-name']").fill(colName);
       await form.getByRole("button", { name: "Add column" }).click();
-      // The form's popover's close animation stands the portaled wrapper's
-      // pointer capture for ~150 ms (the closing popper's gotcha): the next
-      // trigger's press stands swallowed over it. Settle the close.
-      await pane.waitForTimeout(250);
+      // The form's popover's close stands over the content's unmount (the
+      // portaled wrapper's pointer capture ends with the exit): the next
+      // trigger's press stands clear of it.
+      await form.waitFor({ state: "hidden", timeout: 5000 });
     };
     const headerIds = (pane: Page, client: "a" | "b") =>
       pane

@@ -88,29 +88,30 @@ test("the picker's contracts stand (the search's autofocus; the filter; the sing
     // The search's autofocus (the regression): the open stands the input's
     // focus.
     await enumCell.dblclick();
-    await a.waitForTimeout(150);
-    await expect(a.locator("[data-slot='docblocks/database-enum-picker-search']")).toBeFocused();
+    await expect(a.locator("[data-slot='docblocks/database-enum-picker-search']")).toBeFocused(SETTLE);
     // The filter's stand (the query's stand over the rows).
     await a.keyboard.type("done");
     const visibleRows = a.locator("[data-slot='docblocks/database-enum-picker-row']");
     await expect(visibleRows).toHaveCount(1, SETTLE);
     await expect(visibleRows.first()).toContainText("done");
     await a.keyboard.press("Escape");
-    await a.waitForTimeout(200);
+    // The picker's close stands over the content's unmount.
+    await expect(a.locator("[data-slot='docblocks/database-enum-picker-search']")).toBeHidden(SETTLE);
 
     // The single's pick's commit (the regression): the pick stands the
     // value over the bridge.
     await enumCell.dblclick();
-    await a.waitForTimeout(150);
-    await a.locator(`[data-slot='docblocks/database-enum-picker-row'][data-option-value='${doingId}']`).click();
+    const doingRow = a.locator(`[data-slot='docblocks/database-enum-picker-row'][data-option-value='${doingId}']`);
+    await expect(doingRow).toBeVisible(SETTLE);
+    await doingRow.click();
     await expect(enumCell).toHaveText("doing", SETTLE);
 
     // The multi's toggle (the regression): the row's press stands the
     // checkbox's toggle (the cell's chips' stand).
     const multiCell = a.locator(`[data-slot='docblocks/database-cell'][data-column-id='${tagsColId}']`).first();
     await multiCell.dblclick();
-    await a.waitForTimeout(150);
     const firstOption = a.locator("[data-slot='docblocks/database-ref-multi-option']").first();
+    await expect(firstOption).toBeVisible(SETTLE);
     const stateBefore = await firstOption.getAttribute("data-state");
     await firstOption.click();
     const stateAfter = await firstOption.getAttribute("data-state");

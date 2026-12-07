@@ -141,7 +141,6 @@ test("the cell's pickers stand the unified row height (the enum / the multi-enum
     // stand: the option's line over the theme's tokens). The picker is
     // the custom popover (the Radix's Select is out over the enum).
     await cell(colIds.status).dblclick();
-    await a.waitForTimeout(150);
     const enumRow = a.locator("[data-slot='docblocks/database-enum-picker-row']").first();
     await expect(enumRow).toBeVisible(SETTLE);
     const enumHeight = await enumRow.evaluate((el) => getComputedStyle(el).height);
@@ -172,7 +171,6 @@ test("the cell's pickers stand the unified row height (the enum / the multi-enum
     // stands the option's row id (the pk's stand = the dict's value).
     const doneId = await statusOptionId(a, "done");
     await cell(colIds.status).dblclick();
-    await a.waitForTimeout(150);
     const doneRow = a.locator(`[data-slot='docblocks/database-enum-picker-row'][data-option-value='${doneId}']`);
     await expect(doneRow).toBeVisible(SETTLE);
     await doneRow.click();

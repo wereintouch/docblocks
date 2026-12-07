@@ -4,7 +4,7 @@
 // 4px offset, the cyan tokens).
 import { type Page, expect, test } from "@playwright/test";
 
-import { canvasCenter, canvasView, toCanvas, twoPanes } from "./helpers";
+import { SETTLE, canvasCenter, canvasView, toCanvas, twoPanes } from "./helpers";
 
 // The two-pane's settle stands the default 30s budget at its edge (the 15s
 // SETTLE's panes + the page loads): the raised budget keeps the timeout
@@ -103,9 +103,9 @@ test.describe("the canvas mouse selection", () => {
       // off the page miniature (the start point would stand on the card
       // otherwise).
       for (let i = 0; i < 8; i += 1) await zoomToolbar(a, "a").getByLabel("Zoom out").click();
-      // The zoom's reflow settle (the marquee's geometry stands over the
-      // settled transform — the transient's stand, not state-based).
-      await a.waitForTimeout(300);
+      // The settled zoom: the label rides the world's transform's render
+      // commit (the same viewport state's stand — no fixed reflow wait).
+      await expect(zoomToolbar(a, "a").getByLabel("Reset zoom")).toHaveText("25%");
       const center = await canvasCenter(a, "a");
       await a.mouse.move(center.x + 120, center.y - 100);
       await a.mouse.down();
@@ -128,16 +128,16 @@ test.describe("the canvas mouse selection", () => {
       // The 50% fill resolves to the srgb color space (the color-mix).
       expect(marquee!.background).toBe("color(srgb 0.223529 0.772549 0.811765 / 0.5)");
 
-      // The light flip (the base cyan): the token recomputes (the computed
-      // color's stand over the new token — the transient's settle).
+      // The light flip (the base cyan): the computed token polls to the new
+      // token's stand (the re-render's commit — no fixed settle).
       await a.evaluate(() => document.documentElement.classList.remove("dark"));
-      await a.waitForTimeout(200);
-      const lightToken = await a.evaluate(() => {
-        const editor =
-          document.querySelector('[data-testid="doc-a"] [data-slot="docblocks/editor"]') ?? document.documentElement;
-        return getComputedStyle(editor).getPropertyValue("--docblocks-canvas-selection-border-color").trim();
-      });
-      expect(lightToken).toBe("#0891b2");
+      const lightToken = () =>
+        a.evaluate(() => {
+          const editor =
+            document.querySelector('[data-testid="doc-a"] [data-slot="docblocks/editor"]') ?? document.documentElement;
+          return getComputedStyle(editor).getPropertyValue("--docblocks-canvas-selection-border-color").trim();
+        });
+      await expect.poll(lightToken, SETTLE).toBe("#0891b2");
     } finally {
       await close();
     }

@@ -136,8 +136,8 @@ test("the enum's edit form (the options' diff: the values stand; the names / the
     await inputs.nth(2).fill("stalled");
     // The save's commit (the "Save" stand over the edit's mode).
     await form.locator("[data-slot='docblocks/database-add-column-create']").click();
+    // The form's close stands over the content's unmount.
     await expect(form).toBeHidden(SETTLE);
-    await a.waitForTimeout(200);
 
     // The value stands (the identity's resolution: the todo's row id now
     // stands the planned's label over the pane's grid).
@@ -148,9 +148,8 @@ test("the enum's edit form (the options' diff: the values stand; the names / the
     // stands the table's row order (the rename keeps the row in place —
     // the draft's order stands no reorder over this diff).
     await gridA.locator(`[data-column-id='${statusColId}'][data-row='1']`).dblclick();
-    await a.waitForTimeout(150);
     const rows = a.locator("[data-slot='docblocks/database-enum-picker-row']");
-    expect(await rows.count()).toBe(3);
+    await expect(rows).toHaveCount(3, SETTLE);
     expect(await rows.nth(0).textContent()).toContain("planned");
     expect(await rows.nth(1).textContent()).toContain("done");
     expect(await rows.nth(2).textContent()).toContain("stalled");
@@ -166,7 +165,6 @@ test("the enum's edit form (the options' diff: the values stand; the names / the
     await enumCell0.click();
     await a.keyboard.press("Control+Z");
     await gridA.locator(`[data-column-id='${statusColId}'][data-row='1']`).dblclick();
-    await a.waitForTimeout(150);
     const rowsAfterUndo = a.locator("[data-slot='docblocks/database-enum-picker-row']");
     await expect(rowsAfterUndo).toHaveCount(3, SETTLE);
     await expectStays(async () => {

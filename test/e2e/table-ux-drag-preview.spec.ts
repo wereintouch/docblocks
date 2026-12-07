@@ -3,7 +3,8 @@
 // no left/top transition).
 import { type Page, expect, test } from "@playwright/test";
 
-import { twoPanes } from "./helpers";
+import { SETTLE, twoPanes } from "./helpers";
+import { colChipSel, seedHover } from "./helpers/table-hover";
 
 // The two-pane's settle stands the default 30s budget at its edge (the 15s
 // SETTLE's panes + the page loads): the raised budget keeps the timeout
@@ -61,40 +62,6 @@ async function seedTable(
 const colHandle = (page: Page, index: number) =>
   page.locator(`[data-slot="docblocks/table-col-handle"][data-index="${index}"]`);
 
-/**
- * Seeds the table's hover from a cell (the handles' chips need it to stand
- * pointer-events on — the handle band itself does not set the hover) and
- * waits for the chip of the cell's row / column to stand.
- */
-const colChipSel = (index: number) => `[data-slot="docblocks/table-col-handle"][data-index="${index}"]`;
-
-/**
- * Seeds the table's hover from a cell (the handles' chips need it to stand
- * pointer-events on — the handle band itself does not set the hover) and
- * waits for the SPECIFIC chip to stand (a stale hover keeps the other chips
- * on — waiting for any of them would resolve before the new hover lands).
- */
-async function seedHover(page: Page, cellIndex: number, chipSel: string): Promise<void> {
-  const cellBox = await page.locator("td").nth(cellIndex).boundingBox();
-  if (cellBox === null) throw new Error("the cell has no box");
-  const cx = cellBox.x + cellBox.width / 2;
-  const cy = cellBox.y + cellBox.height / 2;
-  // A transient overlay (a still-animating closed menu) may swallow the
-  // first moves, so the moves are re-dispatched until the chip stands.
-  const deadline = Date.now() + 2000;
-  for (;;) {
-    await page.mouse.move(cx, cy);
-    await page.mouse.move(cx + 1, cy);
-    const pe = await page.evaluate((sel) => {
-      const chip = document.querySelector(sel);
-      return chip === null ? null : getComputedStyle(chip).pointerEvents;
-    }, chipSel);
-    if (pe !== null && pe !== "none") return;
-    if (Date.now() >= deadline) throw new Error("the chip never stood pointer-events on");
-    await page.waitForTimeout(50);
-  }
-}
-
 test("the mid-drag preview's card keeps the cell's boundary (the inset outline resolves over the drag shadow)", async ({
   browser,
 }) => {
@@ -120,22 +87,24 @@ test("the mid-drag preview's card keeps the cell's boundary (the inset outline r
     await a.mouse.move(from.x, from.y);
     await a.mouse.down();
     await a.mouse.move(from.x + 80, from.y, { steps: 6 });
-    // The in-flight drag's preview (the gesture must stay held over the
-    // sample — the wall-clock's stand, not state-based).
-    await a.waitForTimeout(300);
-    const stands = await a.evaluate(() => {
-      const cell = document.querySelector<HTMLTableCellElement>("td[data-block-id]");
-      const chip = document.querySelector<HTMLElement>(`[data-slot="docblocks/table-col-handle"][data-index="0"]`);
-      if (cell === null || chip === null) return null;
-      return { shadow: getComputedStyle(cell).boxShadow, chipTransition: chip.style.transition };
-    });
-    if (stands === null) throw new Error("the mid-drag cell and chip should stand");
-    // The inset outline resolves to a real shadow (the var's stand, not
-    // the none's fallback) over the drag's elevation's list.
-    expect(stands.shadow).toContain("inset");
-    expect(stands.shadow).not.toBe("none");
-    // The dragged chip's left/top transition stands gone (the lag's stand).
-    expect(stands.chipTransition).toBe("");
+    // The in-flight drag's preview: the same stands are polled over the
+    // hold (the gesture stays pressed and still over the sample — no
+    // release, and the state is polled instead of wall-clock waited).
+    await expect
+      .poll(async () => {
+        const stands = await a.evaluate(() => {
+          const cell = document.querySelector<HTMLTableCellElement>("td[data-block-id]");
+          const chip = document.querySelector<HTMLElement>(`[data-slot="docblocks/table-col-handle"][data-index="0"]`);
+          if (cell === null || chip === null) return null;
+          return { shadow: getComputedStyle(cell).boxShadow, chipTransition: chip.style.transition };
+        });
+        if (stands === null) return null;
+        return {
+          insetOutline: stands.shadow.includes("inset") && stands.shadow !== "none",
+          chipTransitionCleared: stands.chipTransition === "",
+        };
+      }, SETTLE)
+      .toEqual({ insetOutline: true, chipTransitionCleared: true });
     await a.mouse.up();
   } finally {
     await close();
