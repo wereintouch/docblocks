@@ -111,10 +111,13 @@ async function updateColumn(
   ctx: MutationContext
 ): Promise<MutationReceipt<Column>> {
   const table = core.tableOf(tableId);
-  const column = table.columns.find((entry) => entry.id === columnId);
-  if (column === undefined) throw new BridgeError("invalid_column", `The column "${columnId}" is unknown.`);
   const fingerprint = core.fingerprintOf("updateColumn", { tableId, columnId, patch });
+  // The column lookup stands the fresh execution only (inside the
+  // closure): a replay of the committed patch must stand the stored
+  // receipt, not the invalid_column of the already-deleted column.
   return core.idempotent(ctx, fingerprint, () => {
+    const column = table.columns.find((entry) => entry.id === columnId);
+    if (column === undefined) throw new BridgeError("invalid_column", `The column "${columnId}" is unknown.`);
     // Pre-validate the whole patch before the mutation: the patch merged
     // over the current column stands the complete spec (the create's
     // full validation — the per-key check stood the name / the nullable
