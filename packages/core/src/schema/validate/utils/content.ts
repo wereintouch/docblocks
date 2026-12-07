@@ -179,7 +179,7 @@ function validateAttrs(
   }
 
   for (const [name] of Object.entries(attrSpecs).filter(([, spec]) => spec.required)) {
-    if (attrs === undefined || !isPlainObject(attrs) || !(name in attrs)) {
+    if (!isPlainObject(attrs) || !Object.hasOwn(attrs, name)) {
       errors.push({ path: `${path}.${name}`, message: `Attribute "${name}" is required for block type "${type}".` });
     }
   }

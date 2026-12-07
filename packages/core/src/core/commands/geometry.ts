@@ -6,6 +6,7 @@
  */
 import * as Y from "yjs";
 
+import { setOwn } from "@docblocks-core/schema";
 import type { Geometry } from "@docblocks-core/schema";
 
 import { InvalidGeometryError, UnknownBlockError } from "../errors";
@@ -18,7 +19,7 @@ function readGeometry(block: Y.Map<unknown>): Geometry | null {
   if (!(geometry instanceof Y.Map)) return null;
   const plain: Record<string, number> = {};
   geometry.forEach((value, key) => {
-    if (typeof value === "number") plain[key] = value;
+    if (typeof value === "number") setOwn(plain, key, value);
   });
   const { x, y, w, h } = plain;
   if (x === undefined || y === undefined || w === undefined || h === undefined) return null;

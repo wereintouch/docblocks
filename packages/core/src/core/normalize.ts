@@ -1,3 +1,4 @@
+import { setOwn } from "@docblocks-core/schema";
 import type { MarkSet, TextRun } from "@docblocks-core/schema";
 
 /**
@@ -34,7 +35,7 @@ function cloneMarks(marks: MarkSet): MarkSet {
   const clone = {} as MarkSet;
   for (const [name, value] of Object.entries(marks)) {
     if (value === undefined) continue;
-    (clone as Record<string, unknown>)[name] = typeof value === "object" ? { ...value } : value;
+    setOwn(clone, name, typeof value === "object" ? { ...value } : value);
   }
   return clone;
 }
