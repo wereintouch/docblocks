@@ -2,7 +2,7 @@
 // the row height) + the plain-text's guards (@ in a code block, @ after a character).
 import { expect, test } from "@playwright/test";
 
-import { SETTLE, insertBlockType, twoPanes } from "./helpers";
+import { SETTLE, expectStays, insertBlockType, twoPanes } from "./helpers";
 import { editorOf, typeMentionPhrase } from "./mention-helpers";
 
 test("the chip stands as plain text (the kind's icon, bold + underline, the row height unchanged)", async ({
@@ -59,9 +59,11 @@ test("@ in a code block is plain text (no picker)", async ({ browser }) => {
   const blockId = await insertBlockType(a, "a", "code");
   await typeMentionPhrase(a, "a", blockId, "@Ada");
 
-  // The picker does not stand (code is excluded — the exclusion idiom).
-  await a.waitForTimeout(300);
-  expect(await a.locator('[data-slot="docblocks/mention-menu"]').count()).toBe(0);
+  // The picker does not stand (code is excluded — the exclusion idiom); the
+  // absence holds over the whole window (a late commit lands after a single sample).
+  await expectStays(async () => {
+    expect(await a.locator('[data-slot="docblocks/mention-menu"]').count()).toBe(0);
+  });
   const text = await a.evaluate(
     ({ client, id }) => {
       const docs = window.__paneDocs;
@@ -82,11 +84,16 @@ test("@ after a character is plain text (no picker — the email's stand)", asyn
   const { a, close } = await twoPanes(browser, "mention-email");
   const blockId = await insertBlockType(a, "a", "paragraph");
   // The email: the `@` at a non-boundary (after a letter) declines the
-  // trigger — the picker must not stand while the email is typed.
-  await typeMentionPhrase(a, "a", blockId, "john@yandex.ru");
-
-  await a.waitForTimeout(300);
-  expect(await a.locator('[data-slot="docblocks/mention-menu"]').count()).toBe(0);
+  // trigger — the picker must not stand while the email is typed. The critical
+  // prefix is `john@`: the absence holds over the window there, then the rest
+  // of the email types on without moving the caret.
+  const inner = a.locator(`[data-testid="doc-a"] [data-block-id="${blockId}"][data-slot="docblocks/block-content"]`);
+  await inner.click();
+  await a.keyboard.type("john@");
+  await expectStays(async () => {
+    expect(await a.locator('[data-slot="docblocks/mention-menu"]').count()).toBe(0);
+  });
+  await a.keyboard.type("yandex.ru");
   const text = await a.evaluate(
     ({ client, id }) => {
       const docs = window.__paneDocs;
