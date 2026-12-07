@@ -137,6 +137,10 @@ doc)`** — the origin is `transaction.origin`, NOT a second argument
   Wire applies (and the escaped `raw` commits) stand no origin
   (`undefined`); the local commands and the undo manager stand their own
   symbols. `Doc.onRemoteChange` keys off `transaction.origin == null`.
+- **Undo of a block deletion is not recovery of concurrent edits.** If one
+  peer removes a paragraph while another types into it before seeing the
+  removal, undo can restore the paragraph on both peers without the new text.
+  This differs from concurrent text edits to a block that remains present.
 - **A fresh `createDoc` with an existing doc id is a concurrent init**
   (both peers create the meta items): the concurrent `meta.title` write
   resolves by client id — assertions on WHICH title wins are

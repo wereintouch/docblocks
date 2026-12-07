@@ -319,7 +319,14 @@ doc.canRedo: boolean
 
 The undo history is internal (`Y.UndoManager` is bundled inside core;
 Yjs types do not leak out). Undo/redo also restores the local
-selection.
+selection. An explicit `doc.transact(() => {})` still writes `updatedAt`, sends an
+update and creates an undo step. Skip the transaction when no edit is needed.
+
+**Concurrent deletion:** undoing `removeBlock` restores the block but does not
+recover text a peer inserted into it concurrently with the deletion. Both
+replicas can converge to the restored block without that text. Local-only
+history describes which transactions enter the stack, not a guarantee that
+restoring a deleted container merges changes to its former content.
 
 ### 2.11. Reactivity
 

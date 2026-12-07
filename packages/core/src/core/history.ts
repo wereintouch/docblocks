@@ -7,8 +7,8 @@ import { localOriginOf } from "./layout";
  * (not exposed on the Doc public surface).
  *
  * Only local-origin transactions are tracked (remote updates carry no
- * origin; the load origin is never tracked), so undo never reverts
- * remote or loaded state. `captureTimeout: 0`: every local transaction
+ * origin; the load origin is never tracked). Restoring a deleted block
+ * does not merge concurrent edits to its old content. With `captureTimeout: 0`, every local transaction
  * is its own undo step; batching happens only through `Doc.transact`
  * (nested transactions join the outer one).
  */
@@ -20,7 +20,7 @@ function createManager(ydoc: Y.Doc): Y.UndoManager {
     // A Set, not an array: the manager registers itself in the set.
     trackedOrigins: new Set([localOriginOf(ydoc)]),
     captureTimeout: 0,
-    // Skip no-change commits so they do not become undo steps.
+    // An explicit Doc.transact stamps updatedAt even if its callback does nothing.
     captureTransaction: (transaction) => transaction.changedParentTypes.size > 0,
   });
   managers.set(ydoc, manager);
