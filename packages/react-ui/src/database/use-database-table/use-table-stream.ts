@@ -47,6 +47,8 @@ interface TableStreamState {
   setError: (error: string | null) => void;
   setErrorCode: (code: BridgeErrorCode | null) => void;
   setPhase: (phase: DatabaseTablePhase) => void;
+  rebaseRowStructure: (asOfSeq: number) => void;
+  resetRowStructure: () => void;
   /** The stale view's normalized stand (the caller repairs the document's
    *  view attrs over it; `undefined` clears the report). */
   setNormalizedView: (view: BlockView | undefined) => void;
@@ -71,6 +73,7 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
   }
   setTable(descriptionToGrid(snapshot));
   setRows(snapshot.page.rows.map((row) => rowOfWire(row)));
+  state.rebaseRowStructure(snapshot.page.asOfSeq);
   setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
   setNextCursor(snapshot.page.nextCursor);
   if (clearError) {
@@ -118,6 +121,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
     state.setNextCursor(null);
     if (!sameIdentity) {
       loadedIdentityRef.current = null;
+      state.resetRowStructure();
       state.setTable(null);
       state.setRows([]);
       state.revisionsRef.current = new Map();
@@ -131,6 +135,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
     // stream): the sensitive cache stands cleared, the delivery stands
     // stopped, the phase stands broken (the grid's error surface).
     const die = (operationError: unknown): void => {
+      state.resetRowStructure();
       state.setRows([]);
       state.setPendingRow(null);
       state.setNextCursor(null);

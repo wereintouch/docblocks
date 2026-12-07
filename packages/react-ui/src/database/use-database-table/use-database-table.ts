@@ -18,6 +18,7 @@ import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
 import type { ColumnOpsContext, DatabaseTablePhase, DatabaseTableRow, RowOpsContext, UseDatabaseTable } from "./models";
 import { createRowBatchOps } from "./row-batch-ops";
+import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
 import { applySnapshotState, useTableStream } from "./use-table-stream";
@@ -75,6 +76,7 @@ function useDatabaseTable(
   }
   const identity = identityRef.current;
   const sameIdentity = (): boolean => identityRef.current === identity;
+  const projection = useRowProjection(identity, pageRef, rows, pendingRow);
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
   const sortKey = sort === undefined ? "" : JSON.stringify(sort);
@@ -114,6 +116,8 @@ function useDatabaseTable(
     setErrorCode,
     setPhase,
     setNormalizedView,
+    rebaseRowStructure: projection.acceptSnapshot,
+    resetRowStructure: projection.reset,
   };
 
   const hasCurrentTable = useTableStream({
@@ -192,7 +196,12 @@ function useDatabaseTable(
   };
   const rowWrite = createRowWriteOps(rowCtx);
   const rowBatch = createRowBatchOps(rowCtx);
-  const rowStructure = createRowStructureOps(rowCtx);
+  const rowStructure = createRowStructureOps({
+    ...rowCtx,
+    rowsRef: projection.visibleRowsRef,
+    pendingRowRef: projection.visiblePendingRef,
+    project: projection.apply,
+  });
 
   const columnCtx: ColumnOpsContext = {
     bridge,
@@ -230,8 +239,8 @@ function useDatabaseTable(
     phase: phase === "ready" && !hasCurrentTable ? "loading" : phase,
     // Never use a previous bridge's schema for catalog or reference reads.
     table: hasCurrentTable ? table : null,
-    rows,
-    pendingRow,
+    rows: projection.visibleRows,
+    pendingRow: projection.visiblePending,
     dismissPendingRow,
     revisionOf,
     nextCursor,
