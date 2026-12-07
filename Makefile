@@ -1,11 +1,12 @@
 # Local task runner for the docblocks monorepo.
 # Targets wrap the npm scripts (see package.json); `make help` lists them all.
 #
-# `make publish` reads the npm registry token from the gitignored `.env`
-# (template: `.env.example`) — the environment's NPM_TOKEN wins over it.
-# The token is passed to npm over a temporary `.tmp/npmrc-publish`
-# userconfig (the npm CLI ignores the NPM_TOKEN env var and a stale
-# `~/.npmrc` token would win over it); the file is removed after the run.
+# `make publish` runs `scripts/release-publish.sh`: the version bump + the
+# build + the npm publish over the bumped packages + the release commit.
+# The environment's NPM_TOKEN takes precedence over `.env`. The token is
+# written to a private temporary npm config and removed on exit. The release
+# commit stages individual release files. `make release-check` exercises
+# the recipe locally without publishing.
 
 .DEFAULT_GOAL := help
 
@@ -16,9 +17,7 @@ B ?= chromium
 SHARDS ?= 4
 WORKERS ?= 2
 
-NPM_TOKEN ?= $(shell awk '/^NPM_TOKEN=/ { sub(/^NPM_TOKEN=/, ""); print; exit }' .env 2>/dev/null | tr -d "\"'" | tr -d " \t")
-
-.PHONY: help lint lint-fix format format-check typecheck typecheck-core typecheck-ui typecheck-playground deprecations changesets build build-core test test-core test-ui unit unit-f e2e e2e-shard e2e-ff e2e-webkit e2e-all e2e-file dev-gate check full version publish dev clean
+.PHONY: help lint lint-fix format format-check typecheck typecheck-core typecheck-ui typecheck-playground deprecations changesets build build-core test test-core test-ui unit unit-f e2e e2e-shard e2e-ff e2e-webkit e2e-all e2e-file dev-gate check full version release-check publish dev clean
 
 help: ## Show this help (default target)
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -113,7 +112,7 @@ dev-gate: ## Daily dev loop (~20s): lint + typecheck + unit tests
 
 ## Gates
 
-check: lint typecheck deprecations changesets ## Quick gate: lint + typecheck + deprecations + changesets
+check: lint typecheck deprecations changesets release-check ## Quick gate: lint + typecheck + deprecations + changesets + the release-recipe stub check
 
 full: ## Full local gate: lint -> format -> build -> typecheck -> deprecations -> changesets -> test -> packaging -> e2e
 	PLAYWRIGHT_RETRIES=1 npm run check
@@ -123,46 +122,11 @@ full: ## Full local gate: lint -> format -> build -> typecheck -> deprecations -
 version: ## The changeset's version (the packages' bumps over the pending changesets)
 	npx changeset version
 
-publish: ## The npm's publish (the version's bump + the build + the npm's publish over the bumped packages + the bump's commit; the NPM_TOKEN over the .env's read)
-	@if [ -z "$(NPM_TOKEN)" ]; then \
-		echo "publish: NPM_TOKEN is not set — put NPM_TOKEN=<token> into .env (template: .env.example) or export NPM_TOKEN"; \
-		exit 1; \
-	fi
-	@if npx changeset status >/dev/null 2>&1; then \
-		npx changeset version; \
-	else \
-		echo "publish: no pending changesets — skipping the version bump"; \
-	fi
-	@bumped=$$(git diff --name-only | grep -E '^packages/[^/]+/package\.json$$' | cut -d/ -f1-2); \
-	if [ -z "$$bumped" ]; then \
-		echo "publish: no package bumped — nothing to publish"; \
-		exit 1; \
-	fi
-	npm run build
-	@bumped=$$(git diff --name-only | grep -E '^packages/[^/]+/package\.json$$' | cut -d/ -f1-2); \
-	mkdir -p .tmp && \
-	awk '/^NPM_TOKEN=/ { sub(/^NPM_TOKEN=/, "//registry.npmjs.org/:_authToken="); print; exit }' .env > .tmp/npmrc-publish && \
-		chmod 600 .tmp/npmrc-publish; \
-	st=0; \
-	for p in $$bumped; do \
-		echo "publishing $$p"; \
-		npm --userconfig .tmp/npmrc-publish publish "./$$p" || st=1; \
-	done; \
-	rm -f .tmp/npmrc-publish; \
-	if [ $$st -ne 0 ]; then exit 1; fi
-	@if ! git diff --cached --quiet; then \
-		echo "publish: the index is not empty — commit the version bump manually"; \
-		exit 1; \
-	fi; \
-	bumped=$$(git diff --name-only | grep -E '^packages/[^/]+/package\.json$$' | cut -d/ -f1-2); \
-	if [ -z "$$bumped" ]; then \
-		echo "publish: nothing bumped to commit"; \
-	else \
-		git add $$bumped/package.json $$bumped/CHANGELOG.md .changeset; \
-		vers=$$(for p in $$bumped; do node -p "require('./$$p/package.json').version"; done); \
-		joined=$$(printf '%s\n' "$$vers" | awk 'NR>1 { printf " and " } { printf "%s", $$0 }'); \
-		git commit -m "chore(release): $$joined"; \
-	fi
+release-check: ## The publish recipe's stub regression (stubbed git/npm/npx in a disposable fixture — no publish, no network)
+	node test/packaging/release-recipe.test.mjs
+
+publish: ## The npm's publish (the version's bump + the build + the npm's publish over the bumped packages + the bump's commit; scripts/release-publish.sh stands the recipe, the NPM_TOKEN env wins over the .env)
+	@sh scripts/release-publish.sh
 
 ## Dev and cleanup
 
