@@ -421,7 +421,7 @@ declared ids (the `name` / `color` names stand the legacy fallback).
 
 The cells are mini-docs (a flat page sequence per cell, only LEAF types may
 live inside — `LEAF_BLOCK_TYPES`: paragraph, heading, callout, code, image,
-embed, sync-embed, divider, database; the canvas types are NOT
+file, embed, sync-embed, divider, database; the canvas types are NOT
 cell-eligible). A cell may also carry its own runs (`content` — the v1
 text-cell shape: `insertText` on the cell is valid); the renderer stands
 the own runs as an editable layer at the top of the cell with the inCell
@@ -497,11 +497,11 @@ cloud` (the `line` variant is gone; legacy data keeps its
   `strokeWidth?` 1–4, `strokeStyle?` (`solid | dash | dot` — the `dot`
   data renders dotted but stands no pick), `arrowHead?` (absent = "arrow"),
   `arrowStart?` (absent = no start marker; the START end's own figure; the legacy boolean form reads leniently)).
-- `frame` — children = the nested page blocks (page block types only; no
-  frame-in-frame); a page container on the canvas (the flat page model
-  applies to its sequence). The frame renders through `FrameBlock` in
-  every context (a stray one at the page root renders its content in
-  place).
+- `frame` — a childless block with two forms. A surface child marks a
+  canvas region and participates in the surface's z-order (`FrameBlock`).
+  It accepts an optional `title` and forbids `frameId`. A root child
+  shows an inline view of a canvas frame (`FramePageBlock`). It requires
+  a non-empty `frameId` weak reference and forbids `title`.
 - `canvas-text` — runs + `fontSize?`/`fontFamily?`/`textAlign?`.
 - `group` (the flat marker) — the container: the
   `members` are weak refs to the surface's SIBLING blocks (a dangling
@@ -1183,8 +1183,8 @@ logical character.
 
 ### Flat page model + the legacy normalization
 
-A page sequence (the root's children, a table cell's mini-doc, a frame's
-nested page) is one flat block list; a block's nesting is its `indent`
+A page sequence (the root's children, a table cell's mini-doc) is one
+flat block list; a block's nesting is its `indent`
 attr (default 0) relative to the PRECEDING block of the same sequence
 (the attach parent = the last shallower predecessor — the marker/
 numbering/nesting of the flat sequence is derived: a run = a maximal
@@ -1213,7 +1213,8 @@ icon catalog), `code` (`language` / `collapsed` / `caption` /
 `lineNumbers` / `wrap` / `mermaidMode` — the marks not applied),
 `table`/`table-row`/`table-cell` (above), `image` (`src` = the opaque blob
 key + `width?` px (absent/null = the editor's full width) + `align?` +
-`caption?` (the empty string is the removed state)), `embed` (`kind`:
+`caption?` (the empty string is the removed state)), `file` (`fileId` is the
+consumer-owned blob identifier), `embed` (`kind`:
 `iframe | github | figma | loom | html` + `src` — the `isSafeEmbedSrc`
 cross-field rule over the post-patch attrs: absolute http/https only, the
 `html` kind stands the `data:text/html` snippet additionally; `title`),

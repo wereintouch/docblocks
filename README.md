@@ -120,10 +120,9 @@ build. To reuse an already-running dev server locally, set
 
 GitHub Actions runs the local gate on pushes to the main branches and on
 pull requests: the static, unit and packaging gates over the supported Node
-versions (the `engines` floor of each major plus the current major), the E2E
-step over the Node 22 job (the browser tests stand the product, not the
-runner's Node). Releases are a separate job: a changesets Version PR on
-`main`; the publish itself is a manual step (`make publish`).
+versions (the `engines` floor of each major plus the current major). The
+browser suite runs only in the Node 26 job. Releases use a separate
+Changesets version PR on `main`; publishing is manual (`make publish`).
 
 ## Boundaries (enforced by ESLint)
 

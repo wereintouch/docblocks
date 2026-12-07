@@ -267,12 +267,14 @@ doc.setZOrder(id: string, action: "forward" | "back" | "toFront" | "toBack"): vo
 Offsets are in the block's flattened text (`getTextLength` is the
 bound). Marks are Y.Text character attributes; `MarkInput` =
 `{ type: "bold" | "italic" | "strike" | "underline" | "code" } |
-{ type: "link"; href } | { type: "mention"; kind: "user" | "doc"; id } |
+{ type: "link"; href } | { type: "mention"; kind: "user" | "doc"; id; title? } |
 { type: "color"; value } | { type: "highlight"; value? }` (the registry
 is `MARK_REGISTRY` in schema; `mention` is the multi-field mark — the
-writer sets the id-only `{ kind, id }` form; a legacy `label` snapshot
-is readable). `code` is exclusive (it replaces the others);
-non-exclusive marks skip code spans.
+writer sets `{ kind, id }` plus the optional `title`, the user-set display
+override; the absence is the default — a re-set of the mark without
+`title` removes the override, leaving the consumer's live resolution;
+a legacy `label` snapshot is readable). `code` is exclusive (it replaces
+the others); non-exclusive marks skip code spans.
 
 ```ts
 doc.insertText(blockId: string, pos: number, text: string,
