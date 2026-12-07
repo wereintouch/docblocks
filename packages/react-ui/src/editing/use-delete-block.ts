@@ -19,7 +19,7 @@ import type { BlockId } from "docblocks-core";
 
 import { entrySequenceParent } from "../blocks";
 import { useEditorContext } from "../editor-provider";
-import { focusCaretIn, removeBlocksSelection } from "./block-commands";
+import { removeBlocksSelection, restoreSelectionIn } from "./block-commands";
 import { editorRootOf } from "./dom-offset";
 
 function useDeleteBlock(): (button: HTMLElement, blockId: BlockId) => void {
@@ -35,7 +35,11 @@ function useDeleteBlock(): (button: HTMLElement, blockId: BlockId) => void {
       view.set({ kind: "none" });
       const root = editorRootOf(button);
       if (caret !== null) {
-        focusCaretIn(caret.blockId, caret.offset, root ?? document);
+        // The deletion's structural remount can replace the survivor's
+        // inner after this frame (the slow-commit stand drops a one-shot
+        // frame seat with it) — the remount-survivor watch re-attempts the
+        // seat on every mutation until the selection stands.
+        restoreSelectionIn(doc, caret.blockId, caret.offset, null, root ?? document);
         return;
       }
       if (root instanceof HTMLElement) root.focus();
