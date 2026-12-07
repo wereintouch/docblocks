@@ -63,7 +63,10 @@ function GridBody({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  const { refTableData, OptionsEditor } = useGridRefTables(bridge, data.table?.columns);
+  const { refTableData, OptionsEditor } = useGridRefTables(
+    bridge,
+    data.phase === "ready" ? data.table?.columns : undefined
+  );
 
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange });
 

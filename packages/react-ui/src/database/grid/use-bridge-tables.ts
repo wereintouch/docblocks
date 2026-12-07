@@ -5,14 +5,16 @@ import { useEffect, useState } from "react";
 
 import type { DatabaseBridge, TableRef } from "../bridge";
 
-function useBridgeTables(bridge: DatabaseBridge, refreshKey: number): TableRef[] {
-  const [tables, setTables] = useState<TableRef[]>([]);
+function useBridgeTables(bridge: DatabaseBridge, refreshKey: number, ready: boolean): TableRef[] {
+  const [catalog, setCatalog] = useState<{ bridge: DatabaseBridge; tables: TableRef[] } | null>(null);
   useEffect(() => {
+    // The grid has already negotiated the protocol before it becomes ready.
+    if (!ready) return;
     let live = true;
     void (async () => {
       try {
         const list = await bridge.listTables();
-        if (live) setTables([...list].sort((a, b) => a.name.localeCompare(b.name)));
+        if (live) setCatalog({ bridge, tables: [...list].sort((a, b) => a.name.localeCompare(b.name)) });
       } catch (listError) {
         // The bridge's listTables rejection (the consumer's transient
         // failure): the pick list stays empty (the picker keeps the
@@ -24,8 +26,8 @@ function useBridgeTables(bridge: DatabaseBridge, refreshKey: number): TableRef[]
     return () => {
       live = false;
     };
-  }, [bridge, refreshKey]);
-  return tables;
+  }, [bridge, refreshKey, ready]);
+  return ready && catalog?.bridge === bridge ? catalog.tables : [];
 }
 
 export { useBridgeTables };

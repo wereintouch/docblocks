@@ -53,7 +53,11 @@ in-repo reference implementation used by the playground harness.
   `limit_exceeded` / `payload_too_large`) — plus retention horizons
   (`operationRetentionSeconds`, `retryHorizonSeconds`).
 - A version or baseline-capability mismatch is a `protocol_mismatch`, never
-  a silent downgrade (the capability gate runs on the client).
+  a silent downgrade. `useTableList` negotiates before catalog reads and
+  mutations. The grid enables its catalog and reference operations only
+  after the current table has finished bootstrapping. Consumers using the
+  headless `useDatabaseTable` hook call its mutation methods in the `ready`
+  phase.
 
 ## 3. Reading
 

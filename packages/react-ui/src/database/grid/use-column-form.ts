@@ -65,7 +65,8 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   // The table catalog (the ref form's pick list; the new-table creation
   // stands the fresh catalog over the refresh bump).
   const [catalogRefresh, setCatalogRefresh] = useState(0);
-  const bridgeTables = useBridgeTables(bridge, catalogRefresh);
+  const ready = data.phase === "ready" && data.table !== null;
+  const bridgeTables = useBridgeTables(bridge, catalogRefresh, ready);
   const bumpCatalogRefresh = useCallback(() => setCatalogRefresh((key) => key + 1), []);
 
   const close = useCallback(() => {
@@ -79,7 +80,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
    *  rest stands the column's create over the type-specific block. */
   const commitColumnForm = () => {
     const draft = columnForm;
-    if (draft === null || draft.name.trim() === "") return;
+    if (!ready || draft === null || draft.name.trim() === "") return;
     setColumnFormError(null);
     if (draft.editColumnId !== undefined) {
       commitColumnFormEdit({ bridge, data, bumpCatalogRefresh, close, onError: setColumnFormError }, draft);

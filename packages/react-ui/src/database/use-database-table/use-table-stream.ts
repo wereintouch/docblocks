@@ -97,7 +97,7 @@ interface TableStreamContext {
 }
 
 /** The bootstrap + the live subscription over the stream's chain. */
-function useTableStream(ctx: TableStreamContext): void {
+function useTableStream(ctx: TableStreamContext): boolean {
   const { bridge, tableId, filter, sort, wireQuery, filterKey, sortKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef } = state;
   // The view over the last known schema (the bootstrap's repair updates the
@@ -191,8 +191,8 @@ function useTableStream(ctx: TableStreamContext): void {
         // first envelope over the empty head).
         lastSeenSeq = snapshot.page.asOfSeq;
         seenSeqs.clear();
-        applySnapshot(snapshot, true);
         loadedIdentityRef.current = { bridge, tableId };
+        applySnapshot(snapshot, true);
         // The subscription opens only AFTER the snapshot resolves (the
         // bootstrap's stand).
         handle = bridge.subscribeTable(
@@ -277,6 +277,9 @@ function useTableStream(ctx: TableStreamContext): void {
     // The filter / the sort by their serialized keys (the store re-renders
     // with a fresh object reference only when the block's JSON changed).
   }, [bridge, tableId, filterKey, sortKey, loadVersion]);
+
+  const loaded = loadedIdentityRef.current;
+  return loaded?.bridge === bridge && loaded.tableId === tableId;
 }
 
 export { applySnapshotState, useTableStream };

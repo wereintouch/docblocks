@@ -1,29 +1,3 @@
-/**
- * The external-form database data provider over the versioned contract:
- * the `useDatabaseTable` hook. The bootstrap stands the normative order
- * (the protocol negotiation, the `snapshotTable` over the `R`, the
- * `subscribeTable` over `afterSeq: R`) — the stream's chain is the loss
- * detector, the envelope stands the page refetch (the modules: the
- * snapshot + stream state over `use-table-stream`, the row writes over
- * `row-write-ops` / `row-batch-ops` / `row-structure-ops`, the schema
- * writes over `column-ops` + the wire spec's stand over `column-spec`,
- * the forward-only undo over `history`). Every row / column write goes
- * over the contract's surface with a FRESH `operationId` (the id is never
- * reused across logical operations). The lost response's reconciliation
- * (the write's fate query) is the consumer's stand over the bridge's
- * `getOperationStatus`; the UI's surface stands no status poll — its
- * convergence is the rebaseline (the next snapshot / the envelope stream).
- * The optimistic layer stands the local apply before the bridge call, the
- * rollback to the pre-operation snapshot + the refetch on a reject. The
- * stacks stand per (bridge, tableId); the doc-undo does not cover the
- * table rows.
- *
- * The cell's draft session's commit pins the open-time row revision over
- * `updateRow`'s `expectedRevision`: the mid-session's refetch re-baselines
- * the live revision map (the peer's commit), so the stale pin's CAS stands
- * the bridge's `conflict` rejection (the peer's value stands), not a
- * silent overwrite.
- */
 import { useCallback, useRef, useState } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
@@ -51,13 +25,7 @@ import { errorCodeOf } from "./utils";
 import { viewOverSchema } from "./view-over-schema";
 import type { BlockView } from "./view-over-schema";
 
-/**
- * The external-form data provider for one `tableId` (per block
- * instance: each block has its own row store and its own undo stack, even
- * when several blocks reference the same table). The `filter` and the `sort`
- * stand the block's view state (the block's `filter` / `sort` attrs — the
- * contract query's input shapes).
- */
+/** Composes one grid's negotiated stream, mutations, and independent undo history. */
 function useDatabaseTable(
   bridge: DatabaseBridge,
   tableId: string,
@@ -118,15 +86,8 @@ function useDatabaseTable(
         : view.sort.map((key) => ({ fieldId: key.columnId, direction: key.direction })),
   });
 
-  /** The operation's error message: the unknown rejection stands the
-   *  transport-level stand (the safe recovery is the same-operationId's
-   *  reconciliation, not the blind new operation) — the plain serialized
-   *  `{ code, message }` shape (the wire-rehydrated error) stands the
-   *  message, not the object's `String()` stand. */
-  const messageOf = (operationError: unknown): string => toBridgeError(operationError).message;
-
   const noteError = (operationError: unknown) => {
-    setError(messageOf(operationError));
+    setError(toBridgeError(operationError).message);
     setErrorCode(errorCodeOf(operationError));
   };
 
@@ -153,7 +114,7 @@ function useDatabaseTable(
     setNormalizedView,
   };
 
-  useTableStream({
+  const hasCurrentTable = useTableStream({
     bridge,
     tableId,
     filter,
@@ -193,17 +154,10 @@ function useDatabaseTable(
     [bridge, tableId, filterKey, sortKey]
   );
 
-  // The row's live revision (the CAS's stand — the draft session's open
-  // pin reads it at the session's open; the mid-session's refetch
-  // re-baselines the map over the peer's commit).
+  // Draft editors pin this revision at open time; fresh snapshots update
+  // the live map without changing a draft's pin.
   const revisionOf = (rowId: string) => revisionsRef.current.get(rowId);
-  // The CAS stand: the `cas` capability (negotiated over the bootstrap's
-  // describeProtocol) selects the compare-and-swap, the absent one (a
-  // bridge that does not stand the capability) stands the LWW default —
-  // an expectedRevision over a non-CAS bridge is not a stand (the
-  // contract's optional-capability negotiation). The known revision
-  // selects the swap, the absent one stands the LWW default (the spread
-  // keeps the op's literal shape intact).
+  // Without a negotiated CAS capability or a known revision, use LWW.
   const casOf = (rowId: string): { expectedRevision?: string } => {
     if (!capabilitiesRef.current.includes("cas")) return {};
     const revision = revisionOf(rowId);
@@ -271,8 +225,9 @@ function useDatabaseTable(
   }, []);
 
   return {
-    phase,
-    table,
+    phase: phase === "ready" && !hasCurrentTable ? "loading" : phase,
+    // Never use a previous bridge's schema for catalog or reference reads.
+    table: hasCurrentTable ? table : null,
     rows,
     pendingRow,
     dismissPendingRow,
