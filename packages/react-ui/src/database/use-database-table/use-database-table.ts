@@ -67,12 +67,14 @@ function useDatabaseTable(
   // The subscription's generation: a re-subscription (the rebaseline, the
   // identity change) invalidates the previous subscription's deliveries.
   const subGenRef = useRef(0);
-  // The live identity: a write's late tail (the rollback / the post-commit
-  // refetch) compares it against the identity its closure captured — a
-  // relink makes the tail's state writes stale.
+  // Returning to the same table after a relink starts a new grid session.
+  // Late writes belong to the session that sent them, not just its table ID.
   const identityRef = useRef({ bridge, tableId });
-  identityRef.current = { bridge, tableId };
-  const sameIdentity = (): boolean => identityRef.current.bridge === bridge && identityRef.current.tableId === tableId;
+  if (identityRef.current.bridge !== bridge || identityRef.current.tableId !== tableId) {
+    identityRef.current = { bridge, tableId };
+  }
+  const identity = identityRef.current;
+  const sameIdentity = (): boolean => identityRef.current === identity;
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
   const sortKey = sort === undefined ? "" : JSON.stringify(sort);
@@ -151,7 +153,7 @@ function useDatabaseTable(
     },
     // The filter / the sort by their serialized keys (the store re-renders
     // with a fresh object reference only when the block's JSON changed).
-    [bridge, tableId, filterKey, sortKey]
+    [identity, filterKey, sortKey]
   );
 
   // Draft editors pin this revision at open time; fresh snapshots update

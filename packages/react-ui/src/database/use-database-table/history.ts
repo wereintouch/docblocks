@@ -44,44 +44,35 @@ function useTableHistory({
   const [, setStackVersion] = useState(0); // a re-render trigger for canUndo / canRedo
   const undoStackRef = useRef<InverseOp[]>([]);
   const redoStackRef = useRef<InverseOp[]>([]);
-  // The history's mutation channel: a single in-flight guard (an undo / a
-  // redo over the same entry in flight stands no second inverse / forward —
-  // the re-entrant call is dropped, not queued).
-  const historyInFlightRef = useRef(false);
-  // The history's identity: the undo/redo stacks stand PER (bridge,
-  // tableId) — a relink of the block to another table / bridge drops the
-  // previous one's history in the render (the per-(bridge, tableId) stack stand).
-  const historyRef = useRef<{ bridge: DatabaseBridge; tableId: string }>({ bridge, tableId });
+  // Relinking drops the old stacks and gives the new session its own in-flight guard.
+  const historyRef = useRef({ bridge, tableId, inFlight: false });
   if (historyRef.current.bridge !== bridge || historyRef.current.tableId !== tableId) {
-    historyRef.current = { bridge, tableId };
+    historyRef.current = { bridge, tableId, inFlight: false };
     undoStackRef.current = [];
     redoStackRef.current = [];
   }
+  const session = historyRef.current;
 
-  const pushUndo = useCallback((op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => {
-    if (historyRef.current.bridge !== opBridge || historyRef.current.tableId !== opTableId) return;
-    undoStackRef.current.push(op);
-    redoStackRef.current = []; // a new operation clears the redo side (forward-only)
-    setStackVersion((version) => version + 1);
-  }, []);
+  const pushUndo = useCallback(
+    (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => {
+      if (historyRef.current !== session || session.bridge !== opBridge || session.tableId !== opTableId) return;
+      undoStackRef.current.push(op);
+      redoStackRef.current = []; // a new operation clears the redo side (forward-only)
+      setStackVersion((version) => version + 1);
+    },
+    [session]
+  );
 
   const undo = useCallback(async () => {
     // The in-flight stand: a re-entrant undo (the second press over the
     // first's in-flight inverse) stands no second inverse over the same
     // entry.
-    if (historyInFlightRef.current) return;
+    if (historyRef.current !== session || session.inFlight) return;
     const ops = undoStackRef.current;
     const op = ops[ops.length - 1];
     if (op === undefined) return;
     clearPendingRow();
-    // The identity at the call's time: a relink (the bridge / the tableId
-    // change) over the in-flight inverse re-stands the history (the stacks
-    // stand cleared, historyRef stands the new one) — the post-await
-    // commit (the pop / the redo-push) must not carry the old entry into
-    // the new table's history.
-    const identity = { bridge: historyRef.current.bridge, tableId: historyRef.current.tableId };
-    const sameIdentity = () =>
-      historyRef.current.bridge === identity.bridge && historyRef.current.tableId === identity.tableId;
+    const sameIdentity = () => historyRef.current === session;
     // The window detector: the redo stack at the call's time. A forward
     // write that commits over the in-flight inverse runs the pushUndo (the
     // redo stack stands REPLACED, not grown) — the history's invariant "a
@@ -91,7 +82,7 @@ function useTableHistory({
     // redo's re-commit would clobber it). The op's inverse already applied
     // over the bridge; the refresh stands the UI on the bridge's truth.
     const redoStackAtCall = redoStackRef.current;
-    historyInFlightRef.current = true;
+    session.inFlight = true;
     try {
       await op.inverse();
       if (!sameIdentity()) return;
@@ -115,22 +106,20 @@ function useTableHistory({
       // inverse never drops the operation.
       noteError(operationError);
     } finally {
-      historyInFlightRef.current = false;
+      session.inFlight = false;
     }
     if (!sameIdentity()) return;
     setStackVersion((version) => version + 1);
     refresh();
-  }, [noteError, refresh, clearPendingRow]);
+  }, [session, noteError, clearError, refresh, clearPendingRow]);
 
   const redo = useCallback(async () => {
-    if (historyInFlightRef.current) return;
+    if (historyRef.current !== session || session.inFlight) return;
     const ops = redoStackRef.current;
     const op = ops[ops.length - 1];
     if (op === undefined) return;
     clearPendingRow();
-    const identity = { bridge: historyRef.current.bridge, tableId: historyRef.current.tableId };
-    const sameIdentity = () =>
-      historyRef.current.bridge === identity.bridge && historyRef.current.tableId === identity.tableId;
+    const sameIdentity = () => historyRef.current === session;
     // The symmetric window stand: the undo stack at the call's time. A
     // forward write that commits over the in-flight forward run PUSHes onto
     // the same array (the pushUndo does not replace the undo stack). The
@@ -142,7 +131,7 @@ function useTableHistory({
     // the undo walks back over the newest first, the redone op then.
     const undoStackAtCall = undoStackRef.current;
     const undoLengthAtCall = undoStackRef.current.length;
-    historyInFlightRef.current = true;
+    session.inFlight = true;
     try {
       await op.forward();
       if (!sameIdentity()) return;
@@ -166,12 +155,12 @@ function useTableHistory({
       // The failed entry STAYS on the stack (the retry stand).
       noteError(operationError);
     } finally {
-      historyInFlightRef.current = false;
+      session.inFlight = false;
     }
     if (!sameIdentity()) return;
     setStackVersion((version) => version + 1);
     refresh();
-  }, [noteError, clearError, refresh, clearPendingRow]);
+  }, [session, noteError, clearError, refresh, clearPendingRow]);
 
   return {
     pushUndo,
