@@ -81,6 +81,10 @@ const eslintConfig = tseslint.config(
           message: "Declarations stand unexported; list them in the export block at the bottom of the file.",
         },
         {
+          selector: "Program > ExportNamedDeclaration[declaration=null] + :not(ExportNamedDeclaration)",
+          message: "Move the preceding export declarations below the rest of the module.",
+        },
+        {
           selector: "ExportDefaultDeclaration",
           message: "No default exports; list the module's exports in the export block at the bottom.",
         },

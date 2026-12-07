@@ -127,16 +127,6 @@ interface UseDatabaseTable {
   };
 }
 
-export type {
-  ColumnOpsContext,
-  DatabaseTableRow,
-  DatabaseTablePhase,
-  InverseOp,
-  RefCell,
-  RowOpsContext,
-  UseDatabaseTable,
-};
-
 /** A mutable ref cell (the React `useRef`'s stand — the structural type
  *  keeps the op factories decoupled from React). */
 interface RefCell<T> {
@@ -182,3 +172,13 @@ interface ColumnOpsContext {
    *  stand as the row ops'). */
   sameIdentity: () => boolean;
 }
+
+export type {
+  ColumnOpsContext,
+  DatabaseTableRow,
+  DatabaseTablePhase,
+  InverseOp,
+  RefCell,
+  RowOpsContext,
+  UseDatabaseTable,
+};

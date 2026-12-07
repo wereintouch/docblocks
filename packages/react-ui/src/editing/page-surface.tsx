@@ -171,6 +171,9 @@ function usePageSurfaceDispatch(
   );
 }
 
+/** Maps block IDs to the editor's page-surface handlers. */
+type PageSurfaceHandlersMap = Map<BlockId, PageSurfaceHandlers>;
+
 export { PageSurfaceProvider, usePageSurface, usePageSurfaceDispatch };
 export {
   containerCaretNeedsReseat,
@@ -180,5 +183,3 @@ export {
   surfaceInnerOf,
 } from "./page-surface-dom";
 export type { PageSurfaceHandlers, PageSurfaceHandlersMap, PageSurfaceRegistry };
-/** The editor instance's surface handlers map (the dispatch + the registry's shared source). */
-type PageSurfaceHandlersMap = Map<BlockId, PageSurfaceHandlers>;

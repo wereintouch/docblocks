@@ -243,6 +243,13 @@ function useTableCellRangeWiring({ doc, tableId, tableEl }: UseCellRangeArgs) {
   return { rangeHandlers, range };
 }
 
+/** Creates a key handler that clears the range on Escape. */
+function clearTableRangeOnEscape(clear: () => void): (event: KeyboardEvent) => void {
+  return (event: KeyboardEvent) => {
+    if (event.key === "Escape") clear();
+  };
+}
+
 export {
   anchorOfId,
   cellAtPoint,
@@ -259,10 +266,3 @@ export {
   useTableCellRangeWiring,
   useTableRangeOf,
 };
-
-/** The Escape key clears the range (the window-level listener's stand). */
-function clearTableRangeOnEscape(clear: () => void): (event: KeyboardEvent) => void {
-  return (event: KeyboardEvent) => {
-    if (event.key === "Escape") clear();
-  };
-}
