@@ -150,6 +150,8 @@ docblocks/
 The package READMEs cover the consumer surface; `docs/` carries the deep
 reference:
 
+- [`docs/AUDIT.md`](docs/AUDIT.md) — how to audit a checkout for security,
+  data integrity, and recovery, and report findings with repeatable evidence.
 - [`docs/architecture.md`](docs/architecture.md) — the architecture in depth:
   the API layers, every subsystem's contracts, the store re-render contract,
   the data & state model, the invariants.
