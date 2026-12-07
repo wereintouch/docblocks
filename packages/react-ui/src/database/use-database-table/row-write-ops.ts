@@ -7,7 +7,7 @@
  */
 import { BridgeError, toBridgeError } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
-import { applyOptimisticCells } from "./optimistic-cells";
+import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
 import { cellValueEqual, newMutationContext, rowOf } from "./utils";
 
 interface RowWriteOps {
@@ -99,7 +99,9 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     ) {
       return;
     }
-    const settle = applyOptimisticCells(ctx, [{ rowId, cells: cleaned }]);
+    const patches = [{ rowId, cells: cleaned }];
+    const restore = captureCellUndo(ctx, patches);
+    const settle = applyOptimisticCells(ctx, patches);
     try {
       const receipt = await bridge.batchRows(
         tableId,
@@ -120,10 +122,10 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       // The relink's drop: the commit landed on the previous table — the
       // revision map, the entry and the refetch belong to it.
       if (!sameIdentity()) return;
-      settle(true);
+      const { committedSeq } = receipt;
+      settle(committedSeq);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
       if (current !== undefined) {
-        const oldCells = { ...current.cells };
         pushUndo(
           {
             label: `update row ${rowId}`,
@@ -131,20 +133,10 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
               await bridge.batchRows(tableId, { ops: [{ op: "update", rowId, cells: cleaned }] }, newMutationContext());
             },
             inverse: async () => {
-              // The inverse patch covers the EDITED KEYS ONLY (the full
-              // old row would clobber a remote edit of another cell
-              // landed after the operation): the pre-operation value of
-              // each edited key, the absent-before key over the explicit
-              // null (the merge's removal stand). The same-cell conflict
-              // policy: the undo stands the newest write.
-              // The keys stand the bridge's column ids (the data's
-              // stand — a hostile id stands the inert own entry, not the
-              // prototype's write): the null-prototype's map.
-              const restore = Object.create(null) as Record<string, unknown>;
-              for (const key of Object.keys(cleaned)) {
-                restore[key] = oldCells[key] === undefined ? null : oldCells[key];
+              const [patch] = restore(committedSeq);
+              if (patch !== undefined) {
+                await bridge.batchRows(tableId, { ops: [{ op: "update", ...patch }] }, newMutationContext());
               }
-              await bridge.batchRows(tableId, { ops: [{ op: "update", rowId, cells: restore }] }, newMutationContext());
             },
           },
           bridge,
@@ -156,7 +148,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       // The relink's drop: the rollback + the note stand the previous
       // table's failure, not the fresh grid's state.
       if (sameIdentity()) {
-        settle(false);
+        settle();
         noteError(operationError);
         refresh();
       }

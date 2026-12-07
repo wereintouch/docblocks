@@ -10,8 +10,8 @@
  */
 import { toBridgeError } from "../bridge";
 import type { BatchOp } from "../bridge";
-import type { DatabaseTableRow, RowOpsContext, UseDatabaseTable } from "./models";
-import { applyOptimisticCells } from "./optimistic-cells";
+import type { RowOpsContext, UseDatabaseTable } from "./models";
+import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
 import { cleanCells } from "./row-write-ops";
 import { cellValueEqual, newMutationContext, rowOf } from "./utils";
 
@@ -26,13 +26,6 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
 
   const updateRows = async (updates: Array<{ rowId: string; cells: Record<string, unknown> }>): Promise<void> => {
     if (updates.length === 0) return;
-    const pendingSnapshot = pendingRowRef.current;
-    // The pre-operation cells of the touched rows (the inverse's
-    // restore): the committed page rows + the pending row (the
-    // filtered-out row the page holds no reference to — the inverse must
-    // not strand it over the absent entry).
-    const before = new Map(rowsRef.current.map((row) => [row.rowId, row.cells]));
-    seedPendingBefore(before, pendingSnapshot, updates);
     const cleaned = updates.map(({ rowId, cells }) => ({ rowId, cells: cleanCells(cells) }));
     // The all-unchanged batch stands no write (the clear over an
     // already-empty region): the same equality guard as the single-row
@@ -48,6 +41,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
     ) {
       return;
     }
+    const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
     try {
       const receipt = await bridge.batchRows(
@@ -60,9 +54,9 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // The relink's drop: the commit landed on the previous table — the
       // revision map, the entry and the refetch belong to it.
       if (!sameIdentity()) return;
-      settle(true);
+      const { committedSeq } = receipt;
+      settle(committedSeq);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
-      const restore = restorePatchesOf(before, cleaned);
       pushUndo(
         {
           label: `update rows ${updates.map((entry) => entry.rowId).join(", ")}`,
@@ -77,10 +71,11 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
             );
           },
           inverse: async () => {
-            if (restore.length === 0) return;
+            const patches = restore(committedSeq);
+            if (patches.length === 0) return;
             await bridge.batchRows(
               tableId,
-              { ops: restore.map(({ rowId, cells }) => ({ op: "update", rowId, cells })) },
+              { ops: patches.map(({ rowId, cells }) => ({ op: "update", rowId, cells })) },
               newMutationContext()
             );
           },
@@ -93,7 +88,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // The relink's drop: the rollback + the note stand the previous
       // table's failure, not the fresh grid's state.
       if (sameIdentity()) {
-        settle(false);
+        settle();
         noteError(operationError);
         refresh();
       }
@@ -110,12 +105,6 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
   const pasteRows: UseDatabaseTable["pasteRows"] = async (input) => {
     const { updates, creates, beforeRowId } = input;
     if (updates.length === 0 && creates.length === 0) return [];
-    const pendingSnapshot = pendingRowRef.current;
-    // The pre-operation cells of the updated rows (the inverse's
-    // restore): the committed page rows + the pending row (the effective
-    // stand — the same as the batch update's).
-    const before = new Map(rowsRef.current.map((row) => [row.rowId, row.cells]));
-    seedPendingBefore(before, pendingSnapshot, updates);
     const cleaned = updates.map(({ rowId, cells }) => ({ rowId, cells: cleanCells(cells) }));
     // The all-unchanged updates + no creates stands no write (the empty
     // clipboard's no-op — the same equality guard as the batch update's,
@@ -125,6 +114,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       return row === undefined || !Object.entries(cells).every(([key, value]) => cellValueEqual(row.cells[key], value));
     });
     if (!updatesChanged && creates.length === 0) return [];
+    const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
     // The created rows' identity (the inverse's delete + the redo's
     // fresh-id re-create stand the rows the last commit actually
@@ -140,7 +130,8 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // created rows' ids, the revision map, the entry and the refetch
       // belong to it.
       if (!sameIdentity()) return [];
-      settle(true);
+      const { committedSeq } = receipt;
+      settle(committedSeq);
       // The receipt's `rows` stand the created rows over the create
       // op's order (the contract's stand) — the created rows are the
       // ones NOT in the update set (the create's id is fresh; the
@@ -149,7 +140,6 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       const updatedIds = new Set(cleaned.map((entry) => entry.rowId));
       liveRowIds = receipt.result.rows.filter((row) => !updatedIds.has(row.id)).map((row) => row.id);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
-      const restore = restorePatchesOf(before, cleaned);
       pushUndo(
         {
           label: `paste (${cleaned.length} updates + ${creates.length} creates)`,
@@ -172,9 +162,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
             // batch (the paste's one-op undo stand).
             const ops: BatchOp[] = [];
             if (creates.length > 0) ops.push(...liveRowIds.map((rowId) => ({ op: "delete", rowId }) as const));
-            if (restore.length > 0) {
-              ops.push(...restore.map(({ rowId, cells }) => ({ op: "update", rowId, cells }) as const));
-            }
+            ops.push(...restore(committedSeq).map(({ rowId, cells }) => ({ op: "update", rowId, cells }) as const));
             if (ops.length === 0) return;
             await bridge.batchRows(tableId, { ops }, newMutationContext());
           },
@@ -188,7 +176,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // The relink's drop: the rollback + the note stand the previous
       // table's failure, not the fresh grid's state.
       if (sameIdentity()) {
-        settle(false);
+        settle();
         noteError(operationError);
         refresh();
       }
@@ -197,41 +185,6 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
   };
 
   return { updateRows, pasteRows };
-}
-
-/** The pending row's pre-operation cells over the `before` map (the
- *  inverse's restore stand): the page holds no reference to the
- *  filtered-out row, so the map's seed is the write's pre-operation
- *  source only when the batch touches the row's id. */
-function seedPendingBefore(
-  before: Map<string, Record<string, unknown>>,
-  pending: DatabaseTableRow | null,
-  updates: Array<{ rowId: string }>
-): void {
-  if (pending === null) return;
-  if (updates.some(({ rowId }) => rowId === pending.rowId)) before.set(pending.rowId, pending.cells);
-}
-
-/** The inverse's restore patches over the pre-operation cells: the
- *  edited keys' pre-operation values, the absent-before key over the
- *  explicit null (the merge's removal stand — the `undefined` would be
- *  skipped by the bridge's cells' write). */
-function restorePatchesOf(
-  before: Map<string, Record<string, unknown>>,
-  cleaned: Array<{ rowId: string; cells: Record<string, unknown> }>
-): Array<{ rowId: string; cells: Record<string, unknown> }> {
-  return cleaned.flatMap(({ rowId, cells }) => {
-    const oldCells = before.get(rowId);
-    if (oldCells === undefined) return [];
-    // The keys stand the bridge's column ids (the data's stand — the
-    // null-prototype's map keeps a hostile `__proto__` the inert own entry).
-    const patch = Object.create(null) as Record<string, unknown>;
-    for (const key of Object.keys(cells)) {
-      patch[key] = oldCells[key] === undefined ? null : oldCells[key];
-    }
-    if (Object.keys(patch).length === 0) return [];
-    return [{ rowId, cells: patch }];
-  });
 }
 
 export { createRowBatchOps };

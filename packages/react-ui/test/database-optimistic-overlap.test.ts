@@ -1,68 +1,8 @@
 // @vitest-environment jsdom
-import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BridgeError } from "../src/database/bridge";
-import type { DatabaseBridge } from "../src/database/bridge";
-import { useDatabaseTable } from "../src/database/use-database-table";
-import { ctx } from "./database-integrity.helpers";
-
-function gate() {
-  let release!: () => void;
-  let reject!: (error: BridgeError) => void;
-  const promise = new Promise<void>((resolve, fail) => {
-    release = resolve;
-    reject = fail;
-  });
-  return { promise, release, reject };
-}
-
-async function setup() {
-  const base = createMemoryDatabaseBridge();
-  const { id: tableId } = (await base.createTable({ name: "Tasks" }, ctx())).result;
-  const addColumn = async (name: string, position: number) =>
-    (await base.createColumn(tableId, { column: { name, position, type: "text", nullable: true } }, ctx())).result.id;
-  const title = await addColumn("Title", 0);
-  const note = await addColumn("Note", 1);
-  const row = (await base.batchRows(tableId, { ops: [{ op: "create", row: { [title]: "Original" } }] }, ctx())).result
-    .rows[0]!;
-  const first = gate();
-  const second = gate();
-  const refresh = gate();
-  let holdRefresh = false;
-  let requests = 0;
-  const bridge: DatabaseBridge = {
-    ...base,
-    async batchRows(...args) {
-      await (requests++ === 0 ? first.promise : second.promise);
-      return base.batchRows(...args);
-    },
-    async snapshotTable(...args) {
-      if (holdRefresh) await refresh.promise;
-      return base.snapshotTable(...args);
-    },
-  };
-  const { result } = renderHook(() => useDatabaseTable(bridge, tableId), { reactStrictMode: true });
-  await waitFor(() => expect(result.current.phase).toBe("ready"));
-  holdRefresh = true;
-  const cells = () => result.current.rows[0]?.cells;
-  return { result, rowId: row.id, cells, title, note, first, second, refresh };
-}
-
-async function rejectWrite(write: Promise<unknown>, reject: (error: BridgeError) => void) {
-  await act(async () => {
-    const rejected = expect(write).rejects.toMatchObject({ code: "conflict" });
-    reject(new BridgeError("conflict", "The row changed."));
-    await rejected;
-  });
-}
-
-async function releaseRefresh(refresh: ReturnType<typeof gate>) {
-  await act(async () => {
-    refresh.release();
-  });
-}
+import { rejectWrite, setup } from "./database-optimistic-overlap.helpers";
 
 afterEach(cleanup);
 
@@ -70,7 +10,7 @@ describe("overlapping optimistic row edits", () => {
   it.each(["single", "batch", "paste"] as const)(
     "keeps a confirmed edit when an earlier %s fails before refetch",
     async (kind) => {
-      const { result, rowId, cells, title, first, second, refresh } = await setup();
+      const { result, rowId, cells, title, first, second, releaseRefresh } = await setup();
       try {
         let earlier!: Promise<unknown>;
         let later!: Promise<void>;
@@ -92,13 +32,13 @@ describe("overlapping optimistic row edits", () => {
         await rejectWrite(earlier, first.reject);
         expect(cells()?.[title]).toBe("Later");
       } finally {
-        await releaseRefresh(refresh);
+        await releaseRefresh();
       }
     }
   );
 
   it("rolls back only its own cells while a later batch edit is pending", async () => {
-    const { result, rowId, cells, title, note, first, second, refresh } = await setup();
+    const { result, rowId, cells, title, note, first, second, releaseRefresh } = await setup();
     try {
       let earlier!: Promise<void>;
       let later!: Promise<void>;
@@ -112,12 +52,66 @@ describe("overlapping optimistic row edits", () => {
       expect(cells()?.[title]).toBe("Original");
       expect(cells()).not.toHaveProperty(note);
     } finally {
-      await releaseRefresh(refresh);
+      await releaseRefresh();
     }
   });
 
+  it.each(["single", "batch", "paste"] as const)(
+    "undoes a committed %s without restoring a rejected value",
+    async (kind) => {
+      const { base, tableId, result, rowId, cells, title, first, second, releaseRefresh } = await setup();
+      try {
+        let earlier!: Promise<void>;
+        await act(async () => {
+          earlier = result.current.updateRow(rowId, { [title]: "Rejected" });
+        });
+        expect(cells()?.[title]).toBe("Rejected");
+        await act(async () => {
+          second.release();
+          const data = result.current;
+          const update = { rowId, cells: { [title]: "Committed" } };
+          if (kind === "single") await data.updateRow(rowId, update.cells);
+          else if (kind === "batch") await data.updateRows([update]);
+          else await data.pasteRows({ updates: [update], creates: [{ [title]: "Pasted" }], beforeRowId: null });
+        });
+        await rejectWrite(earlier, first.reject);
+        expect(cells()?.[title]).toBe("Committed");
+      } finally {
+        await releaseRefresh();
+      }
+      await act(async () => result.current.undo());
+      const snapshot = await base.snapshotTable(tableId, {});
+      expect(snapshot.page.rows.find((entry) => entry.id === rowId)?.cells[title]).toBe("Original");
+    }
+  );
+
+  it("restores a preceding write that committed while the later edit was pending", async () => {
+    const { base, tableId, result, rowId, title, first, second, releaseRefresh } = await setup({ cas: false });
+    try {
+      let earlier!: Promise<void>;
+      let later!: Promise<void>;
+      await act(async () => {
+        earlier = result.current.updateRow(rowId, { [title]: "Predecessor" });
+      });
+      await act(async () => {
+        later = result.current.updateRow(rowId, { [title]: "Successor" });
+      });
+      await act(async () => {
+        first.release();
+        await earlier;
+        second.release();
+        await later;
+      });
+    } finally {
+      await releaseRefresh();
+    }
+    await act(async () => result.current.undo());
+    const snapshot = await base.snapshotTable(tableId, {});
+    expect(snapshot.page.rows.find((entry) => entry.id === rowId)?.cells[title]).toBe("Predecessor");
+  });
+
   it.each([true, false])("restores the original cell if both writes fail (earlier first: %s)", async (earlierFirst) => {
-    const { result, rowId, cells, title, first, second, refresh } = await setup();
+    const { result, rowId, cells, title, first, second, releaseRefresh } = await setup();
     try {
       let earlier!: Promise<void>;
       let later!: Promise<void>;
@@ -138,7 +132,7 @@ describe("overlapping optimistic row edits", () => {
       }
       expect(cells()?.[title]).toBe("Original");
     } finally {
-      await releaseRefresh(refresh);
+      await releaseRefresh();
     }
   });
 });
