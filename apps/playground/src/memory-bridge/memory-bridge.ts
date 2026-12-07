@@ -78,17 +78,20 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
   const bridge: MemoryDatabaseBridge = {
     describeProtocol: () => describeProtocol(core),
     listTables: () => listTables(core),
-    createTable: (input, ctx) => createTable(core, input, ctx),
+    // The write commits stand synchronous internally (the enum catalog's
+    // single-turn atomicity — see the ops' contracts); the surface keeps
+    // the contract's promise shape.
+    createTable: async (input, ctx) => createTable(core, input, ctx),
     renameTable: (tableId, input, ctx) => renameTable(core, tableId, input, ctx),
     describeTable: (tableId) => describeTable(core, tableId),
     snapshotTable: (tableId, query) => snapshotTable(core, tableId, query),
     queryNextPage: (tableId, input) => queryNextPage(core, tableId, input),
-    createColumn: (tableId, input, ctx) => createColumn(core, tableId, input, ctx),
+    createColumn: async (tableId, input, ctx) => createColumn(core, tableId, input, ctx),
     updateColumn: (tableId, columnId, patch, ctx) => updateColumn(core, tableId, columnId, patch, ctx),
     deleteColumn: (tableId, columnId, ctx) => deleteColumn(core, tableId, columnId, ctx),
     restoreDeletedColumn: (tableId, columnId, ctx) => restoreDeletedColumn(core, tableId, columnId, ctx),
     resolveRowDisplay: (tableId, input) => resolveRowDisplay(core, tableId, input),
-    batchRows: (tableId, input, ctx) => batchRows(core, tableId, input, ctx),
+    batchRows: async (tableId, input, ctx) => batchRows(core, tableId, input, ctx),
     undeleteRows: (tableId, input, ctx) => undeleteRows(core, tableId, input, ctx),
     subscribeTable: (tableId, input, observer) => subscribeTable(core, tableId, input, observer),
     getOperationStatus: (operationId) => getOperationStatus(core, operationId),

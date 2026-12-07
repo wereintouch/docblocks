@@ -9,19 +9,25 @@
 import type { Column, ColumnCreateInput, MutationContext, MutationReceipt } from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
-import { createEnumCatalog } from "./bridge-enum-catalog";
+import { createEnumCatalog, preValidateEnumCreate } from "./bridge-enum-catalog";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
 import { assertCas, nextRevision } from "./rows";
-import { reindexColumns, validateColumnSpec } from "./schema";
+import { columnIdAt, reindexColumns, validateColumnSpec } from "./schema";
 import { clone, deepEqual } from "./utils";
 
-async function createColumn(
+/** The column's create — synchronous by contract: the whole operation
+ *  (the preflight, the enum catalog's dictionary + option rows, the
+ *  outer column's insert) stands in one JS turn without an await, so no
+ *  concurrent mutation can interleave between the catalog's publish and
+ *  the outer validate / anchor check — a rejected outer can never leave
+ *  an orphan catalog. The public surface wraps it in a promise. */
+function createColumn(
   core: MemoryBridgeCore,
   tableId: string,
   input: ColumnCreateInput,
   ctx: MutationContext
-): Promise<MutationReceipt<Column>> {
+): MutationReceipt<Column> {
   const table = core.tableOf(tableId);
   // Replay uses the request, not the schema or the catalog IDs it created.
   const fingerprint = core.fingerprintOf("createColumn", {
@@ -45,12 +51,20 @@ async function createColumn(
   }
   // The enum catalog is the consumer's structure: the create's
   // `enumOptions` stand the initial dictionary (the reference's ids are
-  // assigned here, never by the client). The column's own shape stands
-  // validated first (a bad name / position creates no catalog).
-  let catalog: Awaited<ReturnType<typeof createEnumCatalog>> | undefined;
+  // assigned here, never by the client). The catalog stands as
+  // prepare + commit: the plan (the derived ids — the table's over the
+  // registry, the option ops' over the batch's own limits, and the
+  // collision-free derived operation ids) resolves over the private
+  // state ahead of the first side effect, then the whole composite
+  // commits in this single synchronous turn: a rejected create stands no
+  // orphan hidden dictionary, no envelope, no observer event, no
+  // interleaved mutation can strand the catalog over a rejected outer,
+  // and no squatting derived operation id can stand a conflict or a
+  // foreign receipt over the catalog's inner ops.
+  let catalog: ReturnType<typeof createEnumCatalog> | undefined;
   if (input.enumOptions !== undefined && reference?.kind === "enum" && reference.tableId === undefined) {
-    validateColumnSpec(core.tables, table, { ...input.column, reference: undefined });
-    catalog = await createEnumCatalog(core, table, input.column.name, input.enumOptions, ctx);
+    preValidateEnumCreate(core, table, input, reference);
+    catalog = createEnumCatalog(core, table, input.column.name, input.enumOptions, ctx);
   }
   const referenceTableId = reference?.tableId ?? catalog?.tableId;
   if (reference !== undefined && referenceTableId === undefined) {
@@ -85,7 +99,7 @@ async function createColumn(
       position = Math.min(columnSpec.position, table.columns.length);
     }
     const column: Column = {
-      id: `c-${table.id}-${++table.nextColumnSeq}`,
+      id: columnIdAt(table.id, ++table.nextColumnSeq),
       name: columnSpec.name,
       type: columnSpec.type,
       position,
