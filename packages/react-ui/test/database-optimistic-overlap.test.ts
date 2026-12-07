@@ -110,6 +110,35 @@ describe("overlapping optimistic row edits", () => {
     expect(snapshot.page.rows.find((entry) => entry.id === rowId)?.cells[title]).toBe("Predecessor");
   });
 
+  it.each(["single", "batch", "paste"] as const)(
+    "undoes a same-tick %s to the previously committed value",
+    async (kind) => {
+      const { base, tableId, result, rowId, title, first, second, releaseRefresh } = await setup({ cas: false });
+      try {
+        await act(async () => {
+          const data = result.current;
+          const earlier = data.updateRow(rowId, { [title]: "Predecessor" });
+          const update = { rowId, cells: { [title]: "Successor" } };
+          const later =
+            kind === "single"
+              ? data.updateRow(rowId, update.cells)
+              : kind === "batch"
+                ? data.updateRows([update])
+                : data.pasteRows({ updates: [update], creates: [{ [title]: "Pasted" }], beforeRowId: null });
+          first.release();
+          await earlier;
+          second.release();
+          await later;
+        });
+      } finally {
+        await releaseRefresh();
+      }
+      await act(async () => result.current.undo());
+      const snapshot = await base.snapshotTable(tableId, {});
+      expect(snapshot.page.rows.find((entry) => entry.id === rowId)?.cells[title]).toBe("Predecessor");
+    }
+  );
+
   it.each([true, false])("restores the original cell if both writes fail (earlier first: %s)", async (earlierFirst) => {
     const { result, rowId, cells, title, first, second, releaseRefresh } = await setup();
     try {

@@ -16,11 +16,12 @@ import { toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
 import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
-import type { ColumnOpsContext, DatabaseTablePhase, DatabaseTableRow, RowOpsContext, UseDatabaseTable } from "./models";
+import type { ColumnOpsContext, DatabaseTablePhase, RowOpsContext, UseDatabaseTable } from "./models";
 import { createRowBatchOps } from "./row-batch-ops";
 import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
+import { useRowState } from "./use-row-state";
 import { applySnapshotState, useTableStream } from "./use-table-stream";
 import { errorCodeOf } from "./utils";
 import { viewOverSchema } from "./view-over-schema";
@@ -35,8 +36,7 @@ function useDatabaseTable(
 ): UseDatabaseTable {
   const [phase, setPhase] = useState<DatabaseTablePhase>("loading");
   const [table, setTable] = useState<BridgeTableDescription | null>(null);
-  const [rows, setRows] = useState<DatabaseTableRow[]>([]);
-  const [pendingRow, setPendingRow] = useState<DatabaseTableRow | null>(null);
+  const { rows, rowsRef, setRows, pendingRow, pendingRowRef, setPendingRow } = useRowState();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
@@ -46,10 +46,6 @@ function useDatabaseTable(
   // the grid renders / edits over it and the caller repairs the doc attrs.
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
-  const rowsRef = useRef(rows);
-  rowsRef.current = rows;
-  const pendingRowRef = useRef(pendingRow);
-  pendingRowRef.current = pendingRow;
   // The wire schema (the reference / number display the column ops'
   // patches and inverses read the current values from).
   const descriptionRef = useRef<TableDescription | null>(null);
@@ -228,12 +224,15 @@ function useDatabaseTable(
   });
 
   const retry = useCallback(() => setLoadVersion((version) => version + 1), []);
-  const dismissPendingRow = useCallback((rowId?: string) => {
-    setPendingRow((current) => {
-      if (current === null || (rowId !== undefined && current.rowId !== rowId)) return current;
-      return null;
-    });
-  }, []);
+  const dismissPendingRow = useCallback(
+    (rowId?: string) => {
+      setPendingRow((current) => {
+        if (current === null || (rowId !== undefined && current.rowId !== rowId)) return current;
+        return null;
+      });
+    },
+    [setPendingRow]
+  );
 
   return {
     phase: phase === "ready" && !hasCurrentTable ? "loading" : phase,

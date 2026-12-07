@@ -77,9 +77,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     refresh((snapshot) => {
       if (snapshot.page.rows.some((row) => row.id === insertedRowId)) return;
       if (createdRevision !== undefined) revisionsRef.current.set(insertedRowId, createdRevision);
-      const inserted = { rowId: insertedRowId, cells: { ...createdCells } };
-      pendingRowRef.current = inserted;
-      setPendingRow(inserted);
+      setPendingRow({ rowId: insertedRowId, cells: { ...createdCells } });
     });
     return liveRowId;
   };
