@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import { useEffect, useRef, useState } from "react";
 
-import type { TableRef } from "../../database";
+import type { DatabaseBridge, TableRef } from "../../database";
 import { newMutationContext, validateProtocolDescriptor } from "../../database";
 import { useEditorContext } from "../../editor-provider";
 import { Button } from "../../shared/ui/Button";
@@ -22,13 +22,27 @@ import { preventDefault } from "../../shared/utils";
 
 /** The table picker panel (the slash menu's database state). */
 function DatabaseSlashPicker({ onCommit, onCancel }: { onCommit: (tableId: string) => void; onCancel: () => void }) {
-  const { t } = useTranslation("slash");
+  // The gate stands ahead of every picker hook (the wrapper's only job):
+  // the bridge can drop while the picker is open (the consumer removes it
+  // mid-gesture), so the gated return must never sit between hooks — the
+  // panel below runs its hooks unconditionally and the wrapper's null stand
+  // simply unmounts it.
   const { databaseBridge } = useEditorContext();
-  // The picker stands only while a bridge is available: the slash menu hides
-  // the `database` command when the bridge is absent, so this guard is the
-  // unreachable stand (the bridge is read before any hook, stably across the
-  // provider's lifetime).
   if (databaseBridge === undefined) return null;
+  return <DatabaseSlashPickerPanel bridge={databaseBridge} onCommit={onCommit} onCancel={onCancel} />;
+}
+
+/** The picker's body: all hooks run unconditionally (the gate lives in the wrapper). */
+function DatabaseSlashPickerPanel({
+  bridge: databaseBridge,
+  onCommit,
+  onCancel,
+}: {
+  bridge: DatabaseBridge;
+  onCommit: (tableId: string) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation("slash");
   const [tables, setTables] = useState<TableRef[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
