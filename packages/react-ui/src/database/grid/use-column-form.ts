@@ -70,8 +70,9 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     identityRef.current = { bridge, tableId };
   }
   const identity = identityRef.current;
-  const editSaveRef = useRef<typeof identity | null>(null);
+  const saveRef = useRef<{ identity: typeof identity; epoch: number } | null>(null);
   const formEpochRef = useRef(0);
+  const saving = () => saveRef.current?.identity === identity && saveRef.current.epoch === formEpochRef.current;
   const ready = data.phase === "ready" && data.table !== null;
   const bridgeTables = useBridgeTables(bridge, catalogRefresh, ready);
   const bumpCatalogRefresh = useCallback(() => setCatalogRefresh((key) => key + 1), []);
@@ -104,39 +105,39 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
    *  rest stands the column's create over the type-specific block. */
   const commitColumnForm = () => {
     const draft = columnForm;
-    if (!ready || draft === null || draft.name.trim() === "" || editSaveRef.current === identity) return;
+    if (!ready || draft === null || draft.name.trim() === "" || saving()) return;
     setColumnFormError(null);
-    if (draft.editColumnId !== undefined) {
-      editSaveRef.current = identity;
-      const epoch = formEpochRef.current;
-      const current = () => identityRef.current === identity && formEpochRef.current === epoch;
-      void commitColumnFormEdit(
-        {
-          bridge,
-          data,
-          bumpCatalogRefresh: () => {
-            if (current()) bumpCatalogRefresh();
-          },
-          onCreatedOption: (uid, rowId) => {
-            if (current()) bindCreatedEnumOption(uid, rowId);
-          },
-          close: () => {
-            if (current()) close();
-          },
-          onError: (message) => {
-            if (current()) setColumnFormError(message);
-          },
-        },
-        draft
-      ).finally(() => {
-        if (editSaveRef.current === identity) editSaveRef.current = null;
-      });
-      return;
-    }
-    commitColumnFormCreate(
-      { bridge, tableId, data, readColumnOrder, onViewChange, bumpCatalogRefresh, close, onError: setColumnFormError },
-      draft
-    );
+    const save = { identity, epoch: formEpochRef.current };
+    saveRef.current = save;
+    const isCurrent = () => identityRef.current === identity && formEpochRef.current === save.epoch;
+    const session = {
+      bridge,
+      data,
+      bumpCatalogRefresh: () => {
+        if (isCurrent()) bumpCatalogRefresh();
+      },
+      close: () => {
+        if (isCurrent()) close();
+      },
+      onError: (message: string) => {
+        if (isCurrent()) setColumnFormError(message);
+      },
+    };
+    const commit =
+      draft.editColumnId !== undefined
+        ? commitColumnFormEdit(
+            {
+              ...session,
+              onCreatedOption: (uid, rowId) => {
+                if (isCurrent()) bindCreatedEnumOption(uid, rowId);
+              },
+            },
+            draft
+          )
+        : commitColumnFormCreate({ ...session, readColumnOrder, onViewChange, isCurrent }, draft);
+    void commit.finally(() => {
+      if (saveRef.current === save) saveRef.current = null;
+    });
   };
 
   /** The create form's entry press (the menu's pick): every entry stands
@@ -201,7 +202,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   const onColumnFormOpenChange = (open: boolean) => {
     if (open) setColumnFormOpen(true);
     // Keep the draft and its receipts together while a multi-stage save runs.
-    else if (editSaveRef.current !== identity) close();
+    else if (!saving()) close();
   };
 
   /** The form's field updaters (each patches its own key; the draft's

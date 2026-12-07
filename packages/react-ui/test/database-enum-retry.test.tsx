@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BridgeError, DatabaseTable } from "../src";
@@ -135,6 +135,47 @@ function addOption(name: string): void {
 function pressSave(): void {
   fireEvent.click(document.querySelector<HTMLElement>("[data-slot='docblocks/database-add-column-create']")!);
 }
+
+it("creates only one column when Save is pressed twice before the receipt", async () => {
+  const base = createMemoryDatabaseBridge();
+  const tableId = (await base.createTable({ name: "Tasks" }, ctx())).result.id;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const pending: Promise<unknown>[] = [];
+  const bridge: DatabaseBridge = {
+    ...base,
+    createColumn(...args) {
+      const create = async () => {
+        await gate;
+        return base.createColumn(...args);
+      };
+      const receipt = create();
+      pending.push(receipt);
+      return receipt;
+    },
+  };
+  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  const trigger = await waitFor(() => {
+    const button = document.querySelector<HTMLElement>("[data-slot='docblocks/database-add-column-trigger']");
+    expect(button).not.toBeNull();
+    return button!;
+  });
+  fireEvent.pointerDown(trigger, { button: 0 });
+  fireEvent.click(document.querySelector<HTMLElement>("[data-column-entry='text']")!);
+  fireEvent.change(document.querySelector<HTMLInputElement>("[data-slot='docblocks/database-add-column-name']")!, {
+    target: { value: "Title" },
+  });
+  pressSave();
+  pressSave();
+  await act(async () => {
+    release();
+    await Promise.all(pending);
+  });
+  expect((await base.describeTable(tableId)).columns.map(({ name }) => name)).toEqual(["Title"]);
+  expect(document.querySelector("[data-slot='docblocks/database-add-column-form']")).toBeNull();
+});
 
 describe("the enum column's options form over the commit's retry", () => {
   it.each([
