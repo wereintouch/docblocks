@@ -322,11 +322,10 @@ Yjs types do not leak out). Undo/redo also restores the local
 selection. An explicit `doc.transact(() => {})` still writes `updatedAt`, sends an
 update and creates an undo step. Skip the transaction when no edit is needed.
 
-**Concurrent deletion:** undoing `removeBlock` restores the block but does not
-recover text a peer inserted into it concurrently with the deletion. Both
-replicas can converge to the restored block without that text. Local-only
-history describes which transactions enter the stack, not a guarantee that
-restoring a deleted container merges changes to its former content.
+**Concurrent deletion:** the block remains absent after a peer's concurrent
+text insertion arrives. If the removing replica receives the insertion before
+calling `undo()`, the undo restores the block with that text in a single update.
+This does not recover edits that first arrive after undo.
 
 ### 2.11. Reactivity
 

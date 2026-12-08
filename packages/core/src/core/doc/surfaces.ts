@@ -14,6 +14,7 @@ import {
 } from "../events";
 import type { Change } from "../events";
 import { undoManagerOf } from "../history";
+import { applyHistoryUpdate } from "../history-text";
 import { readBlock, readChildren, readMeta, readRuns, readText, toDocJSON } from "../read";
 
 /** Document metadata, read live (no Yjs-internal fields). */
@@ -69,7 +70,7 @@ function encodeUpdate(ydoc: Y.Doc, stateVector?: Uint8Array): Uint8Array {
 
 /** Apply a remote update (no local origin). */
 function applyUpdate(ydoc: Y.Doc, bytes: Uint8Array): void {
-  Y.applyUpdate(ydoc, bytes);
+  applyHistoryUpdate(ydoc, bytes);
 }
 
 /** Undo the last local edit; a safe no-op when there is nothing to undo. */
