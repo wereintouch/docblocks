@@ -12,6 +12,7 @@ import {
   isSafeEmbedSrc,
   validateBlockAttrs,
   validateCanvasBlock,
+  validateFrameContextFor,
 } from "@docblocks-core/schema";
 import type { BlockId, BlockType, ValidationError } from "@docblocks-core/schema";
 
@@ -128,6 +129,14 @@ function insertBlock(
   }
   if (!parentSpec.childrenTypes?.includes(type)) {
     throw new InvalidChildError(`Block type "${type}" is not allowed as a child of "${parentType}".`);
+  }
+
+  if (type === "frame") {
+    const frameErrors: ValidationError[] = [];
+    validateFrameContextFor(explicitId ?? "new", attrs, parentType, frameErrors);
+    if (frameErrors.length > 0) {
+      throw new InvalidAttrsError(`Invalid attrs for block type "frame": ${formatValidationErrors(frameErrors)}`);
+    }
   }
 
   const children = childrenOf(ydoc, parentId);

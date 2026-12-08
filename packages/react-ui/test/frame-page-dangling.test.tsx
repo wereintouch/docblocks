@@ -6,11 +6,27 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { createDoc } from "docblocks-core";
+import { createDoc, loadDoc } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
 import { EditorProvider } from "../src/editor-provider";
 import { CREATED_AT } from "./frame-page.helpers";
+
+type TestDoc = ReturnType<typeof createDoc>;
+
+/** Simulate an older peer sending a page frame without its required reference. */
+function seedLegacyFrame(doc: TestDoc, title?: string): string {
+  const peer = loadDoc(doc.encode());
+  const id = peer.insertBlock("frame", { frameId: "ref" });
+  const block = peer.raw
+    .getMap<{ get(key: string): { delete(key: string): void; set(key: string, value: string): void } }>("blocks")
+    .get(id)!;
+  const attrs = block.get("attrs");
+  attrs.delete("frameId");
+  if (title !== undefined) attrs.set("title", title);
+  doc.applyUpdate(peer.encode());
+  return id;
+}
 
 describe("the dangling's stands (the lenient placeholder — no throw)", () => {
   it("stands the placeholder over the gone frame's id", () => {
@@ -29,7 +45,7 @@ describe("the dangling's stands (the lenient placeholder — no throw)", () => {
 
   it("stands the placeholder over the missing frameId (a canvas frame at the root)", () => {
     const doc = createDoc({ id: "frame-page-missing-doc", createdAt: CREATED_AT });
-    doc.insertBlock("frame", undefined);
+    seedLegacyFrame(doc);
     render(
       <EditorProvider doc={doc}>
         <Editor />
@@ -42,10 +58,7 @@ describe("the dangling's stands (the lenient placeholder — no throw)", () => {
 
   it("stands the placeholder over the surface-less frame (the invalid context's lenient posture)", () => {
     const doc = createDoc({ id: "frame-page-surfaless-doc", createdAt: CREATED_AT });
-    // A frame at the root is not a canvas frame (the surface's child is
-    // the canvas context) — no surface holds it, so the reference's
-    // surface derivation stands nothing.
-    const stray = doc.insertBlock("frame", { title: "Stray" });
+    const stray = seedLegacyFrame(doc, "Stray");
     doc.insertBlock("frame", { frameId: stray });
     render(
       <EditorProvider doc={doc}>
