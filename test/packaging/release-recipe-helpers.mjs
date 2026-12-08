@@ -64,7 +64,7 @@ if [ "$1" = "run" ]; then exit 0; fi
 if [ "$1" = "--userconfig" ]; then
   cfg="$2"; shift 2
   if [ -f "$cfg" ]; then
-    mode=$(stat -f '%Lp' "$cfg" 2>/dev/null || stat -c '%a' "$cfg" 2>/dev/null || echo unknown)
+    mode=$(stat -c '%a' "$cfg" 2>/dev/null) || mode=$(stat -f '%Lp' "$cfg" 2>/dev/null) || exit 1
     printf 'userconfig-mode %s\n' "$mode" >> "$state/npm.log"
     cp "$cfg" "$state/npmrc-captured"
   else
