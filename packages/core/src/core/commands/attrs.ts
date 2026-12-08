@@ -14,8 +14,9 @@ import {
   setOwn,
   validateBlockAttrs,
   validateCanvasBlock,
+  validateFrameContextFor,
 } from "@docblocks-core/schema";
-import type { BlockAttrsPatch, ValidationError } from "@docblocks-core/schema";
+import type { BlockAttrsPatch, BlockType } from "@docblocks-core/schema";
 
 import { InvalidAttrsError, UnknownBlockError, formatValidationErrors } from "../errors";
 import { localTransact, writeAttrValue } from "../layout";
@@ -36,6 +37,26 @@ import { clearWidthStore, widthStoreHas } from "./table/widths";
 /** A plain array of numbers (the table's positional columnWidths). */
 const isNumberArray = (value: unknown): value is number[] =>
   Array.isArray(value) && value.every((element) => typeof element === "number");
+
+function assertValidEditedAttrs(
+  ydoc: Y.Doc,
+  id: string,
+  type: BlockType,
+  attrs: Record<string, unknown>,
+  strictKeys?: ReadonlySet<string>
+): void {
+  const errors = validateBlockAttrs(type, attrs, true, strictKeys);
+  if (type === "frame") {
+    const parent = findParent(ydoc, id);
+    const parentType = parent === null ? null : blockTypeOf(ydoc, parent);
+    if (parentType !== null) validateFrameContextFor(id, attrs, parentType, errors);
+  } else if (errors.length === 0 && (type === "shape" || type === "connector")) {
+    validateCanvasBlock(type, { type, attrs }, `blocks.${id}`, errors);
+  }
+  if (errors.length > 0) {
+    throw new InvalidAttrsError(`Invalid attrs for block "${id}": ${formatValidationErrors(errors)}`);
+  }
+}
 
 /** Sets or overwrites the given attrs; other attrs stay, attrs are never removed. */
 function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
@@ -64,10 +85,7 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
   // enum values stand preserved — the block stays editable over the live
   // sync), with the caller's patch keys strict (the caller owns the patch —
   // its unknown key or invalid value is a rejection).
-  const errors = validateBlockAttrs(type, merged, true, new Set(entries.map(([key]) => key)));
-  if (errors.length > 0) {
-    throw new InvalidAttrsError(`Invalid attrs for block "${id}": ${formatValidationErrors(errors)}`);
-  }
+  assertValidEditedAttrs(ydoc, id, type, merged, new Set(entries.map(([key]) => key)));
 
   // The embed's kind x src cross-field rule over the post-patch attrs (the
   // unsafe scheme stands the XSS over the consumer's sandbox grant / the
@@ -114,17 +132,6 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
   // document valid over it, like the database's patch check above.
   if (type === "table-cell" && patch.columnId !== undefined) {
     assertValidCellColumnBinding(ydoc, id, merged.columnId);
-  }
-
-  // A canvas type's post-patch attrs must keep the block-level invariants
-  // (the points tuples, the connector refs) — like the database's patch
-  // check against its existing rows.
-  if (type === "shape" || type === "connector") {
-    const canvasErrors: ValidationError[] = [];
-    validateCanvasBlock(type, { type, attrs: merged }, `blocks.${id}`, canvasErrors);
-    if (canvasErrors.length > 0) {
-      throw new InvalidAttrsError(`Invalid attrs for block "${id}": ${formatValidationErrors(canvasErrors)}`);
-    }
   }
 
   // The flat page model: a post-patch indent must keep the
@@ -208,17 +215,7 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
   for (const [k, v] of Object.entries(current ?? {})) {
     if (k !== key) setOwn(merged, k, v);
   }
-  const errors = validateBlockAttrs(type, merged, true);
-  if (errors.length > 0) {
-    throw new InvalidAttrsError(`Invalid attrs for block "${id}": ${formatValidationErrors(errors)}`);
-  }
-  if (type === "shape" || type === "connector") {
-    const canvasErrors: ValidationError[] = [];
-    validateCanvasBlock(type, { type, attrs: merged }, `blocks.${id}`, canvasErrors);
-    if (canvasErrors.length > 0) {
-      throw new InvalidAttrsError(`Invalid attrs for block "${id}": ${formatValidationErrors(canvasErrors)}`);
-    }
-  }
+  assertValidEditedAttrs(ydoc, id, type, merged);
 
   // The post-removal doc-level invariants (the `updateBlock`'s writer's
   // stand): the table cell's `columnId` removal over a full row must keep

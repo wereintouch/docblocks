@@ -134,6 +134,9 @@ doc.changeBlockType<T extends BlockType>(
 doc.removeBlock(id: string): void         // cascades to the subtree
 ```
 
+Frame commands validate the resulting attributes against the parent before writing.
+A page frame requires `frameId` and forbids `title`; a frame on a surface allows `title` but forbids `frameId`.
+
 ### 2.4. Meta
 
 ```ts

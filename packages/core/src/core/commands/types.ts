@@ -11,6 +11,7 @@ import {
   setOwn,
   validateBlockAttrs,
   validateCanvasBlock,
+  validateFrameContextFor,
 } from "@docblocks-core/schema";
 import type { AttrsFor, BlockId, BlockType, ValidationError } from "@docblocks-core/schema";
 
@@ -132,6 +133,7 @@ function changeBlockType(
   }
   if (to.attrs !== undefined) {
     const errors = validateBlockAttrs(type, merged);
+    if (type === "frame" && parentType !== null) validateFrameContextFor(id, merged, parentType, errors);
     if (errors.length > 0) {
       throw new InvalidAttrsError(
         `Invalid attrs for type "${type}" on block "${id}": ${formatValidationErrors(errors)}`
