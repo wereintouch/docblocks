@@ -101,18 +101,32 @@ function validateSequences(blocks: Record<string, unknown>, errors: ValidationEr
   }
 }
 
-/**
- * The frame's context rules (two contexts, one type): in the root's
- * children the frame is the PAGE-FRAME block — the inline window into a
- * canvas frame — so `attrs.frameId` (the non-empty weak reference) is
- * required and `attrs.title` is forbidden (the label stands on the canvas
- * frame); in a surface's children it is the CANVAS FRAME — `attrs.frameId`
- * is forbidden and `attrs.title` stands the label. The non-empty / string
- * value rules of `frameId` stand on the registry's attrs spec; the context
- * rules judge the presence. A frame whose parent is neither the root nor a
- * surface stands no context (the child-type / reachability rules report
- * it). Runs from validateDoc, both postures.
- */
+/** Page frames reference canvas frames; only the canvas frame owns its title. */
+function validateFrameContextFor(id: string, attrs: unknown, parentType: string, errors: ValidationError[]): void {
+  const a = isPlainObject(attrs) ? (attrs as Record<string, unknown>) : {};
+  if (parentType === "root") {
+    if (!("frameId" in a)) {
+      errors.push({
+        path: `blocks.${id}.attrs.frameId`,
+        message: `A frame in the root's children (the page-frame block) requires a non-empty "frameId" (a reference to a canvas frame).`,
+      });
+    }
+    if ("title" in a) {
+      errors.push({
+        path: `blocks.${id}.attrs.title`,
+        message: `A frame in the root's children (the page-frame block) must not carry a "title" (the label stands on the canvas frame).`,
+      });
+    }
+  } else if (parentType === "surface") {
+    if ("frameId" in a) {
+      errors.push({
+        path: `blocks.${id}.attrs.frameId`,
+        message: `A frame in a surface's children (the canvas frame) must not carry a "frameId" (the reference stands on the page-frame block in the root).`,
+      });
+    }
+  }
+}
+
 function validateFrameContext(
   blocks: Record<string, unknown>,
   firstParent: Map<string, { parentId: string; path: string }>,
@@ -124,28 +138,7 @@ function validateFrameContext(
     if (reference === undefined) continue; // a missing or multiple parent is reported above
     const parent = blocks[reference.parentId];
     if (!isPlainObject(parent) || typeof parent.type !== "string") continue;
-    const attrs = isPlainObject(block.attrs) ? (block.attrs as Record<string, unknown>) : {};
-    if (parent.type === "root") {
-      if (!("frameId" in attrs)) {
-        errors.push({
-          path: `blocks.${id}.attrs.frameId`,
-          message: `A frame in the root's children (the page-frame block) requires a non-empty "frameId" (a reference to a canvas frame).`,
-        });
-      }
-      if ("title" in attrs) {
-        errors.push({
-          path: `blocks.${id}.attrs.title`,
-          message: `A frame in the root's children (the page-frame block) must not carry a "title" (the label stands on the canvas frame).`,
-        });
-      }
-    } else if (parent.type === "surface") {
-      if ("frameId" in attrs) {
-        errors.push({
-          path: `blocks.${id}.attrs.frameId`,
-          message: `A frame in a surface's children (the canvas frame) must not carry a "frameId" (the reference stands on the page-frame block in the root).`,
-        });
-      }
-    }
+    validateFrameContextFor(id, block.attrs, parent.type, errors);
   }
 }
 
@@ -236,6 +229,7 @@ function validateOpaqueStructure(
 
 export {
   validateFrameContext,
+  validateFrameContextFor,
   validateOpaqueStructure,
   validateReachability,
   validateSequences,

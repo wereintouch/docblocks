@@ -28,6 +28,7 @@ export {
   validateCanvasBlock,
   validateDatabaseBlock,
   validateDoc,
+  validateFrameContextFor,
   validateMarkSet,
 } from "./validate";
 export type { ValidationError } from "./validate";

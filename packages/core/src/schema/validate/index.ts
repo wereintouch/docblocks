@@ -10,6 +10,7 @@ export {
   validateCanvasBlock,
   validateDatabaseBlock,
   validateDoc,
+  validateFrameContextFor,
   validateMarkSet,
 } from "./utils";
 export type { ValidationError } from "./models";

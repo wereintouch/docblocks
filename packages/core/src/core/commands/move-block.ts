@@ -5,9 +5,17 @@
  */
 import * as Y from "yjs";
 
-import { BLOCK_REGISTRY } from "@docblocks-core/schema";
+import { BLOCK_REGISTRY, validateFrameContextFor } from "@docblocks-core/schema";
+import type { ValidationError } from "@docblocks-core/schema";
 
-import { InvalidChildError, InvalidOperationError, InvalidRangeError, UnknownBlockError } from "../errors";
+import {
+  InvalidAttrsError,
+  InvalidChildError,
+  InvalidOperationError,
+  InvalidRangeError,
+  UnknownBlockError,
+  formatValidationErrors,
+} from "../errors";
 import { localTransact } from "../layout";
 import {
   blockTypeOf,
@@ -175,6 +183,17 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
     throw new InvalidOperationError(
       `Row "${id}" cannot move between tables: it has ${cellCount} cell(s) against table "${toParent}"'s ${targetCols ?? "?"} column(s), and its cells are bound to the source table's columnOrder identities.`
     );
+  }
+
+  // Moving preserves attrs; it does not convert a canvas frame into a page reference or vice versa.
+  if (type === "frame" && fromParent !== toParent) {
+    const attrsMap = getBlockMap(ydoc, id)?.get("attrs");
+    const frameAttrs = attrsMap instanceof Y.Map ? Object.fromEntries(attrsMap.entries()) : undefined;
+    const frameErrors: ValidationError[] = [];
+    validateFrameContextFor(id, frameAttrs, parentType, frameErrors);
+    if (frameErrors.length > 0) {
+      throw new InvalidAttrsError(`Invalid attrs for block type "frame": ${formatValidationErrors(frameErrors)}`);
+    }
   }
 
   localTransact(ydoc, () => {

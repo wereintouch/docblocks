@@ -19,4 +19,5 @@ export {
 } from "./common";
 export type { LinkHrefKind } from "./common";
 export { validateAttrs, validateContent, validateMarks } from "./content";
+export { validateFrameContextFor } from "./doc-structure";
 export { validateBlockAttrs, validateDoc, validateMarkSet } from "./doc";
