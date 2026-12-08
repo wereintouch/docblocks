@@ -15,40 +15,46 @@ function wrappers(page: Page, client: "a" | "b") {
   return pane(page, client).locator('[data-slot="docblocks/row"]');
 }
 
-interface CaretBoundsSample {
-  t: number;
-  ceBottom: number | null;
-  containerBottom: number | null;
-  rows: number;
-}
-
-/**
- * Sample the last row's content box against the rows' box over the exit
- * window (a Node-side loop — an in-page rAF sampler is starved by the
- * other specs' pages in a parallel run). The invariant the pin keeps:
- * the caret row's content box never stands below the rows' bottom edge
- * (the document's bounds) — a lagging position projection pokes it out
- * over the slide's duration.
- */
-async function sampleCaretBounds(page: Page, ms: number): Promise<CaretBoundsSample[]> {
-  const samples: CaretBoundsSample[] = [];
-  const start = Date.now();
-  while (Date.now() - start < ms) {
-    const s = await page.evaluate(() => {
-      const rows = document.querySelectorAll('[data-slot="docblocks/row"]');
-      const last = rows[rows.length - 1] as HTMLElement | undefined;
-      const ce = last?.querySelector<HTMLElement>('[data-slot="docblocks/block-content"]') ?? null;
-      const group = document.querySelector<HTMLElement>('[data-slot="docblocks/rows"]');
-      return {
-        ceBottom: ce !== null ? Math.round(ce.getBoundingClientRect().bottom * 10) / 10 : null,
-        containerBottom: group !== null ? Math.round(group.getBoundingClientRect().bottom * 10) / 10 : null,
-        rows: rows.length,
+/** Measure the caret's overflow on rendered frames of the exit, before the leaving row unmounts. */
+async function deleteAboveCaret(page: Page, remaining: number): Promise<number[]> {
+  await page.bringToFront();
+  const probe = await pane(page, "a")
+    .locator('[data-slot="docblocks/rows"]')
+    .evaluateHandle((group) => {
+      const rows = group.querySelectorAll(':scope > [data-slot="docblocks/row"]');
+      const leaving = rows[rows.length - 2];
+      const survivor = rows[rows.length - 1];
+      if (!leaving || !survivor) throw new Error("Missing exit or caret row");
+      const height = leaving.getBoundingClientRect().height;
+      const overflow: number[] = [];
+      let reflowed = false;
+      let frame = 0;
+      const sample = () => {
+        if (!leaving.isConnected) return;
+        // The row loses its content before it unmounts. Allow one frame for the
+        // caret's zero-duration layout projection, then measure during the fade.
+        const opacity = Number(getComputedStyle(leaving).opacity);
+        if (reflowed && opacity > 0 && opacity < 1) {
+          const caret = survivor.querySelector('[data-slot="docblocks/block-content"]');
+          const box = caret?.getBoundingClientRect();
+          overflow.push(box && box.height > 0 ? box.bottom - group.getBoundingClientRect().bottom : Infinity);
+        }
+        reflowed = leaving.getBoundingClientRect().height < height;
+        frame = requestAnimationFrame(sample);
       };
+      frame = requestAnimationFrame(sample);
+      return { overflow, stop: () => cancelAnimationFrame(frame) };
     });
-    samples.push({ t: Date.now() - start, ...s });
-    await page.waitForTimeout(25);
+  try {
+    await page.keyboard.press("Backspace");
+    await expect(wrappers(page, "a")).toHaveCount(remaining);
+    const samples = await probe.evaluate(({ overflow }) => overflow);
+    expect(samples.length, "measured an in-flight exit").toBeGreaterThan(0);
+    return samples;
+  } finally {
+    await probe.evaluate(({ stop }) => stop());
+    await probe.dispose();
   }
-  return samples;
 }
 
 /** The caret's final seat in pane A (the selection's anchor host + offset, the caret's seat over the last block, the placeholder's content). The shared page container is the focused element (the span model) — the caret's block is the live selection's, so the last-block check reads the selection over the last row's inner, not the active element. */
@@ -109,21 +115,8 @@ test("a deletion above the caret stands the caret inside the document's bounds o
     // The caret in the last empty block (the survivor).
     await wrappers(a, "a").nth(2).locator('[data-slot="docblocks/block-content"]').click();
 
-    await a.keyboard.press("Backspace");
-    const samples = await sampleCaretBounds(a, 450);
-
-    // The pin stands over the exit's mid-slide (the 0.18 s window): the
-    // leaving row still stands mounted (rows === 3) and the slide has
-    // passed its first frames (t >= 100 — the projection's one-frame
-    // settle stands out of the window; a lagging projection would stand
-    // the caret row below the edge over the whole slide).
-    const mid = samples.filter((s) => s.t >= 100 && s.rows === 3);
-    // Non-vacuous: the exit stood in flight over the window.
-    expect(mid.length).toBeGreaterThan(0);
-    const violations = mid.filter(
-      (s) => s.ceBottom !== null && s.containerBottom !== null && s.ceBottom > s.containerBottom + 2
-    );
-    expect(violations).toEqual([]);
+    const overflow = await deleteAboveCaret(a, 2);
+    expect(Math.max(...overflow)).toBeLessThanOrEqual(2);
 
     // The final seat (the re-seat's contract): the caret stands in the
     // survivor at its start, the focus stands on it, and the placeholder
@@ -134,8 +127,6 @@ test("a deletion above the caret stands the caret inside the document's bounds o
     expect(seat.anchorOffset).toBe(0);
     expect(seat.caretInLastCe).toBe(true);
     expect(seat.placeholder).toContain("Type '/' for commands");
-
-    await close();
   } finally {
     await close();
   }
@@ -185,27 +176,14 @@ test("a deletion above the caret over the tall doc stands the bounds and the scr
     await lastRow.locator('[data-slot="docblocks/block-content"]').last().click();
     const scrollBefore = await a.evaluate(() => window.scrollY);
 
-    await a.keyboard.press("Backspace");
-    const samples = await sampleCaretBounds(a, 450);
-
-    // The pin stands over the exit's mid-slide (the 0.18 s window): the
-    // table still stands mounted (rows === 15) and the slide has passed its
-    // first frames (t >= 100 — the projection's one-frame settle stands out
-    // of the window; a lagging projection would stand the caret row below
-    // the edge over the whole slide).
-    const mid = samples.filter((s) => s.t >= 100 && s.rows === 15);
-    // Non-vacuous: the exit stood in flight over the window.
-    expect(mid.length).toBeGreaterThan(0);
+    const overflow = await deleteAboveCaret(a, 14);
     // The mid-slide's in-view stand and the scroll's reflow stand the
     // chromium's frame schedule (the firefox and the webkit's engines
     // schedule the layout animation's frames differently — the caret's
     // seat's stand is the product's contract, the mid-slide's window is
     // the engine's timing).
     if (browserNameOf(a) === "chromium") {
-      const violations = mid.filter(
-        (s) => s.ceBottom !== null && s.containerBottom !== null && s.ceBottom > s.containerBottom + 2
-      );
-      expect(violations).toEqual([]);
+      expect(Math.max(...overflow)).toBeLessThanOrEqual(2);
 
       // The scroll stands the reflow's bound (the deletion's own height —
       // the browser's scroll anchoring may re-seat it within it; the 8 px
@@ -224,8 +202,6 @@ test("a deletion above the caret over the tall doc stands the bounds and the scr
     expect(seat.anchorOffset).toBe(0);
     expect(seat.caretInLastCe).toBe(true);
     expect(seat.placeholder).toContain("Type '/' for commands");
-
-    await close();
   } finally {
     await close();
   }
