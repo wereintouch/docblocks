@@ -30,6 +30,7 @@ import type { BlockId } from "docblocks-core";
 
 import { useEditorContext } from "../editor-provider";
 import { useBlock } from "../hooks";
+import { useRowSelector } from "../state";
 import { BlockErrorBoundary } from "./BlockErrorBoundary";
 import { FileUploadSkeleton } from "./FileUploadSkeleton";
 import type { FlatBlockRenderer } from "./ListRun";
@@ -91,7 +92,7 @@ const BlockNodeView = memo(
     // the skeleton over its content while the popover stands closed (the
     // slice's reference stands stable over the other blocks, so only this
     // row re-renders on the stand's set / clear).
-    const fileUpload = useStore(store, (state) =>
+    const fileUpload = useRowSelector(store, node.id, "chrome", (state) =>
       state.fileUpload !== null && state.fileUpload.blockId === node.id ? state.fileUpload : null
     );
     if (block === undefined) return null;

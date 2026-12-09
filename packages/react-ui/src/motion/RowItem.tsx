@@ -3,7 +3,6 @@
  *  enter/exit geometry, the position-only layout slide). */
 import { Reorder, useDragControls } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { useStore } from "zustand";
 
 import { memo, useCallback, useRef } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
@@ -16,6 +15,7 @@ import { useEditorContext } from "../editor-provider";
 import { Button } from "../shared/ui/Button";
 import { cn } from "../shared/ui/cn";
 import { GripVertical, Plus, Trash } from "../shared/ui/icons";
+import { useRowSelected, useRowSelector } from "../state";
 import { ANIMATE, ENTER, EXIT, TEXT_ROW_TYPES, TRANSITION } from "./constants";
 import type { RowItemProps } from "./models";
 
@@ -50,18 +50,15 @@ const RowItem = memo(
     const isList = node.kind !== undefined;
     // The block view owns content updates. Re-rendering Reorder.Item on a
     // keystroke would make Motion measure the whole group's row geometry.
-    const blockType = useStore(store, (state) => state.blocks[node.id]?.type);
-    const selected = useStore(
-      store,
-      (state) => state.selection.kind === "blocks" && state.selection.ids.includes(node.id)
-    );
+    const blockType = useRowSelector(store, node.id, "block", (state) => state.blocks[node.id]?.type);
+    const selected = useRowSelected(store, node.id);
     // The row holding the live text caret (the selection's active end): its
     // position projection must never trail the container. A structural
     // reflow (a deletion above) shrinks the rows' box instantly, while a
     // sliding row holds its caret line below the new bottom edge for the
     // slide's duration — the caret row takes the zero-duration projection
     // instead (it snaps with the layout; the other rows keep the slide).
-    const caretRow = useStore(store, (state) => {
+    const caretRow = useRowSelector(store, node.id, "chrome", (state) => {
       if (!layoutSlide || state.selection.kind !== "text") return false;
       const head = state.selection.to !== null ? state.selection.to : state.selection.from;
       return head.blockId === node.id;
