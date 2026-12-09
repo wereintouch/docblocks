@@ -1,5 +1,12 @@
 # docblocks-core
 
+## 0.16.3
+
+### Patch Changes
+
+- c8f9be1: Reject invalid document IDs, creation dates and geometry patches before writing. Snapshot exports use deterministic key order for inline database rows and cells. Moving a row to its current position no longer sends an update or creates an undo step.
+- 38e8181: Ignore zero-byte updates and empty Yjs diffs in `WsSyncProvider`. They no longer trigger a full document update when the socket reopens.
+
 ## 0.16.2
 
 ### Patch Changes

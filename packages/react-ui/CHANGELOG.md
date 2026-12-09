@@ -1,5 +1,15 @@
 # docblocks-react-ui
 
+## 0.36.2
+
+### Patch Changes
+
+- 618d69c: Cancel pending undo and redo selection restoration when the editor unmounts so it cannot take focus from another editor or input.
+- 0bfe09b: Retry table rename undo and redo with the original operation ID after a lost response. Fatal page reads clear the external table grid; an expired cursor reloads the page without discarding edit history.
+- Updated dependencies [c8f9be1]
+- Updated dependencies [38e8181]
+  - docblocks-core@0.16.3
+
 ## 0.36.1
 
 ### Patch Changes
