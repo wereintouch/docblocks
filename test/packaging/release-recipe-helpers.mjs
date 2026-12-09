@@ -3,6 +3,19 @@
 // directory, a disposable fixture repo (fake manifests, changesets and
 // `.env`) with a private TMPDIR, and readers over the recorded state.
 // A real registry, repo or git index is never reached.
+//
+// The stubs stand the release flow's git surface: `git status
+// --porcelain --untracked-files=all` answers the fail-closed preflight from
+// the fixture's pre-bump state (the `staged` / `changed` / `untracked`
+// lists — the worktree's dirt; the raw `quoted` porcelain lines stand the
+// quoted filename; no ignored file stands a line) and fails on
+// `STUB_GIT_STATUS_EXIT`; `git ls-files` answers the tracked changesets
+// (the `tracked` list); `git diff --cached` answers the staged set (the
+// stub's `index` — the `add`'s records plus any prewritten concurrent
+// path). The stub `changeset version` consumes the changesets and bumps
+// the manifests' versions (the `STUB_CHANGESET_BUMP` list, or every
+// package by default) the way a real bump would. An unhandled git command
+// fails the stub, so a recipe regression never reads an unstubbed answer.
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -29,18 +42,29 @@ state="$STUB_STATE"
 printf 'git %s\n' "$*" >> "$state/git.log"
 cmd="$1"; shift
 case "$cmd" in
-  ls-files) cat "$state/tracked" 2>/dev/null ;;
+  status)
+    # --porcelain --untracked-files=all stands the preflight's sight: the
+    # pre-bump worktree's dirt (the staged's, the changed's, the untracked
+    # non-ignored paths) plus the raw porcelain lines as given (the quoted
+    # filename's stand). STUB_GIT_STATUS_EXIT stands the call's failure.
+    if [ -n "$STUB_GIT_STATUS_EXIT" ]; then exit "$STUB_GIT_STATUS_EXIT"; fi
+    sed 's/^/M  /' "$state/staged" 2>/dev/null
+    sed 's/^/ M /' "$state/changed" 2>/dev/null
+    sed 's/^/?? /' "$state/untracked" 2>/dev/null
+    cat "$state/quoted" 2>/dev/null
+    exit 0
+    ;;
+  ls-files)
+    # '.changeset/*.md' stands the tracked changesets.
+    cat "$state/tracked" 2>/dev/null
+    ;;
   diff)
     if [ "$1" = "--cached" ]; then
-      if [ "$2" = "--quiet" ]; then
-        [ -f "$state/index-dirty" ] && exit 1
-        exit 0
-      fi
+      # The staged set: the add's records + the concurrent's pre-write.
       cat "$state/index" 2>/dev/null
-      [ -n "$STUB_UNEXPECTED" ] && printf '%s\n' "$STUB_UNEXPECTED"
       exit 0
     fi
-    cat "$state/changed" 2>/dev/null ;;
+    ;;
   add)
     [ "$1" = "--" ] && shift
     printf '%s\n' "$@" >> "$state/index" ;;
@@ -54,6 +78,10 @@ case "$cmd" in
     done
     ;;
   commit) printf '%s\n' "$*" >> "$state/commit.log" ;;
+  *)
+    echo "stub git: unhandled command: $*" >&2
+    exit 9
+    ;;
 esac
 exit 0
 `,
@@ -83,6 +111,23 @@ if [ "$1" = "changeset" ] && [ "$2" = "status" ]; then
 fi
 if [ "$1" = "changeset" ] && [ "$2" = "version" ]; then
   rm -f .changeset/*.md 2>/dev/null
+  # The bump's effect on the manifests: a patch increment per targeted
+  # package (the STUB_CHANGESET_BUMP list, or every package by default) —
+  # the recipe's selection reads the before/after versions from here.
+  targets=$STUB_CHANGESET_BUMP
+  [ -n "$targets" ] || targets=$(ls -d packages/*/ 2>/dev/null | sed 's:/$::' | tr '\n' ' ')
+  for p in $targets; do
+    [ -f "$p/package.json" ] || continue
+    v=$(node -p "require('./$p/package.json').version" 2>/dev/null) || continue
+    # IFS-split the version: set -- gives major ($1), minor ($2), patch ($3)
+    # without brace parameter expansions the raw template cannot carry.
+    oldIFS=$IFS
+    IFS=.
+    set -- $v
+    IFS=$oldIFS
+    patch=$(( $3 + 1 ))
+    sed -i "s/\"version\":\"$v\"/\"version\":\"$1.$2.$patch\"/" "$p/package.json" 2>/dev/null || true
+  done
 fi
 exit 0
 `,
@@ -94,8 +139,11 @@ const MANIFESTS = `${CORE}/package.json\n${UI}/package.json\n`;
 const TRACKED = [".changeset/aaa.md", ".changeset/bbb.md"];
 
 // The disposable fixture repo: fake manifests + changesets + the stub state.
+// `staged` / `changed` / `untracked` stand the pre-bump worktree's dirt (the
+// preflight's `git status --porcelain --untracked-files=all` sight);
+// `quoted` stands the raw porcelain lines (the quoted filename's stand).
 const fixtures = [];
-function fixture({ changed = "", envFile = null, dirtyIndex = false, tracked = TRACKED } = {}) {
+function fixture({ staged = "", changed = "", untracked = "", quoted = "", envFile = null, tracked = TRACKED } = {}) {
   const root = mkdtempSync(join(tmpdir(), "docblocks-release-"));
   const state = join(root, ".stub-state");
   const stubs = join(root, ".stubs");
@@ -110,17 +158,19 @@ function fixture({ changed = "", envFile = null, dirtyIndex = false, tracked = T
     [CORE, "1.2.3"],
     [UI, "4.5.6"],
   ]) {
-    mkdirSync(join(root, dir), { recursive: true });
+    mkdirSync(join(root, dir, "src"), { recursive: true });
     writeFileSync(join(root, dir, "package.json"), `${JSON.stringify({ name: dir.split("/")[1], version })}\n`);
     writeFileSync(join(root, dir, "CHANGELOG.md"), `# ${dir}\n`);
   }
   mkdirSync(join(root, ".changeset"));
   writeFileSync(join(root, ".changeset", "config.json"), "{}\n");
   for (const cs of tracked) writeFileSync(join(root, cs), '---\n"docblocks-core": patch\n---\n\nA note.\n');
+  writeFileSync(join(state, "staged"), staged);
   writeFileSync(join(state, "changed"), changed);
+  writeFileSync(join(state, "untracked"), untracked);
+  writeFileSync(join(state, "quoted"), quoted);
   writeFileSync(join(state, "tracked"), tracked.length ? `${tracked.join("\n")}\n` : "");
   if (envFile !== null) writeFileSync(join(root, ".env"), envFile);
-  if (dirtyIndex) writeFileSync(join(state, "index-dirty"), "");
   fixtures.push(root);
   return { root, state, stubs };
 }

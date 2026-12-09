@@ -121,8 +121,17 @@ build. To reuse an already-running dev server locally, set
 GitHub Actions runs the local gate on pushes to the main branches and on
 pull requests: the static, unit and packaging gates over the supported Node
 versions (the `engines` floor of each major plus the current major). The
-browser suite runs only in the Node 26 job. Releases use a separate
-Changesets version PR on `main`; publishing is manual (`make publish`).
+full browser suite runs on Ubuntu with Node 26. A separate Chromium job on macOS
+checks the catalog screenshots and native undo. Releases use a separate
+Changesets version PR on `main`; publishing is manual (`make publish`) and
+requires a clean working tree, including untracked, non-ignored files.
+
+If a publish stops after one package has reached npm, keep the versioned tree
+and build artifacts. Check each intended `name@version` against the registry
+and verify the published tarball integrity against the local package. Do not
+repeat the bump or publish an existing version. Publish only verified missing
+versions, then commit the reviewed release manifests, changelogs and consumed
+changesets. If any existing artifact differs, stop and prepare a new version.
 
 ## Boundaries (enforced by ESLint)
 

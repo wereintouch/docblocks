@@ -2,17 +2,27 @@
 # `make publish`'s release flow: the version bump + the build + the npm
 # publish over the bumped packages + the release commit.
 #
-# Fail-closed contract: the run refuses BEFORE any side effect when the git
-# index is nonempty or the token cannot be resolved, so no partial state
-# survives a refusal.
+# Fail-closed contract: the run refuses BEFORE any side effect when the
+# worktree stands dirty — a staged or unstaged tracked change, or an
+# untracked, non-ignored file anywhere in the tree (the root's build scripts
+# and configs included) — when the preflight's git call fails, or when the
+# token cannot be resolved, so no partial state survives a refusal. The build
+# and the publish read the working tree and the bump consumes the changesets,
+# so a dirty path would reach the artifact or be consumed without being
+# committed into the release.
+#
+# Bump-selection contract: a package is published only when its version
+# actually changed over the bump (the versions read from the clean tree
+# before and after `changeset version`) — not on any manifest diff. A
+# metadata-only manifest change stands no publish.
 #
 # Token contract: the environment's NPM_TOKEN wins over the gitignored
 # `.env`; the one resolved value stands both the presence check and the
-# userconfig, so the checked token is the published one. The userconfig is a
-# unique directory from `mktemp` (private by construction, mode 700) holding
-# an owner-only (600) file; the exit trap deletes only that directory, never
-# a preexisting path. A resolution or creation failure stops the script
-# before the first `npm publish` call.
+# userconfig, so the checked token is the published one. The userconfig is
+# a unique directory from `mktemp` (private by construction, mode 700)
+# holding an owner-only (600) file; the exit trap deletes only that
+# directory, never a preexisting path. A resolution or creation failure
+# stops the script before the first `npm publish` call.
 #
 # Commit contract: only exact release paths are staged — per bumped package,
 # `package.json` and `CHANGELOG.md`, plus the deletions of the tracked
@@ -22,9 +32,22 @@
 # paths, leaving any concurrent staged content untouched.
 set -eu
 
-# --- refuse a nonempty index before the bump, the build or the publish -------
-if ! git diff --cached --quiet; then
-  echo "publish: the index is not empty — commit or reset it before publishing" >&2
+# --- refuse a dirty worktree before the bump, the build or the publish ------
+# The build and the publish read the working tree — the packages' and the
+# root's build scripts and configs; the bump consumes .changeset/. Any
+# staged or unstaged tracked change, or an untracked, non-ignored file,
+# anywhere in the tree would reach the artifact (or the bump's outcome)
+# without being committed — refuse before the first side effect. The check
+# is the whole status (no path filter), so a dirty root path and a quoted
+# filename escape nothing; git status lists no ignored file. Fail-closed:
+# the preflight's git failure refuses the run rather than crashing into it.
+status_out=$(git status --porcelain --untracked-files=all) || {
+  echo "publish: the preflight's git status failed — refusing to publish" >&2
+  exit 1
+}
+if [ -n "$status_out" ]; then
+  echo "publish: the worktree is dirty — commit or remove the changes before publishing:" >&2
+  printf '%s\n' "$status_out" >&2
   exit 1
 fi
 
@@ -45,15 +68,43 @@ pending_changesets=$(printf '%s\n' "$tracked" | while IFS= read -r cs; do
   if [ -f "$cs" ]; then printf '%s\n' "$cs"; fi
 done)
 
+# The private workdir (the version snapshot + the npmrc): created before
+# the bump, removed by the EXIT trap. The trap deletes only this run's
+# mktemp directory — never a preexisting path.
+if ! workdir=$(mktemp -d "${TMPDIR:-/tmp}/docblocks-release.XXXXXX"); then
+  echo "publish: cannot create the private workdir — refusing to publish" >&2
+  exit 1
+fi
+trap 'rm -rf -- "$workdir" 2>/dev/null || true' EXIT
+
+# The pre-bump versions: the clean preflight above stands worktree == HEAD,
+# so these are the HEAD versions the bump starts from.
+: > "$workdir/before-versions"
+for p in packages/*/; do
+  p="${p%/}"
+  [ -f "$p/package.json" ] || continue
+  printf '%s|%s\n' "$p" "$(node -p "require('./$p/package.json').version")" >> "$workdir/before-versions"
+done
+
 if npx changeset status >/dev/null 2>&1; then
   npx changeset version
 else
   echo "publish: no pending changesets — skipping the version bump"
 fi
 
-# One package path per line; the word-splitting over $bumped below is
-# deliberate.
-bumped=$(git diff --name-only | grep -E '^packages/[^/]+/package\.json$' | cut -d/ -f1-2 | sort -u || true)
+# A package is bumped only when its version actually changed over the bump —
+# not on any manifest diff (a metadata-only change stands no publish).
+bumped=$(
+  for p in packages/*/; do
+    p="${p%/}"
+    [ -f "$p/package.json" ] || continue
+    before=$(awk -F '|' -v p="$p" '$1 == p { print $2; exit }' "$workdir/before-versions")
+    after=$(node -p "require('./$p/package.json').version")
+    if [ -n "$before" ] && [ "$before" != "$after" ]; then
+      printf '%s\n' "$p"
+    fi
+  done
+)
 if [ -z "$bumped" ]; then
   echo "publish: no package bumped — nothing to publish" >&2
   exit 1
@@ -62,12 +113,6 @@ fi
 npm run build
 
 # --- publish: a private mktemp userconfig stands fail-closed, then the loop --
-if ! workdir=$(mktemp -d "${TMPDIR:-/tmp}/docblocks-npmrc.XXXXXX"); then
-  echo "publish: cannot create the private userconfig directory — refusing to publish" >&2
-  exit 1
-fi
-# The trap deletes only this run's mktemp directory — never a preexisting path.
-trap 'rm -rf -- "$workdir" 2>/dev/null || true' EXIT
 npmrc="$workdir/npmrc"
 if ! (umask 077; printf '//registry.npmjs.org/:_authToken=%s\n' "$token" > "$npmrc"); then
   echo "publish: cannot write $npmrc — refusing to publish" >&2
