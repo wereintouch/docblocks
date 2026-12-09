@@ -2,6 +2,7 @@ import { type Browser, type BrowserContext, type Locator, type Page, errors, exp
 
 import { grantClipboardPermissions } from "./clipboard";
 import { HOME_END_STAND, homeEndStandEngine } from "./home-end";
+import { loadPlayground } from "./load-playground";
 import { RELAY } from "./wire";
 
 /**
@@ -91,7 +92,7 @@ async function openPane(
   const url =
     options.url ??
     `/?client=${client}&syncUrl=${RELAY}/${room}${options.cycle ? "&cycle=1" : ""}${options.role === "viewer" ? "&role=viewer" : ""}${options.attrDemo ? "&attrDemo=1" : ""}${options.blobEager ? "&blobEager=1" : ""}${options.innerScroll ? "&innerScroll=1" : ""}${options.publishedCopyable ? "&publishedCopyable=1" : ""}`;
-  await page.goto(url);
+  await loadPlayground(page, url);
   const status = options.first ? page.getByTestId(`status-${client}`).first() : page.getByTestId(`status-${client}`);
   await connectedStatus(page, client, status, options.settle?.timeout ?? 15_000);
   if (options.light) {

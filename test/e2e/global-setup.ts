@@ -3,6 +3,8 @@
 // lazy dependencies that the initial document paint does not cover.
 import { type FullConfig, chromium, expect } from "@playwright/test";
 
+import { loadPlayground } from "./helpers/load-playground";
+
 const RELAY = `ws://localhost:${process.env.DOCBLOCKS_RELAY_PORT ?? "5199"}`;
 const WARMUP = { timeout: 30_000 };
 
@@ -12,7 +14,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   try {
     const page = await (await browser.newContext()).newPage();
     const room = `warmup-${crypto.randomUUID()}`;
-    await page.goto(`${baseURL}/?client=a&catalog=1&syncUrl=${RELAY}/${room}`, { timeout: 60_000 });
+    await loadPlayground(page, `${baseURL}/?client=a&catalog=1&syncUrl=${RELAY}/${room}`, 60_000);
     await expect(page.getByTestId("status-a")).toHaveText("connected", WARMUP);
 
     await expect(
