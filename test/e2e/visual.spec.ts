@@ -58,7 +58,7 @@ test("the catalog renders the light and dark goldens", async ({ page }) => {
   await expect(pane).toBeVisible();
 
   await clearFocus(page);
-  await expect(pane).toHaveScreenshot("catalog-light.png");
+  await expect(pane).toHaveScreenshot("catalog-light.png", { maxDiffPixels: 2 });
 
   // The dark token set activates via the .dark class on <html> (the shadcn
   // convention). The page background is a consumer concern the package

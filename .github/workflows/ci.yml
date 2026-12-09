@@ -98,3 +98,12 @@ jobs:
 
       - name: Run the darwin-gated E2E specs
         run: npm run test:e2e -- --retries=2 test/e2e/visual.spec.ts test/e2e/editing.spec.ts
+
+      - name: Save catalog screenshot differences
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: darwin-catalog-screenshots-${{ github.run_attempt }}
+          path: test-results/**/catalog-*.png
+          if-no-files-found: ignore
+          retention-days: 7
