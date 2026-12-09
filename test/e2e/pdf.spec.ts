@@ -108,21 +108,23 @@ test("the jbig2 text layers of a scanned pdf stand in the canvas preview", async
     // fraction of the backing store: a render that drops the JBIG2 layers
     // shows only the (mostly-white) background image and reads near-zero,
     // while the decoded text reads well above the threshold.
-    const darkFrac = await canvas.evaluate((el) => {
-      const c = el as HTMLCanvasElement;
-      const ctx = c.getContext("2d");
-      if (ctx === null) return -1;
-      const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
-      let dark = 0;
-      let total = 0;
-      for (let i = 0; i + 2 < data.length; i += 16) {
-        const lum = ((data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0)) / 3;
-        total += 1;
-        if (lum < 128) dark += 1;
-      }
-      return width === 0 || height === 0 ? -1 : dark / total;
-    });
-    expect(darkFrac).toBeGreaterThan(0.01);
+    // A ready document can still be painting its first page asynchronously.
+    const darkFraction = () =>
+      canvas.evaluate((el) => {
+        const c = el as HTMLCanvasElement;
+        const ctx = c.getContext("2d");
+        if (ctx === null) return -1;
+        const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
+        let dark = 0;
+        let total = 0;
+        for (let i = 0; i + 2 < data.length; i += 16) {
+          const lum = ((data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0)) / 3;
+          total += 1;
+          if ((data[i + 3] ?? 0) > 0 && lum < 128) dark += 1;
+        }
+        return width === 0 || height === 0 ? -1 : dark / total;
+      });
+    await expect.poll(darkFraction, SETTLE).toBeGreaterThan(0.01);
   } finally {
     await context.close();
   }

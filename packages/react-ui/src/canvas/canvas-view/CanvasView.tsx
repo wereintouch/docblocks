@@ -112,8 +112,6 @@ function CanvasView() {
   const containerSize = useContainerSize(containerRef);
   const culling = useCanvasCulling(containerSize, viewport, surfaces, blocks);
 
-  if (root === undefined) return null;
-
   // The editing surfaces keep the pointer: the canvas-text inners and the
   // page miniature's content (the caret / the text selection).
   const isEditingSurface = (target: EventTarget | null) =>
@@ -163,6 +161,11 @@ function CanvasView() {
     isEditingSurface,
     viewMode,
   });
+
+  // The hooks' inputs stand the no-root case (the targets' reads key over
+  // the root's children, not the root's own structure); the JSX stands on
+  // the root itself — the stand moves below the last hook's call.
+  if (root === undefined) return null;
 
   const cursor =
     viewport.activeTool !== null

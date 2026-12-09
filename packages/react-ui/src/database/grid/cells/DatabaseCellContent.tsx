@@ -79,6 +79,28 @@ function DatabaseCellContent({
   rowHeight = "normal",
 }: DatabaseCellContentProps) {
   const { i18n } = useTranslation("database");
+  // The hook stands over the cell's render unconditionally (the branch's
+  // inputs change over the value's kind); the closures stay out of the branch.
+  const {
+    noOp,
+    clearValue,
+    dateOnOpenChange,
+    onDateSelect,
+    onDateTimeDaySelect,
+    dateTimeOnOpenChange,
+    cancelDateTimeDraft,
+    onDateTimePopoverKeyDown,
+    onCheckboxPress,
+  } = useCellContentActions({
+    value,
+    onChange,
+    onEditEnd,
+    setDraftDate,
+    commitDateTime,
+    closeCommittedRef,
+    dateTimeCancelledRef,
+    booleanPress,
+  });
   const lines = DATABASE_ROW_HEIGHT_LINES[rowHeight];
   // The ref table's stand (the enum's options — the option's row id stands
   // the value, the display stands the label (the dict's legacy PK-as-label
@@ -137,27 +159,6 @@ function DatabaseCellContent({
       />
     );
   } else {
-    const {
-      noOp,
-      clearValue,
-      dateOnOpenChange,
-      onDateSelect,
-      onDateTimeDaySelect,
-      dateTimeOnOpenChange,
-      cancelDateTimeDraft,
-      onDateTimePopoverKeyDown,
-      onCheckboxPress,
-    } = useCellContentActions({
-      value,
-      onChange,
-      onEditEnd,
-      setDraftDate,
-      commitDateTime,
-      closeCommittedRef,
-      dateTimeCancelledRef,
-      booleanPress,
-    });
-
     switch (annotation.valueInput) {
       case "number":
         content = (
