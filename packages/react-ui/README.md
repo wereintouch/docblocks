@@ -56,6 +56,20 @@ The `styles.css` side-effect import stands the standard bundler's ambient
 `*.css` module declaration (shipped with the Vite / CRA / Next.js templates);
 a bare `tsc`-only setup needs a one-line `declare module "*.css"` shim.
 
+Canvas editing uses a 10-world-pixel grid and 20-pixel dot spacing. Ordinary
+boxes have grid-aligned centers and dimensions in multiples of 20; freehand
+pen strokes align their centers without resizing their recorded geometry.
+Connector free points and route points align to the grid, and edge anchors
+use grid-spaced positions along their sides. Paste translates copied geometry
+and connector routes together, remaps internal references, and turns external
+references into free endpoints. It is one undoable edit.
+
+Entering an editable canvas repairs existing off-grid geometry and connector
+routes in one synced maintenance transaction without an undo step. An already
+aligned document makes no write; view and published modes do not repair it.
+Consumers storing snapshots or updates should persist this maintenance update;
+no JSON format migration is required.
+
 - `EditorProvider` owns the per-instance editor state (the store projection
   of the doc, the selection view, the subscriptions). Multiple providers may
   coexist, each with its own doc.

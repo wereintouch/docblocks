@@ -1,14 +1,10 @@
-/** The figure's gesture sessions (the move / the resize) over the doc:
- * the session data (the snapshot, the containers' read, the last
- * delta / box) lives in the factory's closure objects (the per-gesture
- * mutable refs — the render state is the preview only), the release
- * commits one transact (one undo step, one wire update), the cancel
- * drops the session without a write. The previews stand in the
- * viewport's store (the per-item narrow subscriptions: a pointermove
- * re-renders the moved / resized items only). */
+/** Shape gesture sessions keep previews in the viewport and commit one transaction on release. */
 import type { Doc } from "docblocks-core";
 
 import { boxContains, effectiveGeometry } from "../geometry";
+import { snapGrid } from "../grid";
+import { updateResizedPorts } from "../grid-ports";
+import { commitMovedRoutes } from "../move-routes";
 import { resizeBox, screenDeltaToCanvas, unionBox } from "./geometry";
 import type { Box, DropIndicator, MoveSession, ResizeHandle, ResizeSession } from "./models";
 import { computeDropIndicators, containersOf } from "./session-shape-drop";
@@ -41,8 +37,6 @@ function unitMembers(doc: Doc, groupId: string): string[] {
 
 /** The shape's session commands (the move / the resize over the doc). */
 function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
-  // The per-gesture session data (the mutable refs — the render state is
-  // the store's preview only; the release commit reads the session).
   const moveRef: { current: MoveSession | null } = { current: null };
   const dropRef: { current: DropIndicator[] | null } = { current: null };
   const resizeRef: { current: ResizeSession | null } = { current: null };
@@ -82,11 +76,9 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
       // x/y/w/h patch from it.
       snapshot[id] = effectiveGeometry(block);
     }
-    // The session stand over the doc reads (the pointermove's indicator
-    // pass is pure — the containers' membership / geometry stand stable
-    // over the drag, the release's commit stands the fresh read).
     moveRef.current = {
       ids: allIds,
+      connectorIds: ids.filter((id) => doc.getBlock(id)?.type === "connector"),
       startClientX,
       startClientY,
       snapshot,
@@ -117,9 +109,15 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
     store.getState().setCycleIndicator(null);
     // The session carries the delta (the render state is the preview
     // only — the release commit reads the session, not the closure).
-    session.dx = delta.x;
-    session.dy = delta.y;
-    store.getState().setMovePreview({ ids: session.ids, idSet: new Set(session.ids), dx: delta.x, dy: delta.y });
+    session.dx = snapGrid(delta.x);
+    session.dy = snapGrid(delta.y);
+    store.getState().setMovePreview({
+      ids: session.ids,
+      idSet: new Set(session.ids),
+      ...(session.connectorIds.length > 0 && { connectorIds: session.connectorIds }),
+      dx: session.dx,
+      dy: session.dy,
+    });
     // The drop indicator (the green / red stand): the release commit
     // reads the session's last stand.
     const indicators = computeDropIndicators(
@@ -128,8 +126,8 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
       session.containers,
       session.groupMembers,
       session.ids,
-      delta.x,
-      delta.y
+      session.dx,
+      session.dy
     );
     dropRef.current = indicators;
     store.getState().setDropIndicators(indicators.length > 0 ? indicators : null);
@@ -143,7 +141,7 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
     dropRef.current = null;
     store.getState().setMovePreview(null);
     store.getState().setDropIndicators(null);
-    if (session === null || !session.dragging) return;
+    if (session === null || !session.dragging || (session.dx === 0 && session.dy === 0)) return;
     // One transact for the whole (group) move + the drop's membership:
     // one undo step, one wire update. A vanished block (a concurrent
     // removal) is skipped; a vanished-everything session with no drop
@@ -205,6 +203,7 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
       // The sector's model's prune: the dead's sectors (the extent ≤ 0
       // over the moved's geometry) stand the data's prune (the extent
       // ≤ 0's stand) — the one transact's parity over the geometry's write.
+      commitMovedRoutes(doc, { ids: targets, connectorIds: session.connectorIds, dx: session.dx, dy: session.dy });
       pruneDeadSectors(doc);
     });
   };
@@ -269,12 +268,16 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
     resizeRef.current = null;
     store.getState().setResizePreview(null);
     store.getState().setResizeSession(false);
-    if (session === null || !session.dragging || session.box === null) return;
+    if (session === null || !session.dragging || session.box === null || doc.getBlock(session.id) === null) return;
+    const before = session.snapshot;
+    const after = session.box;
+    if (before.x === after.x && before.y === after.y && before.w === after.w && before.h === after.h) return;
     doc.transact(() => {
       if (doc.getBlock(session.id) === null) return;
       const box = session.box;
       if (box === null) return;
       doc.setGeometry(session.id, { x: box.x, y: box.y, w: box.w, h: box.h });
+      updateResizedPorts(doc, session.id, box);
       // The sector's model's prune (the extent ≤ 0's stand over the resized's
       // geometry — the one transact's parity).
       pruneDeadSectors(doc);

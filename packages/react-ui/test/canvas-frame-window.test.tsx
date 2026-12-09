@@ -93,13 +93,11 @@ describe("frameWindowOffset (the window's content's offset)", () => {
 
 describe("frameDotBackground (the dot grid's phase over the world's grid)", () => {
   it("stands the grid's dot / the step / the world grid's phase (the dot over the grid line)", () => {
-    // The dot stands at the tile's center over the world's grid line:
-    // the box's top-left at (10, 10) stands the dot at the box-local
-    // (2, 2) — the grid line's (24, 24) over the origin's half-step.
+    // The tile center is aligned to the next world grid line.
     expect(frameDotBackground(10, 10)).toEqual({
       backgroundImage: "radial-gradient(circle, var(--docblocks-canvas-view-dot) 1px, transparent 1px)",
-      backgroundSize: "24px 24px",
-      backgroundPosition: "2px 2px",
+      backgroundSize: "20px 20px",
+      backgroundPosition: "0px 0px",
     });
   });
 
@@ -107,19 +105,17 @@ describe("frameDotBackground (the dot grid's phase over the world's grid)", () =
     // The top-left on a grid line: the dot's half-step's phase (the
     // tile's center stand — the canvas view's percentage position's
     // parity).
-    expect(frameDotBackground(0, 0).backgroundPosition).toBe("12px 12px");
-    expect(frameDotBackground(24, -48).backgroundPosition).toBe("12px 12px");
+    expect(frameDotBackground(0, 0).backgroundPosition).toBe("10px 10px");
+    expect(frameDotBackground(20, -40).backgroundPosition).toBe("10px 10px");
   });
 
   it("stands the negative's coordinates (the positive mod's stand)", () => {
-    // The top-left at (-10, -10): the world grid's lines stand at the
-    // box-local (-2, -2) + 24k — the position's 22 (the double positive
-    // mod's stand).
-    expect(frameDotBackground(-10, -10).backgroundPosition).toBe("22px 22px");
+    // A negative world coordinate wraps to the positive tile phase.
+    expect(frameDotBackground(-7, -7).backgroundPosition).toBe("17px 17px");
   });
 
   it("shares the canvas view's grid step", () => {
-    expect(DOT_GRID_STEP_PX).toBe(24);
+    expect(DOT_GRID_STEP_PX).toBe(20);
   });
 });
 

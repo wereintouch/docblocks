@@ -8,6 +8,7 @@
  * the auto's links (the cursor → the line's / the point's connection over
  * the clear's candidates — the length's parity, the first clear's stand).
  */
+import { snapGrid } from "../../grid";
 import { ORTHO_AVOID_MARGIN_PX, ORTHO_DETOUR_PX } from "../constants";
 import type { Box, RoutePoint } from "../models";
 import { topKSpanEdges } from "./obstacles";
@@ -121,7 +122,7 @@ function dropCandidates(px: number, obstacles: readonly Box[]): number[] {
   const seen = new Set<number>();
   const uniq: number[] = [];
   for (const v of xs) {
-    const r = Math.round(v * 100) / 100;
+    const r = snapGrid(v);
     if (seen.has(r)) continue;
     seen.add(r);
     uniq.push(r);

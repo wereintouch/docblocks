@@ -27,17 +27,17 @@ describe("the continuous edge snap", () => {
     return { doc, surface, a, b };
   }
 
-  it("stands the side + the fractional position at the point's projection (clamped to the side)", () => {
+  it("snaps the fractional position along the side and clamps it to the edge", () => {
     const { doc, a } = scene();
     // A = (-100, 0, 100x60): the north edge at y = -30, x in [-150, -50].
-    // The point 5px above the north edge at x = -125 → t = 0.25.
-    expect(snapEdgePoint(doc, a, { x: -125, y: -35 })).toEqual({ blockId: a, port: "north", t: 0.25 });
+    // The projection at t = 0.25 snaps to t = 0.3.
+    expect(snapEdgePoint(doc, a, { x: -125, y: -35 })).toEqual({ blockId: a, port: "north", t: 0.3 });
     // Off the side's segment (past the west corner): the t clamps to 0
     // and the distance is to the corner's point.
     expect(snapEdgePoint(doc, a, { x: -160, y: -30 })).toEqual({ blockId: a, port: "north", t: 0 });
     // The nearest side wins (the point right of the east edge at the
     // south quarter: the east side stands 0px, the south's 22px does not).
-    expect(snapEdgePoint(doc, a, { x: -45, y: 15 })).toEqual({ blockId: a, port: "east", t: 0.75 });
+    expect(snapEdgePoint(doc, a, { x: -45, y: 15 })).toEqual({ blockId: a, port: "east", t: 50 / 60 });
   });
 
   it("stands null outside the snap radius (the release in the air)", () => {
@@ -75,9 +75,8 @@ describe("the continuous edge snap", () => {
     // continuous projection would stand t = 0.42).
     expect(snapEdgePoint(doc, a, { x: -108, y: -32 })).toEqual({ blockId: a, port: "north", t: 0.5 });
     // Off the disk (the port's 12.8px): the continuous stand stands —
-    // the side's projection at the point's position (t = 0.42, 10px
-    // to the edge).
-    expect(snapEdgePoint(doc, a, { x: -108, y: -20 })).toEqual({ blockId: a, port: "north", t: 0.42 });
+    // the side's projection at t = 0.42 snaps to t = 0.4.
+    expect(snapEdgePoint(doc, a, { x: -108, y: -20 })).toEqual({ blockId: a, port: "north", t: 0.4 });
     // The disk's override inside the side (the point 5px along the edge
     // from the port, 6px off it — distMid ~7.8, the disk's; the
     // continuous projection would stand t = 0.55 at 6px: the port's
@@ -93,9 +92,8 @@ describe("the continuous edge snap", () => {
     // projection would stand t = 0.54); A's sides stand far off.
     expect(snapEndpointEdge(doc, surface, { x: 104, y: -36 })).toEqual({ blockId: b, port: "north", t: 0.5 });
     // Off B's disk (the port's 12.65px), over B's north edge (4px to it):
-    // the continuous stand stands (t = 0.62) — the stick is the disk's,
-    // not the side's.
-    expect(snapEndpointEdge(doc, surface, { x: 112, y: -34 })).toEqual({ blockId: b, port: "north", t: 0.62 });
+    // the projected t = 0.62 snaps to t = 0.6.
+    expect(snapEndpointEdge(doc, surface, { x: 112, y: -34 })).toEqual({ blockId: b, port: "north", t: 0.6 });
     expect(a).toBeTruthy();
   });
 });

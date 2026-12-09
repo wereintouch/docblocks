@@ -73,14 +73,12 @@ describe("the line follows the moved / resized items mid-drag (the live geometry
     if (handle === null) throw new Error("the resize handle is missing");
     fireEvent.pointerDown(handle, { clientX: -50, clientY: 0, button: 0, buttons: 1, pointerId: 1 });
     fireEvent.pointerMove(r.view, { clientX: -40, clientY: 0, buttons: 1, pointerId: 1 });
-    // The port stands at the previewed east edge (the center -100 + 60 —
-    // the w 100 → 120 grew the east edge from -50 to -40).
-    expect(lineD()).toBe("M -40 0 L 50 0");
+    // The width snaps to 120, moving the east edge from -50 to -30.
+    expect(lineD()).toBe("M -30 0 L 50 0");
     fireEvent.pointerUp(r.view, { clientX: -40, clientY: 0, pointerId: 1 });
-    // The release commits the previewed box (w 100 → 110: the east edge
-    // stood at -40, the center at -100).
+    // The release commits the same snapped box and connector path.
     const resized = r.doc.getBlock(r.a);
-    expect(resized?.geometry?.w).toBe(110);
-    expect(lineD()).toBe("M -40 0 L 50 0");
+    expect(resized?.geometry).toEqual({ x: -90, y: 0, w: 120, h: 60 });
+    expect(lineD()).toBe("M -30 0 L 50 0");
   });
 });

@@ -477,6 +477,16 @@ renderers synthesize a default box at the origin — the page miniature the
 default page size 720×960, every other element 100×100; the move commit
 writes a complete patch from the effective snapshot).
 
+Canvas editing uses a 10-world-pixel grid and 20-pixel dot spacing. Ordinary
+boxes align their centers to the grid and their dimensions to multiples of 20;
+pen strokes align only their centers. Free connector endpoints, waypoints and
+sectors align to the grid; edge anchors use grid-spaced positions along their
+sides. On editable canvas entry, off-grid existing geometry and routes are
+repaired together by `Doc.applyMaintenancePatches`: one synced transaction outside
+undo history. An aligned document makes no write, and read-only entry does not
+repair data. Consumers persist the maintenance update with other document
+updates; the JSON format version does not change.
+
 The canvas element set (`packages/core/src/schema/canvas-registry.ts`):
 
 - `surface` — the canvas container (a document may hold page blocks AND a
@@ -578,12 +588,11 @@ the sessions in `canvas/canvas-view/use-canvas-sessions.ts`):
   stands convert to the surface's local space at the commit; the surface
   is the second block's (the first's when the second is free, the first
   surface when both stand free).
-- The edge snap (the continuous anchor): a press / release / handle-drop
+- The edge snap: a press / release / handle-drop
   within 12 canvas px of a shape's EDGE stands the edge ref — the
-  continuous `portT` (the projection of the point onto the side) + the
-  PORT STICK: within the radius of the edge's central port (the midpoint)
-  the anchor LOCKS to `portT: 0.5`; the rest of the edge stands the
-  continuous stand. The live snap: while the snap stands the line's end
+  projected `portT` snaps to 10-world-pixel intervals along the side; the
+  central port is the preferred candidate within its stick radius, then
+  snaps to the same grid. The live snap: while the snap stands the line's end
   stands at the snapped EDGE point (not the raw cursor), a green Link
   badge stands beside the snapped point (the point + the outward normal's
   offset), and the snapped port dot stands the connect green (pure view
@@ -596,15 +605,13 @@ the sessions in `canvas/canvas-view/use-canvas-sessions.ts`):
   one `updateBlock`, one wire update; the release on the endpoint's OWN
   anchor port detaches to the free point — the no-op re-anchor; the same
   block's OTHER ports stand the re-anchor in one continuous drag).
-- The orthogonal variant: the anchored endpoint stands an 18-px STUB along
+- The orthogonal variant: the anchored endpoint stands a 20-px STUB along
   its OUTWARD normal (the line leaves/enters the edge at a right angle —
   a side-arriving line runs parallel to the edge at that offset OUTSIDE the
   block and turns into the port vertically; the free point stands no stub).
   The stub clears the endpoint's arrowhead (11 px drawn back from the tip)
-  with half the arrow's base to spare (7 px), so a route that turns right at
-  the figure still reads as leaving the arrow's base centre — a 12-px stub
-  left the bend one px behind the arrow's body, which read as the line
-  coming out of the arrow's side corner. The AVOIDANCE: the route is the SHORTEST CLEAR
+  so a route that turns right at the figure still reads as leaving the
+  arrow's base centre. The AVOIDANCE: the route is the SHORTEST CLEAR
   candidate over the pool (the single-bend candidates — the default elbow,
   the L-shapes, the span and the obstacle detours — + the two-bend-line U's;
   the selection order (length, bends): the shorter wins, the
@@ -750,10 +757,12 @@ commands in `packages/react-ui/src/canvas/`):
 - the connector draw / the endpoint sessions (above); the shape /
   connector / canvas-text copy-paste (`canvas/clipboard.ts` — the deep
   copy is the view state per editor, the store's `canvasClipboard` slice,
-  no wire; the paste seats the copy's union center at the pointer, remaps
+  no wire; the paste moves the copy's union center toward the pointer by a
+  grid-aligned delta, remaps
   the ids — the container's membership and the connector's endpoints: the
   internal refs stand the copy's ids, the external ones stand the free
-  points at the offset position with the frozen side; the frame is
+  points at the offset position with the frozen side; waypoints and sectors
+  translate with the copied items; the frame is
   excluded from the copy; ONE transact — the paste's Ctrl/Cmd+Z drops the
   whole copy);
 - no canvas drag session (the move/resize/endpoint) stands a native text

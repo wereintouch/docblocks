@@ -98,16 +98,16 @@ test.describe("the container's resize's per-edge union clamp", () => {
 
       // The w handle (the container's west edge, canvas x=-100): a +40px
       // screen drag (100% zoom) would move the left edge to -60 — past the
-      // members' union left edge (-70). The clamp holds it at -70.
+      // members' union left edge (-70). The clamp preserves the union.
       const start = await handleCenter(a, "a", "w");
       await a.mouse.move(start.x, start.y);
       await a.mouse.down();
       await a.mouse.move(start.x + 40, start.y, { steps: 6 });
       await a.mouse.up();
 
-      // The clamped box: the left edge stands at the union's left edge (-70),
-      // the other edges stand → {x:15, y:0, w:170, h:120} (over the wire).
-      const expected = { x: 15, y: 0, w: 170, h: 120 };
+      // The smallest grid-sized box containing the union keeps the opposite
+      // edge at 100 and the west edge at -80.
+      const expected = { x: 10, y: 0, w: 180, h: 120 };
       expect((await docBlocks(a, "a"))[group]?.geometry).toEqual(expected);
       await expect.poll(async () => (await docBlocks(b, "b"))[group]?.geometry, SETTLE).toEqual(expected);
 

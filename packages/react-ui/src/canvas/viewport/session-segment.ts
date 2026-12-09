@@ -8,6 +8,7 @@ import type { Block, ConnectorSector, Doc } from "docblocks-core";
 
 import { connectorLineGeometryOf } from "../connector-line-geometry";
 import { SEGMENT_DRAG_STEP_PX, simplifyRoute } from "../connector-segment";
+import { snapGrid } from "../grid";
 import { findParentSurface } from "../insert";
 import type { CanvasPoint } from "./models";
 import type { CanvasSession, CanvasViewportStore } from "./viewport-store";
@@ -37,8 +38,6 @@ function surfaceOf(doc: Doc, connectorId: string): { children: string[]; blocks:
   }
   return { children, blocks };
 }
-
-const round2 = (value: number): number => Number(value.toFixed(2));
 
 /** The route's run's SPAN over a carrier line (the committed route's runs
  * 1..n-3 — the port's stub runs (the first / the last) stand excluded:
@@ -70,8 +69,8 @@ function spanOfLine(
     min = min === null ? Math.min(av, bv) : Math.min(min, av, bv);
     max = max === null ? Math.max(av, bv) : Math.max(max, av, bv);
   }
-  if (min === null || max === null || max - min <= 0.01) return null;
-  return { min, max, position };
+  if (min === null || max === null || snapGrid(min) === snapGrid(max)) return null;
+  return { min: snapGrid(min), max: snapGrid(max), position };
 }
 
 /**
@@ -108,14 +107,15 @@ function commitSectorsOf(
         : p.x
       : null;
   const slots: { sector: ConnectorSector; position: number }[] = [];
-  const draggedOffset = preCoord === null ? null : preCoord + session.delta;
+  const draggedOffset = preCoord === null ? null : snapGrid(preCoord + session.delta);
   if (draggedOffset !== null) {
     const span = spanOfLine(postRoute, axis, draggedOffset);
     if (span !== null) {
       const from: [number, number] =
-        axis === "h" ? [span.min, round2(draggedOffset)] : [round2(draggedOffset), span.min];
-      const to: [number, number] = axis === "h" ? [span.max, round2(draggedOffset)] : [round2(draggedOffset), span.max];
-      slots.push({ sector: { axis, offset: round2(draggedOffset), from, to }, position: span.position });
+        axis === "h" ? [snapGrid(span.min), draggedOffset] : [draggedOffset, snapGrid(span.min)];
+      const to: [number, number] =
+        axis === "h" ? [snapGrid(span.max), draggedOffset] : [draggedOffset, snapGrid(span.max)];
+      slots.push({ sector: { axis, offset: draggedOffset, from, to }, position: span.position });
     }
   }
   for (const sector of sectors ?? []) {
@@ -129,9 +129,12 @@ function commitSectorsOf(
     if (sAxis === axis && preCoord !== null && Math.abs(offset - preCoord) <= 0.01) continue;
     const span = spanOfLine(postRoute, sAxis, offset);
     if (span === null) continue; // the dead's prune (the extent ≤ 0)
-    const sFrom: [number, number] = sAxis === "h" ? [span.min, round2(offset)] : [round2(offset), span.min];
-    const sTo: [number, number] = sAxis === "h" ? [span.max, round2(offset)] : [round2(offset), span.max];
-    slots.push({ sector: { axis: sAxis, offset: round2(offset), from: sFrom, to: sTo }, position: span.position });
+    const snappedOffset = snapGrid(offset);
+    const sFrom: [number, number] =
+      sAxis === "h" ? [snapGrid(span.min), snappedOffset] : [snappedOffset, snapGrid(span.min)];
+    const sTo: [number, number] =
+      sAxis === "h" ? [snapGrid(span.max), snappedOffset] : [snappedOffset, snapGrid(span.max)];
+    slots.push({ sector: { axis: sAxis, offset: snappedOffset, from: sFrom, to: sTo }, position: span.position });
   }
   // The route's PATH order (the first run's position over the committed
   // route — the solver's traversal's order's convergence; the ties' stand
@@ -213,6 +216,7 @@ function createSegmentSessions(store: CanvasViewportStore, doc: Doc) {
       const pre = routeOf(session, false);
       if (pre === null) return;
       const sectors = commitSectorsOf(block.attrs?.sectors, session, pre.points, live.points);
+      if (!block.attrs.points && !block.attrs.sectors && sectors.length === 0) return;
       try {
         doc.transact(() => {
           if (sectors.length === 0) doc.removeBlockAttr(session.connectorId, "sectors");
@@ -234,7 +238,7 @@ function createSegmentSessions(store: CanvasViewportStore, doc: Doc) {
       live.points
         .slice(1, -1)
         .filter((point) => (point.x !== start.x || point.y !== start.y) && (point.x !== end.x || point.y !== end.y))
-    ).map((point): [number, number] => [Number(point.x.toFixed(2)), Number(point.y.toFixed(2))]);
+    ).map((point): [number, number] => [snapGrid(point.x), snapGrid(point.y)]);
     try {
       doc.transact(() => {
         if (bends.length === 0) doc.removeBlockAttr(session.connectorId, "points");

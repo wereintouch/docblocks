@@ -31,4 +31,6 @@ function loadOriginOf(ydoc: Y.Doc): symbol {
   return origin;
 }
 
-export { loadOriginOf, localOriginOf };
+const MAINTENANCE_ORIGIN = Symbol("docblocks:maintenance");
+
+export { loadOriginOf, localOriginOf, MAINTENANCE_ORIGIN };

@@ -11,6 +11,7 @@
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { placeDragBox, screenToCanvas, snapAnySurfaceEdge } from "../../canvas";
+import { snapPoint } from "../grid";
 import { createCanvasSessionContext } from "./canvas-session-context";
 import type { CanvasSessionContext, CanvasSessionDeps } from "./canvas-session-context";
 import { chipDoubleClick, createContentDoubleClick } from "./canvas-session-dblclick";
@@ -94,7 +95,10 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
       const canvasPoint = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
       const hasStand = ctx.viewport.pendingConnector !== null || ctx.viewport.pendingFree !== null;
       if (hasStand) {
-        ctx.viewport.setConnectorPreview({ point: canvasPoint, snap: snapAnySurfaceEdge(ctx.doc, canvasPoint) });
+        ctx.viewport.setConnectorPreview({
+          point: snapPoint(canvasPoint),
+          snap: snapAnySurfaceEdge(ctx.doc, canvasPoint),
+        });
       } else {
         ctx.viewport.setConnectorHoverSnap(snapAnySurfaceEdge(ctx.doc, canvasPoint));
       }

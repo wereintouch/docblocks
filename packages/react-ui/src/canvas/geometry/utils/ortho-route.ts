@@ -13,6 +13,7 @@
  * runs collapse, the look and the label's seat stand preserved).
  */
 import { customRouteOf, moveSegmentRoute } from "../../connector-segment";
+import { snapGrid } from "../../grid";
 import { ORTHO_AVOID_MARGIN_PX, ORTHO_DETOUR_PX, ORTHO_STUB_PX, SINGLE_BEND_EDGE_CAP, U_EDGE_CAP } from "../constants";
 import type { EndpointPoint, RoutePoint } from "../models";
 import type { ConnectorPathOptions } from "./connector-options";
@@ -28,7 +29,7 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
   // The port's STUB: the anchored endpoint (the non-zero normal) leaves
   // / is entered along its OUTWARD normal for the fixed offset — the
   // approach stands outside the block (the side run is parallel to the
-  // edge at the 18-px offset and turns into the port at a right
+  // edge at the 20-px offset and turns into the port at a right
   // angle); the free point (the zero normal) stands the zero-length stub
   // (its own point — the explicit vertex the segment's index space needs).
   const aAnchored = a.nx !== 0 || a.ny !== 0;
@@ -102,7 +103,7 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
     if (avoid) {
       ts_.push(...topKSpanEdges(structureHorizontal ? xEdges : yEdges, c1, c2, SINGLE_BEND_EDGE_CAP));
     }
-    return ts_;
+    return ts_.map(snapGrid);
   };
   const tsList = [
     horizontal ? tsOf(aOut.x, bIn.x, true) : tsOf(aOut.y, bIn.y, false),
@@ -161,8 +162,8 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
       Math.max(aOut.y, bIn.y) + ORTHO_DETOUR_PX,
       ...topKSpanEdges(yEdges, aOut.y, bIn.y, U_EDGE_CAP),
     ];
-    for (const y1 of ys) {
-      for (const x1 of xs) {
+    for (const y1 of ys.map(snapGrid)) {
+      for (const x1 of xs.map(snapGrid)) {
         // F1: aOut -> (x1, aOut.y) -> (x1, y1) -> (bIn.x, y1) -> bIn
         // (the exit horizontal first).
         const f1 = routeOf([
@@ -222,7 +223,7 @@ function orthoRouteOf(a: EndpointPoint, b: EndpointPoint, options: ConnectorPath
   }
   // The fallback (no clear candidate): the default elbow stands on its
   // OWN axis (the crossing stands when no route is clear).
-  const midCoord = horizontal ? (aOut.x + bIn.x) / 2 : (aOut.y + bIn.y) / 2;
+  const midCoord = snapGrid(horizontal ? (aOut.x + bIn.x) / 2 : (aOut.y + bIn.y) / 2);
   const final = points ?? routeOf(structures[0]!(midCoord));
   // The live segment drag (the gesture's first move materializes the auto
   // route): the canonical stand's own index space (the stub's / the

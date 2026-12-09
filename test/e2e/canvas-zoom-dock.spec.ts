@@ -114,7 +114,8 @@ test.describe("the canvas dock", () => {
       });
       expect(placed).toBeDefined();
       const geometry = placed![1].geometry as { x: number; y: number; w: number; h: number };
-      expect(geometry).toMatchObject({ x: dx, y: -20, w: 140, h: 120 });
+      expect(geometry).toMatchObject({ x: Math.round(dx / 10) * 10, y: -20, w: 140, h: 120 });
+      await expect.poll(async () => (await shapeIds(b, "b")).includes(placed![0]), SETTLE).toBe(true);
       // One undo step reverts the placement (the focus stands on the
       // canvas container from the press).
       await a.keyboard.press("Control+z");
@@ -143,10 +144,10 @@ test.describe("the canvas dock", () => {
         return geometry ?? null;
       });
       expect(clicked).not.toBeNull();
-      expect(clicked!.w).toBe(90);
-      expect(clicked!.h).toBe(90);
-      expect(clicked!.x).toBeCloseTo(clickX - center.x, 1);
-      expect(clicked!.y).toBeCloseTo(clickY - center.y, 1);
+      expect(clicked!.w).toBe(100);
+      expect(clicked!.h).toBe(100);
+      expect(clicked!.x).toBe(Math.round((clickX - center.x) / 10) * 10 || 0);
+      expect(clicked!.y).toBe(Math.round((clickY - center.y) / 10) * 10 || 0);
     } finally {
       await close();
     }

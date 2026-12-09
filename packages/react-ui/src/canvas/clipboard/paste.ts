@@ -5,14 +5,13 @@
  * with the frozen side), and the commit is ONE transact (one undo step, one
  * wire update): the auto-membership and the inserts stand or fall together.
  */
-import type { Block, BlockId, CanvasRef, ConnectorAttrs, Doc } from "docblocks-core";
+import type { BlockId, Doc } from "docblocks-core";
 
 import { CanvasPasteError } from "../../shared/errors";
-import { endpointBoxOf, endpointPointOf, portOfNormal } from "../geometry";
-import { findParentSurface } from "../insert";
 import { autoMembership } from "../membership";
 import type { CanvasPoint } from "../viewport";
-import { DEFAULT_ITEM } from "./constants";
+import { remapEndpoints } from "./grid-endpoints";
+import { clipboardBox, clipboardDelta } from "./grid-layout";
 import type { CanvasClipboard, ClipboardItem } from "./models";
 
 /**
@@ -35,29 +34,7 @@ function pasteCanvasItems(
   targetSurface: BlockId,
   center: CanvasPoint
 ): BlockId[] | null {
-  // The copy's union box (the snapshot geometries — the copy-time stand)
-  // and its center → the delta to the pointer. The connectors stand no
-  // box (the line's own stand — the figures' / the containers' center is
-  // the copy's center); over no box (the connector-only copy) the delta
-  // stands zero — the copy stands its original position.
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  let dx = 0;
-  let dy = 0;
-  for (const entry of clipboard.entries) {
-    if (entry.item.type === "connector") continue;
-    const box = entry.item.geometry ?? DEFAULT_ITEM;
-    minX = Math.min(minX, box.x - box.w / 2);
-    minY = Math.min(minY, box.y - box.h / 2);
-    maxX = Math.max(maxX, box.x + box.w / 2);
-    maxY = Math.max(maxY, box.y + box.h / 2);
-  }
-  if (Number.isFinite(minX) && Number.isFinite(maxX) && Number.isFinite(minY) && Number.isFinite(maxY)) {
-    dx = center.x - (minX + maxX) / 2;
-    dy = center.y - (minY + maxY) / 2;
-  }
+  const { x: dx, y: dy } = clipboardDelta(clipboard, center);
 
   // The items' topological order (the original id with the item): a
   // container after its members (the membership remap stands the members'
@@ -104,13 +81,9 @@ function pasteCanvasItems(
             pos += run.text.length;
           }
         }
-        if (item.geometry !== undefined) {
-          doc.setGeometry(id, {
-            x: item.geometry.x + dx,
-            y: item.geometry.y + dy,
-            w: item.geometry.w,
-            h: item.geometry.h,
-          });
+        if (item.geometry !== undefined || dx !== 0 || dy !== 0) {
+          const box = clipboardBox(item);
+          doc.setGeometry(id, { ...box, x: box.x + dx, y: box.y + dy });
         }
         idMap.set(originalId, id);
         if (topSet.has(originalId)) newTopIds.push(id);
@@ -121,12 +94,8 @@ function pasteCanvasItems(
           parent: targetSurface,
         });
         if (item.geometry !== undefined) {
-          doc.setGeometry(id, {
-            x: item.geometry.x + dx,
-            y: item.geometry.y + dy,
-            w: item.geometry.w,
-            h: item.geometry.h,
-          });
+          const box = clipboardBox(item);
+          doc.setGeometry(id, { ...box, x: box.x + dx, y: box.y + dy });
         }
         idMap.set(originalId, id);
         if (topSet.has(originalId)) newTopIds.push(id);
@@ -190,89 +159,6 @@ function insertNonConnector(
   // The shape (the connector stands the paste's follow-up pass — never here).
   if (item.type !== "shape") throw new CanvasPasteError("the connector stands the paste's follow-up pass");
   return doc.insertBlock("shape", item.attrs, at);
-}
-
-/**
- * The endpoint remap pair (the two-pass toward — the render's parity: the
- * endpoint's legacy anchor stands toward the OTHER endpoint's stand (the
- * box's center, the free point, the origin over neither)).
- */
-function remapEndpoints(
-  doc: Doc,
-  attrs: ConnectorAttrs,
-  originalId: BlockId,
-  copySet: Set<BlockId>,
-  idMap: Map<BlockId, BlockId>,
-  dx: number,
-  dy: number
-): ConnectorAttrs {
-  // The endpoint resolution's context: the connector's own surface's
-  // children (the refs resolve against the original's siblings — read
-  // live: a concurrent removal dangles the ref and stands the lenient
-  // skip) and the blocks map (the endpoint's box / the toward stand).
-  const sourceSurface = findParentSurface(doc, originalId);
-  const sourceChildren = sourceSurface !== null ? doc.getChildren(sourceSurface) : [];
-  const blocks: Record<BlockId, Block> = {};
-  for (const childId of sourceChildren) {
-    const child = doc.getBlock(childId);
-    if (child !== null) blocks[childId] = child;
-  }
-  const startRef = attrs.start;
-  const endRef = attrs.end;
-  const startBox = endpointBoxOf(startRef, sourceChildren, blocks);
-  const endBox = endpointBoxOf(endRef, sourceChildren, blocks);
-  const startFree = startRef.x !== undefined && startRef.y !== undefined ? { x: startRef.x, y: startRef.y } : null;
-  const endFree = endRef.x !== undefined && endRef.y !== undefined ? { x: endRef.x, y: endRef.y } : null;
-  const startToward = endBox !== null ? { x: endBox.x, y: endBox.y } : (endFree ?? { x: 0, y: 0 });
-  const endToward = startBox !== null ? { x: startBox.x, y: startBox.y } : (startFree ?? { x: 0, y: 0 });
-  const resolve = (ref: CanvasRef, toward: CanvasPoint) => endpointPointOf(ref, sourceChildren, blocks, toward);
-  return {
-    ...attrs,
-    start: remapEndpoint(startRef, copySet, idMap, dx, dy, startToward, resolve),
-    end: remapEndpoint(endRef, copySet, idMap, dx, dy, endToward, resolve),
-  };
-}
-
-/** The one endpoint's remap: the internal block ref stands the copy's id
- * (the port / the position stand — the ref's details preserve); the
- * external / the cross-doc ref stands the free point at the offset
- * position (the frozen side stands the resolution's normal — the
- * direction's contract; the unresolvable ref stands as-is — the broken
- * line stays broken); the free point shifts (the frozen direction
- * stands).
- */
-function remapEndpoint(
-  ref: CanvasRef,
-  copySet: Set<BlockId>,
-  idMap: Map<BlockId, BlockId>,
-  dx: number,
-  dy: number,
-  toward: CanvasPoint,
-  resolve: (ref: CanvasRef, toward: CanvasPoint) => { x: number; y: number; nx: number; ny: number } | null
-): CanvasRef {
-  if (ref.blockId !== undefined && copySet.has(ref.blockId)) {
-    const out: CanvasRef = { ...ref };
-    out.blockId = idMap.get(ref.blockId) ?? ref.blockId;
-    if (out.x !== undefined) out.x += dx;
-    if (out.y !== undefined) out.y += dy;
-    return out;
-  }
-  if (ref.docId !== undefined || ref.blockId !== undefined) {
-    const point = resolve(ref, toward);
-    if (point === null) return { ...ref };
-    const port = portOfNormal(point.nx, point.ny) ?? ref.port;
-    const out: CanvasRef = { x: point.x + dx, y: point.y + dy };
-    if (port !== undefined) out.port = port;
-    return out;
-  }
-  // The free point (x / y stand together per the validator).
-  if (ref.x !== undefined && ref.y !== undefined) {
-    const out: CanvasRef = { x: ref.x + dx, y: ref.y + dy };
-    if (ref.port !== undefined) out.port = ref.port;
-    return out;
-  }
-  // The malformed ref (no ref, no point): the lenient stand as-is.
-  return { ...ref };
 }
 
 export { pasteCanvasItems };

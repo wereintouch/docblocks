@@ -61,6 +61,11 @@ function assertValidEditedAttrs(
 
 /** Sets or overwrites the given attrs; other attrs stand, attrs are never removed. */
 function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
+  const write = prepareBlockAttrs(ydoc, id, patch);
+  if (write) localTransact(ydoc, write);
+}
+
+function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (() => void) | undefined {
   const type = blockTypeOf(ydoc, id);
   if (type === null) throw new UnknownBlockError(`Unknown block "${id}".`);
   if (BLOCK_REGISTRY[type].attrs === undefined) throw new InvalidAttrsError(`Block type "${type}" has no attributes.`);
@@ -160,7 +165,7 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
     }
   }
 
-  localTransact(ydoc, () => {
+  return () => {
     const block = getBlockMap(ydoc, id);
     if (block === null) return;
     for (const [key, value] of entries) {
@@ -171,7 +176,7 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
       }
       writeAttrStand(ydoc, id, block as Y.Map<unknown>, key, value);
     }
-  });
+  };
 }
 
 /**
@@ -256,4 +261,4 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
   });
 }
 
-export { removeBlockAttr, updateBlock };
+export { prepareBlockAttrs, removeBlockAttr, updateBlock };

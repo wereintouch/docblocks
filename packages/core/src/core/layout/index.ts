@@ -7,7 +7,7 @@ export {
   rootOrderOf,
   setDocIdStand,
 } from "./layout";
-export { loadOriginOf, localOriginOf } from "./origins";
+export { loadOriginOf, localOriginOf, MAINTENANCE_ORIGIN } from "./origins";
 export type { WritableBlock } from "./models";
 export { LAYOUT_BLOCK_KEYS, layoutDoc, writeBlock, writeDocument } from "./write";
 export { writeOpaqueBlock } from "./write-opaque";

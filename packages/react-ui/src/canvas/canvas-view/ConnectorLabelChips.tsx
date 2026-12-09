@@ -57,7 +57,8 @@ function midpointSignature(stand: LabelStand, previews: CanvasSession): string {
   const parts: string[] = [];
   if (
     movePreview !== null &&
-    ((stand.startBlockId !== null && movePreview.idSet.has(stand.startBlockId)) ||
+    ((movePreview.connectorIds?.includes(stand.id) ?? false) ||
+      (stand.startBlockId !== null && movePreview.idSet.has(stand.startBlockId)) ||
       (stand.endBlockId !== null && movePreview.idSet.has(stand.endBlockId)))
   ) {
     parts.push(`m${movePreview.dx}x${movePreview.dy}`);

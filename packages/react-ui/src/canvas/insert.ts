@@ -1,6 +1,7 @@
 import type { BlockId, Doc, ShapeAttrs } from "docblocks-core";
 import { InvalidOperationError } from "docblocks-core";
 
+import { snapBox } from "./grid";
 import { autoMembership } from "./membership";
 import type { CanvasPoint, PenStroke } from "./viewport";
 
@@ -44,7 +45,7 @@ function placeShape(doc: Doc, variant: ShapeVariant, point: CanvasPoint, size: {
   let id: BlockId | null = null;
   doc.transact(() => {
     id = doc.insertBlock("shape", { variant, fill: DEFAULT_SHAPE_FILL } satisfies ShapeAttrs, { parent: surface });
-    doc.setGeometry(id, { x: point.x, y: point.y, w: size.w, h: size.h });
+    doc.setGeometry(id, snapBox({ x: point.x, y: point.y, w: size.w, h: size.h }));
     // The centre inside a container joins it (the same transaction — one
     // undo step).
     autoMembership(doc, id);
@@ -60,7 +61,7 @@ function placeCanvasText(doc: Doc, point: CanvasPoint, size: { w: number; h: num
   let id: BlockId | null = null;
   doc.transact(() => {
     id = doc.insertBlock("canvas-text", undefined, { parent: surface });
-    doc.setGeometry(id, { x: point.x, y: point.y, w: size.w, h: size.h });
+    doc.setGeometry(id, snapBox({ x: point.x, y: point.y, w: size.w, h: size.h }));
     autoMembership(doc, id);
   });
   return id!;
@@ -76,7 +77,7 @@ function placeFrame(doc: Doc, point: CanvasPoint, size: { w: number; h: number }
   let id: BlockId | null = null;
   doc.transact(() => {
     id = doc.insertBlock("frame", undefined, { parent: surface });
-    doc.setGeometry(id, { x: point.x, y: point.y, w: size.w, h: size.h });
+    doc.setGeometry(id, snapBox({ x: point.x, y: point.y, w: size.w, h: size.h }));
   });
   return id!;
 }
@@ -91,7 +92,7 @@ function placeContainer(doc: Doc, point: CanvasPoint, size: { w: number; h: numb
   let id: BlockId | null = null;
   doc.transact(() => {
     id = doc.insertBlock("group", { members: [] }, { parent: surface });
-    doc.setGeometry(id, { x: point.x, y: point.y, w: size.w, h: size.h });
+    doc.setGeometry(id, snapBox({ x: point.x, y: point.y, w: size.w, h: size.h }));
   });
   return id!;
 }
@@ -123,7 +124,7 @@ function placePenStroke(doc: Doc, stroke: PenStroke): BlockId {
   let id: BlockId | null = null;
   doc.transact(() => {
     id = doc.insertBlock("shape", { variant: "rect", points: stroke.points } satisfies ShapeAttrs, { parent: surface });
-    doc.setGeometry(id, stroke.geometry);
+    doc.setGeometry(id, snapBox(stroke.geometry, true));
     autoMembership(doc, id);
   });
   return id!;

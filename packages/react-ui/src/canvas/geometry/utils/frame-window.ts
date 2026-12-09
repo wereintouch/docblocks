@@ -26,7 +26,7 @@ function frameWindowOffset(box: Box): { left: number; top: number } {
 /**
  * The frame box's background's inline style: the canvas background's dot
  * grid (the canvas view's grid token's dot) phase-aligned to the world's
- * 24px grid from the box's WORLD top-left (the positive mod — the phase
+ * dot grid from the box's WORLD top-left (the positive mod — the phase
  * stands for negative coordinates too): the canvas view's tile stands its
  * dot at the tile's CENTER over the world's grid line (the container's
  * percentage position's stand), so the box's background position offsets

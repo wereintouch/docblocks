@@ -49,6 +49,41 @@ describe("the resize session", () => {
     expect(doc.toJSON()).toEqual(before);
   });
 
+  it("updates connector ports with the resized box in the same undo step", () => {
+    const { doc, surface, a } = seededDoc();
+    const connector = doc.insertBlock(
+      "connector",
+      { start: { blockId: a, port: "north", portT: 0.3 }, end: { x: 200, y: 0 } },
+      { parent: surface }
+    );
+    const before = doc.toJSON();
+    const { result } = renderHook(() => useCanvasViewport(doc));
+    act(() => {
+      result.current.beginResize(a, "e", 0, 0);
+      result.current.resizeDrag(40, 0, false);
+      result.current.endResize();
+    });
+    const block = doc.getBlock(connector);
+    expect(block?.type).toBe("connector");
+    if (block?.type !== "connector") throw new Error("connector missing");
+    expect(block.attrs.start).toEqual({ blockId: a, port: "north", portT: 40 / 140 });
+    expect(doc.getBlock(a)?.geometry).toEqual({ x: 30, y: 20, w: 140, h: 50 });
+    doc.undo();
+    expect(doc.toJSON()).toEqual(before);
+  });
+
+  it("writes nothing when a drag snaps back to the original size", () => {
+    const { doc, a } = seededDoc();
+    const { result } = renderHook(() => useCanvasViewport(doc));
+    const before = doc.toJSON();
+    act(() => {
+      result.current.beginResize(a, "e", 0, 0);
+      result.current.resizeDrag(4, 0, false);
+      result.current.endResize();
+    });
+    expect(doc.toJSON()).toEqual(before);
+  });
+
   it("writes nothing on a no-op release (below the threshold)", () => {
     const { doc, a } = seededDoc();
     const { result } = renderHook(() => useCanvasViewport(doc));

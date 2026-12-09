@@ -75,6 +75,13 @@ entry points:
   state / the incremental update.
 - `doc.applyUpdate(bytes)` — apply an encoded update (the remote-apply path).
 
+`doc.applyMaintenancePatches(patches)` applies an array of `{ id, geometry?, attrs? }`
+repairs. `geometry` is a partial geometry; `attrs` is limited to the partial
+connector route fields `start`, `end`, `points`, and `sectors`. Call it outside
+user transactions. Changed patches share one synced transaction without an
+undo step; an empty or unchanged batch makes no write. This API supports
+consumer-owned data repairs without changing the JSON format version.
+
 `doc.raw` exposes the underlying `Y.Doc`; it is an explicit escape hatch
 and its shape is not guaranteed.
 

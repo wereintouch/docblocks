@@ -32,7 +32,7 @@ export type {
   ZOrderAction,
 } from "./commands";
 export type { Change } from "./events";
-export { localOriginOf } from "./layout";
+export { localOriginOf, MAINTENANCE_ORIGIN } from "./layout";
 export { undoManagerOf } from "./history";
 export { Doc, createDoc, fromJSON, loadDoc, openDoc } from "./doc";
 export { resolveTableGrid } from "./read";

@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 
 import type { Doc } from "@docblocks-core/core";
-import { localOriginOf, undoManagerOf } from "@docblocks-core/core";
+import { MAINTENANCE_ORIGIN, localOriginOf, undoManagerOf } from "@docblocks-core/core";
 
 import type { SyncProvider } from "./models";
 
@@ -72,7 +72,7 @@ function attach(doc: Doc, provider: SyncProvider): SyncSession {
   // Stored by reference: yjs ObservableV2's on() returns the handler itself
   // (not an unbind), so detach is via off() with this same reference.
   const onUpdate = (update: Uint8Array, origin: unknown) => {
-    if (detached || (origin !== localOrigin && origin !== undoOrigin)) return;
+    if (detached || (origin !== localOrigin && origin !== undoOrigin && origin !== MAINTENANCE_ORIGIN)) return;
     provider.sendUpdate(update);
   };
   ydoc.on("update", onUpdate);

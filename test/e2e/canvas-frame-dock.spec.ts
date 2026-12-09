@@ -120,7 +120,7 @@ test.describe("the canvas frame (the region boundary)", () => {
         .toBe(1);
       const blocksB = await docBlocks(b, "b");
       const frame = Object.values(blocksB).find((block) => block.type === "frame")!;
-      expect(frame.geometry).toEqual({ x: 0, y: 0, w: 80, h: 50 });
+      expect(frame.geometry).toEqual({ x: 0, y: 0, w: 80, h: 60 });
       expect(frame.children).toBeUndefined();
     } finally {
       await close();

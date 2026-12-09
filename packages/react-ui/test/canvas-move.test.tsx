@@ -164,7 +164,7 @@ describe("the move session", () => {
       result.current.endMove();
     });
 
-    expect(doc.getBlock(id)?.geometry).toEqual({ x: 25, y: 15, w: 100, h: 100 });
+    expect(doc.getBlock(id)?.geometry).toEqual({ x: 30, y: 20, w: 100, h: 100 });
   });
 
   it("skips a vanished block in the group (a concurrent removal)", () => {
@@ -194,7 +194,7 @@ describe("the move session", () => {
     });
 
     // The effective root box is the default page size (720x960).
-    expect(doc.getBlock(doc.meta.id)?.geometry).toEqual({ x: 40, y: 25, w: 720, h: 960 });
+    expect(doc.getBlock(doc.meta.id)?.geometry).toEqual({ x: 40, y: 30, w: 720, h: 960 });
   });
 
   it("skips the connector in the group (it carries no own geometry)", () => {
@@ -209,8 +209,8 @@ describe("the move session", () => {
       result.current.endMove();
     });
 
-    expect(doc.getBlock(a)?.geometry).toEqual({ x: 25, y: 10, w: 100, h: 50 });
-    expect(doc.getBlock(b)?.geometry).toEqual({ x: -25, y: 20, w: 80, h: 60 });
+    expect(doc.getBlock(a)?.geometry).toEqual({ x: 30, y: 10, w: 100, h: 50 });
+    expect(doc.getBlock(b)?.geometry).toEqual({ x: -20, y: 20, w: 80, h: 60 });
     // The connector stands untouched: no phantom geometry is written.
     expect(doc.getBlock(connector)?.geometry).toBeUndefined();
   });

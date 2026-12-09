@@ -139,13 +139,13 @@ test.describe("the new figure variants", () => {
       await expect
         .poll(async () => {
           const geo = await shapeGeometry(a, "a", "cylinder");
-          return geo !== null && geo.w === 200 && geo.h === 100 && geo.x === -50 && geo.y === -25;
+          return geo !== null && geo.w === 200 && geo.h === 100 && geo.x === -50 && geo.y === -20;
         }, SETTLE)
         .toBe(true);
       await expect
         .poll(async () => {
           const geo = await shapeGeometry(b, "b", "cylinder");
-          return geo !== null && geo.w === 200 && geo.h === 100 && geo.x === -50 && geo.y === -25;
+          return geo !== null && geo.w === 200 && geo.h === 100 && geo.x === -50 && geo.y === -20;
         }, SETTLE)
         .toBe(true);
       // The preview drops and the tool resets (the click-place's stand).
@@ -163,13 +163,13 @@ test.describe("the new figure variants", () => {
       await expect
         .poll(async () => {
           const geo = await shapeGeometry(a, "a", "cloud");
-          return geo !== null && geo.w === 150 && geo.h === 80 && geo.x === 175 && geo.y === -120;
+          return geo !== null && geo.w === 160 && geo.h === 80 && geo.x === 180 && geo.y === -120;
         }, SETTLE)
         .toBe(true);
       await expect
         .poll(async () => {
           const geo = await shapeGeometry(b, "b", "cloud");
-          return geo !== null && geo.w === 150 && geo.h === 80 && geo.x === 175 && geo.y === -120;
+          return geo !== null && geo.w === 160 && geo.h === 80 && geo.x === 180 && geo.y === -120;
         }, SETTLE)
         .toBe(true);
 

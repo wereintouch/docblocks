@@ -70,6 +70,7 @@ export {
   linkHrefKindOf,
   normalizeHrefInput,
   validateBlockAttrs,
+  validateCanvasBlock,
   validateDoc,
   validateMarkSet,
 } from "./schema";

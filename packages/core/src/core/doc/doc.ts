@@ -16,6 +16,7 @@ import type {
 } from "@docblocks-core/schema";
 
 import type { ChangeBlockTypeArgs, InsertBlockArgs, MarkInput, TableGridPoint, ZOrderAction } from "../commands";
+import { type MaintenancePatch, applyMaintenancePatches } from "../commands/maintenance";
 import type { Change } from "../events";
 import { undoManagerOf } from "../history";
 import type { TextPoint } from "../selection";
@@ -250,6 +251,10 @@ class Doc {
    */
   transact(fn: () => void): void {
     transactDoc(this.#ydoc, fn);
+  }
+  /** Apply validated canvas geometry and route repairs as one synced edit outside user history. */
+  applyMaintenancePatches(patches: readonly MaintenancePatch[]): void {
+    applyMaintenancePatches(this.#ydoc, patches);
   }
   undo(): void {
     surfaces.undo(this.#ydoc);

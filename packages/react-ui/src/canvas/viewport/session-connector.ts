@@ -9,7 +9,8 @@
  * commit's read). */
 import type { Block, Doc } from "docblocks-core";
 
-import { endpointPointOf, portOfNormal } from "../geometry";
+import { effectiveGeometry, endpointPointOf, portOfNormal } from "../geometry";
+import { snapPoint, snapPortT } from "../grid";
 import { findParentSurface, firstSurface } from "../insert";
 import { ENDPOINT_RELEASE_THRESHOLD_PX } from "./constants";
 import { screenToCanvas } from "./geometry";
@@ -17,10 +18,12 @@ import type { CanvasPoint, EndpointSession } from "./models";
 import { snapEdgePoint, snapEndpointEdge } from "./utils";
 import type { CanvasViewportStore } from "./viewport-store";
 
-/** The portT's commit rounding: the edge's fractional position stands at
- * the 4-digit stand (0.0001 — sub-pixel on any sane edge at any zoom). */
-function roundPortT(t: number): number {
-  return Number(t.toFixed(4));
+/** Snap the port's fractional position along its edge. */
+function portTFor(doc: Doc, blockId: string, port: "north" | "east" | "south" | "west", t: number): number {
+  const block = doc.getBlock(blockId);
+  if (block === null) return t;
+  const box = effectiveGeometry(block);
+  return snapPortT(t, port === "north" || port === "south" ? box.w : box.h);
 }
 
 /** The pending stand's press point (world canvas px): the block stand's
@@ -36,8 +39,8 @@ function createConnectorSessions(store: CanvasViewportStore, doc: Doc, standPoin
   // press-drag's release): the connector lands between the pending stand
   // and the second stand. A block stand snaps to the block's port when
   // its pick point stands within the snap radius (the canvas point
-  // against the ports — both in the world space); a free stand stands as
-  // the pick point (the canvas px as-is). The surface is the second
+  // against the ports — both in the world space); a free stand snaps to
+  // the canvas grid. The surface is the second
   // block's (the first block's when the second is free, the first surface
   // when both stand free).
   const onConnectorCommit = (second: { blockId?: string; free?: CanvasPoint }, pickPoint: CanvasPoint) => {
@@ -70,21 +73,20 @@ function createConnectorSessions(store: CanvasViewportStore, doc: Doc, standPoin
     // anchor).
     const snap = (blockId: string, world: CanvasPoint) => {
       const s = snapEdgePoint(doc, blockId, world);
-      return s !== null ? { blockId, port: s.port, portT: roundPortT(s.t) } : { blockId };
+      return s !== null ? { blockId, port: s.port, portT: s.t } : { blockId };
     };
 
     // The START stand: the port stand stands the press's snap (the press's
-    // port stand — the legacy port ref with the portT's 0.5 stand, no
-    // re-snap), the plain block stand re-snaps at the press point (the
+    // port stand), the plain block stand re-snaps at the press point (the
     // legacy path), the free stand stands the press point + the frozen
     // direction (the snapped side).
     const start =
       firstBlock !== null
         ? firstPort !== null
-          ? { blockId: firstBlock, port: firstPort, portT: 0.5 }
+          ? { blockId: firstBlock, port: firstPort, portT: portTFor(doc, firstBlock, firstPort, 0.5) }
           : snap(firstBlock, stand ?? pickPoint)
-        : { ...firstFree!, ...(firstFreePort !== null ? { port: firstFreePort } : {}) };
-    const end = second.blockId !== undefined ? snap(second.blockId, pickPoint) : { ...second.free! };
+        : { ...snapPoint(firstFree!), ...(firstFreePort !== null ? { port: firstFreePort } : {}) };
+    const end = second.blockId !== undefined ? snap(second.blockId, pickPoint) : snapPoint(second.free!);
     try {
       doc.transact(() => {
         doc.insertBlock("connector", { start, end }, { parent: surfaceId });
@@ -169,7 +171,7 @@ function createConnectorSessions(store: CanvasViewportStore, doc: Doc, standPoin
     // stick effect); the release commits the same snap against the same
     // point.
     const snap = snapEndpointEdge(doc, session.surfaceId, point);
-    state.setConnectorEndpointPreview({ point, snap });
+    state.setConnectorEndpointPreview({ point: snapPoint(point), snap });
   };
 
   const endConnectorEndpoint = (releaseClientX?: number, releaseClientY?: number) => {
@@ -196,12 +198,19 @@ function createConnectorSessions(store: CanvasViewportStore, doc: Doc, standPoin
     const snap = snapEndpointEdge(doc, session.surfaceId, session.point);
     const ref =
       snap !== null
-        ? { blockId: snap.blockId, port: snap.port, portT: roundPortT(snap.t) }
+        ? { blockId: snap.blockId, port: snap.port, portT: snap.t }
         : {
-            x: Number(session.point.x.toFixed(2)),
-            y: Number(session.point.y.toFixed(2)),
+            ...snapPoint(session.point),
             ...(session.direction !== null ? { port: session.direction } : {}),
           };
+    const block = doc.getBlock(session.connectorId);
+    if (block === null || block.type !== "connector") return;
+    const current = block.attrs[session.which];
+    if (
+      Object.keys(current).length === Object.keys(ref).length &&
+      Object.entries(ref).every(([key, value]) => current[key as keyof typeof current] === value)
+    )
+      return;
     try {
       doc.transact(() => {
         doc.updateBlock(session.connectorId, session.which === "start" ? { start: ref } : { end: ref });

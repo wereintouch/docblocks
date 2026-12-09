@@ -58,7 +58,7 @@ test.describe("the canvas container: the place", () => {
         .toBe(1);
       const blocksB = await docBlocks(b, "b");
       const group = Object.values(blocksB).find((block) => block.type === "group")!;
-      expect(group.geometry).toEqual({ x: 0, y: 0, w: 80, h: 50 });
+      expect(group.geometry).toEqual({ x: 0, y: 0, w: 80, h: 60 });
     } finally {
       await close();
     }

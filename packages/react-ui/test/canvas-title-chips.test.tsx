@@ -74,7 +74,7 @@ describe("the title chip's screen seat", () => {
     expect(seat.style.left).toBe("calc(50% + 100px)");
     expect(seat.style.top).toBe("calc(50% + 50px)");
     expect(seat.style.width).toBe("400px");
-    expect(seat.style.height).toBe("300px");
+    expect(seat.style.height).toBe("320px");
     expect(seat.style.transform).toBe("translate(-50%, -50%)");
     // The chip's own block identity (the dblclick's entry's read).
     const chip = seat.querySelector<HTMLElement>("[data-slot='docblocks/group-title']")!;
@@ -113,7 +113,7 @@ describe("the title chip's screen seat", () => {
     // The release commits the move: the seat stands the new center (the
     // document's own geometry).
     const block = doc.getBlock(group);
-    expect(block?.geometry).toEqual({ x: 40, y: 20, w: 200, h: 150 });
+    expect(block?.geometry).toEqual({ x: 40, y: 20, w: 200, h: 160 });
     expect(seatOf(view, group)!.style.left).toBe("calc(50% + 40px)");
   });
 

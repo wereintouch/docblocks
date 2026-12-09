@@ -23,10 +23,10 @@ describe("resizeBox", () => {
   const box = { x: 100, y: 100, w: 200, h: 100 };
 
   it("moves the handle's edge(s), the opposite edge(s) stand, the center re-derives", () => {
-    expect(resizeBox(box, "e", 30, 0, false)).toEqual({ x: 115, y: 100, w: 230, h: 100 });
+    expect(resizeBox(box, "e", 30, 0, false)).toEqual({ x: 120, y: 100, w: 240, h: 100 });
     expect(resizeBox(box, "w", -40, 0, false)).toEqual({ x: 80, y: 100, w: 240, h: 100 });
     expect(resizeBox(box, "n", 0, -20, false)).toEqual({ x: 100, y: 90, w: 200, h: 120 });
-    expect(resizeBox(box, "se", 10, 10, false)).toEqual({ x: 105, y: 105, w: 210, h: 110 });
+    expect(resizeBox(box, "se", 10, 10, false)).toEqual({ x: 110, y: 110, w: 220, h: 120 });
   });
 
   it("floors the moving edge at the floor against the standing edge", () => {
@@ -40,17 +40,31 @@ describe("resizeBox", () => {
     expect(resizeBox(box, "se", 0, 0, false)).toEqual(box);
   });
 
-  it("keeps the aspect on a shift corner (the dominant axis decides)", () => {
-    // Both axes at 1.5x.
-    expect(resizeBox(box, "se", 100, 25, true)).toEqual({ x: 150, y: 125, w: 300, h: 150 });
+  it("snaps the aspect-constrained shift resize on both axes", () => {
+    // A requested 1.5x rounds to the nearest grid-compatible scale.
+    expect(resizeBox(box, "se", 100, 25, true)).toEqual({ x: 160, y: 130, w: 320, h: 160 });
     // The height axis dominates (2x over 1.25x): the width follows.
     expect(resizeBox(box, "se", 50, 100, true)).toEqual({ x: 200, y: 150, w: 400, h: 200 });
     // The opposite corner is the anchor (the nw drag grows around the se corner).
-    expect(resizeBox(box, "nw", -100, -50, true)).toEqual({ x: 50, y: 75, w: 300, h: 150 });
+    expect(resizeBox(box, "nw", -100, -50, true)).toEqual({ x: 40, y: 70, w: 320, h: 160 });
+  });
+
+  it("preserves the exact grid-box aspect and the opposite corner", () => {
+    const original = { x: 100, y: 100, w: 100, h: 60 };
+    for (const [handle, sx, sy] of [
+      ["se", 1, 1],
+      ["sw", -1, 1],
+      ["ne", 1, -1],
+      ["nw", -1, -1],
+    ] as const) {
+      expect(resizeBox(original, handle, 20 * sx, 12 * sy, true)).toEqual(original);
+      const grown = resizeBox(original, handle, 80 * sx, 48 * sy, true);
+      expect(grown).toEqual({ x: 150 - (1 - sx) * 50, y: 130 - (1 - sy) * 30, w: 200, h: 120 });
+    }
   });
 
   it("floors the shift corner at the anchor (no flip-past)", () => {
-    expect(resizeBox(box, "se", -198, -98, true)).toEqual({ x: 10, y: 60, w: RESIZE_FLOOR_PX, h: RESIZE_FLOOR_PX });
+    expect(resizeBox(box, "se", -198, -98, true)).toEqual({ x: 20, y: 60, w: 40, h: RESIZE_FLOOR_PX });
   });
 });
 

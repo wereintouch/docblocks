@@ -56,12 +56,17 @@ function CanvasConnectorChrome({
   const line = blocks[target.id];
   const straight = line?.type !== "connector" || (line.attrs?.variant ?? "straight") === "straight";
   const waypointPoints = straight
-    ? connectorWaypointPoints(line, {
-        movePreview: viewport.movePreview,
-        resizePreview: viewport.resizePreview,
-        endpointDrag: viewport.connectorEndpoint,
-        endpointPreview: viewport.connectorEndpointPreview,
-      })
+    ? connectorWaypointPoints(
+        line,
+        {
+          movePreview: viewport.movePreview,
+          resizePreview: viewport.resizePreview,
+          endpointDrag: viewport.connectorEndpoint,
+          endpointPreview: viewport.connectorEndpointPreview,
+        },
+        target.id,
+        target.childIds
+      )
     : [];
   const screenOf = (point: { x: number; y: number }) => canvasToScreen(point, viewport.zoom, viewport.pan);
   return (

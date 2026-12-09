@@ -22,6 +22,7 @@ import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasSessions } from "./use-canvas-sessions";
 import { useCanvasTargets } from "./use-canvas-targets";
 import { useCanvasWheel } from "./use-canvas-wheel";
+import { useGridNormalization } from "./use-grid-normalization";
 import { pageCardDisplayStyleOf } from "./utils";
 
 function CanvasView() {
@@ -40,6 +41,7 @@ function CanvasView() {
   // `selection` handle is stable, so the store slice drives the re-render.
   const storeSelection = useStore(store, (state) => state.selection);
   const root = useBlock(rootBlockId);
+  useGridNormalization(doc, store, rootBlockId, root !== undefined, viewMode);
   // The viewport's browser persistence:
   // the restored state (the storage's read, once on mount) over the fit's
   // stand (no stored state — the fit's mount stand below).

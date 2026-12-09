@@ -164,12 +164,10 @@ describe("endpointPointOf", () => {
     });
   });
 
-  it("a ref without a port keeps the sticky edge anchor (the legacy posture)", () => {
-    // The same math as edgeAnchor toward the other end (the direction
-    // (600, 200) exits A's east edge at y = -66.67).
+  it("a ref without a port uses a grid-aligned sticky edge anchor", () => {
     const point = endpointPointOf({ blockId: "s1" }, siblings, blocks, { x: 300, y: 100 });
     expect(point?.x).toBeCloseTo(-200);
-    expect(point?.y).toBeCloseTo(-100 + (100 / 600) * 200);
+    expect(point?.y).toBe(-70);
     expect(point?.nx).toBe(1);
   });
 
@@ -192,7 +190,7 @@ describe("endpointPointOf", () => {
     // portless ref).
     const point = endpointPointOf({ blockId: "s1", port: unknownPort }, siblings, blocks, { x: 300, y: 100 });
     expect(point?.x).toBeCloseTo(-200);
-    expect(point?.y).toBeCloseTo(-100 + (100 / 600) * 200);
+    expect(point?.y).toBe(-70);
     expect(point?.nx).toBe(1);
   });
 });

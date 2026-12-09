@@ -45,7 +45,7 @@ describe("the window's render (the offset's stand + the world's parity)", () => 
     expect(inner.style.height).toBe("200px");
     expect(inner.style.transform).toBe("");
     expect(inner.style.backgroundColor).toBe("var(--docblocks-canvas-background)");
-    expect(inner.style.backgroundPosition).toBe("14px 14px");
+    expect(inner.style.backgroundPosition).toBe("0px 0px");
   });
 
   it("stands the shape outside the window's region at its world's point (the overflow's clip's stand)", () => {
@@ -94,8 +94,8 @@ describe("the box's width's stand (the frame's fit over the row)", () => {
     const anchor = content.firstElementChild as HTMLElement | null;
     expect(anchor?.style.left).toBe("50px");
     expect(anchor?.style.top).toBe("50px");
-    // The dot grid's phase over the frame's world top-left (-50, -50).
-    expect(inner.style.backgroundPosition).toBe("14px 14px");
+    // Scaling the frame preserves the local dot-grid phase.
+    expect(inner.style.backgroundPosition).toBe("0px 0px");
   });
 
   it("stands the frame's 1:1 width over the wide row (no downscale)", () => {
