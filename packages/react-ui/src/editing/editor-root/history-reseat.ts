@@ -24,14 +24,17 @@ const RESEAT_WINDOW_MS = 2000;
  * reseat's own stands (the user's live selection's stop, the seated's
  * short-circuit) keep the re-runs from clobbering.
  */
-function scheduleHistoryReseat(doc: Doc, view: SelectionView | null, root: HTMLDivElement | null): void {
-  if (view === null) return;
+function scheduleHistoryReseat(doc: Doc, view: SelectionView | null, root: HTMLDivElement | null): () => void {
+  if (view === null) return () => {};
   const scope = root ?? document;
+  let alive = true;
+  let cancelWatch: () => void = () => {};
+  let cancelFrame: () => void = () => {};
   const run = (): void => {
-    reseatHistorySelection(doc, view, scope);
+    cancelWatch();
+    cancelWatch = reseatHistorySelection(doc, view, scope);
   };
   run();
-  let alive = true;
   const unsubscribe = view.onChange((selection: Selection) => {
     if (!alive) return;
     if (selection.kind !== "text") return;
@@ -41,13 +44,26 @@ function scheduleHistoryReseat(doc: Doc, view: SelectionView | null, root: HTMLD
     // the commit's settle, and the read gets the restored state, not the
     // rebased residue (a residue seat lands at the block's edge over the
     // pre-gesture's and outlives the watch's deadline).
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => alive && run());
-    else window.setTimeout(() => alive && run(), 0);
+    cancelFrame();
+    cancelWatch();
+    if (typeof requestAnimationFrame === "function") {
+      const frame = requestAnimationFrame(() => alive && run());
+      cancelFrame = () => cancelAnimationFrame(frame);
+    } else {
+      const timer = window.setTimeout(() => alive && run(), 0);
+      cancelFrame = () => window.clearTimeout(timer);
+    }
   });
-  window.setTimeout(() => {
+  const timeout = window.setTimeout(cancel, RESEAT_WINDOW_MS);
+  function cancel(): void {
+    if (!alive) return;
     alive = false;
+    window.clearTimeout(timeout);
+    cancelFrame();
+    cancelWatch();
     unsubscribe();
-  }, RESEAT_WINDOW_MS);
+  }
+  return cancel;
 }
 
 export { RESEAT_WINDOW_MS, scheduleHistoryReseat };

@@ -13,7 +13,7 @@
  * which is after this hook's effect subscribed (child effects run first),
  * so a render-time value would be a stale null.
  */
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { ClipboardEvent, KeyboardEvent, PointerEvent, RefObject } from "react";
 
 import { useEditorContext } from "../../editor-provider";
@@ -40,6 +40,8 @@ interface EditingHandle {
 function useEditing(): EditingHandle {
   const { doc, rootBlockId, selection: selectionRef, viewMode, mode, publishedCopyable } = useEditorContext();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const cancelReseat = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelReseat.current?.(), [doc]);
   const crossDrag = useCrossDrag(rootRef, doc, viewMode);
 
   useSelectionTracking(doc, rootRef, selectionRef, viewMode);
@@ -78,6 +80,7 @@ function useEditing(): EditingHandle {
       const letter = shortcutLetter(event);
       if (letter === "z" && !event.shiftKey) {
         event.preventDefault();
+        cancelReseat.current?.();
         doc.undo();
         // The inverse step may remount the restored selection's block (a
         // type change): the remount takes the DOM caret and focus with the
@@ -86,15 +89,16 @@ function useEditing(): EditingHandle {
         // (the mapping's none's suppression — the inverse's next snapshot
         // then reads the restored state, not the residue).
         selectionRef.reseatUntil.current = Date.now() + RESEAT_WINDOW_MS;
-        scheduleHistoryReseat(doc, view, root);
+        cancelReseat.current = scheduleHistoryReseat(doc, view, root);
       } else if ((letter === "z" && event.shiftKey) || letter === "y") {
         event.preventDefault();
+        cancelReseat.current?.();
         doc.redo();
         // The redo's step is the same remount case in the other direction
         // (the forward type change takes the old element out from under
         // the seat).
         selectionRef.reseatUntil.current = Date.now() + RESEAT_WINDOW_MS;
-        scheduleHistoryReseat(doc, view, root);
+        cancelReseat.current = scheduleHistoryReseat(doc, view, root);
       }
     },
     [doc, rootBlockId, selectionRef, viewMode]
