@@ -1,5 +1,13 @@
 # docblocks-core
 
+## 0.16.2
+
+### Patch Changes
+
+- d94481f: Preserve future block attributes during JSON and binary round trips. Concurrent first edits to distinct block attributes and independent changes to an existing rectangle now retain both writers’ changes.
+- ad1d0db: Undo and redo now record the time of the operation in the same update as the content change. Empty text insertions validate marks, and failed initial WebSocket deliveries no longer leave a listener registered.
+- d94481f: Reject table-cell span changes that overlap other cells or exceed the grid before modifying the document. Valid sparse tables, including merged cells imported from HTML, remain supported.
+
 ## 0.16.1
 
 ### Patch Changes

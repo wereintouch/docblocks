@@ -1,5 +1,18 @@
 # docblocks-react-ui
 
+## 0.36.1
+
+### Patch Changes
+
+- 24ddbc0: Embed and Mermaid pan and zoom stay local in read-only modes. Table resets clear cached rows immediately; failed page refreshes show a retry action. File and image views retain resolved content during temporary read failures and defer offscreen byte refreshes until they return to view.
+- d455b50: Lazy image and file placeholders stop animating while byte loading is deferred outside the preload band, reducing animation work when scrolling long documents.
+- 379ed25: Typing in a page block no longer triggers reorder measurements for its siblings. Dragging and structural changes retain their layout animations.
+- fefcfe4: Text edits notify subscribers to the changed block rather than every paragraph on the page. Caret movement within a paragraph no longer notifies unrelated row controls.
+- Updated dependencies [d94481f]
+- Updated dependencies [ad1d0db]
+- Updated dependencies [d94481f]
+  - docblocks-core@0.16.2
+
 ## 0.36.0
 
 ### Minor Changes
