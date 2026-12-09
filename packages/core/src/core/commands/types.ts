@@ -26,6 +26,7 @@ import {
 import { localTransact, writeAttrValue } from "../layout";
 import { readBlock } from "../read";
 import { assertValidDatabaseInsert } from "./database";
+import { clearBlockStand } from "./legacy-attrs";
 import { blockTypeOf, childrenOf, findParent, getBlockMap, indentJumpViolation } from "./structure";
 import { assertGeneratedId } from "./table/common-values";
 import { clearTableAux, createWidthsMap } from "./table/widths";
@@ -211,6 +212,14 @@ function changeBlockType(
     } else {
       block.delete("attrs");
     }
+
+    // The legacy stand's residue dies with the replaced attrs: the merged
+    // set above already carries the fallback values into the new container
+    // (the target's declared attrs), so a stale stand would only resurrect
+    // the dropped type-specific attrs over the new type (the same-id
+    // recreation stands a new identity — the sweep keeps the reload's
+    // fallback clean).
+    clearBlockStand(ydoc, block);
 
     // The content (the single Y.Text) survives the transition (both types
     // carry it) or is created empty for a contentless -> contentful step.

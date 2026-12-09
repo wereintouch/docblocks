@@ -7,7 +7,7 @@
  * top-left grid coordinate; the cells it covers are absent from their rows.
  * Every consumer that needs a cell by coordinate (the merge/split commands,
  * the renderer, the structural guards) reads the grid here instead of
- * counting cells.
+ * counting cells. Span edits validate against the same grid before writing.
  */
 import type * as Y from "yjs";
 
@@ -15,6 +15,14 @@ import { buildTableGrid } from "@docblocks-core/schema";
 import type { GridCellInput, TableGrid } from "@docblocks-core/schema";
 
 import { readBlock } from "./read-blocks";
+
+/** The table's grid input: the column order + the rows' cell inputs. */
+interface TableGridInput {
+  /** The table's `columnOrder` (the grid's column set and order). */
+  columnIds: string[];
+  /** The rows' cell inputs (a missing / mis-typed row stands the empty row). */
+  rows: GridCellInput[][];
+}
 
 /** The cell's grid input over the cell's snapshot (the spans default to 1). */
 function gridCellOf(ydoc: Y.Doc, cellId: string): GridCellInput | null {
@@ -30,10 +38,12 @@ function gridCellOf(ydoc: Y.Doc, cellId: string): GridCellInput | null {
 }
 
 /**
- * The table's grid (the anchors' placements + the coordinate lookups), or
- * null when `tableId` is not a table.
+ * The table's grid input over the document's converged state (the column
+ * order + the rows' cell inputs with their raw spans), or null when
+ * `tableId` is not a table. The shared stand of the read-path resolver and
+ * the attr commands' span projection (the pre-mutation grid check).
  */
-function resolveTableGrid(ydoc: Y.Doc, tableId: string): TableGrid | null {
+function tableGridInputOf(ydoc: Y.Doc, tableId: string): TableGridInput | null {
   const table = readBlock(ydoc, tableId);
   if (table === null || table.type !== "table") return null;
   const rows: GridCellInput[][] = (table.children ?? []).map((rowId) => {
@@ -44,7 +54,17 @@ function resolveTableGrid(ydoc: Y.Doc, tableId: string): TableGrid | null {
       return cell === null ? [] : [cell];
     });
   });
-  return buildTableGrid(table.columnOrder, rows).grid;
+  return { columnIds: table.columnOrder, rows };
 }
 
-export { resolveTableGrid };
+/**
+ * The table's grid (the anchors' placements + the coordinate lookups), or
+ * null when `tableId` is not a table.
+ */
+function resolveTableGrid(ydoc: Y.Doc, tableId: string): TableGrid | null {
+  const input = tableGridInputOf(ydoc, tableId);
+  if (input === null) return null;
+  return buildTableGrid(input.columnIds, input.rows).grid;
+}
+
+export { resolveTableGrid, tableGridInputOf };

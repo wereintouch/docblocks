@@ -17,6 +17,7 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { localTransact } from "../layout";
+import { attrStandHas, effectiveAttr } from "./legacy-attrs";
 import {
   blockTypeOf,
   childrenOf,
@@ -187,8 +188,13 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
 
   // Moving preserves attrs; it does not convert a canvas frame into a page reference or vice versa.
   if (type === "frame" && fromParent !== toParent) {
-    const attrsMap = getBlockMap(ydoc, id)?.get("attrs");
-    const frameAttrs = attrsMap instanceof Y.Map ? Object.fromEntries(attrsMap.entries()) : undefined;
+    const block = getBlockMap(ydoc, id);
+    const frameAttrs: Record<string, unknown> = {};
+    if (block !== null) {
+      for (const key of ["frameId", "title"]) {
+        if (attrStandHas(ydoc, block, key)) frameAttrs[key] = effectiveAttr(block, key);
+      }
+    }
     const frameErrors: ValidationError[] = [];
     validateFrameContextFor(id, frameAttrs, parentType, frameErrors);
     if (frameErrors.length > 0) {

@@ -40,30 +40,27 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
   const yblock = new Y.Map<unknown>();
   yblock.set("type", block.type);
 
-  // The attrs map is kept by reference: an unattached Y.Map cannot be read
-  // back through yblock.get (the read lands before the attach), so the
-  // type-specific branches below extend the local map instead. The table
-  // stands its canonical (possibly empty) `columnWidths` Y.Map eagerly
-  // (the TABLE branch below): creation, import and type change all allocate
-  // it, so a concurrent first width lands as a per-key op of one shared map
-  // struct (an on-demand map creation would orphan the loser's entries).
-  // The empty map never materializes attrs in the JSON (the read stands its
-  // absence — the widthless stand).
+  // Share one container before replicas diverge. Concurrent first edits then
+  // write individual keys instead of replacing each other's maps.
   const tableWidths = spec.columnOrder !== undefined;
-  let attrs: Y.Map<unknown> | undefined;
-  if (spec.attrs !== undefined && (tableWidths || isPlainObject(block.attrs))) {
-    // Count present attrs here (not via Y.Map size): a not-yet-integrated map
-    // reports size 0 until it is attached to the doc. The table's
-    // columnWidths are skipped here: the canonical nested map stands in the
-    // TABLE branch below, not as a generic attr value.
-    const attrEntries = Object.entries(block.attrs ?? {}).filter(
-      ([key, value]) => value !== undefined && !(tableWidths && key === "columnWidths")
-    );
-    if (attrEntries.length > 0 || tableWidths) {
-      attrs = new Y.Map<unknown>();
+  const attrs = spec.attrs !== undefined ? new Y.Map<unknown>() : undefined;
+  if (attrs !== undefined) {
+    if (isPlainObject(block.attrs)) {
+      // The table's columnWidths are skipped here: the canonical nested map
+      // stands in the TABLE branch below, not as a generic attr value.
+      const attrEntries = Object.entries(block.attrs).filter(
+        ([key, value]) => value !== undefined && !(tableWidths && key === "columnWidths")
+      );
       for (const [key, value] of attrEntries) writeAttrValue(attrs, key, value);
-      yblock.set("attrs", attrs);
     }
+    yblock.set("attrs", attrs);
+  }
+  // A type without an attrs schema (a future minor's additive attrs on a
+  // known type — the cross-minor stand): stand the `attrs` field as-is (the
+  // opaque writer's parity) so a save keeps the data the engine does not
+  // own.
+  if (spec.attrs === undefined && block.attrs !== undefined) {
+    writeAttrValue(yblock, "attrs", block.attrs);
   }
 
   // Canvas geometry: known coordinates numbers-only, additive fields as-is (writeGeometry).
@@ -145,7 +142,10 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
   // as-is (the generic storage semantics, the opaque writer's parity) so a
   // save keeps the data the engine does not know. The layout's own keys
   // stand their spec-gated writers; `parent` is the CRDT owner field
-  // (`setParents` derives it — the JSON never carries it).
+  // (`setParents` derives it — the JSON never carries it). A top-level key
+  // is never re-interpreted as an attr: a forward top-level addition may
+  // stand a name the type also declares as an attr, and the two must
+  // round-trip apart.
   for (const [key, value] of Object.entries(block)) {
     if (LAYOUT_BLOCK_KEYS.has(key)) continue;
     writeAttrValue(yblock, key, value);

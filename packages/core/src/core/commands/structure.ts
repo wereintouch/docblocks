@@ -10,6 +10,7 @@ import type { BlockId, BlockType } from "@docblocks-core/schema";
 
 import { DocBlocksError, InvalidOperationError } from "../errors";
 import { rootBlockIdOf, rootOrderOf } from "../layout";
+import { effectiveAttr } from "./legacy-attrs";
 
 /** The blocks map of the document (throws on a broken layout). */
 function getBlocks(ydoc: Y.Doc): Y.Map<unknown> {
@@ -63,9 +64,7 @@ function readCols(ydoc: Y.Doc, id: string): number | null {
 function indentOfBlock(ydoc: Y.Doc, id: string): number {
   const block = getBlockMap(ydoc, id);
   if (!block) return 0;
-  const attrs = block.get("attrs");
-  if (!(attrs instanceof Y.Map)) return 0;
-  const indent = attrs.get("indent");
+  const indent = effectiveAttr(block, "indent");
   return typeof indent === "number" && Number.isInteger(indent) ? indent : 0;
 }
 

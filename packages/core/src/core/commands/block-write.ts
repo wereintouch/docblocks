@@ -49,22 +49,25 @@ function writeNewBlock(blocks: Y.Map<unknown>, id: string, type: BlockType, attr
   const yblock = new Y.Map<unknown>();
   yblock.set("type", type);
 
-  // The attrs map is kept by reference: an unattached Y.Map cannot be read
-  // back through yblock.get (the read lands before the attach), so the
-  // type-specific branches below extend the local map instead.
-  let attrsMap: Y.Map<unknown> | undefined;
-  if (spec.attrs !== undefined && isPlainObject(attrs)) {
+  // The shared attrs container is allocated eagerly (an empty map stands
+  // the attribute's absence — it never materializes attrs in the JSON), so
+  // a concurrent first attr write lands as a per-key op of one shared map
+  // struct (two container creations would orphan the loser's entries — the
+  // first-attrs conflict). The map is kept by reference: an unattached
+  // Y.Map cannot be read back through yblock.get (the read lands before the
+  // attach), so the table branch below extends the local map.
+  const attrsMap = spec.attrs !== undefined ? new Y.Map<unknown>() : undefined;
+  if (attrsMap !== undefined) {
     // The table's columnWidths are stored identity-keyed (columnId → width,
     // seeded from the caller's positional array by the insert transaction,
     // which knows the generated column ids) — skipped here.
-    const attrEntries = Object.entries(attrs).filter(
-      ([key, value]) => value !== undefined && !(type === "table" && key === "columnWidths")
-    );
-    if (attrEntries.length > 0) {
-      attrsMap = new Y.Map<unknown>();
+    if (isPlainObject(attrs)) {
+      const attrEntries = Object.entries(attrs).filter(
+        ([key, value]) => value !== undefined && !(type === "table" && key === "columnWidths")
+      );
       for (const [key, value] of attrEntries) writeAttrValue(attrsMap, key, value);
-      yblock.set("attrs", attrsMap);
     }
+    yblock.set("attrs", attrsMap);
   }
 
   if (spec.content) yblock.set("content", new Y.Text());
@@ -81,11 +84,7 @@ function writeNewBlock(blocks: Y.Map<unknown>, id: string, type: BlockType, attr
     // a per-key op of one shared map struct. The insert transaction seeds
     // the caller's widths identity-keyed, keyed by the generated column ids.
     yblock.set("columnOrder", new Y.Array<string>());
-    if (attrsMap === undefined) {
-      attrsMap = new Y.Map<unknown>();
-      yblock.set("attrs", attrsMap);
-    }
-    attrsMap.set("columnWidths", new Y.Map<unknown>());
+    if (attrsMap !== undefined) attrsMap.set("columnWidths", new Y.Map<unknown>());
   }
   blocks.set(id, yblock);
 }

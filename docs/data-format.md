@@ -234,12 +234,13 @@ Mapping table (the core of the contract):
 | — (absent from JSON)                                                                     | `parent` (Yjs-layout-only)                                                                                                                                                                                                                                                                                 |
 | — (absent from JSON)                                                                     | `meta.updatedAt` (Yjs-layout-only)                                                                                                                                                                                                                                                                         |
 
-The isomorphism deviations (4):
+The isomorphism deviations:
 
 1. **`meta.updatedAt`** — a service field stamped on every local transaction (any transaction produces a wire update); it does not enter the JSON.
 2. **`parent`** — the single CRDT representation of a block's owner: a single Yjs value deterministically resolves competing writes (a concurrent move into two containers → one owner, not a duplicated reference). It is set by insert/move (to the container's id); reading derives the tree from it. Child reads filter children by `parent` (phantoms are dropped); block removal collects the subtree via `parent`. It never enters the JSON.
 3. **`table.columnWidths`** — see §3.3: the readable positional array derives from the identity map + `columnOrder`; pre-map legacy bytes (the mapless tables) stand the top-level `tableWidths` aux map (Yjs-layout-only — it never enters the JSON).
 4. **canvas `zIndex`** — see §3.5: derived from the children order at read time.
+5. **block attributes** — creation and JSON import allocate a shared `attrs` map for block types with attributes. Empty maps are omitted from JSON. When older binary snapshots lack this map, first edits also write to `legacyAttrs`, keyed by the block's Yjs identity and attribute name. A reader recovers an attribute from there only if the winning map never held that key; an explicit deletion stays deleted.
 
 **`meta.attributes` — a nested `Y.Map`**: the attributes record is the single nested type under `meta`; its image is isomorphic (one JSON field, one Yjs image). A concurrent-init conflict (two skeletons created with the same doc id) resolves by whole-record LWW on the `attributes` key — an acceptable resolution for document data of the same order as the LWW of the meta scalars (`id`/`createdAt`/`avatar`), because document creation in the target deployment is coordinated by the server. Nested `Y.Array`s (`string[]` values) are single-authored in the same sense as the other nested types of a block entry. Record keys are plain strings (the reserved-key prohibition plus the document keys apply).
 
@@ -267,7 +268,7 @@ Migration is not a library function: the package is the engine plus the data for
 
 ## 7. Scope
 
-This document specifies: (1) the document structure (meta + the flat block map + the explicit order); (2) the v1 dictionary (the registry of types/attributes/marks — extended by versions); (3) the content model (runs + `Y.Text` + marks); (4) the Yjs layout (a 1:1 image with four documented deviations).
+This document specifies: (1) the document structure (meta + the flat block map + the explicit order); (2) the v1 dictionary (the registry of types/attributes/marks — extended by versions); (3) the content model (runs + `Y.Text` + marks); (4) the Yjs layout (a 1:1 image with the documented deviations).
 
 Out of scope (deliberately):
 

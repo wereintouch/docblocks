@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
-import { createDoc, fromJSON } from "../src/core";
+import { createDoc, fromJSON, loadDoc } from "../src/core";
 import type { Doc } from "../src/core";
 import type { Block, Geometry } from "../src/schema";
 import { validateDoc } from "../src/schema";
@@ -101,6 +101,67 @@ describe("reactivity", () => {
 });
 
 describe("concurrency", () => {
+  /** A shared seed: one paragraph carrying the full geometry, both peers load the same state. */
+  const seedPair = (): { a: Doc; b: Doc; p: string } => {
+    const a = createDoc({ id: "d-geo", createdAt: CREATED_AT, generateId: () => "p1" });
+    const p = a.insertBlock("paragraph");
+    a.setGeometry(p, { x: 0, y: 0, w: 100, h: 50 });
+    const b = loadDoc(a.encode());
+    return { a, b, p };
+  };
+
+  it("concurrent partial patches of a shared block keep the unsupplied keys (the exact rectangle, both delivery orders)", () => {
+    // A changes only x, B only h: a partial patch must write only the keys
+    // it carries, or it would race the peer's edit with a stale value.
+    const exact = { x: 10, y: 0, w: 100, h: 60 };
+    const deliver = (a: Doc, b: Doc, first: "a" | "b"): void => {
+      const send = (s: Doc, r: Doc): void => r.applyUpdate(s.encodeUpdate(Y.encodeStateVector(r.raw)));
+      if (first === "a") {
+        send(a, b);
+        send(b, a);
+      } else {
+        send(b, a);
+        send(a, b);
+      }
+    };
+
+    for (const first of ["a", "b"] as const) {
+      const { a, b, p } = seedPair();
+      a.setGeometry(p, { x: 10 });
+      b.setGeometry(p, { h: 60 });
+      deliver(a, b, first);
+      // The exact rectangle stands on both peers (no key was evicted),
+      // and the merged state reloads with the same rectangle.
+      expect(a.getBlock(p)?.geometry).toEqual(exact);
+      expect(b.getBlock(p)?.geometry).toEqual(exact);
+      const reloaded = loadDoc(a.encode());
+      expect(reloaded.getBlock(p)?.geometry).toEqual(exact);
+      expect(validateDoc(reloaded.toJSON())).toEqual([]);
+      expect(reloaded.toJSON()).toEqual(a.toJSON());
+      expect(a.toJSON()).toEqual(b.toJSON());
+    }
+  });
+
+  it("a true same-key geometry conflict converges to one winner (the other keys stand)", () => {
+    const { a, b, p } = seedPair();
+    a.setGeometry(p, { x: 10 });
+    b.setGeometry(p, { x: 99 });
+    b.applyUpdate(a.encodeUpdate(Y.encodeStateVector(b.raw)));
+    a.applyUpdate(b.encodeUpdate(Y.encodeStateVector(a.raw)));
+
+    // The key resolves LWW to one of the two values; both peers agree, the
+    // unsupplied keys stand, and the winner survives the reload.
+    const geoA = a.getBlock(p)?.geometry as Geometry | undefined;
+    const geoB = b.getBlock(p)?.geometry as Geometry | undefined;
+    expect(geoA).not.toBeNull();
+    expect(geoB).not.toBeNull();
+    expect(geoA?.x).toBe(geoB!.x);
+    expect([10, 99]).toContain(geoA!.x);
+    expect(geoA).toEqual({ x: geoA!.x, y: 0, w: 100, h: 50 });
+    expect(b.getBlock(p)?.geometry).toEqual(loadDoc(a.encode()).getBlock(p)?.geometry);
+    expect(validateDoc(a.toJSON())).toEqual([]);
+  });
+
   it("concurrent geometry sets converge (per-key LWW, the same doc state)", () => {
     const make = (prefix: string): Doc => {
       let n = 0;

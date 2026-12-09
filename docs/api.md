@@ -118,10 +118,18 @@ doc.insertBlock<T extends BlockType>(
 doc.updateBlock(id: string, patch: BlockAttrsPatch): void
 // sets/overwrites the listed attrs; attrs are NEVER removed by this
 // command (align: "left" restores the default). An empty patch is a no-op.
+// A table-cell `colspan` / `rowspan` patch is admitted only when the
+// projected table grid (the table's current cells with the post-patch
+// span) stays valid: a span that would clamp (a run past the table's edge
+// or onto an occupied coordinate), collide (two cells in one column) or
+// overflow a row rejects with InvalidAttrsError before any write.
 doc.removeBlockAttr(id: string, key: string): void
 // the only path to delete an attr; no-op when absent; a required attr
 // is rejected (registry invariants hold after deletion, as post-patch
-// checks of updateBlock).
+// checks of updateBlock). Removing a table-cell `colspan` / `rowspan`
+// runs the same projected grid check over the post-removal attrs (the
+// span stood back to the single-cell default — the covered coordinates
+// stand free; restoring cells stands splitTableCells).
 doc.moveBlock(id: string, toParent: string, toIndex: number): void
 // pre-move index semantics.
 doc.changeBlockType<T extends BlockType>(

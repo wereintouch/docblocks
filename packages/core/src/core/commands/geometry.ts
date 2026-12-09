@@ -33,7 +33,10 @@ function readGeometry(block: Y.Map<unknown>): Geometry | null {
  * the geometry (the block returns to the flow / the default canvas
  * position). Patch values are validated (finite x/y, w/h > 0); a patch
  * carrying the `rotation` key is rejected. An equal-value set is a no-op
- * (zero update bytes).
+ * (zero update bytes). Only the supplied keys that actually change are
+ * written into the existing map — a partial patch must not re-write the
+ * keys it does not carry, or it would race a concurrent peer's edit of
+ * an unsupplied key with a stale local value.
  */
 function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> | null): void {
   const type = blockTypeOf(ydoc, blockId);
@@ -92,13 +95,18 @@ function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> |
   localTransact(ydoc, () => {
     // The nested map is single-authored (created with the block): update the
     // existing one in place, create it when the block had no geometry.
+    // Only the supplied keys that actually differ are written: re-writing
+    // an unchanged key would stand a redundant CRDT write that races the
+    // peer's concurrent edit of the same key (the merged result was
+    // validated above; the missing keys either stand absent on a fresh map
+    // or already hold the merged value on the existing one).
     const existing = block.get("geometry");
     const map: Y.Map<unknown> = existing instanceof Y.Map ? existing : new Y.Map<unknown>();
     if (!(existing instanceof Y.Map)) block.set("geometry", map);
-    map.set("x", mergedX);
-    map.set("y", mergedY);
-    map.set("w", mergedW);
-    map.set("h", mergedH);
+    for (const key of ["x", "y", "w", "h"] as const) {
+      const value = geometry[key];
+      if (value !== undefined && map.get(key) !== value) map.set(key, value);
+    }
   });
 }
 

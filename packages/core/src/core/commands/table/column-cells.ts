@@ -15,6 +15,7 @@ import * as Y from "yjs";
 
 import { InvalidOperationError } from "../../errors";
 import { localTransact } from "../../layout";
+import { effectiveAttr } from "../legacy-attrs";
 import { getBlockMap } from "../structure";
 import {
   DEFAULT_TABLE_COLUMN_WIDTH,
@@ -38,9 +39,7 @@ import { assertColumnDuplicateAllowed } from "./region-guards";
 function readColumnIdOf(ydoc: Y.Doc, cellId: string): string | null {
   const cell = getBlockMap(ydoc, cellId);
   if (cell === null) return null;
-  const attrs = cell.get("attrs");
-  if (!(attrs instanceof Y.Map)) return null;
-  const value = attrs.get("columnId");
+  const value = effectiveAttr(cell, "columnId");
   return typeof value === "string" ? value : null;
 }
 

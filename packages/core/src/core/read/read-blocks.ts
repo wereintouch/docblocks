@@ -10,6 +10,7 @@ import { BLOCK_REGISTRY, DEFAULT_TABLE_COLUMN_WIDTH, setOwn } from "@docblocks-c
 import type { Block, OpaqueBlock, TextRun } from "@docblocks-core/schema";
 
 import { derivedZIndex } from "../commands";
+import { readAttrStand } from "../commands/legacy-attrs";
 import { readWidthEntry } from "../commands/table/widths";
 import { LAYOUT_BLOCK_KEYS } from "../layout";
 import { normalizeRuns } from "../normalize";
@@ -61,6 +62,10 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
         entries.push([key, readPlainValue(value)]);
       });
     }
+    // Recover keys orphaned by concurrent map creation on legacy snapshots.
+    for (const [key, value] of readAttrStand(ydoc, yblock)) {
+      entries.push([key, readPlainValue(value)]);
+    }
     // Derive widths before sorting so both the attrs object and its keys
     // retain their canonical position in serialized snapshots.
     if (columnIds.length > 0) {
@@ -74,6 +79,16 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
       const plain: Record<string, unknown> = {};
       for (const [key, value] of entries) setOwn(plain, key, value);
       block.attrs = plain;
+    }
+  } else {
+    // A type without an attrs schema (a future minor's additive attrs on a
+    // known type — the cross-minor stand): carry the `attrs` field as-is so
+    // a save never drops the data (the opaque reader's parity; the strict
+    // validator keeps rejecting the record — the writer's stand). An empty
+    // map stands the absence (the export's omitted-attrs rule).
+    const attrs = yblock.get("attrs");
+    if (attrs !== undefined && !(attrs instanceof Y.Map && attrs.size === 0)) {
+      block.attrs = readPlainValue(attrs);
     }
   }
 
@@ -166,7 +181,9 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
   // stand their typed reads; `parent` is the Yjs-layout-only owner field
   // and never reaches the JSON. Sorted keys: the Y.Map's iteration order is
   // process-dependent, so the JSON key order stays deterministic on every
-  // peer.
+  // peer. An additive top-level field may stand a name the type also
+  // declares as an attr — it is exported as a top-level field, never
+  // re-interpreted into `attrs` (the two round-trip apart).
   const extra: Array<[string, unknown]> = [];
   yblock.forEach((value, key) => {
     // The open key comes from the CRDT (the reserved-key's stand — the

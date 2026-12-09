@@ -9,7 +9,7 @@ import * as Y from "yjs";
 import { isReservedId, validateBlockAttrs } from "@docblocks-core/schema";
 
 import { InvalidAttrsError, InvalidOperationError, formatValidationErrors } from "../../errors";
-import { writeAttrValue } from "../../layout";
+import { effectiveAttr, removeAttrStand, writeAttrStand } from "../legacy-attrs";
 import { getBlockMap } from "../structure";
 
 /** The minimum column width (the validator's `columnWidths` item min). */
@@ -51,27 +51,15 @@ function assertCellColor(key: "columnColor" | "rowColor", color: string, tableId
 function setCellColor(ydoc: Y.Doc, cellId: string, key: "columnColor" | "rowColor", color: string | null): void {
   const cell = getBlockMap(ydoc, cellId);
   if (cell === null) return;
-  const attrs = cell.get("attrs");
-  if (color === null) {
-    if (attrs instanceof Y.Map) (attrs as Y.Map<unknown>).delete(key);
-    return;
-  }
-  if (attrs instanceof Y.Map) {
-    writeAttrValue(attrs as Y.Map<unknown>, key, color);
-    return;
-  }
-  const fresh = new Y.Map<unknown>();
-  writeAttrValue(fresh, key, color);
-  cell.set("attrs", fresh);
+  if (color === null) removeAttrStand(ydoc, cell, key);
+  else writeAttrStand(ydoc, cellId, cell, key, color);
 }
 
 /** Reads one color attr of a cell (null when absent or invalid). */
 function readCellColor(ydoc: Y.Doc, cellId: string, key: "rowColor" | "columnColor"): string | null {
   const cell = getBlockMap(ydoc, cellId);
   if (cell === null) return null;
-  const attrs = cell.get("attrs");
-  if (!(attrs instanceof Y.Map)) return null;
-  const value = (attrs as Y.Map<unknown>).get(key);
+  const value = effectiveAttr(cell, key);
   return typeof value === "string" ? value : null;
 }
 

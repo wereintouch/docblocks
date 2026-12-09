@@ -50,7 +50,9 @@ function contentTextLength(content: Y.Text): number {
 /**
  * Inserts `text` at character offset `pos`, carrying `marks` (default: none).
  * The characters take the given marks as their attributes (no exclusivity is
- * enforced on insert; the mark commands own that rule).
+ * enforced on insert; the mark commands own that rule). An empty insert is
+ * a no-op, but the supplied marks are validated BEFORE the no-op exit:
+ * a structurally invalid mark set is an API error regardless of the text.
  */
 function insertText(ydoc: Y.Doc, blockId: string, pos: number, text: string, marks: MarkSet = {}): void {
   const { type, content } = requireTextBlock(ydoc, blockId);
@@ -58,11 +60,11 @@ function insertText(ydoc: Y.Doc, blockId: string, pos: number, text: string, mar
   if (!Number.isInteger(pos) || pos < 0 || pos > total) {
     throw new InvalidRangeError(`pos must be an integer in [0, ${total}] (got ${pos}).`);
   }
-  if (text === "") return; // no-op
   const markErrors = validateMarkSet(type, marks);
   if (markErrors.length > 0) {
     throw new InvalidMarkError(`Invalid marks for block "${blockId}": ${formatValidationErrors(markErrors)}`);
   }
+  if (text === "") return; // no-op (the marks above are validated anyway)
 
   localTransact(ydoc, () => {
     // The attrs are always passed (even empty): a bare `insert` inherits the

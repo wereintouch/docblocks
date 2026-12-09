@@ -15,6 +15,15 @@ const makeIds = (prefix: string) => {
 /** Delta of the sender's state that the receiver is still missing. */
 const deltaOf = (sender: Doc, receiver: Doc): Uint8Array => sender.encodeUpdate(Y.encodeStateVector(receiver.raw));
 
+/** The converged runs of the bold [1,4) + italic [2,5) overlap over "abcdef" (the crossed range keeps both marks). */
+const overlapRuns = [
+  { text: "a", marks: {} },
+  { text: "b", marks: { bold: true } },
+  { text: "cd", marks: { bold: true, italic: true } },
+  { text: "e", marks: { italic: true } },
+  { text: "f", marks: {} },
+];
+
 /** Full bidirectional exchange: each side applies what the other is missing (A→B then B→A). */
 const exchange = (a: Doc, b: Doc): void => {
   b.applyUpdate(deltaOf(a, b));
@@ -47,6 +56,10 @@ describe("concurrent formatting and text edits keep the text valid", () => {
     expect(b.getText(blockId)).toBe("abcdef");
     expect(a.toJSON()).toEqual(b.toJSON());
     expect(validateDoc(a.toJSON())).toEqual([]);
+    // The convergence is not the whole assertion: the crossed range [2,4)
+    // keeps BOTH marks (an overlap that drops one would still converge).
+    expect(a.getRuns(blockId)).toEqual(overlapRuns);
+    expect(b.getRuns(blockId)).toEqual(overlapRuns);
   });
 
   it("concurrent formatting + deletion keep the text valid", () => {
@@ -109,5 +122,8 @@ describe("concurrent formatting and text edits keep the text valid", () => {
     expect(reloaded.getText(blockId)).toBe("abcdef");
     expect(validateDoc(reloaded.toJSON())).toEqual([]);
     expect(reloaded.toJSON()).toEqual(a.toJSON());
+    // The reload keeps both marks over the crossed range (the marks are
+    // character attributes — they survive the round trip with the text).
+    expect(reloaded.getRuns(blockId)).toEqual(overlapRuns);
   });
 });
