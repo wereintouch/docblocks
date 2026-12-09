@@ -13,6 +13,7 @@ import {
 } from "../src/sync/ws-frames";
 import { WsSyncProvider } from "../src/sync/ws-provider";
 import type { WsLike } from "../src/sync/ws-provider";
+import { PendingBuffer } from "../src/sync/ws-provider/pending-buffer";
 import { WsRelay } from "./ws-relay";
 
 /**
@@ -73,6 +74,51 @@ function updateFrames(frames: Uint8Array[]): Uint8Array[] {
 }
 
 describe("the offline buffer's coalescing and budget", () => {
+  it("keeps pending status tied to the buffered byte count", () => {
+    const buffer = new PendingBuffer(1);
+    buffer.count(0);
+    expect(buffer.hasPending).toBe(false);
+    buffer.count(2);
+    buffer.count(0);
+    expect(buffer.hasPending).toBe(true);
+    expect(buffer.stats).toEqual({ pendingBytes: 2, overflow: true });
+    buffer.flush();
+    expect(buffer.hasPending).toBe(false);
+  });
+
+  it.each(["zero bytes", "empty Yjs diff"])("does not flush existing state after %s", async (kind) => {
+    let socket = new ManualSocket();
+    const provider = new WsSyncProvider(URL, { webSocketImpl: () => socket });
+    const source = new Y.Doc();
+    try {
+      source.getText("t").insert(0, "already synced");
+      const first = provider.connect();
+      socket.open();
+      await first;
+      socket.onmessage?.({ data: buildSyncUpdateFrame(Y.encodeStateAsUpdate(source)) });
+      provider.disconnect();
+
+      socket = new ManualSocket();
+      const reconnect = provider.connect();
+      const empty =
+        kind === "zero bytes" ? new Uint8Array() : Y.encodeStateAsUpdate(source, Y.encodeStateVector(source));
+      provider.sendUpdate(empty);
+      expect(provider.getPendingStats()).toEqual({ pendingBytes: 0, overflow: false });
+      socket.open();
+      await reconnect;
+      provider.sendUpdate(empty);
+      expect(updateFrames(socket.sent)).toHaveLength(0);
+      expect(
+        socket.sent.some(
+          (frame) => parseFrameType(frame) === MESSAGE_SYNC && parseSyncType(frame) === sync.messageYjsSyncStep1
+        )
+      ).toBe(true);
+    } finally {
+      provider.destroy();
+      source.destroy();
+    }
+  });
+
   it("coalesces an offline edit storm into ONE flush frame on the open", async () => {
     const socket = new ManualSocket();
     const provider = new WsSyncProvider(URL, { webSocketImpl: () => socket });

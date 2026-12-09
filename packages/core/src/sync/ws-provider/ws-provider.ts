@@ -189,6 +189,8 @@ class WsSyncProvider implements SyncProvider {
 
   /** Send a local document update to peers (buffered while the socket is not open). */
   sendUpdate(bytes: Uint8Array): void {
+    // A Yjs v1 diff with no structs and no deletions encodes both counts as zero.
+    if (bytes.byteLength === 0 || (bytes.byteLength === 2 && bytes[0] === 0 && bytes[1] === 0)) return;
     Y.applyUpdate(this.#doc, bytes);
     // The socket stands CONNECTING between connect() and the open: a raw
     // send there throws (the browser's WebSocket rejects pre-open sends),
