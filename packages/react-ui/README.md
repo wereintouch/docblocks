@@ -504,7 +504,13 @@ interface BlobStore {
 - `get` rejects an unknown id; the block renders a placeholder while loading
   or when the id is unavailable (the cover banner stands absent over the
   unknown id). The library creates an object URL for the
-  returned blob and revokes it on replacement or unmount.
+  returned blob and revokes it on replacement or unmount. A definitive store
+  rejection — the id maps to no stored object (unknown, removed, or access
+  denied) — must reject with the typed `BlobNotFoundError` (the package's
+  errors); the block then discards its resolved view and renders the missing
+  placeholder. Any other rejection is treated as transient: a resolved block
+  keeps its last successful view (no placeholder flash) and re-reads on the
+  next store notification or when it re-enters the preload band.
 - **The meta-only stand (opt-in):** with the optional `getMeta` member the
   blocks resolve the metadata first (a cheap head stand, no body transfer).
   A MIME the block renders — `application/pdf` for the `file` block, the
@@ -528,7 +534,11 @@ interface BlobStore {
   card only). PDF payloads stay on the bytes' path (the preview and the
   iframe read the bytes); without `getMeta` — the MIME is unknown before
   the bytes — or over an executable-scheme URL, an image keeps that path as
-  well. The document attributes' cover stands the same contract: the
+  well. If the browser fails to load the URL (the img's `error` event — e.g.
+  the URL 404s), the figure renders the placeholder card with
+  `data-state="error"` instead of a broken image; a new URL (a store change
+  or a block edit) recovers the figure. The document attributes' cover stands
+  the same contract: the
   banner, the row's thumbnail and the preset cells render the store's URL,
   and the intrinsic-dimension probe plus the frame's tint read that same
   URL (a cross-origin URL without CORS taints the tint's canvas — the tint
@@ -539,8 +549,11 @@ interface BlobStore {
   viewport grown by the `--docblocks-image-preload-margin` token (200% by
   default, two viewport heights on each side). The blocks standing in view
   at mount resolve at once (the first screen's priority); a resolved view
-  never falls back to the placeholder on a store change, and outside the
-  band the bytes are not re-fetched. `blobLoading: "eager"` on the provider
+  never falls back to the placeholder on a store change or a transient read
+  failure (a definitive rejection, `BlobNotFoundError`, discards it), and a
+  store change outside the band defers the re-read — no transfer while the
+  block is away; the next band re-entry re-reads the fresh state.
+  `blobLoading: "eager"` on the provider
   resolves every block at mount (the pre-lazy behavior); `"lazy"` is the
   default, and a nested provider inherits the enclosing policy.
 - **The scroll container** (`scrollContainer`): the preload band and the
@@ -894,6 +907,13 @@ The renderer mounts a nested `EditorProvider` over the master (subtree
 mode), so the embedded content is a fully editable doc with its own
 selection and undo. `null` renders the broken state; cycles are guarded by
 the ancestor-doc chain (a doc cannot embed itself transitively).
+
+In `view` and `published` modes, the embedded document renders read-only.
+Publishing the parent freezes the reference, not the referenced content:
+if the resolver returns a live master, later changes to that master remain visible.
+For a static publication, return the master snapshot the reader may access,
+or `null` if no such snapshot is available. The read-only renderer is not
+an authorization boundary.
 
 ### Block renderers
 

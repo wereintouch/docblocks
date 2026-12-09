@@ -6,7 +6,9 @@
 // height) — the reload restores the view and the panes share it over the
 // wire (a pane's gesture writes over the doc, the others adopt it). The
 // observing gestures (the wheel, the drag-pan, the toolbar) stand over
-// every mode; the resize's handle stands the editing surface's gate.
+// every mode; the resize's handle stands the editing surface's gate, and
+// the view's persist stands the edit's mode only (the read-only's gesture
+// stands the local transform, its write's gate closed).
 import { useTranslation } from "react-i18next";
 
 import { useRef } from "react";
@@ -34,7 +36,7 @@ function MermaidViewport({ id, block, children }: { id: BlockId; block: CodeBloc
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const layerRef = useRef<HTMLDivElement | null>(null);
   const { view, setView, viewRef, markExplicit, clampView, zoomIn, zoomOut, resetView, fitView, atIdentity } =
-    useMermaidViewportView({ id, block, doc, wrapperRef, layerRef });
+    useMermaidViewportView({ id, block, doc, wrapperRef, layerRef, viewMode });
   const { panSession, onPointerDown, onPointerMove, endPan } = useMermaidPan({
     wrapperRef,
     layerRef,

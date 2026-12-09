@@ -4,10 +4,12 @@
  * identity), the write's debounce over the gesture's bursts (the wire's
  * precision's rounding, the no-op's no-write), the peer's adopt over the
  * wire (the clamp's stand over the current wrapper), the wheel's gesture
- * (the `ctrl` / `cmd`'s zoom at the cursor, the plain's vertical pan), and
- * the modifier's drag-pan (the `space` / `alt`'s hold — the iframe yields
- * its pointer events then, so an unmodified drag reaches the iframe's own
- * interaction).
+ * (the `ctrl` / `cmd`'s zoom at the cursor, the plain's vertical pan), the
+ * modifier's drag-pan (the `space` / `alt`'s hold — the iframe yields its
+ * pointer events then, so an unmodified drag reaches the iframe's own
+ * interaction), and the read-only's gate (the `view` / `published`'s modes:
+ * the local transform stands, the write stands off — the stale timer
+ * cancels over the mode's switch, no replay into edit).
  */
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
@@ -51,7 +53,7 @@ interface UseEmbedViewResult {
 }
 
 function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedViewResult {
-  const { doc } = useEditorContext();
+  const { doc, viewMode } = useEditorContext();
   // The view stands the block's persisted attrs (the reload's restore), the
   // null idiom's identity over the absent / the cleared attrs.
   const [view, setView] = useState<EmbedView>(() => viewOfAttrs(block.attrs.zoom, block.attrs.panX, block.attrs.panY));
@@ -62,6 +64,10 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
   // iframe's own interaction).
   const [panModifier, setPanModifier] = useState(false);
   const panSession = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
+  // The persist's gate (the gesture's stand): only a local gesture opens
+  // the write-back. Over the read-only stands the gate consumes without a
+  // write, so the gesture's view never replays over the switch into edit.
+  const persistGateRef = useRef(false);
 
   // Track the pan modifier (space / alt) on the window: the iframe stands
   // `pointer-events: none` while it is held, so the wrapper's pointer session
@@ -110,6 +116,7 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
       }
       if (next === current) return;
       event.preventDefault();
+      persistGateRef.current = true;
       setView(next);
     };
     wrapper.addEventListener("wheel", onWheel, { passive: false });
@@ -120,6 +127,7 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
   const zoomBy = (step: number) => {
     const wrapper = wrapperRef.current;
     if (wrapper === null) return;
+    persistGateRef.current = true;
     const rect = wrapper.getBoundingClientRect();
     setView((v) => {
       const nextScale = clamp(v.scale * step, EMBED_MIN_SCALE, EMBED_MAX_SCALE);
@@ -132,7 +140,10 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
   const zoomIn = () => zoomBy(EMBED_ZOOM_STEP);
   const zoomOut = () => zoomBy(1 / EMBED_ZOOM_STEP);
 
-  const resetView = () => setView(EMBED_VIEW_IDENTITY);
+  const resetView = () => {
+    persistGateRef.current = true;
+    setView(EMBED_VIEW_IDENTITY);
+  };
   const atIdentity = view.scale === EMBED_VIEW_IDENTITY.scale && view.x === 0 && view.y === 0;
 
   /**
@@ -143,9 +154,16 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
    * the wire's precision (the 1%'s zoom, the 0.1 px's pan — the rounding's
    * guard over the floating-point's residue). The no-op stand: a view equal
    * to the block's own attrs writes nothing (no updatedAt's stamp, no wire
-   * update).
+   * update). The read-only's stand: the gesture's view is local only — the gate
+   * consumes without a write; the switch's cleanup cancels a pending timer.
    */
   useEffect(() => {
+    if (viewMode) {
+      persistGateRef.current = false;
+      return;
+    }
+    if (!persistGateRef.current) return;
+    persistGateRef.current = false;
     const zoom = roundViewValue(view.scale, 2);
     const x = roundViewValue(view.x, 1);
     const y = roundViewValue(view.y, 1);
@@ -156,7 +174,7 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
       doc.updateBlock(id, { zoom: zoom === 1 ? null : zoom, panX: x === 0 ? null : x, panY: y === 0 ? null : y });
     }, EMBED_PERSIST_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [view, block.attrs, doc, id]);
+  }, [view, block.attrs.zoom, block.attrs.panX, block.attrs.panY, doc, id, viewMode]);
 
   /**
    * The remote's stand: the panes share the persisted view over the wire — a
@@ -178,7 +196,7 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
         ? { x, y }
         : clampEmbedPan(scale, x, y, rect.width, rect.height);
     setView({ scale, x: clamped.x, y: clamped.y });
-  }, [block.attrs]);
+  }, [block.attrs.zoom, block.attrs.panX, block.attrs.panY]);
 
   // The modifier drag-pan: the wrapper's pointerdown stands only when the
   // modifier is held (the iframe yields then) and the target is not the
@@ -202,6 +220,7 @@ function useEmbedView({ id, block, wrapperRef }: UseEmbedViewArgs): UseEmbedView
     session.lastY = event.clientY;
     const wrapper = wrapperRef.current;
     if (wrapper === null) return;
+    persistGateRef.current = true;
     const rect = wrapper.getBoundingClientRect();
     setView((v) => ({ scale: v.scale, ...clampEmbedPan(v.scale, v.x + dx, v.y + dy, rect.width, rect.height) }));
   };
