@@ -40,6 +40,8 @@ function useDatabaseTable(
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
+  const errorRef = useRef(0);
+  const resetHistoryRef = useRef<() => void>(() => undefined);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
   const [loadVersion, setLoadVersion] = useState(0);
   // The stale view's normalized stand (a column deleted outside the grid):
@@ -103,11 +105,14 @@ function useDatabaseTable(
   });
 
   const noteError = (operationError: unknown) => {
-    setError(toBridgeError(operationError).message);
+    const message = toBridgeError(operationError).message;
+    errorRef.current++;
+    setError(message);
     setErrorCode(errorCodeOf(operationError));
   };
 
   const clearError = () => {
+    errorRef.current++;
     setError(null);
     setErrorCode(null);
   };
@@ -121,6 +126,7 @@ function useDatabaseTable(
     subGenRef,
     streamAliveRef,
     sessionGenRef,
+    errorRef,
     setTable,
     setRows,
     setPendingRow,
@@ -132,6 +138,7 @@ function useDatabaseTable(
     setNormalizedView,
     rebaseRowStructure: projection.acceptSnapshot,
     resetRowStructure: projection.reset,
+    resetHistory: () => resetHistoryRef.current(),
   };
 
   const hasCurrentTable = useTableStream({
@@ -176,8 +183,6 @@ function useDatabaseTable(
     [identity, filterKey, sortKey]
   );
 
-  // Draft editors pin this revision at open time; fresh snapshots update
-  // the live map without changing a draft's pin.
   const revisionOf = (rowId: string) => revisionsRef.current.get(rowId);
   // Without a negotiated CAS capability or a known revision, use LWW.
   const casOf = (rowId: string): { expectedRevision?: string } => {
@@ -195,6 +200,7 @@ function useDatabaseTable(
     clearPendingRow: () => setPendingRow(null),
   });
 
+  resetHistoryRef.current = history.reset;
   const rowCtx: RowOpsContext = {
     bridge,
     tableId,

@@ -30,8 +30,14 @@ interface TableStreamState {
   streamAliveRef: RefCell<boolean>;
   /** The write session's generation: the death bumps it past the dead
    *  session's late write tails; the retry's revival keeps the bumped
-   *  generation — the old receipt stands dropped over the fresh session. */
+   *  generation — the old receipt stands dropped over the fresh session.
+   *  The reset's rebaseline bumps it too (the pre-reset write tails' stand
+   *  is dropped over the re-snapshot's gap). */
   sessionGenRef: RefCell<number>;
+  /** The error's mirror (the state's stand): the refetch's read-failure's
+   *  drop reads it — the fresh read's success clears only its own
+   *  failure's note, never the write's. */
+  errorRef: RefCell<number>;
   setTable: (table: BridgeTableDescription | null) => void;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
@@ -42,6 +48,7 @@ interface TableStreamState {
   setPhase: (phase: DatabaseTablePhase) => void;
   rebaseRowStructure: (asOfSeq: number) => void;
   resetRowStructure: () => void;
+  resetHistory: () => void;
   /** The stale view's normalized stand (the caller repairs the document's
    *  view attrs over it; `undefined` clears the report). */
   setNormalizedView: (view: BlockView | undefined) => void;
@@ -70,6 +77,7 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
   setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
   setNextCursor(snapshot.page.nextCursor);
   if (clearError) {
+    state.errorRef.current++;
     setError(null);
     setErrorCode(null);
   }

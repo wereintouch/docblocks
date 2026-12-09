@@ -29,6 +29,7 @@ interface TableHistory {
   pushUndo(op: InverseOp, opBridge: DatabaseBridge, opTableId: string): void;
   undo(): Promise<void>;
   redo(): Promise<void>;
+  reset(): void;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -162,10 +163,18 @@ function useTableHistory({
     refresh();
   }, [session, noteError, clearError, refresh, clearPendingRow]);
 
+  const reset = () => {
+    historyRef.current = { bridge, tableId, inFlight: false };
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    setStackVersion((version) => version + 1);
+  };
+
   return {
     pushUndo,
     undo,
     redo,
+    reset,
     canUndo: undoStackRef.current.length > 0,
     canRedo: redoStackRef.current.length > 0,
   };
