@@ -29,6 +29,8 @@ export type {
   InsertBlockPosition,
   MarkInput,
   TableGridPoint,
+  TableInput,
+  TableMergeRect,
   ZOrderAction,
 } from "./commands";
 export type { Change } from "./events";

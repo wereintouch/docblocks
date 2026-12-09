@@ -35,7 +35,7 @@ const LAYOUT_BLOCK_KEYS = new Set([
  * registered rootOrder array). Runs are written as given (no normalization
  * on write).
  */
-function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
+function writeBlock(blocks: AnyMap, id: string, block: WritableBlock, parent?: string): void {
   const spec = BLOCK_REGISTRY[block.type];
   const yblock = new Y.Map<unknown>();
   yblock.set("type", block.type);
@@ -151,6 +151,7 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
     writeAttrValue(yblock, key, value);
   }
 
+  if (parent !== undefined) yblock.set("parent", parent);
   blocks.set(id, yblock);
 }
 

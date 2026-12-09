@@ -41,6 +41,8 @@ export type {
   OpenDocOptions,
   Selection,
   TableGridPoint,
+  TableInput,
+  TableMergeRect,
   TextPoint,
   ZOrderAction,
 } from "./core";

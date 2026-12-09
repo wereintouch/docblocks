@@ -100,9 +100,20 @@ The commands translate into `Y.Doc` mutations inside a transaction:
   a block's own attrs over `removeBlockAttr`.
 - **Database rows** — the row commands (`insertRow`, `setCell`,
   `removeRow`, `moveRow`, …).
-- **Table rows / columns** — `insertTableRow`, `removeTableRow`,
+- **Tables** — `insertTable` creates a populated native table; `insertTableRow`, `removeTableRow`,
   `insertTableColumn`, `removeTableColumn`, the move / duplicate / color /
   width commands, and `setTableRowColor`.
+
+`doc.insertTable(input: TableInput, at?: InsertBlockPosition): BlockId` inserts
+one new table and returns its ID. `input.rows` is a nonempty rectangular grid:
+each cell is an array of paragraph `TextRun` objects. Optional `merges` are
+`TableMergeRect` objects `{ row, col, rowspan, colspan }`, using zero-based
+anchor coordinates and positive spans. Rectangles must fit the grid, not
+overlap, and contain no text in covered cells outside their anchor. Optional
+`indent` sets the table indent. `at` uses the same parent and sibling placement
+as `insertBlock`; an explicit ID must be fresh. Validation precedes writes,
+and the complete new layout is inserted in one transaction. This operation
+creates a new table; it does not replace or lay out an existing table.
 
 Reads: `getBlock(id)`, `getChildren(id)`, `getRuns(id)`, `getText(id)`,
 `getTextLength(id)`. History: `undo()` / `redo()` (with the `canUndo` /

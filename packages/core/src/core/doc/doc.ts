@@ -15,7 +15,16 @@ import type {
   TextRun,
 } from "@docblocks-core/schema";
 
-import type { ChangeBlockTypeArgs, InsertBlockArgs, MarkInput, TableGridPoint, ZOrderAction } from "../commands";
+import { insertTable } from "../commands";
+import type {
+  ChangeBlockTypeArgs,
+  InsertBlockArgs,
+  InsertBlockPosition,
+  MarkInput,
+  TableGridPoint,
+  TableInput,
+  ZOrderAction,
+} from "../commands";
 import { type MaintenancePatch, applyMaintenancePatches } from "../commands/maintenance";
 import type { Change } from "../events";
 import { undoManagerOf } from "../history";
@@ -147,6 +156,9 @@ class Doc {
   }
   setDatabaseTable(databaseId: BlockId, tableId: string): void {
     database.setDatabaseTable(this.#ydoc, databaseId, tableId);
+  }
+  insertTable(input: TableInput, at?: InsertBlockPosition): BlockId {
+    return insertTable(this.#ydoc, this.#generateId, input, at);
   }
   insertTableRow(tableId: BlockId, at?: number): BlockId {
     return table.insertTableRow(this.#ydoc, this.#generateId, tableId, at);

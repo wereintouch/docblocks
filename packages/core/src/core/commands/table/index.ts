@@ -20,6 +20,8 @@
  * the same layout primitives over the grid resolver: the anchor cell carries
  * the region's spans, the covered cells are gone.
  */
+export { insertTable } from "./insert-table";
+export type { TableInput, TableMergeRect } from "./input";
 export { DEFAULT_TABLE_COLUMN_WIDTH } from "./common";
 export {
   clearTableColumn,

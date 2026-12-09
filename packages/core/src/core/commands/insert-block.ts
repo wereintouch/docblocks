@@ -245,7 +245,7 @@ function insertBlock(
     if (type === "table" && blockMap instanceof Y.Map) {
       const columnOrder = blockMap.get("columnOrder");
       if (columnOrder instanceof Y.Array && columnOrder.length === 0) {
-        for (const columnId of initialColumnIds) columnOrder.push([columnId]);
+        columnOrder.push(initialColumnIds);
       }
       // The caller's initial columnWidths (positional) stand per column in
       // the canonical nested map (keyed by the seeded column ids; the dual

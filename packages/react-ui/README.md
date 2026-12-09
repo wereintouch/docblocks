@@ -331,6 +331,8 @@ attach(doc, provider);
 
 - `kind: "markdown" | "html"` — the paste parsers' shared materialization
   (the same typed block / table / runs writes the paste pipeline uses);
+- HTML paste and document import materialize each native table as a populated
+  new table through core's `insertTable` command;
 - an HTML table's `colspan` / `rowspan` lands as the data model's merged
   regions — the anchor cell carries the spans, the cells a region covers
   stand absent from their rows. A malformed span (a non-integer, below 1,
@@ -359,6 +361,17 @@ attach(doc, provider);
   `createdBy`, …), the unknown keys → the custom attribute keys; a
   frontmatter without a body is a meta-only import. The reserved
   `__proto__` key is dropped (the entries live in plain objects).
+
+To run the table import benchmark from the repository root, build the packages
+first, then run:
+
+```sh
+make build
+node packages/react-ui/bench/table-import.mjs [size] [plain|merged]
+```
+
+The optional size is an integer from 2 to 100 (default 50); the table kind
+defaults to `plain`. Supply a size before specifying a kind.
 
 ### Sync and presence
 
