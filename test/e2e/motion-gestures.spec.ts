@@ -5,7 +5,7 @@
 // animates — existing rows never restart the enter animation).
 import { type Page, expect, test } from "@playwright/test";
 
-import { insertBlockType, rowsSettled, twoPanes } from "./helpers";
+import { expectStays, insertBlockType, rowsSettled, twoPanes } from "./helpers";
 
 function pane(page: Page, client: "a" | "b") {
   return page.locator(`[data-testid="doc-${client}"]`);
@@ -33,28 +33,46 @@ test("a real-pointer gutter drag slides the crossed sibling, commits over the wi
   const thirdId = await insertBlockType(a, "a", "paragraph");
   await rowsSettled(a);
 
+  // An ordinary text edit can move the drag source without changing the order.
+  // The next drag must use the new geometry, not the pre-edit row positions.
+  const middle = wrappers(a, "a").nth(1);
+  const crossingDistance = () =>
+    middle.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return el.nextElementSibling!.getBoundingClientRect().top - (box.top + box.height / 2);
+    });
+  const oldCrossing = await crossingDistance();
+  await middle.locator('[data-slot="docblocks/block-content"]').click();
+  await a.keyboard.type("first line");
+  for (let i = 0; i < 4; i++) await a.keyboard.press("Shift+Enter");
+  await a.keyboard.type("last line");
+  const newCrossing = await crossingDistance();
+  expect(newCrossing).toBeGreaterThan(oldCrossing + 16);
+  const partial = (oldCrossing + newCrossing) / 2;
+
   // A non-dragged row's layout animation writes a non-identity inline
   // transform on its Reorder.Item (a group's direct child) while the slide
   // is in flight. Wait for it from the Node side (a 20 ms CDP poll — an
   // in-page rAF sampler is starved by the other spec's pages in a parallel
   // run). The dragged row carries its own projection too — so exclude it:
   // the pin is the crossed sibling's slide.
-  const slid = a.waitForFunction(
-    (draggedId) => {
-      const group = document.querySelector('[data-testid="doc-a"] [data-slot="docblocks/rows"]');
-      if (group === null) return false;
-      return Array.from(group.children).some(
-        (c) =>
-          c instanceof HTMLElement &&
-          c.querySelector("[data-block-id]")?.getAttribute("data-block-id") !== draggedId &&
-          c.style.transform !== "" &&
-          c.style.transform !== "none" &&
-          c.style.transform !== "matrix(1, 0, 0, 1, 0, 0)"
-      );
-    },
-    thirdId,
-    { polling: 20, timeout: 5_000 }
-  );
+  const waitForSlide = () =>
+    a.waitForFunction(
+      (draggedId) => {
+        const group = document.querySelector('[data-testid="doc-a"] [data-slot="docblocks/rows"]');
+        if (group === null) return false;
+        return Array.from(group.children).some(
+          (c) =>
+            c instanceof HTMLElement &&
+            c.querySelector("[data-block-id]")?.getAttribute("data-block-id") !== draggedId &&
+            c.style.transform !== "" &&
+            c.style.transform !== "none" &&
+            c.style.transform !== "matrix(1, 0, 0, 1, 0, 0)"
+        );
+      },
+      thirdId,
+      { polling: 20, timeout: 5_000 }
+    );
 
   // A real pointer drag of the third row's gutter handle above the first
   // row's top (slow steps so the browser renders between moves and the
@@ -66,12 +84,21 @@ test("a real-pointer gutter drag slides the crossed sibling, commits over the wi
   const handleBox = await handle.boundingBox();
   const firstBox = await wrappers(a, "a").nth(0).boundingBox();
   if (handleBox === null || firstBox === null) throw new Error("no handle/first boxes");
+  const fromX = handleBox.x + handleBox.width / 2;
   const fromY = handleBox.y + handleBox.height / 2;
   const dy = fromY - (firstBox.y - 10);
-  await a.mouse.move(handleBox.x, fromY);
+  await a.mouse.move(fromX, fromY);
   await a.mouse.down();
+  // Past the old crossing but short of the new one: stale geometry would
+  // already swap the rows. The rest of the same gesture must still reorder.
+  for (let i = 1; i <= 5; i++) {
+    await a.mouse.move(fromX, fromY - (partial * i) / 5);
+    await a.waitForTimeout(35);
+  }
+  await expectStays(async () => expect(await wrappers(a, "a").nth(2).getAttribute("data-block-id")).toBe(thirdId));
+  const slid = waitForSlide();
   for (let i = 1; i <= 12; i++) {
-    await a.mouse.move(handleBox.x, fromY - (dy * i) / 12);
+    await a.mouse.move(fromX, fromY - partial - ((dy - partial) * i) / 12);
     await a.waitForTimeout(35);
   }
   await a.mouse.up();
@@ -80,8 +107,7 @@ test("a real-pointer gutter drag slides the crossed sibling, commits over the wi
 
   // The drag committed: the dragged block is first now, in both panes
   // (the commit left the pane over the wire).
-  const order = await wrappers(a, "a").evaluateAll((els) => els.map((el) => el.getAttribute("data-block-id")));
-  expect(order[0]).toBe(thirdId);
+  await expect(wrappers(a, "a").nth(0)).toHaveAttribute("data-block-id", thirdId);
   await expect(wrappers(b, "b").nth(0)).toHaveAttribute("data-block-id", thirdId);
 
   // The move is A's local undo entry (one command, one undoable unit):
