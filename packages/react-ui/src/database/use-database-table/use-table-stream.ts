@@ -14,8 +14,11 @@ import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { DatabaseBridge, FilterInput, SortInput, SubscriptionHandle, TableSnapshot } from "../bridge";
 import { validateProtocolDescriptor } from "../bridge";
+import { createBootstrapRefresh } from "./bootstrap-refresh";
 import { bootstrapSnapshotOf } from "./bootstrap-snapshot";
 import { SEQ_DEDUP_WINDOW } from "./constants";
+import { recoverReadFailure } from "./read-failure";
+import { resetStreamState } from "./reset-stream-state";
 import { applySnapshotState } from "./table-stream-state";
 import type { TableStreamState } from "./table-stream-state";
 import { isFatalTableError } from "./utils";
@@ -36,6 +39,13 @@ interface TableStreamContext {
   loadVersion: number;
   state: TableStreamState;
   noteError: (operationError: unknown) => void;
+  controls: {
+    current: {
+      die: (error: unknown) => void;
+      reset: (preserveSession?: boolean) => void;
+      deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
+    } | null;
+  };
 }
 
 /** The bootstrap + the live subscription over the stream's chain. */
@@ -69,17 +79,15 @@ function useTableStream(ctx: TableStreamContext): boolean {
     let disposed = false;
     let handle: SubscriptionHandle | null = null;
     let lastSeenSeq: number | null = null;
+    const refresh = createBootstrapRefresh();
     const seenSeqs = new Set<number>();
 
     // The table's death stand (the fatal code over the read / the
     // stream): the sensitive cache stands cleared, the delivery stands
     // stopped, the phase stands broken (the grid's error surface).
     const die = (operationError: unknown): void => {
-      state.resetRowStructure();
-      state.setRows([]);
-      state.setPendingRow(null);
-      state.setNextCursor(null);
-      state.revisionsRef.current = new Map();
+      resetStreamState(state);
+      state.resetHistory();
       if (handle !== null) handle.unsubscribe();
       loadedIdentityRef.current = null;
       // The death ends the session: the pending reads' late successes +
@@ -87,6 +95,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
       // generation bump stands the in-flight write tails' drop over the
       // revived session (the liveness flag alone would revive with it).
       state.streamAliveRef.current = false;
+      refresh.clear();
       state.sessionGenRef.current++;
       state.loadTokenRef.current++;
       state.subGenRef.current++;
@@ -94,29 +103,16 @@ function useTableStream(ctx: TableStreamContext): boolean {
       noteError(operationError);
     };
 
-    // The page's read failure (the current request's error over the note):
-    // set over the non-fatal refusal, dropped over the fresh read's success
-    // (the write's note stands untouched — the error's mirror stands only
-    // the refetch's own failure's drop).
-    let readFailure: number | null = null;
-
     const refetch = async (): Promise<void> => {
       // The event's page refetch: the fresh snapshot over the fresh `R` —
       // the live subscription is NOT re-opened over it.
       const token = ++loadTokenRef.current;
+      const errorVersion = state.errorRef.current;
       try {
         const snapshot = await bridge.snapshotTable(tableId, wireQuery(currentView()));
         if (disposed || token !== loadTokenRef.current) return;
         applySnapshot(snapshot);
-        // The fresh page stands the read's recovery: the failed read's note
-        // stands dropped (the mirror's stand: only this request's own
-        // failure stands the clear, never the write's note).
-        if (readFailure !== null && state.errorRef.current === readFailure) {
-          readFailure = null;
-          state.errorRef.current++;
-          state.setError(null);
-          state.setErrorCode(null);
-        }
+        recoverReadFailure(state, errorVersion, null);
       } catch (refetchError) {
         // The token's stand: a superseded read's outcome (the late success,
         // the late refusal) stands no state over the fresh request.
@@ -131,13 +127,16 @@ function useTableStream(ctx: TableStreamContext): boolean {
         // page keeps the last read over the note; the retry's re-read is
         // the recovery — the re-mutation's stand is absent).
         noteError(refetchError);
-        readFailure = state.errorRef.current;
+        state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
       }
     };
 
     const bootstrap = async (): Promise<void> => {
+      refresh.start();
       const myGen = ++subGenRef.current; // the previous subscription's deliveries stand stale
       const token = ++loadTokenRef.current;
+      const errorVersion = state.errorRef.current;
+      const clearInitialError = loadedIdentityRef.current === null;
       handle?.unsubscribe();
       handle = null;
       if (!disposed && !sameIdentity) state.setPhase("loading");
@@ -169,7 +168,9 @@ function useTableStream(ctx: TableStreamContext): boolean {
         lastSeenSeq = snapshot.page.asOfSeq;
         seenSeqs.clear();
         loadedIdentityRef.current = { bridge, tableId };
-        applySnapshot(snapshot, true);
+        applySnapshot(snapshot, clearInitialError && state.errorRef.current === errorVersion);
+        recoverReadFailure(state, errorVersion, null);
+        refresh.apply(snapshot);
         // The subscription opens only AFTER the snapshot resolves (the
         // bootstrap's stand).
         const newHandle = bridge.subscribeTable(
@@ -227,44 +228,19 @@ function useTableStream(ctx: TableStreamContext): boolean {
               // permission lost, the gap detected): the fresh snapshot +
               // the re-subscription over the fresh `R`.
               if (disposed || myGen !== subGenRef.current) return;
-              // The local page stands discarded NOW (the contract's stand —
-              // the filter change's hold stands NOT the reset's): the rows,
-              // the schema, the pending row, the cursor, the revisions (the
-              // permission's revocation stands no stale visibility over the
-              // re-snapshot's gap).
-              state.resetRowStructure();
-              state.resetHistory();
-              state.setRows([]);
-              state.setTable(null);
-              state.setPendingRow(null);
-              state.setNextCursor(null);
-              state.revisionsRef.current = new Map();
-              state.descriptionRef.current = null;
-              state.pageRef.current = { asOfSeq: 0, fingerprint: "" };
-              state.setNormalizedView(undefined);
-              state.setCapabilities([]);
-              state.errorRef.current++;
-              state.setError(null);
-              state.setErrorCode(null);
-              loadedIdentityRef.current = null;
-              // The session's generation retires the pre-reset write tails
-              // (the late completion's refresh / the undo / the note stand
-              // dropped over the gap — the fresh snapshot's stand is the
-              // convergence); the bootstrap's generation + the token's bump
-              // retire the old subscription's deliveries + the in-flight
-              // reads. The phase stands loading until the fresh snapshot's
-              // apply (the UI's + the hook's empty stand over the interval).
-              state.sessionGenRef.current++;
-              readFailure = null;
-              state.setPhase("loading");
-              void bootstrap();
+              reset();
             },
           }
         );
         if (disposed || myGen !== subGenRef.current) newHandle.unsubscribe();
         else handle = newHandle;
+        if (!disposed && myGen === subGenRef.current) {
+          refresh.stop();
+          if (refresh.takePending()) void refetch();
+        }
       } catch (bootstrapError) {
         if (disposed || token !== loadTokenRef.current) return;
+        refresh.stop();
         // The fatal code stands the death: the sensitive cache stands
         // cleared (the stale rows of the previous table over the relink)
         // — not just the broken phase.
@@ -274,11 +250,34 @@ function useTableStream(ctx: TableStreamContext): boolean {
         }
         state.setPhase("broken");
         noteError(bootstrapError);
+        state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
       }
     };
 
+    const reset = (preserveSession = false) => {
+      if (disposed || !state.streamAliveRef.current) return;
+      resetStreamState(state);
+      if (!preserveSession) state.resetHistory();
+      if (!preserveSession) {
+        refresh.clear();
+        state.errorRef.current++;
+        state.setError(null);
+        state.setErrorCode(null);
+        loadedIdentityRef.current = null;
+        state.sessionGenRef.current++;
+        state.readFailureRef.current = null;
+      }
+      state.setPhase("loading");
+      void bootstrap();
+    };
+    ctx.controls.current = {
+      die,
+      reset,
+      deferRefresh: refresh.defer,
+    };
     void bootstrap();
     return () => {
+      ctx.controls.current = null;
       disposed = true;
       loadTokenRef.current++;
       if (handle !== null) handle.unsubscribe();

@@ -124,12 +124,11 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
   reconciliation is consumer-side (a BFF stack uses the surface for
   lost-response handling). The package's own UI surfaces — the grid /
   `useDatabaseTable` — never call the status branch: their convergence
-  relies on the next snapshot or envelope. When retrying an unconfirmed
-  redo that creates a row, a column, or rows in a paste batch, the UI reuses
-  that attempt's `operationId`. After a confirmed redo, the next undo/redo
-  cycle is a new write. Other history operations, such as a table rename,
-  can use a fresh id on retry; do not assume every UI retry is an idempotent
-  replay.
+  relies on the next snapshot or envelope. The UI reuses the attempt's
+  `operationId` when retrying an unconfirmed table rename (undo or redo),
+  or a redo that creates a row, a column, or a batch of pasted rows. A
+  confirmed attempt ends that retry cycle: the next undo or redo is a new
+  write. Other history operations do not guarantee idempotent replay.
 
 ## 5. Live feed (push channel)
 

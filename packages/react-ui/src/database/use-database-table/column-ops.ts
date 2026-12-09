@@ -251,15 +251,17 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     if (previous === undefined || previous === name) return;
     try {
       await bridge.renameTable(tableId, { name }, newMutationContext());
+      const forwardAttempt = createAttemptContext();
+      const inverseAttempt = createAttemptContext();
       if (tail())
         pushUndo(
           {
             label: `rename table to ${name}`,
             forward: async () => {
-              await bridge.renameTable(tableId, { name }, newMutationContext());
+              await forwardAttempt.run((context) => bridge.renameTable(tableId, { name }, context));
             },
             inverse: async () => {
-              await bridge.renameTable(tableId, { name: previous }, newMutationContext());
+              await inverseAttempt.run((context) => bridge.renameTable(tableId, { name: previous }, context));
             },
           },
           bridge,

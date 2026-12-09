@@ -38,6 +38,7 @@ interface TableStreamState {
    *  drop reads it — the fresh read's success clears only its own
    *  failure's note, never the write's. */
   errorRef: RefCell<number>;
+  readFailureRef: RefCell<{ version: number; cursor: string | null } | null>;
   setTable: (table: BridgeTableDescription | null) => void;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;

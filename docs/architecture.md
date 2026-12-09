@@ -299,8 +299,11 @@ the versioned contract — the former event-based surface is gone):
   `path`). The client's rule per group: `not_found` / `forbidden` stop +
   clear; `conflict` rebaselines; the idempotency codes never a silent new
   operation; `cursor_expired` / `replay_expired` discard the page + the
-  fresh snapshot; `transient` / `unavailable` / `timeout` retry only with
-  the SAME `operationId`.
+  fresh snapshot. Cursor expiry does not end the editing session or clear
+  its undo history. A retry of an ambiguous mutation is an idempotent
+  replay only when it uses the original `operationId`. The grid preserves
+  that ID for table rename undo/redo and create-row, create-column and
+  paste-batch redo; other history operations may issue a new write.
 
 The in-memory REFERENCE bridge is the consumer's own implementation
 (`createMemoryDatabaseBridge`, the harness's

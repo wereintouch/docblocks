@@ -22,9 +22,9 @@ import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
 import { useRowState } from "./use-row-state";
-import { applySnapshotState, useTableStream } from "./use-table-stream";
+import { useTableRefresh } from "./use-table-refresh";
+import { useTableStream } from "./use-table-stream";
 import { errorCodeOf } from "./utils";
-import { viewOverSchema } from "./view-over-schema";
 import type { BlockView } from "./view-over-schema";
 
 /** Composes one grid's negotiated stream, mutations, and independent undo history. */
@@ -41,18 +41,18 @@ function useDatabaseTable(
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
   const errorRef = useRef(0);
+  const readFailureRef = useRef<{ version: number; cursor: string | null } | null>(null);
+  const controls = useRef<{
+    die: (error: unknown) => void;
+    reset: (preserveSession?: boolean) => void;
+    deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
+  } | null>(null);
   const resetHistoryRef = useRef<() => void>(() => undefined);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
   const [loadVersion, setLoadVersion] = useState(0);
-  // The stale view's normalized stand (a column deleted outside the grid):
-  // the grid renders / edits over it and the caller repairs the doc attrs.
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
-  // The wire schema (the reference / number display the column ops'
-  // patches and inverses read the current values from).
   const descriptionRef = useRef<TableDescription | null>(null);
-  // The row revisions (the CAS's `expectedRevision` stand; the absent
-  // revision stands the LWW default).
   const revisionsRef = useRef<Map<string, string>>(new Map());
   // The page's snapshot boundary (the `queryNextPage`'s `asOfSeq` + the
   // query fingerprint the continuation is bound to).
@@ -82,10 +82,6 @@ function useDatabaseTable(
   }
   const identity = identityRef.current;
   const sameIdentity = (): boolean => identityRef.current === identity;
-  // The write tail's stand: the identity + the generation at the write's
-  // start. The completion's check drops the superseded session's late
-  // receipts (the relink's drop, the death's drop, the retry's revival):
-  // no revision seeding, no undo entry, no error overwrite over them.
   const captureTail = () => {
     const generation = sessionGenRef.current;
     return () => sameIdentity() && streamAliveRef.current && sessionGenRef.current === generation;
@@ -94,8 +90,11 @@ function useDatabaseTable(
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
   const sortKey = sort === undefined ? "" : JSON.stringify(sort);
-  // The wire query of a view (the block's `columnId` keys map to the
-  // contract's `fieldId`; an empty sort stands the physical order).
+  const viewRef = useRef({ filterKey, sortKey });
+  if (viewRef.current.filterKey !== filterKey || viewRef.current.sortKey !== sortKey) {
+    viewRef.current = { filterKey, sortKey };
+  }
+  const view = viewRef.current;
   const wireQuery = (view: BlockView): { filter?: FilterInput; sort?: SortInput } => ({
     filter: view.filter,
     sort:
@@ -127,6 +126,7 @@ function useDatabaseTable(
     streamAliveRef,
     sessionGenRef,
     errorRef,
+    readFailureRef,
     setTable,
     setRows,
     setPendingRow,
@@ -152,36 +152,23 @@ function useDatabaseTable(
     loadVersion,
     state: streamState,
     noteError,
+    controls,
   });
 
-  const refresh = useCallback(
-    (onApplied?: (snapshot: TableSnapshot) => void) => {
-      // A stale closure's refetch (the write tail of a table the block
-      // no longer shows) stands no load: its token bump would supersede
-      // the fresh identity's bootstrap and leave the phase loading. The
-      // dead session's tail (the late write over the fatal death) stands
-      // no load either: the cleared cache stands cleared until the retry.
-      if (!sameIdentity() || !streamAliveRef.current) return;
-      void (async () => {
-        const token = ++loadTokenRef.current;
-        try {
-          const snapshot = await bridge.snapshotTable(
-            tableId,
-            wireQuery(viewOverSchema({ filter, sort }, descriptionRef.current?.columns))
-          );
-          if (token !== loadTokenRef.current || !sameIdentity()) return;
-          applySnapshotState(streamState, snapshot);
-          onApplied?.(snapshot);
-        } catch {
-          // A refetch failure keeps the current state (the same stand as the
-          // subscription's refetch).
-        }
-      })();
-    },
-    // The filter / the sort by their serialized keys (the store re-renders
-    // with a fresh object reference only when the block's JSON changed).
-    [identity, filterKey, sortKey]
-  );
+  const refresh = useTableRefresh({
+    bridge,
+    tableId,
+    filter,
+    sort,
+    wireQuery,
+    identity,
+    filterKey,
+    sortKey,
+    isCurrent: () => sameIdentity() && viewRef.current === view,
+    state: streamState,
+    controls,
+    noteError,
+  });
 
   const revisionOf = (rowId: string) => revisionsRef.current.get(rowId);
   // Without a negotiated CAS capability or a known revision, use LWW.
@@ -241,13 +228,18 @@ function useDatabaseTable(
     tableId,
     nextCursor,
     loadTokenRef,
-    streamAliveRef,
+    captureTail,
     pageRef,
     revisionsRef,
     setRows,
     setNextCursor,
     noteError,
-    refresh: () => refresh(),
+    die: (error) => controls.current?.die(error),
+    reset: () => controls.current?.reset(true),
+    readFailureRef,
+    errorRef,
+    setError,
+    setErrorCode,
   });
 
   const retry = useCallback(() => setLoadVersion((version) => version + 1), []);
