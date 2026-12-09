@@ -40,7 +40,7 @@ interface BlobUrlView {
  * the browser fetches the bytes itself).
  */
 type BlobFileState =
-  | { status: "loading"; meta: BlobMeta | null }
+  | { status: "loading"; meta: BlobMeta | null; animatePlaceholder: boolean }
   | { status: "missing" }
   | ({ status: "ready" } & BlobView)
   | ({ status: "ready-meta" } & BlobUrlView)

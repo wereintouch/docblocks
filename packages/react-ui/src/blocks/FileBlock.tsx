@@ -7,6 +7,7 @@ import type { BlockId, FileBlock as FileBlockType } from "docblocks-core";
 import { useEditorContext } from "../editor-provider";
 import { PDF_VIEWER_SANDBOX, isEmbeddablePdfUrl } from "../pdf/constants";
 import { Card, CardContent } from "../shared/ui/Card";
+import { cn } from "../shared/ui/cn";
 import { File as FileIcon, LoaderCircle } from "../shared/ui/icons";
 import { FileCard } from "./FileCard";
 import { BLOB_PLACEHOLDER_CLASS, BLOB_PLACEHOLDER_CONTENT_CLASS, BLOB_PLACEHOLDER_SPACING } from "./blob-styles";
@@ -48,7 +49,7 @@ function FileBlock({ id, block }: { id: BlockId; block: FileBlockType }) {
       >
         <CardContent className={BLOB_PLACEHOLDER_CONTENT_CLASS}>
           {view.status === "loading" ? (
-            <LoaderCircle className="size-6 animate-spin" />
+            <LoaderCircle className={cn("size-6", view.animatePlaceholder && "animate-spin")} />
           ) : (
             <FileIcon className="size-6" />
           )}

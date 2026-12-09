@@ -269,7 +269,7 @@ function useBlobFile(
   if (view !== null) return { state: { status: "ready", ...view }, ref: observeRef };
   if (urlView !== null) return { state: urlView, ref: observeRef };
   if (failed) return { state: { status: "missing" }, ref: observeRef };
-  return { state: { status: "loading", meta: headMeta }, ref: observeRef };
+  return { state: { status: "loading", meta: headMeta, animatePlaceholder: !headSettled || inView }, ref: observeRef };
 }
 
 export { useBlobFile };
