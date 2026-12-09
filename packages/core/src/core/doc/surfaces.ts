@@ -13,7 +13,7 @@ import {
   onRemoteChange as onDocRemoteChange,
 } from "../events";
 import type { Change } from "../events";
-import { undoManagerOf } from "../history";
+import { redoDoc, undoDoc, undoManagerOf } from "../history";
 import { applyHistoryUpdate } from "../history-text";
 import { readBlock, readChildren, readMeta, readRuns, readText, toDocJSON } from "../read";
 
@@ -75,12 +75,12 @@ function applyUpdate(ydoc: Y.Doc, bytes: Uint8Array): void {
 
 /** Undo the last local edit; a safe no-op when there is nothing to undo. */
 function undo(ydoc: Y.Doc): void {
-  undoManagerOf(ydoc).undo();
+  undoDoc(ydoc);
 }
 
 /** Redo the last undone local edit; a safe no-op when the stack is empty. */
 function redo(ydoc: Y.Doc): void {
-  undoManagerOf(ydoc).redo();
+  redoDoc(ydoc);
 }
 
 /** Whether there is a local edit to undo. */

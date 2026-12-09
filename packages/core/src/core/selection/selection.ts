@@ -10,7 +10,7 @@ import type { Doc } from "../doc";
 import { DestroyedViewError } from "../errors";
 import { onChange } from "../events";
 import type { Change } from "../events";
-import { undoManagerOf } from "../history";
+import { afterHistoryTransaction, undoManagerOf } from "../history";
 import { localOriginOf } from "../layout";
 import { trackBlockText } from "./deltas";
 import type { TextDelta } from "./deltas";
@@ -73,42 +73,43 @@ class SelectionView {
       this.#pendingBefore = null;
       event.stackItem.meta.set(this.#metaKey, snapshot);
     };
-    // Popped = the inverse has committed and the rebase has run: overwrite
-    // the rebased selection with the snapshot (restoration wins, then emit).
+    // Restore the snapshot after the inverse has committed and rebased.
     // The snapshot is applied only when its blocks still exist — a redo of
     // a delete re-deletes the block the caret sat in, and a dangling
     // snapshot would stand a selection the view cannot seat (the rebase
     // stands then).
-    this.#onStackItemPopped = (event) => {
-      let saved = event.stackItem.meta.get(this.#metaKey);
-      if (saved === undefined) return; // captured before this view existed: rebase stands
-      // The redo's item (popped from the redo stack) carries the pre-undo
-      // snapshot; over a remounting step (a type change) that snapshot is
-      // the forward remount's residue — the lost DOM caret's none/blocks —
-      // not the pre-change seat. The residue only occurs when the matching
-      // undo restored a TEXT seat (the remounted block's lost caret); a
-      // non-text undo restoration (the canvas's blocks' selection) stands
-      // the legitimate pre-undo selection, and the redo's own snapshot is
-      // it. Fall back to the undo's restoration only in the text case.
-      if (
-        event.type === "redo" &&
-        this.#lastUndoRestored !== null &&
-        this.#lastUndoRestored.kind === "text" &&
-        (saved as Selection).kind !== "text"
-      ) {
-        saved = this.#lastUndoRestored;
-      }
-      const restored = this.#restoreableSelection(saved as Selection);
-      if (restored === null) return;
-      this.#state = restored;
-      this.#emit();
-      this.#reconcileTracking();
-      if (event.type === "undo") {
-        // Record the seat this undo restored: the matching redo (popped from
-        // the redo stack) restores it when its own snapshot is a residue.
-        this.#lastUndoRestored = restored;
-      }
-    };
+    this.#onStackItemPopped = (event) =>
+      afterHistoryTransaction(manager, () => {
+        if (this.#destroyed) return;
+        let saved = event.stackItem.meta.get(this.#metaKey);
+        if (saved === undefined) return; // captured before this view existed: rebase stands
+        // The redo's item (popped from the redo stack) carries the pre-undo
+        // snapshot; over a remounting step (a type change) that snapshot is
+        // the forward remount's residue — the lost DOM caret's none/blocks —
+        // not the pre-change seat. The residue only occurs when the matching
+        // undo restored a TEXT seat (the remounted block's lost caret); a
+        // non-text undo restoration (the canvas's blocks' selection) stands
+        // the legitimate pre-undo selection, and the redo's own snapshot is
+        // it. Fall back to the undo's restoration only in the text case.
+        if (
+          event.type === "redo" &&
+          this.#lastUndoRestored !== null &&
+          this.#lastUndoRestored.kind === "text" &&
+          (saved as Selection).kind !== "text"
+        ) {
+          saved = this.#lastUndoRestored;
+        }
+        const restored = this.#restoreableSelection(saved as Selection);
+        if (restored === null) return;
+        this.#state = restored;
+        this.#emit();
+        this.#reconcileTracking();
+        if (event.type === "undo") {
+          // Record the seat this undo restored: the matching redo (popped from
+          // the redo stack) restores it when its own snapshot is a residue.
+          this.#lastUndoRestored = restored;
+        }
+      });
     ydoc.on("beforeTransaction", this.#onBeforeTransaction);
     ydoc.on("afterTransaction", this.#onAfterTransaction);
     manager.on("stack-item-added", this.#onStackItemAdded);

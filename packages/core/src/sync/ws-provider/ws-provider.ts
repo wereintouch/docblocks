@@ -210,13 +210,27 @@ class WsSyncProvider implements SyncProvider {
    * stands delivered once at subscribe time (when the provider has
    * received state from the wire — a late attach's recovery; a pre-connect
    * provider stands nothing), then every remote update as it arrives.
-   * Returns unsubscribe.
+   * Returns unsubscribe. A callback that throws at the initial delivery
+   * stands the exception (the app's own failure); the just-registered
+   * subscription is rolled back so it is not re-invoked on the next event
+   * — the caller holds no unsubscribe to remove it, and an earlier
+   * subscription is left untouched.
    */
   onUpdate(cb: (bytes: Uint8Array) => void): Unsubscribe {
+    const alreadyRegistered = this.#updateListeners.has(cb);
     this.#updateListeners.add(cb);
     if (this.#receivedSync) {
       const accumulated = Y.encodeStateAsUpdate(this.#doc);
-      if (accumulated.byteLength > 0) cb(accumulated);
+      if (accumulated.byteLength > 0) {
+        try {
+          cb(accumulated);
+        } catch (err) {
+          // The initial delivery threw: drop the registration the caller can
+          // no longer undo and keep the original error visible.
+          if (!alreadyRegistered) this.#updateListeners.delete(cb);
+          throw err;
+        }
+      }
     }
     return () => {
       this.#updateListeners.delete(cb);

@@ -4,7 +4,7 @@
  */
 import type * as Y from "yjs";
 
-import { undoManagerOf } from "../history";
+import { rollbackUndoDoc, undoManagerOf } from "../history";
 import { localTransact } from "../layout";
 
 function transactDoc(ydoc: Y.Doc, fn: () => void): void {
@@ -24,7 +24,7 @@ function transactDoc(ydoc: Y.Doc, fn: () => void): void {
       // stack; drop it so redo cannot resurrect the failed batch. Pre-
       // existing redo entries are already gone: capturing the failed batch
       // invalidated them.
-      manager.undo();
+      rollbackUndoDoc(ydoc);
       manager.clear(false, true);
     }
     throw error;
