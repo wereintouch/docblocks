@@ -1,5 +1,12 @@
 # docblocks-react-ui
 
+## 0.36.3
+
+### Patch Changes
+
+- c8dba03: Orthogonal connectors can cross canvas frames without detouring around them; shapes inside the frame remain obstacles.
+- 71ace1f: Clicking or focusing an image in a read-only or published document no longer selects it or reveals resize handles.
+
 ## 0.36.2
 
 ### Patch Changes
