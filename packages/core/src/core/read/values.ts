@@ -40,19 +40,24 @@ function dedupeOrder(ids: string[]): string[] {
 function readPlainValue(value: unknown): unknown {
   if (value instanceof Y.Map) {
     const plain: Record<string, unknown> = {};
-    value.forEach((entry, key) => {
-      // The reserved-key stand (the open key comes from the CRDT — the
-      // `__proto__` data key stands own, the prototype stands untouched).
-      setOwn(plain, key, readPlainValue(entry));
-    });
+    for (const key of [...value.keys()].sort()) {
+      setOwn(plain, key, readPlainValue(value.get(key)));
+    }
     return plain;
   }
   if (value instanceof Y.Array) {
     return value.toArray().map(readPlainValue);
   }
-  // The plain object / array held by reference stands the deep copy (the
-  // aliasing stand); the primitives stand as-is (immutable).
-  if (typeof value === "object" && value !== null) return structuredClone(value);
+  if (Array.isArray(value)) return value.map(readPlainValue);
+  if (typeof value === "object" && value !== null) {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return structuredClone(value);
+    const plain: Record<string, unknown> = {};
+    for (const key of Object.keys(value).sort()) {
+      setOwn(plain, key, readPlainValue((value as Record<string, unknown>)[key]));
+    }
+    return plain;
+  }
   return value;
 }
 

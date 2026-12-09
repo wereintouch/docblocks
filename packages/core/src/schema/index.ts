@@ -35,6 +35,7 @@ export type { ValidationError } from "./validate";
 export {
   isDocAttributeValue,
   isHexColor,
+  isIso8601,
   isSafeEmbedSrc,
   isSafeLinkHref,
   linkHrefKindOf,

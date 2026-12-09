@@ -130,10 +130,11 @@ function moveRow(ydoc: Y.Doc, databaseId: string, rowId: string, toIndex: number
   if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex > ids.length) {
     throw new InvalidRangeError(`toIndex must be an integer in [0, ${ids.length}] (got ${toIndex}).`);
   }
+  // Pre-move indices: the removal shifts a later target left by one.
+  const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex;
+  if (insertAt === fromIndex) return;
   localTransact(ydoc, () => {
     rowOrder.delete(fromIndex, 1);
-    // Pre-move indices: the removal shifts a later target left by one.
-    const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex;
     rowOrder.insert(insertAt, [rowId]);
   });
 }

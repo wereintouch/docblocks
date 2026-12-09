@@ -139,12 +139,10 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
     const rows: Record<string, Record<string, unknown>> = {};
     const rowsMap = yblock.get("rows");
     if (rowsMap instanceof Y.Map) {
-      rowsMap.forEach((row, rowId) => {
-        // readPlainValue of a Y.Map is a plain object of plain values. The
-        // own write: the id key is wire data (the reader's defense in
-        // depth over the id-safety boundary).
+      for (const rowId of [...rowsMap.keys()].sort()) {
+        const row = rowsMap.get(rowId);
         setOwn(rows, rowId, row instanceof Y.Map ? (readPlainValue(row) as Record<string, unknown>) : {});
-      });
+      }
     }
     const rowOrder = yblock.get("rowOrder");
     const hasCells = (rowId: string) => rowsMap instanceof Y.Map && rowsMap.has(rowId);

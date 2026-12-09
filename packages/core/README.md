@@ -144,10 +144,14 @@ document's consumer-owned metadata — and the optional `attributesOrder`
 array — the attributes' display order, a permutation of the `attributes`
 keys — normalized in `fromJSON` / the validator) at the top level, plus a
 **flat block map**
-(`id → block`) with explicit order via
-`children: [blockId]`; nesting (lists, table cells) is `children`. The text
-of a text block is `content: [{ text, marks }]` runs. JSON ↔ Yjs is
-isomorphic — every JSON field has exactly one Yjs image.
+(`id → block`) with explicit order via `children: [blockId]`. Page lists
+are flat: `indent` describes nesting. Structural containers such as tables
+own their children. Text is exported as `content: [{ text, marks }]` runs.
+
+The JSON format differs from CRDT storage in four places: `updatedAt` and
+the block's internal `parent` are not exported, table column widths are
+exported by position but stored by column ID, and canvas `zIndex` is
+derived from the surface's child order.
 
 The v1 registry covers the page types (`paragraph`, `quote`, `heading`,
 `list-item`, `callout`, `code`, `divider`, `image`, `file`, `embed`,
@@ -165,8 +169,9 @@ are `bold`, `italic`, `strike`, `underline`, `code` (exclusive), `link`,
 The block and mark registries are the extension point. Adding a block type
 or mark is additive (a minor): the registry entry plus a renderer; the
 validator and the commands stay registry-driven. The reader tolerates the
-unknown (an unknown block type renders a placeholder, an unknown mark is
-ignored and its text stays); the validator is strict (`validateDoc` reports
+unknown: an unknown block is preserved on export but omitted from the
+built-in editor view; an unknown mark is preserved on its run and the text
+remains visible without that formatting; the validator is strict (`validateDoc` reports
 only known types and marks — it protects the data you own). A breaking
 change is a major: the reader rejects the unknown major, and a migration
 helper converts the data. `flattenDoc(json)` normalizes the legacy nested

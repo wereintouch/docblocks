@@ -32,7 +32,7 @@ function readGeometry(block: Y.Map<unknown>): Geometry | null {
  * — a partial on a block without a geometry is an error), `null` removes
  * the geometry (the block returns to the flow / the default canvas
  * position). Patch values are validated (finite x/y, w/h > 0); a patch
- * carrying the `rotation` key is rejected. An equal-value set is a no-op
+ * carrying an unknown key is rejected. An equal-value set is a no-op
  * (zero update bytes). Only the supplied keys that actually change are
  * written into the existing map — a partial patch must not re-write the
  * keys it does not carry, or it would race a concurrent peer's edit of
@@ -54,14 +54,12 @@ function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> |
     return;
   }
 
-  // The geometry shape has no rotation field: a patch carrying it is
-  // rejected explicitly (the legacy data keeps the field — the data is
-  // never rewritten).
-  if ((geometry as Record<string, unknown>).rotation !== undefined) {
-    throw new InvalidGeometryError(`Unknown field "rotation" for geometry.`);
-  }
-
-  for (const [key, value] of Object.entries(geometry)) {
+  const patch: Partial<Geometry> = Object.create(null);
+  for (const key of Reflect.ownKeys(geometry)) {
+    if (key !== "x" && key !== "y" && key !== "w" && key !== "h") {
+      throw new InvalidGeometryError(`Unknown field "${String(key)}" for geometry.`);
+    }
+    const value = geometry[key];
     if (value === undefined) continue;
     if (typeof value !== "number" || !Number.isFinite(value)) {
       throw new InvalidGeometryError(`geometry.${key} must be a finite number (got ${value}).`);
@@ -69,13 +67,14 @@ function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> |
     if ((key === "w" || key === "h") && value <= 0) {
       throw new InvalidGeometryError(`geometry.${key} must be positive (got ${value}).`);
     }
+    patch[key] = value;
   }
 
   const current = readGeometry(block);
-  const mergedX = geometry.x ?? current?.x;
-  const mergedY = geometry.y ?? current?.y;
-  const mergedW = geometry.w ?? current?.w;
-  const mergedH = geometry.h ?? current?.h;
+  const mergedX = patch.x ?? current?.x;
+  const mergedY = patch.y ?? current?.y;
+  const mergedW = patch.w ?? current?.w;
+  const mergedH = patch.h ?? current?.h;
   if (mergedX === undefined || mergedY === undefined || mergedW === undefined || mergedH === undefined) {
     throw new InvalidGeometryError(
       `Incomplete geometry: x, y, w and h are required — block "${blockId}" has no existing geometry to merge into.`
@@ -104,7 +103,7 @@ function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> |
     const map: Y.Map<unknown> = existing instanceof Y.Map ? existing : new Y.Map<unknown>();
     if (!(existing instanceof Y.Map)) block.set("geometry", map);
     for (const key of ["x", "y", "w", "h"] as const) {
-      const value = geometry[key];
+      const value = patch[key];
       if (value !== undefined && map.get(key) !== value) map.set(key, value);
     }
   });

@@ -48,7 +48,8 @@ createDoc(options?: CreateDocOptions): Doc
 // (the id defaults to crypto.randomUUID; the generator is injectable
 // via generateId). The initial state is only the root block
 // (an empty page); the root id equals the document id.
-// Reserved ids (Object.prototype keys) → InvalidOperationError.
+// An empty or reserved id, or a createdAt that is not an ISO 8601
+// date-time, throws InvalidOperationError before the document is created.
 // attributes — the initial doc-attributes record (value format below;
 // a reserved key → InvalidAttributeError).
 
@@ -203,7 +204,8 @@ doc.setCell(databaseId: string, rowId: string, colId: string,
 // the value is validated against the column type (InvalidCellValueError)
 doc.removeRow(databaseId: string, rowId: string): void
 doc.moveRow(databaseId: string, rowId: string, toIndex: number): void
-// pre-move index semantics
+// Pre-move index: a destination that leaves the order unchanged sends
+// no update and creates no undo step.
 
 // External form (tableId ref):
 doc.setDatabaseTable(databaseId: string, tableId: string): void
@@ -265,8 +267,9 @@ cell keeps its content; splitting the region restores empty cells, not their pre
 ```ts
 doc.setGeometry(id: string, geometry: Partial<Geometry> | null): void
 // partial merge with the existing geometry (the result must be complete
-// — x/y/w/h); null removes it; an incomplete merge / an invalid value
-// → InvalidGeometryError; setting the same value is a no-op.
+// — x/y/w/h); null removes it. An unknown patch field, invalid value or
+// incomplete merge throws InvalidGeometryError without changing the block.
+// Setting the same value is a no-op.
 doc.setZOrder(id: string, action: "forward" | "back" | "toFront" | "toBack"): void
 // reorders a surface canvas element (shape/connector/canvas-text/
 // group/frame) and rewrites the dense zIndex 1..N — one transaction =

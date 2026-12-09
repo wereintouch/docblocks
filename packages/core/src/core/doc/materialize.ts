@@ -9,6 +9,7 @@ import * as Y from "yjs";
 import {
   attributeOrderNormalized,
   flattenDoc,
+  isIso8601,
   isReservedId,
   normalizeMerges,
   normalizeZOrder,
@@ -50,8 +51,14 @@ function materializeCreate(options: CreateDocOptions = {}): DocInit {
   const generateId = options.generateId ?? randomId;
   const id = options.id ?? generateId();
   assertUsableDocId(id);
+  if (typeof id !== "string" || id.length === 0) {
+    throw new InvalidOperationError("The document id must be a non-empty string.");
+  }
   const title = options.title ?? "";
   const createdAt = options.createdAt ?? new Date().toISOString();
+  if (!isIso8601(createdAt)) {
+    throw new InvalidOperationError("createdAt must be an ISO 8601 date-time.");
+  }
   // The doc-attributes record: the boundary validation (the
   // reserved keys and the value forms stand the typed errors before the
   // layout write).
