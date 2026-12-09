@@ -2,23 +2,13 @@
 // catalog document (apps/playground/src/catalog.ts) instead of the empty
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-import { RELAY, SETTLE } from "./helpers";
+import { SETTLE } from "./helpers";
+import { openCatalogPane } from "./helpers/catalog-startup";
 
 // The catalog pane's settle stands the default 30s budget at its edge (the
 // 15s SETTLE + the page loads): the raised budget keeps the timeout class
 // out of the loaded machine's flake zone (a true stall stays visible).
 test.setTimeout(45_000);
-
-async function openCatalogPane(page: Page): Promise<void> {
-  const room = `vreg01s-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&catalog=1&syncUrl=${RELAY}/${room}`);
-  await expect(page.getByTestId("status-a")).toHaveText("connected");
-  // The harness loads dark by default; every pin in this spec is a light
-  // value, so clear the `.dark` class explicitly.
-  await page.evaluate(() => document.documentElement.classList.remove("dark"));
-  // The catalog is built locally on mount; the divider lands with it.
-  await expect(page.locator('[data-slot="docblocks/divider"]')).toHaveCount(1);
-}
 
 /** The pane's editor root. */
 

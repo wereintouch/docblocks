@@ -4,7 +4,7 @@ import type { Page, Request } from "@playwright/test";
  * Retry only that pre-mount failure, never an editor action or a relay assertion. */
 async function loadPlayground(page: Page, url: string, timeout?: number): Promise<void> {
   const deadline = timeout === undefined ? undefined : Date.now() + timeout;
-  let failedModule: URL | undefined;
+  let failedModule: string | undefined;
   const onFailed = (request: Request): void => {
     if (
       request.resourceType() === "script" &&
@@ -13,7 +13,7 @@ async function loadPlayground(page: Page, url: string, timeout?: number): Promis
       request.frame() === page.mainFrame()
     ) {
       const moduleUrl = new URL(request.url());
-      if (moduleUrl.origin === new URL(page.url()).origin) failedModule = moduleUrl;
+      if (moduleUrl.origin === new URL(page.url()).origin) failedModule = moduleUrl.pathname;
     }
   };
   page.on("requestfailed", onFailed);
