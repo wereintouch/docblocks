@@ -1,5 +1,18 @@
 # docblocks-core
 
+## 0.16.1
+
+### Patch Changes
+
+- a8acfd7: Reject frame moves whose attributes are incompatible with the destination page or surface before writing to the document.
+- 3db68c1: Merge concurrent first column widths per column: the table's stored column widths stand in the canonical nested `attrs.columnWidths` identity map, eagerly allocated on table creation, import and type change (an empty map stands the attribute's absence — no attrs materialize in the JSON). Saved bytes that predate the map stand a shared top-level `tableWidths` aux map (keys are JSON `[tableId, columnId]` tuples): a mapless table writes marker + canonical mirror + aux entry in one transaction — the canonical map stays authoritative, and the aux entry covers the columns a lost concurrent map creation orphaned — while an eagerly mapped table stands the canonical map alone (no aux overhead, no stale fallback over an old client's removal); so two peers' independent first widths of a widthless or legacy table both survive the exchange, the reload and the undo, `removeBlockAttr` clears the width entries (the canonical container stands, and a widthless table's removal is a zero-update, zero-undo no-op), and an aux-only arrival or undo still reports the affected table. No key namespace is reserved on the block entry: an additive field of any shape survives the save. changeBlockType validates the document's id generator before the first write when the target type needs the column set. Table commands (insertBlock's column seed, insertTableColumn, insertTableRow, duplicate, split) obtain and validate every generated id before the first write — a reserved id rejects the whole command with the document untouched.
+- 2f0eaea: Keep additive geometry fields of any value shape and opaque mark values with their container type across the load/save round trips (an array no longer flattens into a numerically-keyed object), and hand out deep-copied mark values so a snapshot's nested mutation can no longer reach the document's attribute store.
+- 66bf4a6: Harden the move and z-order reads: moveBlock now rejects a stale owner `parent` field (the block absent from the named parent's children array) with a typed InvalidOperationError before any mutation instead of deleting a wrong array index; the derived canvas zIndex now stands a fresh walk over a transaction in flight (never the transaction-primed cache), so reads inside an open doc.transact and reads after its commit see the reordered z-order.
+- f99cfc6: Release both sync subscriptions if the provider throws during attach bootstrap.
+- 64c0afe: Preserve a peer's concurrent text insertion when undoing a block removal after receiving the insertion.
+- 4147b7b: Reject attribute edits and type changes that would leave a page frame without its reference or give a frame attributes forbidden by its parent.
+- 28148c5: Validate frame attributes on insertion: a page frame requires `frameId` and cannot have a title; a canvas frame can have a title but not `frameId`.
+
 ## 0.16.0
 
 ### Minor Changes

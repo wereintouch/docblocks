@@ -1,5 +1,41 @@
 # docblocks-react-ui
 
+## 0.36.0
+
+### Minor Changes
+
+- 345fe9d: The embed iframe's default sandbox is now the maximally restrictive one (the empty string: no scripts, opaque origin, no parent reach) instead of the interactive `allow-scripts allow-same-origin allow-forms allow-popups` grant. Embedded content stands untrusted by default; an interactive or same-origin embed is an explicit opt-in via the `embedSandbox` policy (e.g. `allow-scripts allow-same-origin`), and `null` still stands no sandbox (a fully trusted embed). Consumers relying on the previous interactive default must supply it through `embedSandbox`.
+
+### Patch Changes
+
+- 47ed9b1: Clear a native table selection on an outside press even when its block ID contains quotes.
+- ed1dbcd: Close the editor's effect lifetime: the awareness publish now removes its window focus listener on cleanup and drops an in-flight async publish (the cipher's encrypt) on the unmount or a sync provider swap instead of writing over the stale provider; the slash Database picker stands a gated wrapper ahead of its hooks, so the database bridge can drop while the picker is open without a hook-order violation.
+- 58e5598: Seat the caret over the gutter-delete's survivor over the remount-survivor watch (the MutationObserver's re-attempts stand the seat on a slow structural commit; the one-shot frame seat dropped it under the load).
+- 3f95820: Stand the view-mode paste guard on the block's text inner: over the read-only modes (view / published) a paste event delivered to a non-editable inner (a residual session's stand) no longer reaches the live edit's paste pipeline — no clipboard read, no doc write; the edit mode's paste is unchanged.
+- a187046: Keep late mutation errors and undo entries out of a new database grid session, including when switching away from a table and back.
+- e9634a9: Negotiate the database bridge before standalone catalog operations and wait for the current grid to finish bootstrapping before loading its catalog or references.
+- 02aa894: The datetime cell's drafts and the close commit's CAS pin now initialize at the session's open over the single open stand, so a grid-opened edit (the filtered-out insert's seat) stands the same pin / draft baseline as the double press: the deferred commit's revision CAS covers every entry, and the reopen re-baselines the drafts over the current value.
+- b48f857: Ignore insert receipts from a previous table and preserve fresh snapshots when a pending row edit is rejected.
+- c9a1f05: Roll back a rejected row move or removal without discarding cell edits or replacing the current page with an older snapshot.
+- 3ff474a: Cancel queued trailing-paragraph writes when an editor becomes read-only or unmounts.
+- 87592c5: Recover the PDF preview from a page read's or render's failure: the preview falls back to the native viewer of the current file with the failing page's number instead of keeping the stale page's bitmap, a superseded render or a url switch drops its late failure, and the fullscreen zoom's page reads no longer reject unhandled.
+- e4dc518: Invalidate the pending snapshot refetch, the load-more page and the write tails' refresh on a fatal table death, and drop the dead subscription's stale deliveries, so no late response resurrects the cleared rows, cursor or revisions; the explicit retry revives the session.
+- ff21258: Bind the created enum option's row id to the column form's draft immediately over each create receipt, so a retry of a failed options save (e.g. a refused column rename) saves the created option instead of duplicating it; a second Save press while the commit is in flight stands a no-op.
+- ab53bff: Roll back only the rejected cell changes from single-row edits, batch edits, and paste, without overwriting newer edits or snapshots.
+- 9db3f8e: Ignore duplicate Save presses while the column creation form is waiting for its mutation to finish.
+- e4dc518: Guard the database table's write retries: a schema conflict's re-read stays local to its operation (a late response can no longer stand over the relinked table's schema), the `expectedRevision` CAS stands only over the negotiated `cas` capability (an explicit draft pin and a column patch alike fall back to LWW on a baseline bridge), and the redo of an ambiguous create retries under the same operation id (a lost response's create stands no duplicate; settled cycles keep fresh ids).
+- 53fac85: Restore confirmed cell values when undoing overlapping edits. Undo no longer writes values from rejected edits back to the database.
+- b72a73d: Restore the preceding committed cell value when undoing overlapping edits sent before the grid renders again.
+- Updated dependencies [a8acfd7]
+- Updated dependencies [3db68c1]
+- Updated dependencies [2f0eaea]
+- Updated dependencies [66bf4a6]
+- Updated dependencies [f99cfc6]
+- Updated dependencies [64c0afe]
+- Updated dependencies [4147b7b]
+- Updated dependencies [28148c5]
+  - docblocks-core@0.16.1
+
 ## 0.35.2
 
 ### Patch Changes
