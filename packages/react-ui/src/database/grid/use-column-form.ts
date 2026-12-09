@@ -10,7 +10,7 @@
  */
 import { useTranslation } from "react-i18next";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { BridgeColumn, ColumnSystem, DatabaseBridge } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
@@ -65,36 +65,86 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   // The table catalog (the ref form's pick list; the new-table creation
   // stands the fresh catalog over the refresh bump).
   const [catalogRefresh, setCatalogRefresh] = useState(0);
-  const bridgeTables = useBridgeTables(bridge, catalogRefresh);
+  const identityRef = useRef({ bridge, tableId });
+  if (identityRef.current.bridge !== bridge || identityRef.current.tableId !== tableId) {
+    identityRef.current = { bridge, tableId };
+  }
+  const identity = identityRef.current;
+  const saveRef = useRef<{ identity: typeof identity; epoch: number } | null>(null);
+  const formEpochRef = useRef(0);
+  const saving = () => saveRef.current?.identity === identity && saveRef.current.epoch === formEpochRef.current;
+  const ready = data.phase === "ready" && data.table !== null;
+  const bridgeTables = useBridgeTables(bridge, catalogRefresh, ready);
   const bumpCatalogRefresh = useCallback(() => setCatalogRefresh((key) => key + 1), []);
 
   const close = useCallback(() => {
+    formEpochRef.current += 1;
     setColumnFormOpen(false);
     setColumnForm(null);
     setColumnFormError(null);
   }, []);
+
+  useEffect(() => close(), [identity, close]);
+
+  // Retain the issued ID even if the option was removed while saving. The
+  // next save then deletes that row instead of leaving it in the catalog.
+  const bindCreatedEnumOption = (uid: string, rowId: string) => {
+    setColumnForm((draft) =>
+      draft === null
+        ? draft
+        : {
+            ...draft,
+            enumOptions: draft.enumOptions?.map((option) => (option.uid === uid ? { ...option, rowId } : option)),
+            enumSeenRowIds: [...(draft.enumSeenRowIds ?? []), rowId],
+          }
+    );
+  };
 
   /** The form's create commit (the button's press only): the edit stands
    *  the enum's options' commit (the existing system table's diff), the
    *  rest stands the column's create over the type-specific block. */
   const commitColumnForm = () => {
     const draft = columnForm;
-    if (draft === null || draft.name.trim() === "") return;
+    if (!ready || draft === null || draft.name.trim() === "" || saving()) return;
     setColumnFormError(null);
-    if (draft.editColumnId !== undefined) {
-      commitColumnFormEdit({ bridge, data, bumpCatalogRefresh, close, onError: setColumnFormError }, draft);
-      return;
-    }
-    commitColumnFormCreate(
-      { bridge, tableId, data, readColumnOrder, onViewChange, bumpCatalogRefresh, close, onError: setColumnFormError },
-      draft
-    );
+    const save = { identity, epoch: formEpochRef.current };
+    saveRef.current = save;
+    const isCurrent = () => identityRef.current === identity && formEpochRef.current === save.epoch;
+    const session = {
+      bridge,
+      data,
+      bumpCatalogRefresh: () => {
+        if (isCurrent()) bumpCatalogRefresh();
+      },
+      close: () => {
+        if (isCurrent()) close();
+      },
+      onError: (message: string) => {
+        if (isCurrent()) setColumnFormError(message);
+      },
+    };
+    const commit =
+      draft.editColumnId !== undefined
+        ? commitColumnFormEdit(
+            {
+              ...session,
+              onCreatedOption: (uid, rowId) => {
+                if (isCurrent()) bindCreatedEnumOption(uid, rowId);
+              },
+            },
+            draft
+          )
+        : commitColumnFormCreate({ ...session, readColumnOrder, onViewChange, isCurrent }, draft);
+    void commit.finally(() => {
+      if (saveRef.current === save) saveRef.current = null;
+    });
   };
 
   /** The create form's entry press (the menu's pick): every entry stands
    *  the create form (the name input + the type-specific block over it) —
    *  the create commits on the form's button only. */
   const openCreateForm = (entry: AddColumnTypeEntry) => {
+    formEpochRef.current += 1;
     setColumnForm(emptyColumnForm(entry, t(entry.labelKey)));
     setAddingColumn(false);
     setColumnFormError(null);
@@ -108,6 +158,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     if (column.refKind !== "enum" || column.refTableId === undefined) return;
     const refEntry = refEntryOf(column);
     if (refEntry === undefined) return;
+    formEpochRef.current += 1;
     const refData = refTableData[refEntryKey(refEntry)];
     const options = (refData?.rowIds ?? []).map((rowId) => ({
       rowId,
@@ -149,11 +200,9 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   /** The form's open's stand: the close (the outside press / the Escape)
    *  drops the draft — the next open stands a fresh one. */
   const onColumnFormOpenChange = (open: boolean) => {
-    setColumnFormOpen(open);
-    if (!open) {
-      setColumnForm(null);
-      setColumnFormError(null);
-    }
+    if (open) setColumnFormOpen(true);
+    // Keep the draft and its receipts together while a multi-stage save runs.
+    else if (!saving()) close();
   };
 
   /** The form's field updaters (each patches its own key; the draft's
@@ -173,7 +222,12 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     patchColumnForm({ suffix: event.target.value });
   const onColumnAllowNegativeChange = (checked: boolean | "indeterminate") =>
     patchColumnForm({ allowNegative: checked === true });
-  const onColumnEnumOptionsChange = (next: EnumOptionDraft[]) => patchColumnForm({ enumOptions: next });
+  const onColumnEnumOptionsChange = (next: EnumOptionDraft[]) =>
+    patchColumnForm({
+      enumOptions: next.map((option) =>
+        option.rowId === undefined && option.uid === undefined ? { ...option, uid: crypto.randomUUID() } : option
+      ),
+    });
   const onColumnRefPickChange = (next: string) =>
     patchColumnForm({ refPick: next === REF_NONE_PICK ? "" : next, newTableName: "" });
   const onColumnNewTableNameChange = (event: React.ChangeEvent<HTMLInputElement>) =>

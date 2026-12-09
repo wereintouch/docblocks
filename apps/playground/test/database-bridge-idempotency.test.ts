@@ -65,6 +65,22 @@ describe("the idempotency — the operation id's stand", () => {
     expect(codeOf(unknown)).toBe("operation_unknown");
   });
 
+  it("replays a system column creation before validating the occupied role", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId } = await seedTable(bridge);
+    const mutation = ctx();
+    const body = { column: { name: "ID", type: "text", position: 0, nullable: false, system: "id" } } as const;
+    const first = await bridge.createColumn(tableId, body, mutation);
+    await expect(bridge.createColumn(tableId, body, mutation)).resolves.toEqual(first);
+    await expect(
+      bridge.createColumn(tableId, { column: { ...body.column, name: "Row ID" } }, mutation)
+    ).rejects.toMatchObject({ code: "idempotency_conflict" });
+    await expect(bridge.createColumn(tableId, body, ctx())).rejects.toMatchObject({ code: "validation" });
+    expect((await bridge.describeTable(tableId)).columns.filter((column) => column.system === "id")).toEqual([
+      first.result,
+    ]);
+  });
+
   it("the replay of a committed deleteColumn stands the stored receipt (not the not_found)", async () => {
     const bridge = createMemoryDatabaseBridge();
     const { tableId, ageColumnId } = await seedTable(bridge);
@@ -75,6 +91,47 @@ describe("the idempotency — the operation id's stand", () => {
     // check must not reject the replay with the not_found.
     const replay = await bridge.deleteColumn(tableId, ageColumnId, ctx(operationId));
     expect(replay).toEqual(first);
+  });
+
+  it("the replay of a committed updateColumn after the column's deletion stands the stored receipt (not the invalid_column)", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId, ageColumnId } = await seedTable(bridge);
+    const operationId = crypto.randomUUID();
+    const first = await bridge.updateColumn(tableId, ageColumnId, { name: "Years" }, ctx(operationId));
+    await bridge.deleteColumn(tableId, ageColumnId, ctx());
+    // The lost response stand: the replay (the same id, the same body)
+    // returns the stored receipt — the column lookup stands the fresh
+    // execution only, never a state check over the replay.
+    const replay = await bridge.updateColumn(tableId, ageColumnId, { name: "Years" }, ctx(operationId));
+    expect(replay).toEqual(first);
+  });
+
+  it("the updateColumn replay with a different body after the column's deletion rejects with the idempotency_conflict", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId, ageColumnId } = await seedTable(bridge);
+    const operationId = crypto.randomUUID();
+    await bridge.updateColumn(tableId, ageColumnId, { name: "Years" }, ctx(operationId));
+    await bridge.deleteColumn(tableId, ageColumnId, ctx());
+    // The conflict check precedes the state check: the different body
+    // stands the conflict, not the invalid_column of the gone column.
+    const conflict = await bridge
+      .updateColumn(tableId, ageColumnId, { name: "Age (years)" }, ctx(operationId))
+      .catch((error: unknown) => error);
+    expect(codeOf(conflict)).toBe("idempotency_conflict");
+  });
+
+  it("a fresh updateColumn over the deleted column stands the invalid_column (a new operationId)", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId, ageColumnId } = await seedTable(bridge);
+    await bridge.updateColumn(tableId, ageColumnId, { name: "Years" }, ctx());
+    await bridge.deleteColumn(tableId, ageColumnId, ctx());
+    // The fresh execution over the gone column stands the invalid_column
+    // (the state check inside the closure — only the replay stands the
+    // stored receipt).
+    const fresh = await bridge
+      .updateColumn(tableId, ageColumnId, { name: "Years" }, ctx())
+      .catch((error: unknown) => error);
+    expect(codeOf(fresh)).toBe("invalid_column");
   });
 
   it("the unknown operationId stands the operation_unknown (never a new mutation)", async () => {

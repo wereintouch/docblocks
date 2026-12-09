@@ -12,7 +12,7 @@
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import type { BlockId, ImageBlock as ImageBlockType } from "docblocks-core";
@@ -20,11 +20,14 @@ import type { BlockId, ImageBlock as ImageBlockType } from "docblocks-core";
 import { CANVAS_SELECTION_OUTLINE } from "../canvas/canvas-view/constants";
 import { useEditorContext } from "../editor-provider";
 import { BlockContext } from "../shared/providers/block-context";
+import { Card, CardContent } from "../shared/ui/Card";
 import { cn } from "../shared/ui/cn";
+import { Image as ImageIcon } from "../shared/ui/icons";
 import { preventDefault } from "../shared/utils";
 import { BlockCaption } from "./BlockCaption";
 import { ImageMenu } from "./ImageMenu";
 import { MediaFullscreenOverlay } from "./MediaFullscreenOverlay";
+import { BLOB_PLACEHOLDER_CLASS, BLOB_PLACEHOLDER_CONTENT_CLASS, blobPlaceholderAspect } from "./blob-styles";
 import { IMAGE_PORT_CORNERS, useImageResize } from "./use-image-resize";
 
 /**
@@ -69,6 +72,15 @@ function ImageFigure({
   const selected = useStore(store, (state) => state.selection.kind === "blocks" && state.selection.ids.includes(id));
   const figureRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  // The img's own load failure (the DOM error event after a valid URL was
+  // assigned — e.g. the store's URL 404s): the resolution's state stays
+  // ready, so the figure renders the fallback card instead of a broken
+  // image. The state is per url: a new url (a store replacement, a block
+  // edit) clears it and the figure recovers on the next load.
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    setLoadFailed(false);
+  }, [url]);
   // The corner ports' resize session (the canvas session's contract — the
   // live's width's preview over the release's commit's stand, the no-op /
   // sub-threshold drag's no-command).
@@ -120,94 +132,121 @@ function ImageFigure({
     view.set({ kind: "blocks", ids: [id], anchorId: id });
   };
 
+  /** The img's DOM error event: the URL was assigned but the browser could
+   *  not load it (a 404, a decode failure). Swap the figure for the
+   *  fallback card; a new url recovers it (the error state is per url). */
+  const onImgError = (): void => {
+    setLoadFailed(true);
+  };
+
   return (
     <>
-      <div
-        ref={figureRef}
-        data-slot="docblocks/image-figure"
-        data-align={align}
-        data-selected={selected ? "true" : undefined}
-        tabIndex={0}
-        // The island's boundary: the figure is chrome, never text (the
-        // caret and the selection never stand in it).
-        contentEditable={false}
-        className={cn(
-          "group relative",
-          alignClass,
-          "outline-none",
-          // The canvas selection's token (the shared selection outline).
-          selected && CANVAS_SELECTION_OUTLINE,
-          // The keyboard focus's stand (the dashed outline — distinct from
-          // the selection's solid stand, the canvas items' idiom).
-          `
-            focus-visible:outline-(length:--docblocks-canvas-selection-border-width) focus-visible:outline-offset-1
-            focus-visible:outline-(--docblocks-canvas-selection-border-color) focus-visible:outline-dashed
-          `
-        )}
-        // Keep the caret: a default mousedown would move the focus out of the
-        // editable (the figure is chrome, never text).
-        onMouseDown={preventDefault}
-        onClick={onFigureClick}
-        onFocus={onFigureFocus}
-      >
-        <img
-          ref={imgRef}
-          data-slot="docblocks/image"
+      {loadFailed ? (
+        // The img failed to load its URL: the static placeholder card (no
+        // spinner — the resolution itself succeeded), reserving the store's
+        // aspect ratio so the swap shifts nothing.
+        <Card
+          data-slot="docblocks/image-placeholder"
           data-block-type="image"
           data-block-id={id}
-          data-subtype="image"
-          src={url}
-          alt=""
-          // The intrinsic dimensions reserve the box before the decode (the
-          // CSS width's 100% and the height's auto keep the rendered scale).
-          width={width}
-          height={height}
-          // Over the store's direct URL the native lazy loading defers the
-          // fetch; over the library-owned object URL the bytes already sit in
-          // the JS heap and it defers the decode. The async decode keeps the
-          // decode off the main thread.
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className="block h-auto max-w-full rounded-(--docblocks-image-radius)"
-          style={{ width: widthValue }}
-        />
-        {selected &&
-          IMAGE_PORT_CORNERS.map(({ corner, cursor }) => (
-            <button
-              key={corner}
-              type="button"
-              data-slot="docblocks/image-port"
-              data-corner={corner}
-              aria-label={t("image.resize")}
-              className={cn(
-                "pointer-events-auto absolute z-10 size-2.5 rounded-full",
-                "border border-(--docblocks-formatbar-border-color) bg-(--docblocks-canvas-selection-border-color)",
-                // The keyboard focus's stand (the dashed outline — the port's
-                // a resize control, not a click).
-                `
-                  outline-none
-                  focus-visible:outline-2 focus-visible:outline-offset-1
-                  focus-visible:outline-(--docblocks-canvas-selection-border-color) focus-visible:outline-dashed
-                `,
-                cursor
-              )}
-              style={{
-                left: corner.endsWith("w") ? "0" : "100%",
-                top: corner.startsWith("n") ? "0" : "100%",
-                // The left / top property stands the port's left edge at the
-                // corner: the -50% translate centers the port on the corner.
-                transform: "translate(-50%, -50%)",
-              }}
-              onPointerDown={onPortPointerDown(corner)}
-              onPointerMove={onPortPointerMove}
-              onPointerUp={onPortPointerUp}
-              onPointerCancel={onPortPointerUp}
-              onKeyDown={onPortKeyDown(corner)}
-            />
-          ))}
-        <ImageMenu id={id} block={block} url={url} name={name} onMaximize={() => setFullscreen(true)} />
-      </div>
+          data-state="error"
+          className={BLOB_PLACEHOLDER_CLASS}
+          style={blobPlaceholderAspect({ width, height })}
+        >
+          <CardContent className={BLOB_PLACEHOLDER_CONTENT_CLASS}>
+            <ImageIcon className="size-6" />
+            {t("image.placeholder")}
+          </CardContent>
+        </Card>
+      ) : (
+        <div
+          ref={figureRef}
+          data-slot="docblocks/image-figure"
+          data-align={align}
+          data-selected={selected ? "true" : undefined}
+          tabIndex={0}
+          // The island's boundary: the figure is chrome, never text (the
+          // caret and the selection never stand in it).
+          contentEditable={false}
+          className={cn(
+            "group relative",
+            alignClass,
+            "outline-none",
+            // The canvas selection's token (the shared selection outline).
+            selected && CANVAS_SELECTION_OUTLINE,
+            // The keyboard focus's stand (the dashed outline — distinct from
+            // the selection's solid stand, the canvas items' idiom).
+            `
+              focus-visible:outline-(length:--docblocks-canvas-selection-border-width) focus-visible:outline-offset-1
+              focus-visible:outline-(--docblocks-canvas-selection-border-color) focus-visible:outline-dashed
+            `
+          )}
+          // Keep the caret: a default mousedown would move the focus out of the
+          // editable (the figure is chrome, never text).
+          onMouseDown={preventDefault}
+          onClick={onFigureClick}
+          onFocus={onFigureFocus}
+        >
+          <img
+            ref={imgRef}
+            data-slot="docblocks/image"
+            data-block-type="image"
+            data-block-id={id}
+            data-subtype="image"
+            src={url}
+            alt=""
+            onError={onImgError}
+            // The intrinsic dimensions reserve the box before the decode (the
+            // CSS width's 100% and the height's auto keep the rendered scale).
+            width={width}
+            height={height}
+            // Over the store's direct URL the native lazy loading defers the
+            // fetch; over the library-owned object URL the bytes already sit in
+            // the JS heap and it defers the decode. The async decode keeps the
+            // decode off the main thread.
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="block h-auto max-w-full rounded-(--docblocks-image-radius)"
+            style={{ width: widthValue }}
+          />
+          {selected &&
+            IMAGE_PORT_CORNERS.map(({ corner, cursor }) => (
+              <button
+                key={corner}
+                type="button"
+                data-slot="docblocks/image-port"
+                data-corner={corner}
+                aria-label={t("image.resize")}
+                className={cn(
+                  "pointer-events-auto absolute z-10 size-2.5 rounded-full",
+                  "border border-(--docblocks-formatbar-border-color) bg-(--docblocks-canvas-selection-border-color)",
+                  // The keyboard focus's stand (the dashed outline — the port's
+                  // a resize control, not a click).
+                  `
+                    outline-none
+                    focus-visible:outline-2 focus-visible:outline-offset-1
+                    focus-visible:outline-(--docblocks-canvas-selection-border-color) focus-visible:outline-dashed
+                  `,
+                  cursor
+                )}
+                style={{
+                  left: corner.endsWith("w") ? "0" : "100%",
+                  top: corner.startsWith("n") ? "0" : "100%",
+                  // The left / top property stands the port's left edge at the
+                  // corner: the -50% translate centers the port on the corner.
+                  transform: "translate(-50%, -50%)",
+                }}
+                onPointerDown={onPortPointerDown(corner)}
+                onPointerMove={onPortPointerMove}
+                onPointerUp={onPortPointerUp}
+                onPointerCancel={onPortPointerUp}
+                onKeyDown={onPortKeyDown(corner)}
+              />
+            ))}
+          <ImageMenu id={id} block={block} url={url} name={name} onMaximize={() => setFullscreen(true)} />
+        </div>
+      )}
       {fullscreen ? (
         <MediaFullscreenOverlay label={t("image.fullscreen")} onClose={() => setFullscreen(false)}>
           <img

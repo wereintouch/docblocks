@@ -9,6 +9,7 @@
  */
 import { toBridgeError } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
+import type { RowStructureChange } from "./row-projection";
 import { newMutationContext, rowOf } from "./utils";
 
 interface RowStructureOps {
@@ -17,24 +18,30 @@ interface RowStructureOps {
   moveRow: UseDatabaseTable["moveRow"];
 }
 
-function createRowStructureOps(ctx: RowOpsContext): RowStructureOps {
-  const { bridge, tableId, rowsRef, pendingRowRef, capabilitiesRef, setRows, setPendingRow } = ctx;
-  const { pushUndo, refresh, noteError, casOf, sameIdentity } = ctx;
+interface RowStructureContext extends RowOpsContext {
+  project: (change: RowStructureChange) => (committedSeq?: number) => void;
+}
+
+function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
+  const { bridge, tableId, rowsRef, pendingRowRef, capabilitiesRef, setPendingRow, project } = ctx;
+  const { pushUndo, refresh, noteError, casOf, captureTail } = ctx;
 
   const removeRows = async (rowIds: string[]): Promise<void> => {
     const ids = [...new Set(rowIds)].filter((rowId) => rowOf(rowsRef, pendingRowRef, rowId) !== undefined);
     if (ids.length === 0) return;
+    const tail = captureTail();
     const removed = new Set(ids);
-    const snapshot = rowsRef.current;
-    const pendingSnapshot = pendingRowRef.current;
-    setRows((rows) => rows.filter((entry) => !removed.has(entry.rowId)));
+    const settle = project({ kind: "remove", rowIds: removed });
     try {
-      await bridge.batchRows(
+      const receipt = await bridge.batchRows(
         tableId,
         { ops: ids.map((rowId) => ({ op: "delete", rowId, ...casOf(rowId) })) },
         newMutationContext()
       );
-      if (!sameIdentity()) return;
+      // The superseded session's drop: the commit of the previous table or
+      // of the dead one — the entry and the refetch belong to it.
+      if (!tail()) return;
+      settle(receipt.committedSeq);
       setPendingRow((current) => (current !== null && removed.has(current.rowId) ? null : current));
       // Row restoration is an optional bridge capability; without it a
       // deletion never enters the undo stack.
@@ -59,9 +66,8 @@ function createRowStructureOps(ctx: RowOpsContext): RowStructureOps {
       }
       refresh();
     } catch (operationError) {
-      if (sameIdentity()) {
-        setRows(snapshot);
-        setPendingRow(pendingSnapshot);
+      if (tail()) {
+        settle();
         noteError(operationError);
         refresh();
       }
@@ -72,27 +78,24 @@ function createRowStructureOps(ctx: RowOpsContext): RowStructureOps {
   const removeRow = async (rowId: string): Promise<void> => removeRows([rowId]);
 
   const moveRow = async (rowId: string, beforeRowId: string | null): Promise<void> => {
-    const snapshot = rowsRef.current.map((row) => ({ rowId: row.rowId, cells: { ...row.cells } }));
+    const tail = captureTail();
     const original = rowsRef.current;
     const from = original.findIndex((row) => row.rowId === rowId);
     if (from === -1) return;
     // The original seat's successors: the rows that stood AFTER the
     // moved row in the pre-move order (the inverse's anchor stand).
     const successors = original.slice(from + 1).map((row) => row.rowId);
-    const ordered = [...original];
-    const moved = ordered.splice(from, 1)[0]!;
-    const at = beforeRowId === null ? -1 : ordered.findIndex((row) => row.rowId === beforeRowId);
-    ordered.splice(beforeRowId === null || at === -1 ? ordered.length : at, 0, moved);
-    setRows(ordered);
+    const settle = project({ kind: "move", rowId, beforeRowId });
     try {
-      await bridge.batchRows(
+      const receipt = await bridge.batchRows(
         tableId,
         { ops: [{ op: "move", rowId, beforeRowId, ...casOf(rowId) }] },
         newMutationContext()
       );
-      // The relink's drop: the commit landed on the previous table — the
-      // entry and the refetch belong to it.
-      if (!sameIdentity()) return;
+      // The superseded session's drop: the commit of the previous table or
+      // of the dead one — the entry and the refetch belong to it.
+      if (!tail()) return;
+      settle(receipt.committedSeq);
       pushUndo(
         {
           label: `move row ${rowId}`,
@@ -117,10 +120,11 @@ function createRowStructureOps(ctx: RowOpsContext): RowStructureOps {
       );
       refresh();
     } catch (operationError) {
-      // The relink's drop: the rollback + the note stand the previous
-      // table's failure, not the fresh grid's state.
-      if (sameIdentity()) {
-        setRows(snapshot);
+      // The superseded session's drop: the rollback + the note stand the
+      // previous table's (or the dead one's) failure, not the fresh /
+      // broken grid's state.
+      if (tail()) {
+        settle();
         noteError(operationError);
         refresh();
       }

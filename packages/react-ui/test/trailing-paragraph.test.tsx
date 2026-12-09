@@ -51,6 +51,34 @@ describe("the trailing paragraph", () => {
     expect(doc.getText(tailId)).toBe("");
   });
 
+  it.each(["view", "unmount"] as const)("does not append a paragraph after switching to %s", async (exit) => {
+    const doc = createDoc({ id: "doc-1", createdAt: CREATED_AT });
+    const paragraph = doc.insertBlock("paragraph");
+    const fork = loadDoc(doc.encode());
+    const database = fork.insertBlock("database", { tableId: "ext-remote" });
+    const editor = render(
+      <EditorProvider doc={doc}>
+        <Editor />
+      </EditorProvider>
+    );
+
+    act(() => doc.applyUpdate(fork.encodeUpdate()));
+    const received = doc.encode();
+    if (exit === "view") {
+      editor.rerender(
+        <EditorProvider doc={doc} mode="view">
+          <Editor />
+        </EditorProvider>
+      );
+    } else {
+      editor.unmount();
+    }
+    await act(async () => {});
+
+    expect(doc.getChildren(doc.meta.id)).toEqual([paragraph, database]);
+    expect(doc.encode()).toEqual(received);
+  });
+
   it("an arrival leaving the page empty stands no trailing paragraph (no local write)", async () => {
     const doc = openDoc({ id: "doc-1" });
     render(

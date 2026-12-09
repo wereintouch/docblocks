@@ -61,6 +61,46 @@ function gatedBridge(bridge: DatabaseBridge, gate: Promise<void>): DatabaseBridg
 }
 
 describe("the database write's identity stand over a relink", () => {
+  it("the relink stands the fresh table's revision baseline (the previous table's baseline stands dropped)", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const first = await bridge.createTable({ name: "first" }, ctx());
+    const second = await bridge.createTable({ name: "second" }, ctx());
+    const column = { name: "Value", type: "text", position: 0, nullable: true } as const;
+    const firstCol = (await bridge.createColumn(first.result.id, { column }, ctx())).result.id;
+    const secondCol = (await bridge.createColumn(second.result.id, { column }, ctx())).result.id;
+    const firstRow = (
+      await bridge.batchRows(
+        first.result.id,
+        { ops: [{ op: "create", row: { [firstCol]: "A" }, beforeRowId: null }] },
+        ctx()
+      )
+    ).result.rows[0]!.id;
+    const secondRow = (
+      await bridge.batchRows(
+        second.result.id,
+        { ops: [{ op: "create", row: { [secondCol]: "B" }, beforeRowId: null }] },
+        ctx()
+      )
+    ).result.rows[0]!.id;
+
+    const { result, rerender } = renderHook(({ table }: { table: string }) => useDatabaseTable(bridge, table), {
+      initialProps: { table: first.result.id },
+    });
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    // The first table's baseline: the snapshot's revision (the CAS's stand).
+    const firstBaseline = await bridge.snapshotTable(first.result.id, {});
+    expect(result.current.revisionOf(firstRow)).toBe(firstBaseline.page.rows[0]!.revision);
+
+    // The relink: the fresh table's baseline stands over its snapshot, the
+    // previous table's revision stands no baseline over the relinked session
+    // (the stale CAS's stand is dropped — the old row's write selects the
+    // LWW's default, never the previous table's revision).
+    rerender({ table: second.result.id });
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    const secondBaseline = await bridge.snapshotTable(second.result.id, {});
+    expect(result.current.revisionOf(secondRow)).toBe(secondBaseline.page.rows[0]!.revision);
+    expect(result.current.revisionOf(firstRow)).toBeUndefined();
+  });
   it("a rejected in-flight write of the previous table stands no rollback over the relinked grid", async () => {
     const { bridge, firstId, secondId, firstCol, firstRow } = await seedTwoTables();
     let fail: (() => void) | null = null;

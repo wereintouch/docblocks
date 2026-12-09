@@ -36,6 +36,15 @@ function derivedZIndex(ydoc: Y.Doc, id: string): number | null {
   if (type === null || !CANVAS_ZORDER_TYPES.has(type)) return null;
   const surfaceId = findParent(ydoc, id);
   if (surfaceId === null || blockTypeOf(ydoc, surfaceId) !== "surface") return null;
+  // A transaction in flight can reorder the surface after this read (a
+  // `doc.transact` composition: the read, then setZOrder), and the nested
+  // transactions do not re-fire `beforeTransaction` — the clear stands only
+  // over the outer transaction's start. A cache entry primed by an earlier
+  // in-transaction read would then stand stale for the rest of the
+  // transaction and past its commit, so the in-flight read stands the fresh
+  // walk over the in-flight order and never primes the persistent cache.
+  const inFlight = (ydoc as unknown as { _transaction?: unknown })._transaction !== null;
+  if (inFlight) return deriveSurfaceZIndex(ydoc, surfaceId).get(id) ?? null;
   const cache = surfaceZCacheOf(ydoc);
   let positions = cache.surfaces.get(surfaceId);
   if (positions === undefined) {
@@ -47,11 +56,11 @@ function derivedZIndex(ydoc: Y.Doc, id: string): number | null {
 
 /** The per-surface z-order derivation's cache (the doc's transaction's
  * stand): the dense position's map over the surface's canvas elements,
- * derived once per surface per transaction (the per-block's fresh walk
- * over the surface's whole children stood the bulk read's quadratic
- * stand). The `beforeTransaction`'s clear (local or remote) is the
- * invalidation — a mid-transaction read stands the fresh walk over the
- * in-flight order, the legacy's parity. */
+ * derived once per surface (the per-block's fresh walk over the surface's
+ * whole children stood the bulk read's quadratic stand). The cache stands
+ * over the nontransactional reads only — a read inside a transaction in
+ * flight (see derivedZIndex) stands the fresh walk and never primes it.
+ * The `beforeTransaction`'s clear (local or remote) is the invalidation. */
 interface SurfaceZCache {
   surfaces: Map<BlockId, Map<BlockId, number>>;
 }

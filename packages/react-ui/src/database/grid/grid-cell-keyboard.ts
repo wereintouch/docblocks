@@ -92,7 +92,8 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     event.preventDefault();
     event.stopPropagation();
-    void (event.shiftKey ? data.redo() : data.undo()).catch(() => undefined);
+    // History actions report bridge failures without rejecting.
+    void (event.shiftKey ? data.redo() : data.undo());
     return;
   }
   if (event.key === "Escape") {
@@ -122,6 +123,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     const rowIndex = selectionFrame.anchorR;
     const colIndex = selectionFrame.anchorC;
     const beforeRowId = rows[rowIndex + 1]?.rowId ?? null;
+    // The insert hook reports a rejected mutation through the grid's error note.
     void data
       .insertRow({}, { beforeRowId })
       .then(() => {
@@ -196,6 +198,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
   // blocks-selection Delete (the non-text row removal) must not fire
   // over the stand (the stand's row would take the block-level delete).
   event.stopPropagation();
+  // The underlying mutation reports clear failures through the grid's error note.
   void clearGridCells(selectedCells, data, columns).catch(() => undefined);
 }
 

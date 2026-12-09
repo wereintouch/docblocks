@@ -1,10 +1,13 @@
 import { useTranslation } from "react-i18next";
 
+import type { ReactNode } from "react";
+
 import type { BlockId, FileBlock as FileBlockType } from "docblocks-core";
 
 import { useEditorContext } from "../editor-provider";
 import { PDF_VIEWER_SANDBOX, isEmbeddablePdfUrl } from "../pdf/constants";
 import { Card, CardContent } from "../shared/ui/Card";
+import { cn } from "../shared/ui/cn";
 import { File as FileIcon, LoaderCircle } from "../shared/ui/icons";
 import { FileCard } from "./FileCard";
 import { BLOB_PLACEHOLDER_CLASS, BLOB_PLACEHOLDER_CONTENT_CLASS, BLOB_PLACEHOLDER_SPACING } from "./blob-styles";
@@ -22,21 +25,21 @@ function FileBlock({ id, block }: { id: BlockId; block: FileBlockType }) {
   const { t } = useTranslation("blocks");
   const { pdfPreview, blobLoading } = useEditorContext();
   const fileId = block.attrs.fileId;
-  // The lazy stand: the bytes resolve once the block enters the viewport's
+  // Lazy resolution: the bytes resolve once the block enters the viewport's
   // preload band; the eager policy skips the gate.
-  const { state: view, ref: placeholderRef } = useBlobFile(
+  const { state: view, ref: gateRef } = useBlobFile(
     fileId,
     FILE_RENDERS_BYTES,
     blobLoading === "eager" ? { eager: true } : {}
   );
 
+  let content: ReactNode;
   if (view.status === "loading" || view.status === "missing") {
-    // The loading's stand is the placeholder's spinner (the subtype is
-    // unknown pre-resolution); the missing's stand keeps the static card
-    // (the id stands no blob in this store).
-    return (
+    // Loading shows the placeholder spinner (the subtype is unknown before
+    // resolution); missing keeps the static card (the id maps to no blob in
+    // this store).
+    content = (
       <Card
-        ref={placeholderRef}
         data-slot="docblocks/file-placeholder"
         data-block-type="file"
         data-block-id={id}
@@ -46,7 +49,7 @@ function FileBlock({ id, block }: { id: BlockId; block: FileBlockType }) {
       >
         <CardContent className={BLOB_PLACEHOLDER_CONTENT_CLASS}>
           {view.status === "loading" ? (
-            <LoaderCircle className="size-6 animate-spin" />
+            <LoaderCircle className={cn("size-6", view.animatePlaceholder && "animate-spin")} />
           ) : (
             <FileIcon className="size-6" />
           )}
@@ -54,22 +57,17 @@ function FileBlock({ id, block }: { id: BlockId; block: FileBlockType }) {
         </CardContent>
       </Card>
     );
-  }
-
-  if (view.status === "ready-meta") {
-    // The meta-only stand (the store's `getMeta` + `downloadUrl`): the card
-    // stands the store's download URL — the bytes were never fetched.
-    return <FileCard id={id} fileId={fileId} blockType="file" url={view.url} name={view.meta.name} subtype="file" />;
-  }
-
-  const { url, meta } = view;
-  if (meta.mimeType === "application/pdf") {
-    if (pdfPreview !== null) {
+  } else if (view.status === "ready-meta") {
+    // The meta-only view (the store's `getMeta` + `downloadUrl`): the card
+    // links to the store's download URL; the bytes were never fetched.
+    content = <FileCard id={id} fileId={fileId} blockType="file" url={view.url} name={view.meta.name} subtype="file" />;
+  } else {
+    const { url, meta } = view;
+    if (meta.mimeType === "application/pdf" && pdfPreview !== null) {
       const Preview = pdfPreview;
-      return <Preview id={id} blockType="file" url={url} name={meta.name} />;
-    }
-    if (isEmbeddablePdfUrl(url)) {
-      return (
+      content = <Preview id={id} blockType="file" url={url} name={meta.name} />;
+    } else if (meta.mimeType === "application/pdf" && isEmbeddablePdfUrl(url)) {
+      content = (
         <iframe
           data-slot="docblocks/file-pdf"
           data-block-type="file"
@@ -84,19 +82,24 @@ function FileBlock({ id, block }: { id: BlockId; block: FileBlockType }) {
           "
         />
       );
+    } else {
+      content = (
+        <FileCard
+          id={id}
+          fileId={fileId}
+          blockType="file"
+          url={url}
+          name={meta.name}
+          subtype={meta.mimeType === "application/pdf" ? "pdf" : "file"}
+        />
+      );
     }
   }
 
-  return (
-    <FileCard
-      id={id}
-      fileId={fileId}
-      blockType="file"
-      url={url}
-      name={meta.name}
-      subtype={meta.mimeType === "application/pdf" ? "pdf" : "file"}
-    />
-  );
+  // Stable wrapper: the viewport gate observes this element across the
+  // placeholder/ready swap, so the gate's target survives the swap and the
+  // store-change re-read keeps tracking the block's actual position.
+  return <div ref={gateRef}>{content}</div>;
 }
 
 export { FileBlock };

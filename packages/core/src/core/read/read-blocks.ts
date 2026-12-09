@@ -10,6 +10,8 @@ import { BLOCK_REGISTRY, DEFAULT_TABLE_COLUMN_WIDTH, setOwn } from "@docblocks-c
 import type { Block, OpaqueBlock, TextRun } from "@docblocks-core/schema";
 
 import { derivedZIndex } from "../commands";
+import { readAttrStand } from "../commands/legacy-attrs";
+import { readWidthEntry } from "../commands/table/widths";
 import { LAYOUT_BLOCK_KEYS } from "../layout";
 import { normalizeRuns } from "../normalize";
 import { attrsToMarkSet } from "../text-model";
@@ -40,24 +42,53 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
   const spec = BLOCK_REGISTRY[blockType];
   const block: BlockDraft = { type: blockType };
 
+  const order = spec.columnOrder ? yblock.get("columnOrder") : null;
+  const columnIds =
+    order instanceof Y.Array ? dedupeOrder(order.toArray().filter((id): id is string => typeof id === "string")) : [];
   if (spec.attrs) {
     const attrs = yblock.get("attrs");
-    if (attrs instanceof Y.Map && attrs.size > 0) {
+    const entries: Array<[string, unknown]> = [];
+    if (attrs instanceof Y.Map) {
       // Sorted keys: the Y.Map iteration order is process-dependent (the
       // order in which updates were applied), so without normalization the
       // toJSON() bytes would depend on the peer.
-      const entries: Array<[string, unknown]> = [];
       attrs.forEach((value, key) => {
-        // The table's columnWidths are stored identity-keyed (columnId →
-        // width); the positional array is derived from the columnOrder
-        // below, not read positionally.
-        if (key === "columnWidths" && value instanceof Y.Map) return;
+        // The table's canonical columnWidths map stands identity-keyed
+        // (columnId → width); the positional array is derived from the
+        // columnOrder below, not read as an attr value. An empty map is the
+        // widthless stand: it never materializes the attr (nor an empty
+        // attrs record — the export drops an empty attrs stand).
+        if (spec.columnOrder && key === "columnWidths" && value instanceof Y.Map) return;
         entries.push([key, readPlainValue(value)]);
       });
+    }
+    // Recover keys orphaned by concurrent map creation on legacy snapshots.
+    for (const [key, value] of readAttrStand(ydoc, yblock)) {
+      entries.push([key, readPlainValue(value)]);
+    }
+    // Derive widths before sorting so both the attrs object and its keys
+    // retain their canonical position in serialized snapshots.
+    if (columnIds.length > 0) {
+      const widths = columnIds.map((columnId) => readWidthEntry(ydoc, id, yblock, columnId));
+      if (widths.some((width) => width !== null)) {
+        entries.push(["columnWidths", widths.map((width) => width ?? DEFAULT_TABLE_COLUMN_WIDTH)]);
+      }
+    }
+    if (entries.length > 0) {
       entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
       const plain: Record<string, unknown> = {};
       for (const [key, value] of entries) setOwn(plain, key, value);
       block.attrs = plain;
+    }
+  } else {
+    // A type without an attrs schema (a future minor's additive attrs on a
+    // known type — the cross-minor stand): carry the `attrs` field as-is so
+    // a save never drops the data (the opaque reader's parity; the strict
+    // validator keeps rejecting the record — the writer's stand). An empty
+    // map stands the absence (the export's omitted-attrs rule).
+    const attrs = yblock.get("attrs");
+    if (attrs !== undefined && !(attrs instanceof Y.Map && attrs.size === 0)) {
+      block.attrs = readPlainValue(attrs);
     }
   }
 
@@ -108,12 +139,10 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
     const rows: Record<string, Record<string, unknown>> = {};
     const rowsMap = yblock.get("rows");
     if (rowsMap instanceof Y.Map) {
-      rowsMap.forEach((row, rowId) => {
-        // readPlainValue of a Y.Map is a plain object of plain values. The
-        // own write: the id key is wire data (the reader's defense in
-        // depth over the id-safety boundary).
+      for (const rowId of [...rowsMap.keys()].sort()) {
+        const row = rowsMap.get(rowId);
         setOwn(rows, rowId, row instanceof Y.Map ? (readPlainValue(row) as Record<string, unknown>) : {});
-      });
+      }
     }
     const rowOrder = yblock.get("rowOrder");
     const hasCells = (rowId: string) => rowsMap instanceof Y.Map && rowsMap.has(rowId);
@@ -142,29 +171,7 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
   // array (the same residue as the database's rowOrder above); the reader
   // deduplicates first-occurrence so `toJSON` stays valid on every peer (the
   // raw layer keeps the residue).
-  if (spec.columnOrder) {
-    const columnOrder = yblock.get("columnOrder");
-    block.columnOrder =
-      columnOrder instanceof Y.Array
-        ? dedupeOrder(columnOrder.toArray().filter((columnId): columnId is string => typeof columnId === "string"))
-        : [];
-
-    // The columnWidths stand positional in the JSON, derived from the
-    // identity-keyed storage (a Y.Map of columnId → width) in the
-    // columnOrder order. The derivation stands only over a non-empty
-    // storage — an empty storage stands no attr (the default width stands
-    // at use time); a partial storage stands the full array (an absent key
-    // stands the default width), so the validator's length rule stands.
-    const storedWidths = yblock.get("attrs");
-    const widthsMap = storedWidths instanceof Y.Map ? storedWidths.get("columnWidths") : undefined;
-    if (widthsMap instanceof Y.Map && widthsMap.size > 0) {
-      const derived = block.columnOrder.map((columnId) => {
-        const value = widthsMap.get(columnId);
-        return typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_TABLE_COLUMN_WIDTH;
-      });
-      block.attrs = { ...(block.attrs ?? {}), columnWidths: derived };
-    }
-  }
+  if (spec.columnOrder) block.columnOrder = columnIds;
 
   // Additive top-level fields of a future minor on a KNOWN type: preserved
   // as-is so a save never drops data the engine does not know (the
@@ -172,10 +179,18 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
   // stand their typed reads; `parent` is the Yjs-layout-only owner field
   // and never reaches the JSON. Sorted keys: the Y.Map's iteration order is
   // process-dependent, so the JSON key order stays deterministic on every
-  // peer.
+  // peer. An additive top-level field may stand a name the type also
+  // declares as an attr — it is exported as a top-level field, never
+  // re-interpreted into `attrs` (the two round-trip apart).
   const extra: Array<[string, unknown]> = [];
   yblock.forEach((value, key) => {
-    if (typeof key === "string" && !LAYOUT_BLOCK_KEYS.has(key)) extra.push([key, value]);
+    // The open key comes from the CRDT (the reserved-key's stand — the
+    // own data key, the prototype untouched); no key namespace is reserved
+    // on the block entry beyond the layout's own fields, so an additive
+    // field of any shape (including a width-like prefix) survives the save.
+    if (typeof key === "string" && !LAYOUT_BLOCK_KEYS.has(key)) {
+      extra.push([key, value]);
+    }
   });
   extra.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   for (const [key, value] of extra) {

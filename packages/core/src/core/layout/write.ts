@@ -11,7 +11,7 @@ import { getBlocks, rootOrderOf, writeMeta } from "./layout";
 import type { AnyMap, WritableBlock } from "./models";
 import { loadOriginOf } from "./origins";
 import { writeOpaqueBlock } from "./write-opaque";
-import { isPlainObject, writeAttrValue } from "./write-value";
+import { isPlainObject, writeAttrValue, writeGeometry } from "./write-value";
 
 /** The layout's own top-level keys (the spec-gated writers + the CRDT
  *  owner field): everything else on a block entry is additive data of a
@@ -40,35 +40,31 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
   const yblock = new Y.Map<unknown>();
   yblock.set("type", block.type);
 
-  // The attrs map is kept by reference: an unattached Y.Map cannot be read
-  // back through yblock.get (the read lands before the attach), so the
-  // type-specific branches below extend the local map instead.
-  let attrs: Y.Map<unknown> | undefined;
-  if (spec.attrs !== undefined && isPlainObject(block.attrs)) {
-    // Count present attrs here (not via Y.Map size): a not-yet-integrated map
-    // reports size 0 until it is attached to the doc.
-    const attrEntries = Object.entries(block.attrs).filter(([, value]) => value !== undefined);
-    if (attrEntries.length > 0) {
-      attrs = new Y.Map<unknown>();
+  // Share one container before replicas diverge. Concurrent first edits then
+  // write individual keys instead of replacing each other's maps.
+  const tableWidths = spec.columnOrder !== undefined;
+  const attrs = spec.attrs !== undefined ? new Y.Map<unknown>() : undefined;
+  if (attrs !== undefined) {
+    if (isPlainObject(block.attrs)) {
+      // The table's columnWidths are skipped here: the canonical nested map
+      // stands in the TABLE branch below, not as a generic attr value.
+      const attrEntries = Object.entries(block.attrs).filter(
+        ([key, value]) => value !== undefined && !(tableWidths && key === "columnWidths")
+      );
       for (const [key, value] of attrEntries) writeAttrValue(attrs, key, value);
-      yblock.set("attrs", attrs);
     }
+    yblock.set("attrs", attrs);
+  }
+  // A type without an attrs schema (a future minor's additive attrs on a
+  // known type — the cross-minor stand): stand the `attrs` field as-is (the
+  // opaque writer's parity) so a save keeps the data the engine does not
+  // own.
+  if (spec.attrs === undefined && block.attrs !== undefined) {
+    writeAttrValue(yblock, "attrs", block.attrs);
   }
 
-  // The canvas geometry of any block: a single-authored nested Y.Map of
-  // numbers, present only on blocks that carry it (the JSON object and the
-  // Y.Map are isomorphic). Non-numeric entries are dropped: the layout
-  // contract is numbers only.
-  if (isPlainObject(block.geometry)) {
-    const entries = Object.entries(block.geometry).filter(
-      ([, value]) => typeof value === "number" && Number.isFinite(value)
-    );
-    if (entries.length > 0) {
-      const geometry = new Y.Map<unknown>();
-      for (const [key, value] of entries) geometry.set(key, value);
-      yblock.set("geometry", geometry);
-    }
-  }
+  // Canvas geometry: known coordinates numbers-only, additive fields as-is (writeGeometry).
+  if (isPlainObject(block.geometry)) writeGeometry(yblock, block.geometry);
 
   // The text content is a single Y.Text written via applyDelta: each run is an
   // insert op carrying its marks as the character attributes. applyDelta (not a
@@ -119,34 +115,26 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
     for (const columnId of block.columnOrder ?? []) columnOrder.push([columnId]);
     yblock.set("columnOrder", columnOrder);
 
-    // The columnWidths are stored identity-keyed (a Y.Map of columnId →
-    // width): an element-level LWW op per column, so concurrent column
-    // moves / removes / inserts converge per key (a positional array's
-    // element ops would not — a concurrent set + move over one slot would
-    // leave a third entry). The positional number[] in the JSON is derived
-    // from this map and the columnOrder at read time (an absent key stands
-    // the default width) — the JSON↔Yjs image is a documented derivation,
-    // the same shape as the canvas zIndex (the stored form is the identity
-    // map, the read form is positional).
+    // The canonical `attrs.columnWidths` Y.Map (columnId → width), allocated
+    // eagerly (see the attrs stand above): the given positional JSON array
+    // zips with columnOrder; the absent input stands the empty map (the
+    // widthless stand). The positional number[] in the JSON is derived from
+    // the map and the columnOrder at read time (an absent entry stands the
+    // default width) — the JSON↔Yjs image is a documented derivation, the
+    // same shape as the canvas zIndex (the stored form is per column, the
+    // read form is positional). The import path never stands the legacy aux
+    // mirror: the map is always allocated here, so no concurrent creation
+    // can orphan these entries.
     const given = isPlainObject(block.attrs) ? (block.attrs as Record<string, unknown>).columnWidths : undefined;
-    if (Array.isArray(given)) {
-      // Count the plain entries, not the map's size: an unattached Y.Map
-      // reports size 0 until it is integrated into the doc.
-      const entries: Array<[string, number]> = [];
-      (block.columnOrder ?? []).forEach((columnId, i) => {
-        const value = given[i];
-        if (typeof value === "number" && Number.isFinite(value)) entries.push([columnId, value]);
-      });
-      if (entries.length > 0) {
-        const widths = new Y.Map<unknown>();
-        for (const [columnId, value] of entries) widths.set(columnId, value);
-        if (attrs instanceof Y.Map) attrs.set("columnWidths", widths);
-        else {
-          const fresh = new Y.Map<unknown>();
-          fresh.set("columnWidths", widths);
-          yblock.set("attrs", fresh);
-        }
+    if (attrs !== undefined) {
+      const widths = new Y.Map<unknown>();
+      if (Array.isArray(given)) {
+        (block.columnOrder ?? []).forEach((columnId, i) => {
+          const value = given[i];
+          if (typeof value === "number" && Number.isFinite(value)) widths.set(columnId, value);
+        });
       }
+      attrs.set("columnWidths", widths);
     }
   }
 
@@ -154,7 +142,10 @@ function writeBlock(blocks: AnyMap, id: string, block: WritableBlock): void {
   // as-is (the generic storage semantics, the opaque writer's parity) so a
   // save keeps the data the engine does not know. The layout's own keys
   // stand their spec-gated writers; `parent` is the CRDT owner field
-  // (`setParents` derives it — the JSON never carries it).
+  // (`setParents` derives it — the JSON never carries it). A top-level key
+  // is never re-interpreted as an attr: a forward top-level addition may
+  // stand a name the type also declares as an attr, and the two must
+  // round-trip apart.
   for (const [key, value] of Object.entries(block)) {
     if (LAYOUT_BLOCK_KEYS.has(key)) continue;
     writeAttrValue(yblock, key, value);

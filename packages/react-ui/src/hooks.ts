@@ -6,6 +6,7 @@ import type { Block, BlockId, Doc, DocMeta, PresenceState, Selection, SelectionV
 
 import { useEditorContext } from "./editor-provider";
 import type { PresencePeer, PresenceSharing, PresenceSharingMode } from "./presence";
+import { useRowSelector } from "./state";
 
 /** The headless document owned by the nearest EditorProvider. */
 function useDoc(): Doc {
@@ -19,7 +20,7 @@ function useDoc(): Doc {
  */
 function useBlock(id: BlockId): Block | undefined {
   const { store } = useEditorContext();
-  return useStore(store, (state) => state.blocks[id]);
+  return useRowSelector(store, id, "block", (state) => state.blocks[id]);
 }
 
 /**
@@ -30,7 +31,7 @@ function useBlock(id: BlockId): Block | undefined {
  */
 function useText(id: BlockId): string {
   const { store } = useEditorContext();
-  return useStore(store, (state) => {
+  return useRowSelector(store, id, "block", (state) => {
     const block = state.blocks[id];
     if (block === undefined) return "";
     const content = "content" in block ? block.content : undefined;

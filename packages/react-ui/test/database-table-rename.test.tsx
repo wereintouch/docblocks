@@ -8,6 +8,7 @@ import { act } from "react";
 import { createDoc } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
+import { BridgeError } from "../src/database/bridge";
 import type { MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
@@ -130,6 +131,40 @@ describe("the table's rename (the toolbar's inline edit)", () => {
     await settleGrid();
     expect(spy).toHaveBeenCalledTimes(1);
     expect((await bridge.describeTable(tableId)).table.name).toBe("Blur Board");
+  });
+
+  it("shows a rejected rename in the grid and keeps the previous name", async () => {
+    const { bridge } = await renderGrid();
+    const failure = new BridgeError("validation", "This table name is reserved.");
+    vi.spyOn(bridge, "renameTable").mockRejectedValueOnce(failure);
+
+    const input = await openNameEdit();
+    fireEvent.change(input, { target: { value: "Reserved" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const note = () => document.querySelector("[data-slot='docblocks/database-error']");
+    await until(() => note()?.textContent?.includes(failure.message), "the rename failure");
+    expect(note()?.getAttribute("data-code")).toBe("validation");
+    expect(document.querySelector("[data-slot='docblocks/database-name']")?.textContent).toBe("Board");
+  });
+
+  it("shows a rejected undo in the grid and keeps the history entry", async () => {
+    const { bridge } = await renderGrid();
+    const input = await openNameEdit();
+    fireEvent.change(input, { target: { value: "Other Board" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const undo = () => document.querySelector<HTMLButtonElement>("[data-slot='docblocks/database-undo']");
+    await until(() => undo()?.disabled === false, "the rename's undo entry");
+    const failure = new BridgeError("unavailable", "The undo could not be saved.");
+    vi.spyOn(bridge, "renameTable").mockRejectedValueOnce(failure);
+    fireEvent.click(undo()!);
+
+    const note = () => document.querySelector("[data-slot='docblocks/database-error']");
+    await until(() => note()?.textContent?.includes(failure.message), "the undo failure");
+    expect(note()?.getAttribute("data-code")).toBe("unavailable");
+    expect(undo()?.disabled).toBe(false);
+    expect(document.querySelector("[data-slot='docblocks/database-name']")?.textContent).toBe("Other Board");
   });
 
   it("the Escape cancels without a write; the display's stand is unchanged", async () => {

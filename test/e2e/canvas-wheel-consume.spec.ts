@@ -6,7 +6,7 @@
 // guard. The consume is canvas-only: the page view's wheel keeps scrolling.
 import { type Browser, type Page, expect, test } from "@playwright/test";
 
-import { editorContext, openPane, switchPaneView } from "./helpers";
+import { SETTLE, editorContext, expectStays, openPane, switchPaneView } from "./helpers";
 
 async function onePane(browser: Browser, room: string): Promise<{ a: Page; close: () => Promise<void> }> {
   const context = await editorContext(browser);
@@ -20,7 +20,8 @@ async function onePane(browser: Browser, room: string): Promise<{ a: Page; close
  * wheel's default action has a scrollable target to chain onto. */
 async function forceScrollablePage(page: Page): Promise<void> {
   await page.addStyleTag({ content: "main { min-height: 3000px !important; }" });
-  await page.waitForTimeout(100);
+  // The overflow condition stands (the scrollable target exists — no fixed reflow wait).
+  await page.waitForFunction(() => document.scrollingElement!.scrollHeight > window.innerHeight, null, SETTLE);
 }
 
 /** Read the canvas view's computed overscroll-behavior. */
@@ -92,9 +93,12 @@ test("the canvas view consumes the wheel (the page never scrolls; the zero-delta
       await a.mouse.wheel(0, 120);
       await a.waitForTimeout(40);
     }
-    await a.waitForTimeout(150);
-    const topAfter = await a.evaluate(() => document.scrollingElement!.scrollTop);
-    expect(topAfter - topBefore).toBe(0); // the page never scrolled
+    // The scrollTop stands over the whole window (a late chained scroll would
+    // be caught — no fixed settle read).
+    await expectStays(async () => {
+      const top = await a.evaluate(() => document.scrollingElement!.scrollTop);
+      expect(top).toBe(topBefore);
+    });
   } finally {
     await close();
   }
@@ -116,10 +120,10 @@ test("the page view's wheel keeps scrolling (the consume is canvas-only — the 
       await a.mouse.wheel(0, 120);
       await a.waitForTimeout(40);
     }
-    await a.waitForTimeout(150);
     // The page scrolled (the wheel is NOT consumed in the page view).
-    const top = await a.evaluate(() => document.scrollingElement!.scrollTop);
-    expect(top).toBeGreaterThan(0);
+    await expect
+      .poll(async () => await a.evaluate(() => document.scrollingElement!.scrollTop), SETTLE)
+      .toBeGreaterThan(0);
   } finally {
     await close();
   }
@@ -136,20 +140,18 @@ test("the canvas pan / zoom still stand (the consume does not break the gesture 
     const box = (await canvas.boundingBox())!;
     await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 
-    // A real wheel (the pan) moves the world's transform.
+    // A real wheel (the pan) moves the world's transform (the poll stands
+    // the gesture's commit — no fixed settle).
     const panBefore = await worldTransform(a);
     await a.mouse.wheel(0, 120);
-    await a.waitForTimeout(150);
+    await expect.poll(() => worldTransform(a), SETTLE).not.toBe(panBefore);
     const panAfter = await worldTransform(a);
-    expect(panAfter).not.toBe(panBefore); // the pan moved
 
     // A real pinch (ctrl+wheel) changes the zoom.
     await a.keyboard.down("Control");
     await a.mouse.wheel(0, -120);
-    await a.waitForTimeout(150);
+    await expect.poll(() => worldTransform(a), SETTLE).not.toBe(panAfter);
     await a.keyboard.up("Control");
-    const zoomAfter = await worldTransform(a);
-    expect(zoomAfter).not.toBe(panAfter); // the zoom moved
   } finally {
     await close();
   }

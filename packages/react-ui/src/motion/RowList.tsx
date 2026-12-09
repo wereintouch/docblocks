@@ -61,6 +61,7 @@
 import { AnimatePresence, Reorder } from "framer-motion";
 
 import { memo } from "react";
+import type { RefObject } from "react";
 
 import type { BlockId } from "docblocks-core";
 
@@ -73,7 +74,8 @@ interface RowListProps {
   layoutSlide: boolean;
   draggingKey: BlockId | null;
   previewIndent: number | null;
-  animated: boolean;
+  /** Only newly mounted rows need the gate; its first input must not invalidate the reorder group. */
+  enterGate: RefObject<boolean>;
   onReorder: (next: BlockId[]) => void;
   onDragStart: (id: BlockId) => void;
   onDragMove: (id: BlockId, event: PointerEvent | MouseEvent | TouchEvent) => void;
@@ -86,7 +88,7 @@ const RowList = memo(function RowList({
   layoutSlide,
   draggingKey,
   previewIndent,
-  animated,
+  enterGate,
   onReorder,
   onDragStart,
   onDragMove,
@@ -109,7 +111,7 @@ const RowList = memo(function RowList({
               node={node}
               layoutSlide={layoutSlide}
               isDragged={draggingKey === id}
-              animated={animated}
+              animated={enterGate.current}
               previewIndent={draggingKey === id ? previewIndent : null}
               onDragStart={rowDragStart(id)}
               onDragEnd={rowDragEnd(id)}

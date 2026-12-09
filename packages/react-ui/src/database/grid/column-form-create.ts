@@ -18,7 +18,7 @@ import { systemColumnSpec } from "./system-columns";
 
 interface ColumnFormCreateContext {
   bridge: DatabaseBridge;
-  tableId: string;
+  isCurrent: () => boolean;
   data: {
     table: { columns: readonly BridgeColumn[] } | null;
     addColumn(column: BridgeColumn, enumOptions?: EnumOptionInput[]): Promise<string>;
@@ -51,12 +51,13 @@ async function commitSystemColumnShow(ctx: SystemColumnShowContext, role: Column
   if (currentOrder !== undefined) ctx.onViewChange({ columnOrder: [...currentOrder, liveColumnId] });
 }
 
-function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFormDraft): void {
-  const { bridge, data, readColumnOrder, onViewChange, bumpCatalogRefresh, close, onError } = ctx;
+async function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFormDraft): Promise<void> {
+  const { bridge, data, readColumnOrder, onViewChange, bumpCatalogRefresh, close, onError, isCurrent } = ctx;
   if (draft.name.trim() === "") return;
   const name = draft.name.trim();
 
   const commitRef = async (refTableId: string | undefined, enumOptions?: EnumOptionInput[]): Promise<void> => {
+    if (!isCurrent()) return;
     const columnSuffix = String((data.table?.columns.length ?? 0) + 1);
     const column: BridgeColumn = { id: `col${columnSuffix}`, name, type: draft.type };
     if (draft.numberKind !== undefined) {
@@ -73,6 +74,7 @@ function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFo
     }
     try {
       const liveColumnId = await data.addColumn(column, enumOptions);
+      if (!isCurrent()) return;
       // The create commit keeps the view's column order complete: the
       // block's explicit `columnOrder` (a previous drag committed it)
       // stands the visible order, so the new column is appended to its
@@ -106,32 +108,23 @@ function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFo
         ? []
         : [{ name: option.name.trim(), ...(option.color !== null ? { color: option.color } : {}) }]
     );
-    void commitRef(undefined, enumOptions);
-    return;
+    return commitRef(undefined, enumOptions);
   }
-  if (draft.refKind === undefined) {
-    void commitRef(undefined);
-    return;
-  }
+  if (draft.refKind === undefined) return commitRef(undefined);
   if (draft.refPick === NEW_TABLE_PICK) {
     const tableName = draft.newTableName.trim();
     if (tableName === "") return;
-    void (async () => {
-      try {
-        const newTableId = (await bridge.createTable({ name: tableName }, newMutationContext())).result.id;
-        bumpCatalogRefresh();
-        await commitRef(newTableId);
-      } catch (error) {
-        // The table's create failure: the form stands open with the cause
-        // (the commit stands none — the retry is the form's own create
-        // press).
-        onError(toBridgeError(error).message);
-      }
-    })();
+    try {
+      const newTableId = (await bridge.createTable({ name: tableName }, newMutationContext())).result.id;
+      bumpCatalogRefresh();
+      await commitRef(newTableId);
+    } catch (error) {
+      onError(toBridgeError(error).message);
+    }
     return;
   }
   if (draft.refPick === "") return; // the ref stand is required
-  void commitRef(draft.refPick);
+  return commitRef(draft.refPick);
 }
 
 export { commitColumnFormCreate, commitSystemColumnShow };

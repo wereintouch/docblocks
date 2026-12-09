@@ -11,6 +11,7 @@ import {
   setOwn,
   validateBlockAttrs,
   validateCanvasBlock,
+  validateFrameContextFor,
 } from "@docblocks-core/schema";
 import type { AttrsFor, BlockId, BlockType, ValidationError } from "@docblocks-core/schema";
 
@@ -25,7 +26,10 @@ import {
 import { localTransact, writeAttrValue } from "../layout";
 import { readBlock } from "../read";
 import { assertValidDatabaseInsert } from "./database";
+import { clearBlockStand } from "./legacy-attrs";
 import { blockTypeOf, childrenOf, findParent, getBlockMap, indentJumpViolation } from "./structure";
+import { assertGeneratedId } from "./table/common-values";
+import { clearTableAux, createWidthsMap } from "./table/widths";
 import { refreshSurfaceZIndex } from "./z-order";
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -130,6 +134,7 @@ function changeBlockType(
   }
   if (to.attrs !== undefined) {
     const errors = validateBlockAttrs(type, merged);
+    if (type === "frame" && parentType !== null) validateFrameContextFor(id, merged, parentType, errors);
     if (errors.length > 0) {
       throw new InvalidAttrsError(
         `Invalid attrs for type "${type}" on block "${id}": ${formatValidationErrors(errors)}`
@@ -168,20 +173,53 @@ function changeBlockType(
     }
   }
 
+  // The table transition mints one column id per initial column: the ids
+  // are generated and required BEFORE the first write (a missing generator
+  // or a reserved id rejects the whole command with the document untouched
+  // — a mid-transaction throw would leave a half-converted table behind).
+  const initialColumnIds: string[] = [];
+  if (to.columnOrder && !from.columnOrder) {
+    if (generateId === undefined) {
+      throw new InvalidOperationError(
+        `Cannot change the block type to "table": creating the column set requires the document's id generator.`
+      );
+    }
+    const patchWidths = Array.isArray(merged.columnWidths) ? merged.columnWidths : [];
+    for (let i = 0; i < Math.max(1, patchWidths.length); i++) {
+      const columnId = generateId();
+      assertGeneratedId(columnId, "column");
+      initialColumnIds.push(columnId);
+    }
+  }
+
   localTransact(ydoc, () => {
     const block = getBlockMap(ydoc, id);
     if (block === null) return;
     block.set("type", type);
 
     // Attrs are replaced whole: the old map is dropped, the merged set is
-    // written (or the key deleted when the result is empty).
-    if (Object.keys(merged).length > 0) {
+    // written (or the key deleted when the result is empty). The table's
+    // positional columnWidths stand the identity-keyed canonical map below
+    // (the generic writer would leave a positional Y.Array the read-time
+    // derivation cannot see).
+    if (Object.keys(merged).length > 0 || (to.columnOrder && !from.columnOrder)) {
       const attrsMap = new Y.Map<unknown>();
-      for (const [key, value] of Object.entries(merged)) writeAttrValue(attrsMap, key, value);
+      for (const [key, value] of Object.entries(merged)) {
+        if (key === "columnWidths") continue;
+        writeAttrValue(attrsMap, key, value);
+      }
       block.set("attrs", attrsMap);
     } else {
       block.delete("attrs");
     }
+
+    // The legacy stand's residue dies with the replaced attrs: the merged
+    // set above already carries the fallback values into the new container
+    // (the target's declared attrs), so a stale stand would only resurrect
+    // the dropped type-specific attrs over the new type (the same-id
+    // recreation stands a new identity — the sweep keeps the reload's
+    // fallback clean).
+    clearBlockStand(ydoc, block);
 
     // The content (the single Y.Text) survives the transition (both types
     // carry it) or is created empty for a contentless -> contentful step.
@@ -206,46 +244,42 @@ function changeBlockType(
     // The columnOrder is created fresh for a columnOrder-less -> columnOrder
     // step and deleted for a columnOrder -> columnOrder-less step (the table
     // -> paragraph conversion drops the column set), like rows/rowOrder. The
-    // patch's columnWidths, if any, stand identity-keyed alongside it (the
-    // initial column count is merged.columnWidths' length when the patch
-    // carries it, one column otherwise; an absent key stands the default
-    // width at read time).
+    // canonical (possibly empty) widths map is allocated alongside it (an
+    // empty map stands the attribute's absence): the patch's columnWidths,
+    // if any, stand identity-keyed in it (the initial column count is
+    // merged.columnWidths' length when the patch carries it, one column
+    // otherwise; an absent entry stands the default width at read time).
     if (to.columnOrder && !from.columnOrder) {
-      if (generateId === undefined) {
-        throw new InvalidOperationError(
-          `Cannot change the block type to "table": creating the column set requires the document's id generator.`
-        );
-      }
-      const patchWidths = Array.isArray(merged.columnWidths) ? merged.columnWidths : [];
       const columnOrder = new Y.Array<string>();
-      const columnIds: string[] = [];
-      for (let i = 0; i < Math.max(1, patchWidths.length); i++) {
-        const columnId = generateId();
-        columnOrder.push([columnId]);
-        columnIds.push(columnId);
-      }
+      for (const columnId of initialColumnIds) columnOrder.push([columnId]);
       block.set("columnOrder", columnOrder);
-      // The patch's widths stand identity-keyed (columnId → width). Count
-      // the plain entries, not the map's size: an unattached Y.Map reports
-      // size 0 until it is integrated into the doc.
+      // Count the plain entries, not the map's size: an unattached Y.Map
+      // reports size 0 until it is integrated into the doc.
+      const patchWidths = Array.isArray(merged.columnWidths) ? merged.columnWidths : [];
       const widthEntries: Array<[string, number]> = [];
-      columnIds.forEach((columnId, i) => {
+      initialColumnIds.forEach((columnId, i) => {
         const value = patchWidths[i];
         if (typeof value === "number" && Number.isFinite(value)) widthEntries.push([columnId, value]);
       });
-      if (widthEntries.length > 0) {
-        const widths = new Y.Map<unknown>();
-        for (const [columnId, value] of widthEntries) widths.set(columnId, value);
-        const attrs = block.get("attrs");
-        if (attrs instanceof Y.Map) attrs.set("columnWidths", widths);
-        else {
-          const fresh = new Y.Map<unknown>();
-          fresh.set("columnWidths", widths);
-          block.set("attrs", fresh);
-        }
+      const widths = createWidthsMap(widthEntries);
+      const attrs = block.get("attrs");
+      if (attrs instanceof Y.Map) attrs.set("columnWidths", widths);
+      else {
+        const fresh = new Y.Map<unknown>();
+        fresh.set("columnWidths", widths);
+        block.set("attrs", fresh);
       }
     }
     if (!to.columnOrder && from.columnOrder) {
+      // The aux mirror entries die with the column set (the canonical map
+      // rides the attrs replacement above; a stale aux entry would otherwise
+      // outlive the table it keyed).
+      const columnOrder = block.get("columnOrder");
+      const columnIds =
+        columnOrder instanceof Y.Array
+          ? columnOrder.toArray().filter((value): value is string => typeof value === "string")
+          : [];
+      clearTableAux(ydoc, id, columnIds);
       block.delete("columnOrder");
     }
 

@@ -99,7 +99,7 @@ function restoreSelectionIn(
   to: number | null,
   scope: ParentNode = document,
   exclude: HTMLElement | null = null
-): void {
+): () => void {
   const selector = `[data-block-id="${CSS.escape(blockId)}"][data-slot="docblocks/block-content"]`;
   const json = doc.toJSON();
   // A top-level block's doc parent is the root block; in the DOM its parent
@@ -119,15 +119,19 @@ function restoreSelectionIn(
   const expectedParent = rawParent === null || rawParent === json.id || rawParentType === "frame" ? null : rawParent;
   const blockType = json.blocks[blockId]?.type ?? "";
   let observer: MutationObserver | null = null;
+  let stopped = false;
   const deadlineTimer = window.setTimeout(stop, RESTORE_DEADLINE_MS);
 
   function stop(): void {
+    if (stopped) return;
+    stopped = true;
     window.clearTimeout(deadlineTimer);
     observer?.disconnect();
   }
 
   /** One seat attempt: stop when the selection stands or is the user's. */
   function attempt(): void {
+    if (stopped) return;
     const inners = Array.from(liveScope(scope).querySelectorAll<HTMLElement>(selector))
       .filter((el) => el.isConnected)
       .filter((el) => el !== exclude)
@@ -164,8 +168,11 @@ function restoreSelectionIn(
 
   // Fast path: the remount may already be committed (a synchronous flush).
   attempt();
-  observer = new MutationObserver(attempt);
-  observer.observe(liveScope(scope), { childList: true, subtree: true });
+  if (!stopped) {
+    observer = new MutationObserver(attempt);
+    observer.observe(liveScope(scope), { childList: true, subtree: true });
+  }
+  return stop;
 }
 
 /**
@@ -180,16 +187,15 @@ function restoreSelectionIn(
  * the range's end (a cross-boundary DOM selection cannot stand from one
  * inner).
  */
-function reseatHistorySelection(doc: Doc, view: SelectionView, scope: ParentNode = document): void {
+function reseatHistorySelection(doc: Doc, view: SelectionView, scope: ParentNode = document): () => void {
   const selection = view.get();
-  if (selection.kind !== "text") return;
+  if (selection.kind !== "text") return () => {};
   const from = selection.from;
   const to = selection.to;
   if (to !== null && to.blockId !== from.blockId) {
-    restoreSelectionIn(doc, to.blockId, to.offset, null, scope);
-    return;
+    return restoreSelectionIn(doc, to.blockId, to.offset, null, scope);
   }
-  restoreSelectionIn(doc, from.blockId, from.offset, to === null ? null : to.offset, scope);
+  return restoreSelectionIn(doc, from.blockId, from.offset, to === null ? null : to.offset, scope);
 }
 
 export { reseatHistorySelection, restoreSelectionIn };

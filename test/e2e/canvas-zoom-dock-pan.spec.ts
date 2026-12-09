@@ -228,7 +228,9 @@ test.describe("the canvas pan", () => {
       // 100% the page's top stands above the viewport). The 10% step's
       // eight outs stand the 25% floor.
       for (let i = 0; i < 8; i += 1) await zoomToolbar(a, "a").getByLabel("Zoom out").click();
-      await a.waitForTimeout(300);
+      // The settled zoom: the label rides the world's transform's render
+      // commit (the same viewport state's stand — no fixed reflow wait).
+      await expect(zoomToolbar(a, "a").getByLabel("Reset zoom")).toHaveText("25%");
       await dock(a, "a").getByLabel("Switch to the pan mode").click();
 
       // The grab stands on the page miniature's text (the starter

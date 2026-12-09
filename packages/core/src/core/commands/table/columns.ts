@@ -11,13 +11,15 @@
  * `columnOrder` order (the cell at position i ↔ `columnOrder[i]`), so the
  * per-cell colors ride the column through an insert/remove/move/duplicate.
  *
- * Column widths are stored identity-keyed (`attrs.columnWidths` is a Y.Map
- * of columnId → width — an element-level LWW op per column), so a
- * concurrent move + width set of one column converge per key (a positional
- * array's element ops would not). The positional `columnWidths` array in
- * the JSON is derived from this map at read time (an absent key stands the
- * default width), which is why these commands never move or reorder width
- * entries — the width follows its column's id.
+ * Column widths are stored per column in the canonical nested
+ * `attrs.columnWidths` map (columnId → width, the dual storage of
+ * ./widths — mirrored to the legacy aux map for tables that predate it),
+ * so a concurrent column move + width set of one column and two peers'
+ * first independent width sets converge per column. The positional
+ * `columnWidths` array in the JSON is derived from the map and the
+ * columnOrder at read time (an absent entry stands the default width),
+ * which is why these commands never move or reorder width entries — the
+ * width follows its column's id.
  *
  * Removing the LAST column converts the table into a plain paragraph in
  * place (the block id and the indent stand).
@@ -29,16 +31,17 @@ import { localTransact, writeBlock } from "../../layout";
 import { getBlockMap, getBlocks } from "../structure";
 import { columnCellOfRow, readColumnIdOf } from "./column-cells";
 import {
+  assertGeneratedId,
   assertIndex,
   assertInsertIndex,
   collectSubtree,
   columnOrderOf,
   convertToParagraph,
+  deleteWidthEntry,
   readCellColor,
   rowsOf,
   setCellColor,
   tableOf,
-  widthsMap,
 } from "./common";
 import {
   assertColumnInsertAllowed,
@@ -65,19 +68,29 @@ function insertTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: strin
   // A column strictly inside a merged region's span would land a cell on a
   // covered coordinate; the region's edges stay insertable.
   assertColumnInsertAllowed(ydoc, tableId, index);
+  // The fresh ids (the column and one cell per row) are generated and
+  // checked BEFORE the first write: a reserved id from a custom generator
+  // rejects the whole command with the document untouched (a mid-transaction
+  // throw would leave a half-inserted column behind).
   const newColumnId = generateId();
+  assertGeneratedId(newColumnId, "column");
   const rowIds = rows.toArray();
+  const cellIds = rowIds.map(() => {
+    const cellId = generateId();
+    assertGeneratedId(cellId, "cell");
+    return cellId;
+  });
   localTransact(ydoc, () => {
     const blocks = getBlocks(ydoc);
     // The column identity (the single source of the column set).
     columnOrder.insert(index, [newColumnId]);
-    rowIds.forEach((rowId) => {
+    rowIds.forEach((rowId, rowIndex) => {
       const row = getBlockMap(ydoc, rowId);
       const cells = row !== null ? (row.get("children") as Y.Array<string> | undefined) : undefined;
       if (row === null || !(cells instanceof Y.Array)) {
         throw new InvalidOperationError(`Row "${rowId}" of table "${tableId}" has no cell sequence.`);
       }
-      const cellId = generateId();
+      const cellId = cellIds[rowIndex]!;
       writeBlock(blocks, cellId, { type: "table-cell", attrs: { columnId: newColumnId } });
       // The owner parent (the single CRDT-resolved ownership stand).
       const cellMap = blocks.get(cellId);
@@ -139,8 +152,9 @@ function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
     }
     // The column identity (the single source of the column set).
     columnOrder.delete(index, 1);
-    // The width entry is identity-keyed: it dies with its column id.
-    widthsMap(table)?.delete(columnId);
+    // The width entries are per-column (the dual storage of ./widths): they
+    // die with their column id in both storages.
+    deleteWidthEntry(ydoc, tableId, table, columnId);
     if (cols === 1) {
       // The last column: the rows are gone — convert the table in place.
       for (const rowId of rowIds) blocks.delete(rowId);

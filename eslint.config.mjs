@@ -2,6 +2,7 @@ import js from "@eslint/js";
 import prettier from "eslint-config-prettier";
 import betterTailwindcss from "eslint-plugin-better-tailwindcss";
 import i18nextPlugin from "eslint-plugin-i18next";
+import reactHooks from "eslint-plugin-react-hooks";
 import tailwindCanonicalClasses from "eslint-plugin-tailwind-canonical-classes";
 import path from "node:path";
 import tseslint from "typescript-eslint";
@@ -79,6 +80,10 @@ const eslintConfig = tseslint.config(
         {
           selector: "ExportNamedDeclaration:not([declaration=null])",
           message: "Declarations stand unexported; list them in the export block at the bottom of the file.",
+        },
+        {
+          selector: "Program > ExportNamedDeclaration[declaration=null] + :not(ExportNamedDeclaration)",
+          message: "Move the preceding export declarations below the rest of the module.",
         },
         {
           selector: "ExportDefaultDeclaration",
@@ -250,6 +255,31 @@ const eslintConfig = tseslint.config(
       "better-tailwindcss/no-unknown-classes": "error",
       "better-tailwindcss/no-conflicting-classes": "error",
       "tailwind-canonical-classes/tailwind-canonical-classes": ["warn", { cssPath: TAILWIND_ENTRY }],
+    },
+  },
+  // Hooks must run in the same order on every render.
+  {
+    files: ["packages/react-ui/src/**/*.{ts,tsx}", "apps/playground/src/**/*.{ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    rules: {
+      "react-hooks/rules-of-hooks": "error",
+    },
+  },
+  // Check asynchronous database writes on both sides of the bridge.
+  {
+    files: [
+      "packages/react-ui/src/database/use-database-table/**/*.{ts,tsx}",
+      "apps/playground/src/memory-bridge/**/*.{ts,tsx}",
+      "apps/playground/src/persistent-bridge.ts",
+    ],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
     },
   },
   prettier

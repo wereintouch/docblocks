@@ -9,6 +9,7 @@ import {
   createDoc,
 } from "../src/core";
 import type { Doc } from "../src/core";
+import { undoManagerOf } from "../src/core/history";
 
 const CREATED_AT = "2026-01-01T00:00:00Z";
 
@@ -141,6 +142,47 @@ describe("insertText", () => {
     expect(error.message).toContain(code);
     doc.insertText(code, 0, "x");
     expect(doc.getRuns(code)).toEqual([{ text: "x", marks: {} }]);
+  });
+
+  it("an empty insert validates the supplied marks (the no-op and the reject stand zero writes)", () => {
+    // Valid marks + an empty string: a successful no-op — the document, the
+    // undo history, and the wire stand untouched.
+    const { doc, id } = paragraphWith("abc");
+    const before = doc.toJSON();
+    const stack = undoManagerOf(doc.raw);
+    const depth = stack.undoStack.length;
+    let updates = 0;
+    const onUpdate = (): void => {
+      updates += 1;
+    };
+    doc.raw.on("update", onUpdate);
+    doc.insertText(id, 1, "", { bold: true });
+    doc.raw.off("update", onUpdate);
+    expect(updates).toBe(0);
+    expect(stack.undoStack.length).toBe(depth);
+    expect(doc.getRuns(id)).toEqual([{ text: "abc", marks: {} }]);
+    expect(doc.toJSON()).toEqual(before);
+
+    // Invalid marks + an empty string: the typed reject stands before the
+    // no-op exit (the validation must not depend on the text being non-empty),
+    // and the reject leaves the document untouched the same way.
+    const doc2 = newDoc();
+    const code = doc2.insertBlock("code");
+    const before2 = doc2.toJSON();
+    const stack2 = undoManagerOf(doc2.raw);
+    const depth2 = stack2.undoStack.length;
+    let updates2 = 0;
+    const onUpdate2 = (): void => {
+      updates2 += 1;
+    };
+    doc2.raw.on("update", onUpdate2);
+    const error = expectThrows(() => doc2.insertText(code, 0, "", { bold: true }), InvalidMarkError);
+    doc2.raw.off("update", onUpdate2);
+    expect(error.message).toContain(code);
+    expect(updates2).toBe(0);
+    expect(stack2.undoStack.length).toBe(depth2);
+    expect(doc2.getRuns(code)).toEqual([]);
+    expect(doc2.toJSON()).toEqual(before2);
   });
 });
 

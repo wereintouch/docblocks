@@ -72,3 +72,38 @@ jobs:
         # (the gate's wall clock is not the budget), so the extra attempts
         # trade time for green.
         run: npm run test:e2e -- --retries=2
+
+  # Font rasterization and native undo behavior are platform-specific.
+  e2e-darwin:
+    name: e2e darwin (chromium, node 26)
+    runs-on: macos-latest
+    env:
+      PLAYWRIGHT_WORKERS: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the packages consumed by the playground
+        run: npm run build
+
+      - name: Install the E2E browser
+        run: npx playwright install chromium
+
+      - name: Run the darwin-gated E2E specs
+        run: npm run test:e2e -- --retries=2 test/e2e/visual.spec.ts test/e2e/editing.spec.ts
+
+      - name: Save catalog screenshot differences
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: darwin-catalog-screenshots-${{ github.run_attempt }}
+          path: test-results/**/catalog-*.png
+          if-no-files-found: ignore
+          retention-days: 7

@@ -37,8 +37,9 @@ test.describe("the border's controls", () => {
     browser,
   }) => {
     const { a, b, close } = await twoPanes(browser, "border-width");
+    // switchPaneView stands the canvas view's visible signal; the later
+    // interactions carry their own readiness assertions (no fixed reflow wait).
     await switchPaneView(a, "a", "canvas");
-    await a.waitForTimeout(200);
 
     const id = await seedShape(a, "a", { variant: "rect", fill: "none" });
     await selectShape(a, "a", id);
@@ -108,7 +109,6 @@ test.describe("the border's controls", () => {
   }) => {
     const { a, b, close } = await twoPanes(browser, "border-keyboard");
     await switchPaneView(a, "a", "canvas");
-    await a.waitForTimeout(200);
 
     const id = await seedShape(a, "a", { variant: "rect", fill: "none" });
     await selectShape(a, "a", id);
@@ -142,7 +142,6 @@ test.describe("the border's controls", () => {
     // canvas-item only.
     await switchPaneView(a, "a", "canvas");
     await switchPaneView(b, "b", "canvas");
-    await a.waitForTimeout(200);
 
     const id = await seedShape(a, "a", { variant: "rect", fill: "none" });
     await selectShape(a, "a", id);
@@ -192,7 +191,6 @@ test.describe("the border's controls", () => {
   }) => {
     const { a, close } = await twoPanes(browser, "border-accent");
     await switchPaneView(a, "a", "canvas");
-    await a.waitForTimeout(200);
 
     const id = await seedShape(a, "a", { variant: "rect", fill: "none" });
     await selectShape(a, "a", id);
@@ -232,13 +230,16 @@ test.describe("the border's controls", () => {
     // Drag from the left edge's dot to the target's ratio (the snap stands
     // the nearest dot — the final stand is the drag's release).
     const dragTo = async (ratio: number) => {
+      const before = await slider.getAttribute("aria-valuenow");
       const box = (await slider.boundingBox())!;
       const y = box.y + box.height / 2;
       await a.mouse.move(box.x + box.width * 0.02, y);
       await a.mouse.down();
       await a.mouse.move(box.x + box.width * ratio, y, { steps: 4 });
       await a.mouse.up();
-      await a.waitForTimeout(80);
+      // The release's commit stands on the slider's valuenow (the snapped
+      // index's aria — no fixed settle).
+      await expect.poll(async () => await slider.getAttribute("aria-valuenow"), SETTLE).not.toBe(before);
     };
 
     // Light theme (the harness loads dark by default — clear it).
@@ -286,9 +287,10 @@ test.describe("the border's controls", () => {
     // Dark theme: the accent stands the theme token (the bright stand,
     // visible over the dark background, not a hardcoded color).
     await a.evaluate(() => document.documentElement.classList.add("dark"));
-    await a.waitForTimeout(100);
+    // The theme flip's computed stand: the accent's luminance polls to the
+    // theme token's bright stand (no fixed settle).
+    await expect.poll(async () => (await readStand()).accentLum, SETTLE).toBeGreaterThan(160);
     stand = await readStand();
-    expect(stand.accentLum).toBeGreaterThan(160);
     expect(stand.accent).not.toBe(stand.border);
 
     await close();

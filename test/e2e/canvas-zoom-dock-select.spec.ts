@@ -53,7 +53,9 @@ test.describe("the wheel's gesture", () => {
       // 100% the page's top stands above the viewport). The 10% step's
       // eight outs stand the 25% floor.
       for (let i = 0; i < 8; i += 1) await zoomToolbar(a, "a").getByLabel("Zoom out").click();
-      await a.waitForTimeout(300);
+      // The settled zoom: the label rides the world's transform's render
+      // commit (the same viewport state's stand — no fixed reflow wait).
+      await expect(zoomToolbar(a, "a").getByLabel("Reset zoom")).toHaveText("25%");
       // Seed the paragraph and stand the caret over it (the two-click
       // contract's second press — the select mode's press's stand).
       const pid = await a.evaluate(() => {

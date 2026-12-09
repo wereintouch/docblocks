@@ -5,10 +5,19 @@
  */
 import * as Y from "yjs";
 
-import { BLOCK_REGISTRY } from "@docblocks-core/schema";
+import { BLOCK_REGISTRY, validateFrameContextFor } from "@docblocks-core/schema";
+import type { ValidationError } from "@docblocks-core/schema";
 
-import { InvalidChildError, InvalidOperationError, InvalidRangeError, UnknownBlockError } from "../errors";
+import {
+  InvalidAttrsError,
+  InvalidChildError,
+  InvalidOperationError,
+  InvalidRangeError,
+  UnknownBlockError,
+  formatValidationErrors,
+} from "../errors";
 import { localTransact } from "../layout";
+import { attrStandHas, effectiveAttr } from "./legacy-attrs";
 import {
   blockTypeOf,
   childrenOf,
@@ -60,6 +69,11 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
   }
 
   const fromIndex = fromChildren.toArray().indexOf(id);
+  if (fromIndex === -1) {
+    // An orphan may still name this parent. Without a source slot, a move
+    // could remove an unrelated sibling instead.
+    throw new InvalidOperationError(`Block "${id}" is not in the children of its parent "${fromParent}".`);
+  }
   const toLength = toChildren.toArray().length;
   if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex > toLength) {
     throw new InvalidRangeError(`toIndex must be an integer in [0, ${toLength}] (got ${toIndex}).`);
@@ -170,6 +184,22 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
     throw new InvalidOperationError(
       `Row "${id}" cannot move between tables: it has ${cellCount} cell(s) against table "${toParent}"'s ${targetCols ?? "?"} column(s), and its cells are bound to the source table's columnOrder identities.`
     );
+  }
+
+  // Moving preserves attrs; it does not convert a canvas frame into a page reference or vice versa.
+  if (type === "frame" && fromParent !== toParent) {
+    const block = getBlockMap(ydoc, id);
+    const frameAttrs: Record<string, unknown> = {};
+    if (block !== null) {
+      for (const key of ["frameId", "title"]) {
+        if (attrStandHas(ydoc, block, key)) frameAttrs[key] = effectiveAttr(block, key);
+      }
+    }
+    const frameErrors: ValidationError[] = [];
+    validateFrameContextFor(id, frameAttrs, parentType, frameErrors);
+    if (frameErrors.length > 0) {
+      throw new InvalidAttrsError(`Invalid attrs for block type "frame": ${formatValidationErrors(frameErrors)}`);
+    }
   }
 
   localTransact(ydoc, () => {

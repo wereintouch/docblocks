@@ -1,7 +1,10 @@
 /** The mermaid viewport's view state: the persisted view's restore, the
  *  geometry's settle (the load-time fit / the pan's re-clamp), the zoom's
- *  controls, and the view's persist / remote adopt (the panes' shared
- *  stand over the wire). */
+ *  controls, the view's persist / remote adopt (the panes' shared stand
+ *  over the wire), and the read-only's gate (the `view` / `published`'s
+ *  modes: the gesture stands the local transform only — no persist, the
+ *  stale timer's cancel over the mode's switch, the gesture's no-replay
+ *  into the edit's stand). */
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
@@ -28,12 +31,15 @@ function useMermaidViewportView({
   doc,
   wrapperRef,
   layerRef,
+  viewMode,
 }: {
   id: BlockId;
   block: CodeBlock;
   doc: Doc;
   wrapperRef: RefObject<HTMLDivElement | null>;
   layerRef: RefObject<HTMLDivElement | null>;
+  /** The enclosing stand's read-only mode (the `view` / `published`'s gate). */
+  viewMode: boolean;
 }): {
   view: ViewportView;
   setView: Dispatch<SetStateAction<ViewportView>>;
@@ -192,9 +198,16 @@ function useMermaidViewportView({
    * identity's persist stands the peer's re-centering's write-back over
    * the wire, the reset's no-restore's stand). The no-op stand: a view
    * equal to the block's own attrs writes nothing (no updatedAt's stamp,
-   * no wire update).
+   * no wire update). The read-only's stand: the gesture's view is local
+   * only — the gate consumes without a write (the gesture's no-replay into
+   * the edit's stand over the mode's switch), and a pending write's timer
+   * cancels over this cleanup on the switch (the stale timer's guard).
    */
   useEffect(() => {
+    if (viewMode) {
+      persistGateRef.current = false;
+      return;
+    }
     // Only an explicit gesture writes the view back: the load-time fit,
     // the adopt of a peer's write, and the geometry's re-clamp stand no
     // write (a default's persist would leave a garbage pan behind).
@@ -226,7 +239,7 @@ function useMermaidViewportView({
       doc.updateBlock(id, { zoom: zoom === 1 ? null : zoom, panX: x === 0 ? null : x, panY: y === 0 ? null : y });
     }, VIEWPORT_PERSIST_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [view, block.attrs, doc, id]);
+  }, [view, block.attrs?.zoom, block.attrs?.panX, block.attrs?.panY, doc, id, viewMode]);
 
   /**
    * The remote's stand: the panes share the persisted view over the wire —
@@ -253,7 +266,7 @@ function useMermaidViewportView({
     // reload's restore): the load-time fit stops re-applying.
     if (persisted) explicitViewRef.current = true;
     setView(clamped);
-  }, [block.attrs]);
+  }, [block.attrs?.zoom, block.attrs?.panX, block.attrs?.panY]);
 
   return {
     view,

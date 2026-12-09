@@ -79,21 +79,21 @@ import.meta.url)` (the bare specifier, `src/pdf/pdf-worker.ts`) makes the
   the preview to the native viewer (the HEAD probe's `console.warn`);
   in jsdom the worker is never loaded (the fetch / canvas fails first),
   so the unit test pins the error→iframe fallback.
-- **The embed iframe's sandbox grants `allow-same-origin` by default.**
+- **The embed iframe's sandbox is maximally restrictive by default.**
   The default
   (`DEFAULT_EMBED_SANDBOX`, exported) is
-  `allow-scripts allow-same-origin allow-forms allow-popups`: the embedded
-  app boots with its own origin's storage / cookies (the real-app's
-  requirement — a dashboard over an opaque origin crashes over the
-  `localStorage` `SecurityError`). The frame's document
-  stands a separate document either way — a CROSS-origin embed cannot reach
-  the parent's DOM / state. The posture's consequence: a SAME-origin URL
-  (the page's own origin) reaches the parent over `window.parent` (the
-  document author's own choice to embed it). The restriction (the opaque
-  origin's stand, the `allow-same-origin`'s refuse) is the
-  `EditorProvider.embedSandbox` policy's job — `null` stands no sandbox (the
-  fully trusted embed). `postMessage` works across origins either way (the
-  e2e fixture's run-marker).
+  the empty string: no scripts, an opaque origin (no `allow-same-origin` —
+  the embedded content cannot reach the parent's DOM / state / cookies,
+  even a same-origin URL), no forms, no popups. The embedded content stands
+  untrusted by default — embed srcs are document-authored data. An
+  interactive or same-origin embed is the consumer's explicit opt-in over
+  the `EditorProvider.embedSandbox` policy (e.g.
+  `allow-scripts allow-same-origin` for a trusted app whose own storage
+  must stand — a dashboard over an opaque origin crashes over the
+  `localStorage` `SecurityError`); `null` stands no sandbox (the fully
+  trusted embed). Note the consequence of the default's `allow-scripts`
+  absence: an embedded app that needs scripts or its own storage renders
+  inert until the consumer grants them explicitly.
 - **The embed's pan/zoom is the doc's data over the wire (the persisted
   view) — the A/B panes share it.** A pane's gesture
   writes the block's `zoom` / `panX` / `panY` attrs (the 250 ms debounce's
@@ -137,6 +137,10 @@ doc)`** — the origin is `transaction.origin`, NOT a second argument
   Wire applies (and the escaped `raw` commits) stand no origin
   (`undefined`); the local commands and the undo manager stand their own
   symbols. `Doc.onRemoteChange` keys off `transaction.origin == null`.
+- **Delivery order matters when undoing a block deletion.** A concurrent
+  insertion into a removed paragraph does not bring it back. Undo includes
+  the peer's insertion if it reached the removing replica before undo; an
+  insertion received later still targets the old, deleted text.
 - **A fresh `createDoc` with an existing doc id is a concurrent init**
   (both peers create the meta items): the concurrent `meta.title` write
   resolves by client id — assertions on WHICH title wins are
@@ -315,8 +319,10 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   localStorage snapshot (the seed's restore), NOT a live cross-pane echo.
   Pinned by the persistent-bridge e2e (create → rename → save → reload
   keeps the table id — the restore over the snapshot, not a live echo) +
-  `apps/playground/test/database-bridge.test.ts` (the single-instance
-  stream, the idempotency and the order-key semantics).
+  `apps/playground/test/database-bridge-stream.test.ts`,
+  `database-bridge-idempotency.test.ts` and
+  `database-bridge-order-key.test.ts` (the single-instance stream, the
+  idempotency and the order-key semantics).
 - **The row's restore stands the `row.restored` event and the safe
   `not_found`.** `undeleteRows` is one atomic
   operation (independent of the input id order — a failed id stands no
@@ -327,9 +333,9 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   reference's `gcTable`) drops the tombstone invisibly (no envelope, no head
   advance), and a restore of a GC'd row stands the safe `not_found` — the
   controller's undo over it stands the failed entry on the stack (the retry
-  stand). Pinned by `database-bridge.test.ts` (the atomic restore over the
-  ids + the `not_found` over the GC'd row; the failed mixed restore's
-  no-partial stand) + `database-bridge-hook.test.ts` (the undo over the
+  stand). Pinned by `database-bridge-row-restore.test.ts` (the atomic
+  restore over the ids + the `not_found` over the GC'd row; the failed
+  mixed restore's no-partial stand) + `database-bridge-hook.test.ts` (the undo over the
   GC'd row: the `not_found` + the retryable entry).
 - **The in-use enum option's delete refuses over the batch.** The enum's options are the system table's rows, and a live
   cell of a `kind: "enum"` column stands the option's row id — deleting an
@@ -338,9 +344,9 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   over the batch's `ops[i]` path, the WHOLE batch's rollback (no partial
   envelope, no tombstone, no head advance) — the explicit replacement
   migration is the consumer's separate operation, never a plain delete.
-  Pinned by `database-bridge.test.ts` (the live-reference guard: the scalar's
-  refusal over the no-envelope stand, the many array's membership, the mixed
-  batch's full rollback).
+  Pinned by `database-bridge-enum.test.ts` (the live-reference guard: the
+  scalar's refusal over the no-envelope stand, the many array's membership,
+  the mixed batch's full rollback).
 - **The order-key's midpoint collapse stands the single `invalidate`
   envelope.** The order-key allocation follows the
   normative candidates (the head = the right bound − 1, the middle = the
@@ -354,9 +360,9 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   candidate re-validated, the original op written exactly once — and the
   batch publishes ONE `invalidate` envelope (the canonical receipt, `events:
 []`) instead of the row frames; the stream continues over the fresh head.
-  Pinned by `database-bridge.test.ts` (the 60-midpoint-insert: the single
-  `invalidate` over the 60 envelopes, the 62 distinct finite dense keys
-  after, the next insert's plain `commit`).
+  Pinned by `database-bridge-order-key.test.ts` (the 60-midpoint-insert: the
+  single `invalidate` over the 60 envelopes, the 62 distinct finite dense
+  keys after, the next insert's plain `commit`).
 - **The page cursor is SIGNED by the bridge and bound to its snapshot `R`
   and its query's fingerprint.** `queryNextPage` only follows the `snapshotTable` over the
   opaque keyset cursor — the cursor carries the table, the `R` and the
@@ -377,8 +383,9 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   token, or ANY commit that advanced the table's public head after `R`
   rejects with `cursor_expired` — the recovery is the fresh `snapshotTable`
   (the controller's `loadMore` re-baselines over the code, not the error
-  stand). Pinned by `database-bridge.test.ts` (the cursor's pagination + the
-  expiry over the commit after `R`; the foreign fingerprint / the foreign
+  stand). Pinned by `database-bridge-page.test.ts` (the cursor's
+  pagination + the expiry over the commit after `R`; the foreign
+  fingerprint / the foreign
   `asOfSeq`'s `cursor_expired`; the tampered / the forged / the flipped /
   the foreign-key / the legacy-`v2` token's `cursor_expired`; the fixed
   key's deterministic signature — the oracle's recomputation — + the
@@ -394,8 +401,8 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   the `gap_detected`) stands the same path. Pinned by
   `database-bridge-hook.test.ts` (the at-least-once dedup + the rebaseline
   over the broken `prevSeq` chain: the 3 snapshots + the 2 subscriptions) +
-  `database-bridge.test.ts` (every envelope chains over its predecessor's
-  `seq`).
+  `database-bridge-stream.test.ts` (every envelope chains over its
+  predecessor's `seq`).
 - **The connect promise stands the connection ATTEMPT (core).** The old connect() resolved over any non-null `#socket`, so a
   second call during the CONNECTING window resolved BEFORE the open (a
   lie), and a `disconnect()` before the open left the pending promise
@@ -564,10 +571,11 @@ lenient)` — the STRICT mode (default, the writer's contract) rejects an
   undo stack only when the negotiated `columnRestore` capability stands (its
   absence = the consumer's deletion is destructive = not undoable — the same
   stand as the row removal without the `rowRestore`). Pinned by
-  `database-bridge.test.ts` (the column lifecycle: the delete over the
-  detached stand → the restore → the no-op over the live column, the
+  `database-bridge-schema.test.ts` (the column lifecycle: the delete over
+  the detached stand → the restore → the no-op over the live column, the
   `field.created` / `field.updated` / `field.deleted` / `field.restored`
-  events + the position's re-derivation; the failed mixed patch's
+  events + the position's re-derivation) +
+  `database-bridge-row-restore.test.ts` (the failed mixed patch's
   no-partial-apply).
 - **The update undo inverse patch stands the edited keys only.**
   The `useDatabaseTable` updateRow's inverse used to send the FULL old row

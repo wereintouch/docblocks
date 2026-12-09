@@ -2,10 +2,20 @@
  * The viewport entry's hook (the lazy resolution's gate): tracks whether the
  * observed element stands in the viewport's preload band. The element's
  * bounding rect is measured once at mount — an element above the fold is
- * in view at once (no placeholder flash on the first screen); the rest
- * follow the `IntersectionObserver`'s first entry, which ends the tracking:
- * the caller's work stands over the in-view decision, so the box's later
- * moves (a resolved block's unmount, a scroll away) do not re-gate it.
+ * in view at once (no placeholder flash on the first screen).
+ *
+ * Two tracking stands:
+ *
+ * The default stand ends the tracking over the first entry — the caller's
+ * work stands over the in-view decision, so the box's later moves (a
+ * resolved block's unmount, a scroll away) do not re-gate it.
+ *
+ * The `persistent` stand keeps the observer alive over the element's whole
+ * lifetime: the band's decision updates over the element's later moves (a
+ * scroll away, a re-entry), so the caller can gate a re-read on the
+ * element's actual position. The caller must attach the ref to a stable
+ * element that survives the caller's re-renders — the observer stands on
+ * the node attached when the effect runs.
  *
  * The band is the viewport grown by the preload margin (the
  * `--docblocks-image-preload-margin` token — 200% by default, so the
@@ -39,6 +49,10 @@ interface UseInViewOptions {
   /** The band's frame: the consumer's scroll container, or `null` for the
    *  window (the page scroll). */
   root?: Element | null;
+  /** The continuous stand: the observer stands for the element's whole
+   *  lifetime and the band's decision updates over its later moves. The
+   *  default stand ends the tracking over the first entry. */
+  persistent?: boolean;
 }
 
 interface InViewResult<T extends Element> {
@@ -66,7 +80,7 @@ function standsAboveFold(node: Element, root: Element | null): boolean {
 }
 
 function useInView<T extends Element = HTMLElement>(options: UseInViewOptions = {}): InViewResult<T> {
-  const { disabled = false, ready = true, root = null } = options;
+  const { disabled = false, ready = true, root = null, persistent = false } = options;
   // The observer is the only async source; without one the resolution runs
   // eagerly from the first render (the test environment's stand).
   const [inView, setInView] = useState<boolean>(() => disabled || typeof IntersectionObserver === "undefined");
@@ -84,10 +98,11 @@ function useInView<T extends Element = HTMLElement>(options: UseInViewOptions = 
     // The caller's layout is not settled yet: stay out of view and wait for
     // the flip (the effect re-runs over `ready`).
     if (!ready || node === null) return;
-    // The first screen's eager priority (the LCP's stand): the element that
-    // already stands in the viewport resolves without waiting for the
-    // observer's first callback.
-    if (standsAboveFold(node, root)) {
+    const aboveFold = standsAboveFold(node, root);
+    // The first screen's eager priority over the default stand (the LCP's
+    // stand): the in-view decision stands on the mount's measure, so no
+    // observer runs (the box's further moves do not gate it).
+    if (!persistent && aboveFold) {
       setInView(true);
       return;
     }
@@ -95,17 +110,24 @@ function useInView<T extends Element = HTMLElement>(options: UseInViewOptions = 
       (entries) => {
         const entry = entries[entries.length - 1];
         if (entry === undefined) return;
-        // The first entry ends the tracking: the caller starts its work over
-        // the in-view stand and the box's further moves do not gate it (the
-        // leaver's tracked observer would outlive a resolved block's box).
-        if (entry.isIntersecting) observer.disconnect();
+        // The default stand ends the tracking over the first entry: the
+        // caller starts its work over the in-view stand and the box's
+        // further moves do not gate it (the leaver's tracked observer
+        // would outlive a resolved block's box). The persistent stand
+        // keeps delivering over the element's later moves.
+        if (!persistent && entry.isIntersecting) observer.disconnect();
         setInView(entry.isIntersecting);
       },
       { root, rootMargin: readPreloadMargin(node) }
     );
+    // The first screen's eager priority over the persistent stand: the
+    // element that already stands in the viewport resolves without waiting
+    // for the observer's first callback — and the observer stands on, so
+    // the element's later moves keep updating the band's decision.
+    if (persistent && aboveFold) setInView(true);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [disabled, ready, root]);
+  }, [disabled, ready, root, persistent]);
 
   return { ref, inView };
 }

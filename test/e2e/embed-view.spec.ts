@@ -2,7 +2,7 @@
 // the modifier drag-pan, and the persisted view's restore over the reload.
 import { type Page, expect, test } from "@playwright/test";
 
-import { RELAY, SETTLE, insertBlockType, twoPanes } from "./helpers";
+import { RELAY, SETTLE, expectStays, insertBlockType, twoPanes } from "./helpers";
 
 /** Insert one v1 type at the root through the pane's harness control. */
 async function insertType(page: Page, client: "a" | "b", type: string): Promise<void> {
@@ -95,7 +95,11 @@ test("the embed's wheel: ctrl/cmd zooms at the cursor, a plain wheel pans (view 
 
 test("the embed's modifier drag-pan: an Alt-held drag pans the overflow (view state)", async ({ browser }) => {
   const { a, close } = await twoPanes(browser, "embed-dragpan");
-  await insertType(a, "a", "embed");
+  // Use a local frame so pointer delivery does not depend on a remote site's response.
+  await a.evaluate(() => {
+    const src = new URL("sandbox-test-embed.html", location.href).href;
+    window.__paneDocs!.a!.insertBlock("embed", { kind: "iframe", src });
+  });
   const embed = a.locator("[data-block-type='embed']:not([data-slot='docblocks/row'])");
   await expect(embed).toHaveCount(1, SETTLE);
   const iframe = embed.locator('iframe[data-slot="docblocks/embed"]');
@@ -128,12 +132,20 @@ test("the embed's modifier drag-pan: an Alt-held drag pans the overflow (view st
 
   // An unmodified drag does NOT pan: the iframe keeps its own interaction
   // (the pan session requires the modifier), so the transform stands unchanged.
+  await expect(iframe).toHaveCSS("pointer-events", "auto", SETTLE);
   const beforePlain = (await iframe.getAttribute("style")) ?? "";
-  await a.mouse.move(cx, cy);
-  await a.mouse.down();
-  await a.mouse.move(cx - 60, cy, { steps: 4 });
-  await a.mouse.up();
-  expect((await iframe.getAttribute("style")) ?? "").toBe(beforePlain);
+  await iframe.click();
+  await expect(iframe).toBeFocused();
+  // Exercise the wrapper's plain-drag branch independently of pointer events
+  // inside the opaque iframe, which belong to its own browsing context.
+  await embed.dispatchEvent("pointerdown", { pointerId: 1, clientX: cx, clientY: cy, buttons: 1 });
+  await embed.dispatchEvent("pointermove", { pointerId: 1, clientX: cx - 60, clientY: cy, buttons: 1 });
+  await embed.dispatchEvent("pointerup", { pointerId: 1, clientX: cx - 60, clientY: cy });
+  // Persistence rounds pan offsets to tenths of a pixel.
+  await expectStays(async () => {
+    const offset = parseX((await iframe.getAttribute("style")) ?? "");
+    expect(Math.abs(offset - parseX(beforePlain))).toBeLessThan(0.1);
+  });
 
   await close();
 });

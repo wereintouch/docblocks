@@ -79,6 +79,7 @@ function useColumnView({
     }
     const changed = Object.keys(patch).length > 0;
     if (changed) onViewChange(patch as Record<string, unknown>);
+    // The deletion reports its error; this handler restores the view patch.
     void deleteColumn(columnId).catch(() => {
       if (changed) onViewChange(previous);
     });

@@ -2,11 +2,10 @@
 // The undo stack's per-(bridge, tableId) identity (the relink's reset, the
 // bridge swap's stand, the in-flight op's drop over the relink).
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { act } from "react";
-
+import { BridgeError } from "../src/database/bridge";
 import type { BatchOp, DatabaseBridge, MutationContext } from "../src/database/bridge";
 import { useDatabaseTable } from "../src/database/use-database-table";
 import { cellsOf, ctx } from "./database-integrity.helpers";
@@ -97,6 +96,122 @@ describe("the forward-only undo/redo over the bridge", () => {
       await result.current.undo();
     });
     expect((await cellsOf(firstBridge, first.result.id, firstRow))?.[firstValueCol]).toBe("B");
+  });
+
+  it("a late insert receipt does not seed revisions for a different table", async () => {
+    const base = createMemoryDatabaseBridge();
+    const first = (await base.createTable({ name: "First" }, ctx())).result.id;
+    const second = (await base.createTable({ name: "Second" }, ctx())).result.id;
+    let release!: () => void;
+    const receiptGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const bridge: DatabaseBridge = {
+      ...base,
+      async batchRows(tableId, input, context) {
+        const receipt = await base.batchRows(tableId, input, context);
+        await receiptGate;
+        return receipt;
+      },
+    };
+    const { result, rerender } = renderHook(({ table }) => useDatabaseTable(bridge, table), {
+      initialProps: { table: first },
+    });
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    let insert!: Promise<string>;
+    await act(async () => {
+      insert = result.current.insertRow();
+    });
+    rerender({ table: second });
+    await waitFor(() => expect(result.current.table?.name).toBe("Second"));
+
+    let insertedId!: string;
+    await act(async () => {
+      release();
+      insertedId = await insert;
+    });
+    expect(result.current.revisionOf(insertedId)).toBeUndefined();
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it.each(["reject", "commit"] as const)("keeps a late rename (%s) out of a reopened grid session", async (outcome) => {
+    const base = createMemoryDatabaseBridge();
+    const first = (await base.createTable({ name: "First" }, ctx())).result.id;
+    const second = (await base.createTable({ name: "Second" }, ctx())).result.id;
+    const failure = new BridgeError("validation", "This table name is reserved.");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const bridge: DatabaseBridge = {
+      ...base,
+      async renameTable(...args) {
+        await gate;
+        if (outcome === "reject") throw failure;
+        return base.renameTable(...args);
+      },
+    };
+    const { result, rerender } = renderHook(({ table }) => useDatabaseTable(bridge, table), {
+      initialProps: { table: first },
+    });
+    await waitFor(() => expect(result.current.table?.name).toBe("First"));
+    const rename = result.current.renameTable("Renamed");
+    rerender({ table: second });
+    await waitFor(() => expect(result.current.table?.name).toBe("Second"));
+    rerender({ table: first });
+    await waitFor(() => expect(result.current.table?.name).toBe("First"));
+
+    await act(async () => {
+      const completed = outcome === "reject" ? expect(rename).rejects.toBe(failure) : rename;
+      release();
+      await completed;
+    });
+    if (outcome === "commit") await waitFor(() => expect(result.current.table?.name).toBe("Renamed"));
+    expect(result.current.error).toBeNull();
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("starts fresh history while the previous session's undo is still pending", async () => {
+    const base = createMemoryDatabaseBridge();
+    const first = (await base.createTable({ name: "First" }, ctx())).result.id;
+    const second = (await base.createTable({ name: "Second" }, ctx())).result.id;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const bridge: DatabaseBridge = {
+      ...base,
+      async renameTable(table, input, context) {
+        if (table === first && input.name === "First") {
+          await gate;
+          throw new BridgeError("conflict", "The previous undo failed.");
+        }
+        return base.renameTable(table, input, context);
+      },
+    };
+    const { result, rerender } = renderHook(({ table }) => useDatabaseTable(bridge, table), {
+      initialProps: { table: first },
+    });
+    await waitFor(() => expect(result.current.table?.name).toBe("First"));
+    await act(async () => result.current.renameTable("First edit"));
+    const oldUndo = result.current.undo();
+    try {
+      rerender({ table: second });
+      await waitFor(() => expect(result.current.table?.name).toBe("Second"));
+      rerender({ table: first });
+      await waitFor(() => expect(result.current.table?.name).toBe("First edit"));
+      await act(async () => result.current.renameTable("Fresh edit"));
+      await act(async () => result.current.undo());
+      expect(result.current.canUndo).toBe(false);
+      expect(result.current.canRedo).toBe(true);
+    } finally {
+      await act(async () => {
+        release();
+        await oldUndo;
+      });
+    }
+    expect(result.current.error).toBeNull();
+    expect(result.current.canRedo).toBe(true);
   });
 
   it("an in-flight op of the previous table stands no undo entry after the relink", async () => {

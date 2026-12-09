@@ -3,7 +3,7 @@
 // tall's list over the clipped chips (the wide's stand stays the compact).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, editorContext, openPane } from "./helpers";
+import { SETTLE, editorContext, expectStays, openPane } from "./helpers";
 
 /** The pane's bridge's demo table (the seed's stand). */
 async function bridgeDemoTable(page: Page): Promise<{ id: string; name: string }> {
@@ -120,13 +120,15 @@ test("the enum's overflow's stand: the single press stands the picker (the clipp
     await setColumnWidth(a, blockId, longColId, 400);
     await expect(cell).toContainText("Implementation details review cycle", SETTLE);
     await cell.click();
-    await a.waitForTimeout(200);
-    expect(await popoverVisible()).toBe(false);
+    // The single press stands the selection only: no popover over the
+    // window (a late open lands after a single sample).
+    await expectStays(async () => {
+      expect(await popoverVisible()).toBe(false);
+    });
     await cell.dblclick();
-    await a.waitForTimeout(200);
-    expect(await popoverVisible()).toBe(true);
+    await expect.poll(popoverVisible, SETTLE).toBe(true);
     await a.keyboard.press("Escape");
-    await a.waitForTimeout(200);
+    await expect(pickerPopover(a)).toBeHidden(SETTLE);
 
     // The clipped's stand: the narrow's column (the value's ellipsis) —
     // the single press stands the picker.
@@ -141,8 +143,7 @@ test("the enum's overflow's stand: the single press stands the picker (the clipp
       )
       .toBe(true);
     await cell.click();
-    await a.waitForTimeout(200);
-    expect(await popoverVisible()).toBe(true);
+    await expect.poll(popoverVisible, SETTLE).toBe(true);
     // The picked's stand (the regression): the option's row's pick stands
     // the value (the short's option over the long's).
     const shortRow = a.locator(`[data-slot='docblocks/database-enum-picker-row'][data-option-value='${shortId}']`);
@@ -252,10 +253,9 @@ test("the multi's overflow stretches the list (the clipped chips' tall's stand; 
       )
       .toBe(true);
     await cell.dblclick();
-    await a.waitForTimeout(150);
-    expect(await maxHeightOf()).toBe("192px");
+    await expect.poll(maxHeightOf, SETTLE).toBe("192px");
     await a.keyboard.press("Escape");
-    await a.waitForTimeout(200);
+    await expect(pickerPopover(a)).toBeHidden(SETTLE);
 
     // The clipped's stand (the fade's mask over the train): the tall's
     // list (the 320 px's stand — the values' full's stand over the
@@ -271,8 +271,7 @@ test("the multi's overflow stretches the list (the clipped chips' tall's stand; 
       )
       .toBe(true);
     await cell.dblclick();
-    await a.waitForTimeout(150);
-    expect(await maxHeightOf()).toBe("320px");
+    await expect.poll(maxHeightOf, SETTLE).toBe("320px");
   } finally {
     await context.close();
   }

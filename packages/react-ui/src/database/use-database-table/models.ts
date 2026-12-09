@@ -127,16 +127,6 @@ interface UseDatabaseTable {
   };
 }
 
-export type {
-  ColumnOpsContext,
-  DatabaseTableRow,
-  DatabaseTablePhase,
-  InverseOp,
-  RefCell,
-  RowOpsContext,
-  UseDatabaseTable,
-};
-
 /** A mutable ref cell (the React `useRef`'s stand — the structural type
  *  keeps the op factories decoupled from React). */
 interface RefCell<T> {
@@ -162,11 +152,18 @@ interface RowOpsContext {
   refresh: (onApplied?: (snapshot: TableSnapshot) => void) => void;
   noteError: (operationError: unknown) => void;
   casOf: (rowId: string) => { expectedRevision?: string };
-  /** The identity stand over the in-flight write's tails: a relink (the
-   *  bridge / the tableId change) makes the late completion's state
-   *  writes land on the previous table's grid — the tail drops them. */
-  sameIdentity: () => boolean;
+  /** The session's stand over the in-flight write's tail: captured at the
+   *  write's start, the completion's check stands the relink's drop (the
+   *  previous table's late completion), the fatal death's drop (the dead
+   *  session's receipt resurrects no cleared cache, seeds no revision, no
+   *  undo entry) and the retry's revival (the generation past the death
+   *  stands the dead session's late receipt out over the fresh session). */
+  captureTail: () => TailCheck;
 }
+
+/** The captured write tail's check: true while the write's own session
+ *  (the identity + the generation at the start) still stands its tail. */
+type TailCheck = () => boolean;
 
 /** The column-write ops' shared stand: the wire schema (the spec / patch
  *  read the current values from) + the capability gate + the write's
@@ -178,7 +175,19 @@ interface ColumnOpsContext {
   capabilitiesRef: RefCell<readonly ProtocolCapability[]>;
   pushUndo: (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
   noteError: (operationError: unknown) => void;
-  /** The identity stand over the in-flight write's failure tail (the same
-   *  stand as the row ops'). */
-  sameIdentity: () => boolean;
+  /** The session's stand over the in-flight write's tail (the same stand
+   *  as the row ops': the relink's drop, the death's drop, the retry's
+   *  revival). */
+  captureTail: () => TailCheck;
 }
+
+export type {
+  ColumnOpsContext,
+  DatabaseTableRow,
+  DatabaseTablePhase,
+  InverseOp,
+  RefCell,
+  RowOpsContext,
+  TailCheck,
+  UseDatabaseTable,
+};

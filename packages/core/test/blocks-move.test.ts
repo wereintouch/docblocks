@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
 
-import { InvalidChildError, InvalidOperationError, InvalidRangeError, UnknownBlockError, createDoc } from "../src/core";
+import {
+  InvalidChildError,
+  InvalidOperationError,
+  InvalidRangeError,
+  UnknownBlockError,
+  createDoc,
+  undoManagerOf,
+} from "../src/core";
 import type { Doc } from "../src/core";
 import { validateDoc } from "../src/schema";
 
@@ -64,6 +72,41 @@ describe("moveBlock", () => {
     // The child-type restriction applies to moves, not just inserts.
     expect(() => doc.moveBlock(li, cell, 0)).toThrow(InvalidChildError);
     expect(() => doc.moveBlock(table, cell, 0)).toThrow(InvalidChildError);
+  });
+
+  it("rejects a stale owner field (block absent from the named parent's children) without touching siblings, bytes, history or listeners", () => {
+    const doc = newDoc();
+    const c1 = doc.insertBlock("surface");
+    const c2 = doc.insertBlock("surface");
+    const b = doc.insertBlock("shape", { variant: "rect" }, { parent: c1 });
+    const victim = doc.insertBlock("shape", { variant: "ellipse" }, { parent: c2 });
+    // The owner field names c2, which contains only an unrelated sibling.
+    doc.raw.transact(() => {
+      (doc.raw.getMap("blocks").get(b) as Y.Map<unknown>).set("parent", c2);
+    });
+    const bytesBefore = doc.encode();
+    const undoDepthBefore = undoManagerOf(doc.raw).undoStack.length;
+    let updates = 0;
+    doc.raw.on("update", () => {
+      updates += 1;
+    });
+    let error: unknown = null;
+    try {
+      doc.moveBlock(b, c2, 0);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(InvalidOperationError);
+    // The raw children arrays stand untouched (the owner-filtered read
+    // drops the phantom, so the arrays are the stand of record).
+    const childrenOfRaw = (id: string): string[] =>
+      ((doc.raw.getMap("blocks").get(id) as Y.Map<unknown>).get("children") as Y.Array<string>).toArray();
+    expect(childrenOfRaw(c1)).toEqual([b]);
+    expect(childrenOfRaw(c2)).toEqual([victim]);
+    // No bytes, no undo step, no wire update.
+    expect(doc.encode()).toEqual(bytesBefore);
+    expect(undoManagerOf(doc.raw).undoStack.length).toBe(undoDepthBefore);
+    expect(updates).toBe(0);
   });
 });
 

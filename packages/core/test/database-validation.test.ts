@@ -75,8 +75,9 @@ describe("updateBlock: the columns patch", () => {
 });
 
 describe("reactivity (the nested fields)", () => {
-  it("every row command fires onChange with the database id; onBlock follows", () => {
+  it("row edits notify both subscribers with the changed database", () => {
     const { doc, db } = withDatabase();
+    const other = doc.insertRow(db);
     const changes: Change[] = [];
     const blocks: unknown[] = [];
     const offChange = doc.onChange((change) => changes.push(change));
@@ -84,7 +85,7 @@ describe("reactivity (the nested fields)", () => {
 
     const r1 = doc.insertRow(db);
     doc.setCell(db, r1, "name", "first");
-    doc.moveRow(db, r1, 0); // moving to the own index still writes (delete + reinsert)
+    doc.moveRow(db, r1, 0);
     doc.removeRow(db, r1);
 
     offChange();
@@ -92,10 +93,10 @@ describe("reactivity (the nested fields)", () => {
     expect(changes).toHaveLength(4);
     for (const change of changes) expect(change.blockIds).toEqual([db]);
     expect(blocks).toHaveLength(4); // the block itself survives the row removal
-    expect(blocks[0]).toMatchObject({ rowOrder: [r1] });
+    expect(blocks[0]).toMatchObject({ rowOrder: [other, r1] });
     expect(blocks[1]).toMatchObject({ rows: { [r1]: { name: "first" } } });
-    expect(blocks[2]).toMatchObject({ rows: { [r1]: { name: "first" } }, rowOrder: [r1] });
-    expect(blocks[3]).toMatchObject({ rows: {}, rowOrder: [] });
+    expect(blocks[2]).toMatchObject({ rows: { [r1]: { name: "first" } }, rowOrder: [r1, other] });
+    expect(blocks[3]).toMatchObject({ rows: { [other]: {} }, rowOrder: [other] });
   });
 
   it("a remote cell set fires onChange with the database id", () => {

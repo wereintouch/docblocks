@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { BridgeError } from "../src/database/bridge";
 import type { BatchOp, DatabaseBridge, MutationContext, TableEvent } from "../src/database/bridge";
 import { useDatabaseTable } from "../src/database/use-database-table";
 
@@ -156,6 +157,54 @@ describe("the data provider hook — the bootstrap + the stream's stands", () =>
     await expect(result.current.updateRow(rowId, { [seeded.nameColumnId]: "Ghost" })).rejects.toThrow();
     await waitFor(() => expect(result.current.errorCode).toBe("not_found"));
     expect(result.current.rows.length).toBe(1);
+  });
+  it("a rejected write does not roll back a live snapshot received while it was pending", async () => {
+    const base = createMemoryDatabaseBridge();
+    const {
+      tableId,
+      rowIds: [rowId],
+      nameColumnId,
+    } = await seed(base);
+    let rejectWrite!: (error: BridgeError) => void;
+    let releaseRefresh!: () => void;
+    let holdRefresh = false;
+    const refreshGate = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    const bridge: DatabaseBridge = {
+      ...base,
+      batchRows: () =>
+        new Promise((_resolve, reject) => {
+          rejectWrite = reject;
+        }),
+      async snapshotTable(id, query) {
+        if (holdRefresh) await refreshGate;
+        return base.snapshotTable(id, query);
+      },
+    };
+    const { result } = renderHook(() => useDatabaseTable(bridge, tableId));
+    await waitFor(() => expect(result.current.phase).toBe("ready"));
+    let write!: Promise<void>;
+    await act(async () => {
+      write = result.current.updateRow(rowId!, { [nameColumnId]: "local" });
+    });
+    expect(result.current.rows[0]?.cells[nameColumnId]).toBe("local");
+    await base.batchRows(tableId, { ops: [{ op: "update", rowId: rowId!, cells: { [nameColumnId]: "peer" } }] }, ctx());
+    await waitFor(() => expect(result.current.rows[0]?.cells[nameColumnId]).toBe("peer"));
+    holdRefresh = true;
+    try {
+      await act(async () => {
+        const rejected = expect(write).rejects.toMatchObject({ code: "conflict" });
+        rejectWrite(new BridgeError("conflict", "The row changed."));
+        await rejected;
+      });
+      expect(result.current.rows[0]?.cells[nameColumnId]).toBe("peer");
+      expect(result.current.errorCode).toBe("conflict");
+    } finally {
+      await act(async () => {
+        releaseRefresh();
+      });
+    }
   });
   it("the pinned-revision write over the peer's mid-session commit stands the conflict (the peer's value stands)", async () => {
     const bridge = createMemoryDatabaseBridge();

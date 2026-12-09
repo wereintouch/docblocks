@@ -28,6 +28,7 @@ interface BootstrapSnapshotContext {
   /** The schema's cell (the repair writes the fresh schema back). */
   descriptionRef: RefCell<TableDescription | null>;
   setNormalizedView: (view: BlockView | undefined) => void;
+  isCurrent: () => boolean;
 }
 
 /** The bootstrap's snapshot, repaired over a stale view. */
@@ -39,7 +40,9 @@ async function bootstrapSnapshotOf(context: BootstrapSnapshotContext): Promise<T
     const staleView =
       isBridgeError(viewError) && STALE_VIEW_CODES.has(viewError.code) && (filter !== undefined || sort !== undefined);
     if (!staleView) throw viewError;
-    descriptionRef.current = await bridge.describeTable(tableId);
+    const description = await bridge.describeTable(tableId);
+    if (!context.isCurrent()) throw viewError;
+    descriptionRef.current = description;
     const normalized = currentView();
     const changed =
       JSON.stringify(normalized.filter ?? null) !== JSON.stringify(filter ?? null) ||

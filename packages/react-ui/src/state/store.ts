@@ -4,6 +4,7 @@ import type { Block, BlockId, Doc } from "docblocks-core";
 
 import { sequenceContainerOf, subtreeSegmentOf } from "../blocks";
 import type { EditorActions, EditorState, EditorStore } from "./models";
+import { installRowSubscriptions } from "./row-subscriptions";
 import { deepEqual, knownBlocks } from "./utils";
 
 /**
@@ -49,14 +50,15 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
     // no chrome re-render (the digest's contract preserved).
     let chromeChanged = false;
 
-    if (change.blockIds.length > 0) {
+    const touched = new Set(change.blockIds);
+    if (touched.size > 0) {
       let blocks = state.blocks;
       let blocksChanged = false;
       const removed = new Set<BlockId>();
       // The entry sequence's membership over the O(1) set (the per-id
       // `includes` over the array stands the O(N·M) scan).
       const rootChildIds = new Set(state.rootChildren);
-      for (const id of new Set(change.blockIds)) {
+      for (const id of touched) {
         const fresh = doc.getBlock(id);
         const prev = blocks[id];
         if (fresh === null) {
@@ -125,7 +127,6 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
         // root's own — its indent can rise into the segment and grow it).
         // A text/mark change of an unaffected block keeps the segment
         // standing: no derivation, no doc read.
-        const touched = new Set(change.blockIds);
         const current = state.rootChildren;
         // The terminator from the PRE-change state: the sequence block
         // right after the current segment (by the segment's definition it
@@ -201,7 +202,7 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
       // The chrome's bump stands its own write (a chrome change always
       // carries the blocks' patch — the chrome's fields are block fields).
       if (chromeChanged) patch.chromeStamp = state.chromeStamp + 1;
-      store.setState(patch);
+      publishChange(patch, touched);
     }
   };
 
@@ -281,6 +282,7 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
     setFileUpload: (stand) => store.setState({ fileUpload: stand }),
   }));
 
+  const publishChange = installRowSubscriptions(store);
   return store;
 }
 

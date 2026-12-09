@@ -109,6 +109,7 @@ function GridRows({
     setEditingCell(cellKey);
   };
   const cellEditEnd = () => setEditingCell(null);
+  // The row mutations report bridge failures through the grid's error note.
   const rowMoveUp = (row: DatabaseTableRow) => () => {
     const index = rows.indexOf(row);
     if (index > 0) void data.moveRow(row.rowId, rows[index - 1]!.rowId).catch(() => undefined);

@@ -127,7 +127,9 @@ test("the enum's picker width stands the clamp (the cell's floor, the option's d
       a.locator(`[data-slot='docblocks/database-cell'][data-column-id='${colId}']`).first();
     const openPicker = async (colId: string) => {
       await cell(colId).dblclick();
-      await a.waitForTimeout(150);
+      // The popover's enter animation's zoom scales the box during the
+      // settle window — the transform's rest stands the width's read.
+      await expect(pickerPopover(a)).toHaveCSS("transform", "none", SETTLE);
     };
     const closePicker = () => a.keyboard.press("Escape");
 
@@ -206,21 +208,22 @@ test("the picker's rows stand the selection (the current value's highlight; the 
     // The filled's cell: the current value's row stands the selected's
     // background (the muted's stand over the row's default).
     await filledCell.dblclick();
-    await a.waitForTimeout(150);
     const bgOf = (value: string) =>
       a
         .locator(`[data-slot='docblocks/database-enum-picker-row'][data-option-value='${value}']`)
         .evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(a.locator("[data-slot='docblocks/database-enum-picker-row']").first()).toBeVisible(SETTLE);
     const selectedBg = await bgOf(todoId);
     const unselectedBg = await bgOf(doingId);
     expect(selectedBg).not.toBe(unselectedBg);
     await a.keyboard.press("Escape");
-    await a.waitForTimeout(200);
+    // The picker's close stands over the content's unmount.
+    await expect(pickerPopover(a)).toBeHidden(SETTLE);
 
     // The empty's cell: the clear's row stands the selected's background,
     // the options' rows stand the default.
     await emptyCell.dblclick();
-    await a.waitForTimeout(150);
+    await expect(a.locator("[data-slot='docblocks/database-enum-picker-clear']")).toBeVisible(SETTLE);
     const clearBg = await a
       .locator("[data-slot='docblocks/database-enum-picker-clear']")
       .evaluate((el) => getComputedStyle(el).backgroundColor);

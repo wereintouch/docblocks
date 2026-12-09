@@ -9,8 +9,8 @@
 import { isBridgeError, toBridgeError } from "../bridge";
 import type { BridgeColumn, Column, EnumOptionInput, MutationContext } from "../bridge";
 import { columnPatchOf, columnSpecOf } from "./column-spec";
-import type { ColumnOpsContext } from "./models";
-import { newMutationContext } from "./utils";
+import type { ColumnOpsContext, TailCheck } from "./models";
+import { createAttemptContext, newMutationContext } from "./utils";
 
 interface ColumnOps {
   addColumn: (column: BridgeColumn, enumOptions?: EnumOptionInput[], afterColumnId?: string) => Promise<string>;
@@ -22,12 +22,13 @@ interface ColumnOps {
 
 function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
   const { bridge, tableId, descriptionRef, capabilitiesRef } = ctx;
-  const { pushUndo, sameIdentity } = ctx;
-  // The relink's drop: a failure of the previous table must not surface
-  // over the fresh one's grid (the undo entry stands guarded by the
-  // history's own identity).
-  const noteError = (operationError: unknown) => {
-    if (sameIdentity()) ctx.noteError(operationError);
+  const { pushUndo, captureTail } = ctx;
+  // The superseded session's drop: a failure or the receipt of the previous
+  // table (or of the dead one) surfaces / enters the undo stack nowhere
+  // over the fresh / broken grid (the history's own identity stands the
+  // relink's entry guard too).
+  const noteError = (tail: TailCheck, operationError: unknown) => {
+    if (tail()) ctx.noteError(operationError);
   };
 
   /** The column's live revision (the patch's CAS stand — the stale patch
@@ -35,11 +36,12 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
   const revisionOf = (columnId: string): string | undefined =>
     descriptionRef.current?.columns.find((column) => column.id === columnId)?.revision;
 
-  /** The patch's write context (the CAS over the live revision; the absent
-   *  revision stands the LWW default). */
+  /** The patch's write context (the CAS over the live revision — but only
+   *  over a negotiated `cas` capability: a baseline bridge stands the LWW
+   *  default, no `expectedRevision` on the wire). */
   const patchContext = (columnId: string): MutationContext => {
     const context = newMutationContext();
-    const revision = revisionOf(columnId);
+    const revision = capabilitiesRef.current.includes("cas") ? revisionOf(columnId) : undefined;
     return revision === undefined ? context : { ...context, expectedRevision: revision };
   };
 
@@ -51,14 +53,30 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     columnId: string,
     patch: Partial<Omit<Column, "id" | "revision">>
   ): Promise<void> => {
+    const context = patchContext(columnId);
     try {
-      await bridge.updateColumn(tableId, columnId, patch, patchContext(columnId));
+      await bridge.updateColumn(tableId, columnId, patch, context);
       return;
     } catch (operationError) {
-      if (!isBridgeError(operationError) || operationError.code !== "conflict") throw operationError;
+      if (
+        context.expectedRevision === undefined ||
+        !isBridgeError(operationError) ||
+        operationError.code !== "conflict"
+      ) {
+        throw operationError;
+      }
     }
-    descriptionRef.current = await bridge.describeTable(tableId);
-    await bridge.updateColumn(tableId, columnId, patch, patchContext(columnId));
+    // The retry's fresh revision stands LOCAL to this operation: the
+    // conflict's describe must not stand over the active session's
+    // description — a relink may have replaced it with the current
+    // table's schema, and the late read must not poison it (the retry
+    // stays addressed to the operation's own table).
+    const fresh = await bridge.describeTable(tableId);
+    const revision = fresh.columns.find((column) => column.id === columnId)?.revision;
+    await bridge.updateColumn(tableId, columnId, patch, {
+      ...newMutationContext(),
+      ...(revision !== undefined ? { expectedRevision: revision } : {}),
+    });
   };
 
   const addColumn = async (
@@ -66,6 +84,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     enumOptions?: EnumOptionInput[],
     afterColumnId?: string
   ): Promise<string> => {
+    const tail = captureTail();
     const spec = columnSpecOf(column, descriptionRef.current?.columns.length ?? 0);
     // The identity cell stands the column the inverse addresses: the
     // redo re-creates with a FRESH bridge-assigned id (a fresh logical
@@ -89,23 +108,29 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
         spec.reference = { ...receipt.result.reference };
       }
     } catch (operationError) {
-      noteError(operationError);
+      noteError(tail, operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
+    // The redo's attempt context: the retry of an ambiguous create (the
+    // lost response) replays under the same operation id; a settled
+    // attempt stands a fresh id (a fresh logical operation).
+    const attempts = createAttemptContext();
     // Without the `columnRestore` capability the consumer's
     // `deleteColumn` destroys the column's data — the removal is NOT
     // undoable and never enters the stack. A system role's show / hide
     // pair stands no column restore: the add-column menu re-shows the
     // role, so the create enters no undo entry.
-    if (column.system === undefined && capabilitiesRef.current.includes("columnRestore")) {
+    if (tail() && column.system === undefined && capabilitiesRef.current.includes("columnRestore")) {
       pushUndo(
         {
           label: `create column ${liveColumnId}`,
           forward: async () => {
-            const redoReceipt = await bridge.createColumn(
-              tableId,
-              { column: spec, ...(afterColumnId !== undefined ? { afterColumnId } : {}) },
-              newMutationContext()
+            const redoReceipt = await attempts.run((context) =>
+              bridge.createColumn(
+                tableId,
+                { column: spec, ...(afterColumnId !== undefined ? { afterColumnId } : {}) },
+                context
+              )
             );
             liveColumnId = redoReceipt.result.id;
           },
@@ -124,6 +149,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
   };
 
   const updateColumn = async (columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>): Promise<void> => {
+    const tail = captureTail();
     const current = descriptionRef.current?.columns.find((entry) => entry.id === columnId);
     const wirePatch = columnPatchOf(current, patch);
     if (current === undefined || wirePatch === null) return;
@@ -136,32 +162,34 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     };
     try {
       await updateColumnWithCas(columnId, wirePatch);
-      pushUndo(
-        {
-          label: `update column ${columnId}`,
-          forward: async () => {
-            // The CAS stands the live revision (the previous write bumped it).
-            await updateColumnWithCas(columnId, wirePatch);
+      if (tail())
+        pushUndo(
+          {
+            label: `update column ${columnId}`,
+            forward: async () => {
+              // The CAS stands the live revision (the previous write bumped it).
+              await updateColumnWithCas(columnId, wirePatch);
+            },
+            inverse: async () => {
+              const restore: Partial<Omit<Column, "id" | "revision">> = {};
+              for (const key of Object.keys(wirePatch)) {
+                const value = previous[key];
+                if (value !== undefined) (restore as Record<string, unknown>)[key] = value;
+              }
+              await updateColumnWithCas(columnId, restore);
+            },
           },
-          inverse: async () => {
-            const restore: Partial<Omit<Column, "id" | "revision">> = {};
-            for (const key of Object.keys(wirePatch)) {
-              const value = previous[key];
-              if (value !== undefined) (restore as Record<string, unknown>)[key] = value;
-            }
-            await updateColumnWithCas(columnId, restore);
-          },
-        },
-        bridge,
-        tableId
-      );
+          bridge,
+          tableId
+        );
     } catch (operationError) {
-      noteError(operationError);
+      noteError(tail, operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
   };
 
   const deleteColumn = async (columnId: string): Promise<void> => {
+    const tail = captureTail();
     const target = descriptionRef.current?.columns.find((entry) => entry.id === columnId);
     if (target === undefined) return;
     try {
@@ -170,7 +198,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
       // undoable (the same stand as the row removal without the
       // `rowRestore`). A system role's delete stands the consumer's hide:
       // nothing is restored, the add-column menu re-shows the role.
-      if (target.system === undefined && capabilitiesRef.current.includes("columnRestore")) {
+      if (tail() && target.system === undefined && capabilitiesRef.current.includes("columnRestore")) {
         pushUndo(
           {
             label: `delete column ${columnId}`,
@@ -186,55 +214,61 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
         );
       }
     } catch (operationError) {
-      noteError(operationError);
+      noteError(tail, operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
   };
 
   const renameColumn = async (columnId: string, name: string): Promise<void> => {
+    const tail = captureTail();
     const current = descriptionRef.current?.columns.find((entry) => entry.id === columnId);
     if (current === undefined || current.name === name) return;
     try {
       await updateColumnWithCas(columnId, { name });
-      pushUndo(
-        {
-          label: `rename column ${columnId}`,
-          forward: async () => {
-            await updateColumnWithCas(columnId, { name });
+      if (tail())
+        pushUndo(
+          {
+            label: `rename column ${columnId}`,
+            forward: async () => {
+              await updateColumnWithCas(columnId, { name });
+            },
+            inverse: async () => {
+              await updateColumnWithCas(columnId, { name: current.name });
+            },
           },
-          inverse: async () => {
-            await updateColumnWithCas(columnId, { name: current.name });
-          },
-        },
-        bridge,
-        tableId
-      );
+          bridge,
+          tableId
+        );
     } catch (operationError) {
-      noteError(operationError);
+      noteError(tail, operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
   };
 
   const renameTable = async (name: string): Promise<void> => {
+    const tail = captureTail();
     const previous = descriptionRef.current?.table.name;
     if (previous === undefined || previous === name) return;
     try {
       await bridge.renameTable(tableId, { name }, newMutationContext());
-      pushUndo(
-        {
-          label: `rename table to ${name}`,
-          forward: async () => {
-            await bridge.renameTable(tableId, { name }, newMutationContext());
+      const forwardAttempt = createAttemptContext();
+      const inverseAttempt = createAttemptContext();
+      if (tail())
+        pushUndo(
+          {
+            label: `rename table to ${name}`,
+            forward: async () => {
+              await forwardAttempt.run((context) => bridge.renameTable(tableId, { name }, context));
+            },
+            inverse: async () => {
+              await inverseAttempt.run((context) => bridge.renameTable(tableId, { name: previous }, context));
+            },
           },
-          inverse: async () => {
-            await bridge.renameTable(tableId, { name: previous }, newMutationContext());
-          },
-        },
-        bridge,
-        tableId
-      );
+          bridge,
+          tableId
+        );
     } catch (operationError) {
-      noteError(operationError);
+      noteError(tail, operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
   };

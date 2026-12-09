@@ -17,8 +17,10 @@ import { isMergeableRect } from "@docblocks-core/schema";
 import { InvalidOperationError } from "../../errors";
 import { localTransact, writeBlock } from "../../layout";
 import { resolveTableGrid } from "../../read/table-grid";
+import { removeAttrStand, writeAttrStand } from "../legacy-attrs";
 import { getBlockMap, getBlocks } from "../structure";
 import { cellsOf, collectSubtree, columnOrderOf, rowsOf, tableOf } from "./common";
+import { assertGeneratedId } from "./common-values";
 
 /** The grid coordinate of a cell's corner. */
 interface TableGridPoint {
@@ -32,16 +34,10 @@ interface TableGridPoint {
 function writeSpan(ydoc: Y.Doc, cellId: string, colspan: number, rowspan: number): void {
   const cell = getBlocks(ydoc).get(cellId);
   if (!(cell instanceof Y.Map)) throw new InvalidOperationError(`Unknown cell "${cellId}" of the table.`);
-  let attrs = cell.get("attrs");
-  if (!(attrs instanceof Y.Map)) {
-    attrs = new Y.Map<unknown>();
-    cell.set("attrs", attrs);
-  }
-  const map = attrs as Y.Map<unknown>;
-  if (colspan === 1) map.delete("colspan");
-  else map.set("colspan", colspan);
-  if (rowspan === 1) map.delete("rowspan");
-  else map.set("rowspan", rowspan);
+  if (colspan === 1) removeAttrStand(ydoc, cell, "colspan");
+  else writeAttrStand(ydoc, cellId, cell, "colspan", colspan);
+  if (rowspan === 1) removeAttrStand(ydoc, cell, "rowspan");
+  else writeAttrStand(ydoc, cellId, cell, "rowspan", rowspan);
 }
 
 /** The caret-independent removal of a cell subtree from its row and the block map. */
@@ -128,6 +124,17 @@ function splitTableCells(ydoc: Y.Doc, generateId: () => string, tableId: string,
   const table = tableOf(ydoc, tableId);
   const columnIds = columnOrderOf(table, tableId).toArray();
   const rowIds = rowsOf(table, tableId).toArray();
+  // The restored cells' ids are generated and checked BEFORE the first
+  // write (a reserved id from a custom generator rejects the whole split,
+  // the document untouched). The queue covers the full span minus the
+  // anchor; a skipped row/column (a race residue) simply leaves its id
+  // unused.
+  const freshCellIds: string[] = [];
+  for (let i = 0; i < anchor.rowspan * anchor.colspan - 1; i += 1) {
+    const cellId = generateId();
+    assertGeneratedId(cellId, "cell");
+    freshCellIds.push(cellId);
+  }
   localTransact(ydoc, () => {
     writeSpan(ydoc, anchor.id, 1, 1);
     const blocks = getBlocks(ydoc);
@@ -139,7 +146,8 @@ function splitTableCells(ydoc: Y.Doc, generateId: () => string, tableId: string,
         if (gridRow === anchor.row && gridCol === anchor.col) continue;
         const columnId = columnIds[gridCol];
         if (columnId === undefined) continue;
-        const cellId = generateId();
+        const cellId = freshCellIds.shift();
+        if (cellId === undefined) continue;
         writeBlock(blocks, cellId, { type: "table-cell", attrs: { columnId } });
         const cellMap = blocks.get(cellId);
         if (cellMap instanceof Y.Map) cellMap.set("parent", rowId);

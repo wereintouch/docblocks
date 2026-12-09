@@ -14,7 +14,7 @@
 // read-only's stand + the empty chains' collapse's parity).
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, twoPanes } from "./helpers";
+import { SETTLE, expectStays, twoPanes } from "./helpers";
 
 interface PaneJson {
   meta: { title: string; avatar: string | null };
@@ -76,13 +76,20 @@ test("the viewer's pane stands the snapshot over the publish's handoff (the swit
     // B: the snapshot's stand — the published's content renders read-only.
     const bDoc = b.locator('[data-testid="doc-b"]');
     // The security's stand: the viewer's pane holds no live document (the
-    // reader's browser never gets the current state).
-    expect(await b.evaluate(() => window.__paneDocs?.b)).toBeNull();
+    // reader's browser never gets the current state) — the invariant holds
+    // over the settle window (a late mount would stand a false green over
+    // the single's shot).
+    await expectStays(async () => {
+      expect(await b.evaluate(() => window.__paneDocs?.b)).toBeNull();
+    });
     await expect(bDoc.locator('[data-slot="docblocks/page"]').first()).toContainText("the published text", SETTLE);
     await expect(bDoc.locator('[data-slot="docblocks/editor"]').first()).toHaveAttribute("data-readonly", "true");
-    // B's header: the mode switcher's stand off (the viewer's gate) and the
-    // snapshot's meta (the live's meta stands off).
-    await expect(b.locator('[data-slot="docblocks/doc-header-mode"]')).toHaveCount(0);
+    // B's header: the mode switcher's stand off (the viewer's gate) over the
+    // settle window (the single's shot stands no late render's catch) and
+    // the snapshot's meta (the live's meta stands off).
+    await expectStays(async () => {
+      await expect(b.locator('[data-slot="docblocks/doc-header-mode"]')).toHaveCount(0);
+    });
     await expect(b.locator('[data-slot="docblocks/doc-header-title"]')).toContainText("PUBLISHED TITLE");
     // The published's copy stand: the snapshot's text stands no selection
     // (the view mode's selectable/copyable stand is off over the
@@ -115,13 +122,19 @@ test("the viewer's pane stands the placeholder over the absent snapshot (the liv
     await expect(a.locator('[data-slot="docblocks/page"]').first()).toContainText("the live secret", SETTLE);
     const bDoc = b.locator('[data-testid="doc-b"]');
     // The security's stand: the viewer's pane holds no doc at all (the
-    // reader's browser stands nothing — not even the live's skeleton).
-    expect(await b.evaluate(() => window.__paneDocs?.b)).toBeNull();
+    // reader's browser stands nothing — not even the live's skeleton) — the
+    // invariant holds over the settle window (a late mount would stand a
+    // false green over the single's shot).
+    await expectStays(async () => {
+      expect(await b.evaluate(() => window.__paneDocs?.b)).toBeNull();
+    });
     // The placeholder's stand: the not-published's card, the live's content
-    // stands no render.
+    // stands no render over the settle window.
     await expect(bDoc.locator('[data-slot="docblocks/not-published"]')).toBeVisible(SETTLE);
     await expect(bDoc).toContainText("This document has not been published yet.");
-    await expect(bDoc.locator("text=the live secret")).toHaveCount(0);
+    await expectStays(async () => {
+      await expect(bDoc.locator("text=the live secret")).toHaveCount(0);
+    });
   } finally {
     await close();
   }
@@ -151,9 +164,11 @@ test("the published's snapshot stands static over the live's edits (the reader s
     });
     await expect(a.locator('[data-slot="docblocks/page"]').first()).toContainText("v2 live text", SETTLE);
     // B stands the published's state only (the snapshot is the static's
-    // stand — the live's edit stands no render).
+    // stand — the live's edit stands no render over the settle window).
     await expect(bDoc).toContainText("v1 text");
-    await expect(bDoc.locator("text=v2 live text")).toHaveCount(0);
+    await expectStays(async () => {
+      await expect(bDoc.locator("text=v2 live text")).toHaveCount(0);
+    });
   } finally {
     await close();
   }

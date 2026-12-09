@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { toBridgeError } from "../bridge";
+import { toBridgeError, validateProtocolDescriptor } from "../bridge";
 import type { BridgeError, DatabaseBridge, TableRef } from "../bridge";
 import { newMutationContext } from "../use-database-table";
 import type { UseTableList } from "./models";
@@ -28,19 +28,23 @@ function useTableList(bridge: DatabaseBridge): UseTableList {
   const readSeq = useRef(0);
 
   const refresh = useCallback(async () => {
+    const currentBridge = bridgeRef.current;
     const seq = ++readSeq.current;
+    const isCurrent = () => seq === readSeq.current && bridgeRef.current === currentBridge;
     setLoading(true);
     try {
-      const list = await bridgeRef.current.listTables();
-      if (seq !== readSeq.current) return;
+      validateProtocolDescriptor(await currentBridge.describeProtocol());
+      if (!isCurrent()) return;
+      const list = await currentBridge.listTables();
+      if (!isCurrent()) return;
       setTables(list);
       setError(null);
     } catch (error) {
-      if (seq !== readSeq.current) return;
+      if (!isCurrent()) return;
       setTables(null);
       setError(toBridgeError(error));
     } finally {
-      if (seq === readSeq.current) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, []);
 
@@ -55,17 +59,29 @@ function useTableList(bridge: DatabaseBridge): UseTableList {
 
   const create = useCallback(
     async (name: string) => {
-      const receipt = await bridgeRef.current.createTable({ name }, newMutationContext());
-      await refresh();
-      return receipt.result;
+      const currentBridge = bridgeRef.current;
+      try {
+        validateProtocolDescriptor(await currentBridge.describeProtocol());
+        const receipt = await currentBridge.createTable({ name }, newMutationContext());
+        if (bridgeRef.current === currentBridge) await refresh();
+        return receipt.result;
+      } catch (error) {
+        throw toBridgeError(error);
+      }
     },
     [refresh]
   );
 
   const rename = useCallback(
     async (tableId: string, name: string) => {
-      await bridgeRef.current.renameTable(tableId, { name }, newMutationContext());
-      await refresh();
+      const currentBridge = bridgeRef.current;
+      try {
+        validateProtocolDescriptor(await currentBridge.describeProtocol());
+        await currentBridge.renameTable(tableId, { name }, newMutationContext());
+        if (bridgeRef.current === currentBridge) await refresh();
+      } catch (error) {
+        throw toBridgeError(error);
+      }
     },
     [refresh]
   );

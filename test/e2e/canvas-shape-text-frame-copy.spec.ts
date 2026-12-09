@@ -4,7 +4,7 @@
 // editing surface of its own and never takes the focus from the live edit.
 import { type Page, expect, test } from "@playwright/test";
 
-import { canvasCenter, canvasView, switchPaneView, twoPanes } from "./helpers";
+import { canvasCenter, canvasView, expectStays, switchPaneView, twoPanes } from "./helpers";
 
 /** Seed the canvas scene (a titled frame + the shape with text) and the
  * page's frame block over it (the page card's window of the same surface). */
@@ -54,9 +54,14 @@ test.describe("the shape's text over the frame window's copy", () => {
       expect(
         await a.evaluate(() => document.activeElement?.closest('[data-slot="docblocks/shape-text-edit"]') !== null)
       ).toBe(true);
-      // The session survives the mount window (no blur commit).
-      await a.waitForTimeout(300);
-      await expect(edit).toBeVisible();
+      // The session survives the copy's mount window (no blur commit, no
+      // remount): the edit stands and keeps the focus over the whole window.
+      await expectStays(async () => {
+        await expect(edit).toBeVisible();
+        expect(
+          await a.evaluate(() => document.activeElement?.closest('[data-slot="docblocks/shape-text-edit"]') !== null)
+        ).toBe(true);
+      });
 
       await a.keyboard.type("live");
       await a.keyboard.press("Escape");

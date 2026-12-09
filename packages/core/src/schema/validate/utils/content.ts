@@ -172,14 +172,23 @@ function validateAttrs(
   const attrSpecs = spec.attrs;
 
   if (attrSpecs === undefined) {
+    // Lenient (cross-minor load): a type without an attrs schema may carry
+    // an additive attrs record (a future minor's data on a known type) —
+    // stand it preserved as-is (no spec stands to check its values; the
+    // opaque reader's parity). The strict posture (the writer's stand)
+    // keeps rejecting it.
     if (attrs !== undefined) {
-      errors.push({ path, message: `Block type "${type}" has no attributes.` });
+      if (!lenient) {
+        errors.push({ path, message: `Block type "${type}" has no attributes.` });
+      } else if (!isPlainObject(attrs)) {
+        errors.push({ path, message: `attrs must be a plain object (got ${show(attrs)}).` });
+      }
     }
     return;
   }
 
   for (const [name] of Object.entries(attrSpecs).filter(([, spec]) => spec.required)) {
-    if (attrs === undefined || !isPlainObject(attrs) || !(name in attrs)) {
+    if (!isPlainObject(attrs) || !Object.hasOwn(attrs, name)) {
       errors.push({ path: `${path}.${name}`, message: `Attribute "${name}" is required for block type "${type}".` });
     }
   }

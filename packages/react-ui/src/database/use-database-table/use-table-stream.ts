@@ -9,76 +9,21 @@
  * query's snapshot boundary).
  */
 import { useEffect, useRef } from "react";
-import type { Dispatch, SetStateAction } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import type {
-  BridgeErrorCode,
-  BridgeTableDescription,
-  DatabaseBridge,
-  FilterInput,
-  ProtocolCapability,
-  SortInput,
-  SubscriptionHandle,
-  TableDescription,
-  TableSnapshot,
-} from "../bridge";
+import type { DatabaseBridge, FilterInput, SortInput, SubscriptionHandle, TableSnapshot } from "../bridge";
 import { validateProtocolDescriptor } from "../bridge";
+import { createBootstrapRefresh } from "./bootstrap-refresh";
 import { bootstrapSnapshotOf } from "./bootstrap-snapshot";
 import { SEQ_DEDUP_WINDOW } from "./constants";
-import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
-import { descriptionToGrid, isFatalTableError, rowOfWire } from "./utils";
+import { recoverReadFailure } from "./read-failure";
+import { resetStreamState } from "./reset-stream-state";
+import { applySnapshotState } from "./table-stream-state";
+import type { TableStreamState } from "./table-stream-state";
+import { isFatalTableError } from "./utils";
 import { viewOverSchema } from "./view-over-schema";
 import type { BlockView } from "./view-over-schema";
-
-interface TableStreamState {
-  pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
-  descriptionRef: RefCell<TableDescription | null>;
-  revisionsRef: RefCell<Map<string, string>>;
-  pendingRowRef: RefCell<DatabaseTableRow | null>;
-  loadTokenRef: RefCell<number>;
-  subGenRef: RefCell<number>;
-  setTable: (table: BridgeTableDescription | null) => void;
-  setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
-  setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
-  setNextCursor: (cursor: string | null) => void;
-  setCapabilities: (capabilities: readonly ProtocolCapability[]) => void;
-  setError: (error: string | null) => void;
-  setErrorCode: (code: BridgeErrorCode | null) => void;
-  setPhase: (phase: DatabaseTablePhase) => void;
-  /** The stale view's normalized stand (the caller repairs the document's
-   *  view attrs over it; `undefined` clears the report). */
-  setNormalizedView: (view: BlockView | undefined) => void;
-}
-
-/** The snapshot state's apply (`clearError` = the full-load stand). */
-function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, clearError = false): void {
-  const { pageRef, descriptionRef, revisionsRef, pendingRowRef } = state;
-  const { setTable, setRows, setPendingRow, setNextCursor, setError, setErrorCode, setPhase } = state;
-  pageRef.current = { asOfSeq: snapshot.page.asOfSeq, fingerprint: snapshot.page.queryFingerprint };
-  descriptionRef.current = {
-    table: { ...snapshot.table },
-    columns: snapshot.columns.map((column) => ({ ...column })),
-    schemaRevision: snapshot.schemaRevision,
-  };
-  const visibleIds = new Set(snapshot.page.rows.map((row) => row.id));
-  const pendingBefore = pendingRowRef.current;
-  const pendingRevision = pendingBefore === null ? undefined : revisionsRef.current.get(pendingBefore.rowId);
-  revisionsRef.current = new Map(snapshot.page.rows.map((row) => [row.id, row.revision]));
-  if (pendingBefore !== null && !visibleIds.has(pendingBefore.rowId) && pendingRevision !== undefined) {
-    revisionsRef.current.set(pendingBefore.rowId, pendingRevision);
-  }
-  setTable(descriptionToGrid(snapshot));
-  setRows(snapshot.page.rows.map((row) => rowOfWire(row)));
-  setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
-  setNextCursor(snapshot.page.nextCursor);
-  if (clearError) {
-    setError(null);
-    setErrorCode(null);
-  }
-  setPhase("ready");
-}
 
 interface TableStreamContext {
   bridge: DatabaseBridge;
@@ -94,10 +39,17 @@ interface TableStreamContext {
   loadVersion: number;
   state: TableStreamState;
   noteError: (operationError: unknown) => void;
+  controls: {
+    current: {
+      die: (error: unknown) => void;
+      reset: (preserveSession?: boolean) => void;
+      deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
+    } | null;
+  };
 }
 
 /** The bootstrap + the live subscription over the stream's chain. */
-function useTableStream(ctx: TableStreamContext): void {
+function useTableStream(ctx: TableStreamContext): boolean {
   const { bridge, tableId, filter, sort, wireQuery, filterKey, sortKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef } = state;
   // The view over the last known schema (the bootstrap's repair updates the
@@ -116,8 +68,10 @@ function useTableStream(ctx: TableStreamContext): void {
     const sameIdentity = loadedIdentity?.bridge === bridge && loadedIdentity.tableId === tableId;
     state.setPendingRow(null);
     state.setNextCursor(null);
+    state.streamAliveRef.current = true;
     if (!sameIdentity) {
       loadedIdentityRef.current = null;
+      state.resetRowStructure();
       state.setTable(null);
       state.setRows([]);
       state.revisionsRef.current = new Map();
@@ -125,18 +79,26 @@ function useTableStream(ctx: TableStreamContext): void {
     let disposed = false;
     let handle: SubscriptionHandle | null = null;
     let lastSeenSeq: number | null = null;
+    const refresh = createBootstrapRefresh();
     const seenSeqs = new Set<number>();
 
     // The table's death stand (the fatal code over the read / the
     // stream): the sensitive cache stands cleared, the delivery stands
     // stopped, the phase stands broken (the grid's error surface).
     const die = (operationError: unknown): void => {
-      state.setRows([]);
-      state.setPendingRow(null);
-      state.setNextCursor(null);
-      state.revisionsRef.current = new Map();
+      resetStreamState(state);
+      state.resetHistory();
       if (handle !== null) handle.unsubscribe();
       loadedIdentityRef.current = null;
+      // The death ends the session: the pending reads' late successes +
+      // the stale deliveries stand dropped; the retry stands revival. The
+      // generation bump stands the in-flight write tails' drop over the
+      // revived session (the liveness flag alone would revive with it).
+      state.streamAliveRef.current = false;
+      refresh.clear();
+      state.sessionGenRef.current++;
+      state.loadTokenRef.current++;
+      state.subGenRef.current++;
       state.setPhase("broken");
       noteError(operationError);
     };
@@ -145,25 +107,38 @@ function useTableStream(ctx: TableStreamContext): void {
       // The event's page refetch: the fresh snapshot over the fresh `R` —
       // the live subscription is NOT re-opened over it.
       const token = ++loadTokenRef.current;
+      const errorVersion = state.errorRef.current;
       try {
         const snapshot = await bridge.snapshotTable(tableId, wireQuery(currentView()));
         if (disposed || token !== loadTokenRef.current) return;
         applySnapshot(snapshot);
+        recoverReadFailure(state, errorVersion, null);
       } catch (refetchError) {
+        // The token's stand: a superseded read's outcome (the late success,
+        // the late refusal) stands no state over the fresh request.
+        if (disposed || token !== loadTokenRef.current) return;
         // The fatal code stands the death (the table gone over the
-        // refetch — the token's stand: a superseded load's failure does
-        // not kill the fresh one). The rest keeps the current state (the
-        // subscription stands; the next event stands the next refetch).
-        if (!disposed && token === loadTokenRef.current && isFatalTableError(refetchError)) {
+        // refetch).
+        if (isFatalTableError(refetchError)) {
           die(refetchError);
+          return;
         }
+        // The non-fatal refusal stands the current request's error (the
+        // page keeps the last read over the note; the retry's re-read is
+        // the recovery — the re-mutation's stand is absent).
+        noteError(refetchError);
+        state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
       }
     };
 
     const bootstrap = async (): Promise<void> => {
+      refresh.start();
       const myGen = ++subGenRef.current; // the previous subscription's deliveries stand stale
       const token = ++loadTokenRef.current;
+      const errorVersion = state.errorRef.current;
+      const clearInitialError = loadedIdentityRef.current === null;
       handle?.unsubscribe();
+      handle = null;
       if (!disposed && !sameIdentity) state.setPhase("loading");
       try {
         const descriptor = await bridge.describeProtocol();
@@ -184,6 +159,7 @@ function useTableStream(ctx: TableStreamContext): void {
           currentView,
           descriptionRef: state.descriptionRef,
           setNormalizedView: state.setNormalizedView,
+          isCurrent: () => !disposed && token === loadTokenRef.current,
         });
         if (disposed || token !== loadTokenRef.current) return;
         // The chain's first link: the snapshot's `R` (the first replayed
@@ -191,11 +167,13 @@ function useTableStream(ctx: TableStreamContext): void {
         // first envelope over the empty head).
         lastSeenSeq = snapshot.page.asOfSeq;
         seenSeqs.clear();
-        applySnapshot(snapshot, true);
         loadedIdentityRef.current = { bridge, tableId };
+        applySnapshot(snapshot, clearInitialError && state.errorRef.current === errorVersion);
+        recoverReadFailure(state, errorVersion, null);
+        refresh.apply(snapshot);
         // The subscription opens only AFTER the snapshot resolves (the
         // bootstrap's stand).
-        handle = bridge.subscribeTable(
+        const newHandle = bridge.subscribeTable(
           tableId,
           { afterSeq: snapshot.page.asOfSeq },
           {
@@ -250,12 +228,19 @@ function useTableStream(ctx: TableStreamContext): void {
               // permission lost, the gap detected): the fresh snapshot +
               // the re-subscription over the fresh `R`.
               if (disposed || myGen !== subGenRef.current) return;
-              void bootstrap();
+              reset();
             },
           }
         );
+        if (disposed || myGen !== subGenRef.current) newHandle.unsubscribe();
+        else handle = newHandle;
+        if (!disposed && myGen === subGenRef.current) {
+          refresh.stop();
+          if (refresh.takePending()) void refetch();
+        }
       } catch (bootstrapError) {
         if (disposed || token !== loadTokenRef.current) return;
+        refresh.stop();
         // The fatal code stands the death: the sensitive cache stands
         // cleared (the stale rows of the previous table over the relink)
         // — not just the broken phase.
@@ -265,11 +250,34 @@ function useTableStream(ctx: TableStreamContext): void {
         }
         state.setPhase("broken");
         noteError(bootstrapError);
+        state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
       }
     };
 
+    const reset = (preserveSession = false) => {
+      if (disposed || !state.streamAliveRef.current) return;
+      resetStreamState(state);
+      if (!preserveSession) state.resetHistory();
+      if (!preserveSession) {
+        refresh.clear();
+        state.errorRef.current++;
+        state.setError(null);
+        state.setErrorCode(null);
+        loadedIdentityRef.current = null;
+        state.sessionGenRef.current++;
+        state.readFailureRef.current = null;
+      }
+      state.setPhase("loading");
+      void bootstrap();
+    };
+    ctx.controls.current = {
+      die,
+      reset,
+      deferRefresh: refresh.defer,
+    };
     void bootstrap();
     return () => {
+      ctx.controls.current = null;
       disposed = true;
       loadTokenRef.current++;
       if (handle !== null) handle.unsubscribe();
@@ -277,6 +285,9 @@ function useTableStream(ctx: TableStreamContext): void {
     // The filter / the sort by their serialized keys (the store re-renders
     // with a fresh object reference only when the block's JSON changed).
   }, [bridge, tableId, filterKey, sortKey, loadVersion]);
+
+  const loaded = loadedIdentityRef.current;
+  return loaded?.bridge === bridge && loaded.tableId === tableId;
 }
 
 export { applySnapshotState, useTableStream };

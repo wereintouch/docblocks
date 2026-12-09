@@ -62,6 +62,26 @@ describe("useTableList (the catalog's read + the create / rename's mutations)", 
     );
   });
 
+  it("blocks catalog reads and writes when protocol negotiation fails", async () => {
+    const base = createMemoryDatabaseBridge();
+    const descriptor = await base.describeProtocol();
+    const bridge: DatabaseBridge = {
+      ...base,
+      describeProtocol: async () => ({ ...descriptor, capabilities: [] }),
+      listTables: vi.fn(base.listTables),
+      createTable: vi.fn(base.createTable),
+      renameTable: vi.fn(base.renameTable),
+    };
+    const { result } = renderHook(() => useTableList(bridge));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error?.code).toBe("protocol_mismatch");
+    await expect(result.current.create("Blocked")).rejects.toMatchObject({ code: "protocol_mismatch" });
+    await expect(result.current.rename("table-1", "Blocked")).rejects.toMatchObject({ code: "protocol_mismatch" });
+    expect(bridge.listTables).not.toHaveBeenCalled();
+    expect(bridge.createTable).not.toHaveBeenCalled();
+    expect(bridge.renameTable).not.toHaveBeenCalled();
+  });
+
   it("the catalog's error stand over the failed read", async () => {
     const bridge = createMemoryDatabaseBridge();
     const failing = new Proxy(bridge, {

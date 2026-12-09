@@ -60,6 +60,7 @@ interface MemoryBridgeCore {
     events: DomainEvent[],
     rebalanced?: boolean
   ): MutationReceipt<T>;
+  replay<T>(ctx: MutationContext, fingerprint: string): MutationReceipt<T> | undefined;
   idempotent<T>(ctx: MutationContext, fingerprint: string, execute: () => MutationReceipt<T>): MutationReceipt<T>;
   fingerprintOf(kind: string, payload: Record<string, unknown>): string;
 }
@@ -180,11 +181,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
    *  (never a second effect); the same id with a different body →
    *  `idempotency_conflict`; past the retention → `idempotency_expired`
    *  (never re-executed). */
-  function idempotent<T>(
-    ctx: MutationContext,
-    fingerprint: string,
-    execute: () => MutationReceipt<T>
-  ): MutationReceipt<T> {
+  function replay<T>(ctx: MutationContext, fingerprint: string): MutationReceipt<T> | undefined {
     const entry = idempotency.get(ctx.operationId);
     if (entry !== undefined) {
       // The expiry is sticky (the tombstone stand): an id past the horizon
@@ -205,6 +202,16 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
       }
       return entry.receipt as MutationReceipt<T>;
     }
+    return undefined;
+  }
+
+  function idempotent<T>(
+    ctx: MutationContext,
+    fingerprint: string,
+    execute: () => MutationReceipt<T>
+  ): MutationReceipt<T> {
+    const committed = replay<T>(ctx, fingerprint);
+    if (committed !== undefined) return committed;
     const receipt = execute();
     idempotency.set(ctx.operationId, {
       fingerprint,
@@ -234,6 +241,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     tableOf,
     notify,
     publish,
+    replay,
     idempotent,
     fingerprintOf,
   };

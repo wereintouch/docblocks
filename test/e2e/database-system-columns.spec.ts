@@ -6,7 +6,7 @@
 // but never editable.
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, editorContext, openPane } from "./helpers";
+import { SETTLE, editorContext, expectStays, openPane } from "./helpers";
 import { grantClipboardPermissions, interceptClipboardWrites } from "./helpers/clipboard";
 
 /** The seeded audit demo table (the user's Name column + the three system
@@ -100,8 +100,11 @@ test("the system columns keep the schema order, render read-only (the id monospa
     const beforeClear = await rowState();
     await idCells.first().click();
     await a.keyboard.press("Delete");
-    await a.waitForTimeout(250);
-    expect(await rowState()).toEqual(beforeClear);
+    // The system's column stands no write over the window (a late write
+    // lands after a single sample).
+    await expectStays(async () => {
+      expect(await rowState()).toEqual(beforeClear);
+    });
     await expect(idCells).toHaveText(rowIds, SETTLE);
 
     // The copy stands the display text (the clipboard's TSV over the id).

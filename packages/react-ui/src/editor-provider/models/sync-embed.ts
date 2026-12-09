@@ -9,7 +9,7 @@ import type { Doc, SyncEmbedRef } from "docblocks-core";
 type SyncEmbedResolver = (ref: SyncEmbedRef) => Doc | null;
 
 /** The embed sandbox policy: the iframe's `sandbox` value for a given embed
- *  src; `null` stands no sandbox (a fully trusted embed, the old behavior). */
+ *  src; `null` stands no sandbox (a fully trusted embed). */
 type EmbedSandboxPolicy = (src: string) => string | null;
 
 export type { EmbedSandboxPolicy, SyncEmbedResolver };

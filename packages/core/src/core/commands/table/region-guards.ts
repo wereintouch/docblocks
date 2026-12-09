@@ -16,6 +16,7 @@ import type { GridAnchor } from "@docblocks-core/schema";
 
 import { InvalidOperationError } from "../../errors";
 import { resolveTableGrid } from "../../read/table-grid";
+import { removeAttrStand, writeAttrStand } from "../legacy-attrs";
 import { getBlocks } from "../structure";
 
 /** The regions with a column span (the ones a column operation can cut). */
@@ -140,15 +141,12 @@ function assertRowDuplicateAllowed(ydoc: Y.Doc, tableId: string, index: number):
   }
 }
 
-/** The span write a shrink stands on (a span of 1 is the absent key). */
+/** The span write a shrink stands on (a span of 1 is the absent key; the legacy stand's mirror rides the shrink too). */
 function writeShrunkSpan(ydoc: Y.Doc, anchorId: string, key: "colspan" | "rowspan", value: number): void {
   const cell = getBlocks(ydoc).get(anchorId);
   if (!(cell instanceof Y.Map)) return;
-  const attrs = cell.get("attrs");
-  if (!(attrs instanceof Y.Map)) return;
-  const map = attrs as Y.Map<unknown>;
-  if (value <= 1) map.delete(key);
-  else map.set(key, value);
+  if (value <= 1) removeAttrStand(ydoc, cell, key);
+  else writeAttrStand(ydoc, anchorId, cell, key, value);
 }
 
 /** Shrinks the region's column span by one (the caller runs it inside its transaction). */

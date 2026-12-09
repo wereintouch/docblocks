@@ -6,7 +6,11 @@
  *  encrypts per target over the consumer's cipher (no cipher — the
  *  publish stands dropped). Debounced on change, identity-only
  *  immediately on window blur or page unload, and an immediate re-publish
- *  on window focus (closing the stale-null gap after a blur). A transport
+ *  on window focus (closing the stale-null gap after a blur). The cleanup
+ *  disposes the whole publish surface: window listeners (focus included —
+ *  a post-unmount focus must not resurrect a publish) and any in-flight
+ *  async publish (the cipher's encrypt landing over the unmount or a
+ *  provider swap is dropped, never sent over the stale provider). A transport
  *  that re-sends the local awareness state on (re)connect
  *  (WsSyncProvider does) restores the payload automatically after a
  *  reconnect. */
@@ -43,6 +47,10 @@ function usePresencePublish(
     // The async publish's token: a grant that changed in flight (the
     // cipher's await) must not land over the newer state.
     let publishToken = 0;
+    // The effect's disposed stand: cleanup (the unmount or a provider /
+    // store swap) drops every in-flight async publish — the awaited cipher
+    // must not land over the stale provider afterwards.
+    let disposed = false;
 
     const publish = (selection: Selection): void => {
       const token = ++publishToken;
@@ -57,7 +65,7 @@ function usePresencePublish(
           seq: ++seq,
           updatedAt: Date.now(),
         });
-        if (token !== publishToken || payload === null) return;
+        if (disposed || token !== publishToken || payload === null) return;
         provider.setAwareness(payload);
       })();
     };
@@ -93,8 +101,10 @@ function usePresencePublish(
 
     return () => {
       unsubscribe();
+      disposed = true;
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("beforeunload", onBlur);
+      window.removeEventListener("focus", onFocus);
       if (timer !== undefined) clearTimeout(timer);
     };
   }, [provider, store]);

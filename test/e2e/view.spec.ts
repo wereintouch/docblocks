@@ -124,16 +124,30 @@ test("the mode switcher's pill stands the back-out settle (the easing stand, the
   await canvasButton.click();
   await pillOverButton(page, pill, canvasButton);
 
-  // The rapid double switch (the second click lands inside the first's
-  // 200 ms transition): the pill settles over the last-picked button (the
-  // state's stable stand — the CSS transition retargets from the current
-  // position; it never drifts off the measured stand).
-  await canvasButton.click();
-  await page.waitForTimeout(60);
+  // Reverse the first switch when the pill's transform transition starts.
+  // The listener clicks in the browser so a runner delay cannot miss the slide.
+  await pill.evaluate((el) => {
+    const reverse = (event: Event) => {
+      if (!(event instanceof TransitionEvent) || event.target !== el || event.propertyName !== "transform") return;
+      el.removeEventListener("transitionstart", reverse);
+      const page = el.parentElement?.querySelector('[data-doc-header-view-button="page"][aria-pressed="true"]');
+      const canvas = el.parentElement?.querySelector<HTMLButtonElement>('[data-doc-header-view-button="canvas"]');
+      if (!page || !canvas) return;
+      canvas.click();
+      el.setAttribute("data-test-reversed-slide", "true");
+    };
+    el.addEventListener("transitionstart", reverse);
+  });
+  await pageButton.click();
+  await expect(pill, "the Page-to-Canvas reversal runs at transform transition start").toHaveAttribute(
+    "data-test-reversed-slide",
+    "true"
+  );
+  await expect(canvasButton).toHaveAttribute("aria-pressed", "true");
+  await pillOverButton(page, pill, canvasButton);
+
   await pageButton.click();
   await pillOverButton(page, pill, pageButton);
-  await canvasButton.click();
-  await pillOverButton(page, pill, canvasButton);
 });
 
 test("the view switch closes the page's transient surfaces (the slash menu, the mention picker, the format toolbar, the link editor)", async ({

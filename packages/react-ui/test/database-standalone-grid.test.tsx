@@ -81,6 +81,43 @@ describe("DatabaseTable (the standalone's grid over the bridge's table id)", () 
     ).toBe("42");
   });
 
+  it("does not load the catalog or previous references on an incompatible bridge", async () => {
+    const base = createMemoryDatabaseBridge();
+    const { tableId, title } = await seedTable(base);
+    const options = await seedTable(base);
+    await base.createColumn(
+      tableId,
+      {
+        column: {
+          name: "Option",
+          type: "text",
+          position: 2,
+          nullable: true,
+          reference: { kind: "row", tableId: options.tableId, many: false, displayColumnId: options.title },
+        },
+      },
+      ctx()
+    );
+    const descriptor = await base.describeProtocol();
+    const incompatible: DatabaseBridge = {
+      ...base,
+      describeProtocol: async () => ({ ...descriptor, capabilities: [] }),
+      listTables: vi.fn(base.listTables),
+      snapshotTable: vi.fn(base.snapshotTable),
+      subscribeTable: vi.fn(base.subscribeTable),
+    };
+    const { rerender } = render(<DatabaseTable bridge={base} tableId={tableId} />);
+    await settleGrid();
+    expect(document.querySelector(`[data-slot='docblocks/database-cell'][data-column-id='${title}']`)).not.toBeNull();
+
+    rerender(<DatabaseTable bridge={incompatible} tableId={tableId} />);
+    await settleGrid();
+    expect(document.body.textContent).toContain("lacks the required protocol capability");
+    expect(incompatible.listTables).not.toHaveBeenCalled();
+    expect(incompatible.snapshotTable).not.toHaveBeenCalled();
+    expect(incompatible.subscribeTable).not.toHaveBeenCalled();
+  });
+
   it("the cell's edit commits to the bridge (the data's truth)", async () => {
     const bridge = createMemoryDatabaseBridge();
     const { tableId, title, count } = await seedTable(bridge);

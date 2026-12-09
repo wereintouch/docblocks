@@ -22,10 +22,7 @@ import { ENUM_OPTION_COLOR_COLUMN, isBridgeError } from "../bridge";
 import type { BridgeColumn } from "../bridge";
 import type { Column, DatabaseBridge, RowWire, SubscriptionHandle } from "../bridge";
 
-/** The cursor's continuation's retry bound (the `cursor_expired` over
- *  the concurrent commit stands the fresh snapshot; the bound stands the
- *  churn's livelock — over it the partial page set stands the lenient
- *  read). */
+/** Bounds full catalog reads under repeated cursor expiry. */
 const REF_LOAD_ATTEMPTS = 3;
 
 /** One page set of a ref table (the rows of every page + the schema's
@@ -36,15 +33,9 @@ interface FullPages {
   columns: Column[];
 }
 
-/** Loads one page set over the cursor's continuation (the full page set
- *  — the loop runs to the tail; the `cursor_expired` over the concurrent
- *  commit stands the fresh snapshot's retry, and the churn over the last
- *  attempt stands the partial set — the lenient read). The schema stands
- *  the first snapshot's (the page set's stand — the color column's id
- *  lookup). */
+/** Reads the complete catalog or rejects; an incomplete set cannot drive a catalog diff. */
 async function loadFullPages(bridge: DatabaseBridge, tableId: string): Promise<FullPages> {
-  let partial: FullPages = { rows: [], asOfSeq: 0, columns: [] };
-  for (let attempt = 0; attempt < REF_LOAD_ATTEMPTS; attempt += 1) {
+  for (let retries = REF_LOAD_ATTEMPTS - 1; ; retries -= 1) {
     const snapshot = await bridge.snapshotTable(tableId, {});
     const rows = [...snapshot.page.rows];
     const columns = snapshot.columns;
@@ -63,20 +54,13 @@ async function loadFullPages(bridge: DatabaseBridge, tableId: string): Promise<F
         asOfSeq = page.asOfSeq;
         queryFingerprint = page.queryFingerprint;
       } catch (pageError) {
-        // The cursor's snapshot boundary advanced (the concurrent commit):
-        // the fresh snapshot's retry (the loop's stand).
-        if (isBridgeError(pageError) && pageError.code === "cursor_expired" && attempt < REF_LOAD_ATTEMPTS - 1) {
-          break;
-        }
+        // Restart from a fresh snapshot after cursor expiry.
+        if (retries > 0 && isBridgeError(pageError) && pageError.code === "cursor_expired") break;
         throw pageError;
       }
     }
-    partial = { rows, asOfSeq, columns };
-    if (cursor === null) return partial;
+    if (cursor === null) return { rows, asOfSeq, columns };
   }
-  // The cursor expired over every attempt: the partial page set stands the
-  // lenient read (the refresh's next event stands the next load).
-  return partial;
 }
 
 /** The loaded ref-table data: the row ids in the row order + the row

@@ -4,23 +4,30 @@
  * The text is the consumer's own `BridgeError.message` (localized on its
  * side); the note stands until the reader closes it — no auto-hide — and a
  * different failure's message re-shows it. The code stands the
- * `data-code` hook for the consumer's styling.
+ * `data-code` hook for the consumer's styling. The retry's button (the
+ * optional stand) re-reads the page over the failure — the re-mutation's
+ * stand is absent.
  */
 import { useTranslation } from "react-i18next";
 
 import { useEffect, useState } from "react";
 
 import { Button } from "../../shared/ui/Button";
+import { cn } from "../../shared/ui/cn";
 import { X } from "../../shared/ui/icons";
+import { GRID_BUTTON_HOVER, GRID_CHROME_FRAME } from "./constants";
 
 interface GridErrorNoteProps {
   /** The last failure's message (null = no failure stands). */
   error: string | null;
   /** The failure's machine code (the `data-code` hook). */
   code?: string | null;
+  /** The read's retry stand (the re-read over the failure). Absent = the
+   *  note stands the dismissal only. */
+  onRetry?: () => void;
 }
 
-function GridErrorNote({ error, code }: GridErrorNoteProps) {
+function GridErrorNote({ error, code, onRetry }: GridErrorNoteProps) {
   const { t } = useTranslation("database");
   // The dismissal stands the message it closed: a different failure's
   // message re-shows the note; a cleared state resets the dismissal (the
@@ -43,6 +50,18 @@ function GridErrorNote({ error, code }: GridErrorNoteProps) {
       "
     >
       <span className="min-w-0 text-pretty">{error}</span>
+      {onRetry !== undefined && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-slot="docblocks/database-error-retry"
+          className={cn(GRID_CHROME_FRAME, GRID_BUTTON_HOVER, "h-6 shrink-0 px-2 text-xs font-normal")}
+          onClick={onRetry}
+        >
+          {t("state.retry")}
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"

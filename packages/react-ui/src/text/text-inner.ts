@@ -128,6 +128,15 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
     wrapperRef: wrapperRef ?? innerRef,
     declareLocalCaret,
   });
+  // A paste event can still arrive after the focused block becomes read-only.
+  // Leave the clipboard and document untouched in that case.
+  const onPasteGesture = useCallback(
+    (event: ReactClipboardEvent<HTMLElement>) => {
+      if (viewMode) return;
+      onPaste(event);
+    },
+    [onPaste, viewMode]
+  );
   const { onKeyDown: onGestureKeyDown } = useBlockKeyboard({
     id,
     blockType,
@@ -204,9 +213,9 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
     return () => document.removeEventListener("selectionchange", update);
   }, []);
 
-  usePageSurfaceRegistration(id, innerRef, { onKeydown, onInput: commitDomDelta, onPaste }, viewMode);
+  usePageSurfaceRegistration(id, innerRef, { onKeydown, onInput: commitDomDelta, onPaste: onPasteGesture }, viewMode);
 
-  return { innerRef, onInput: commitDomDelta, onPaste, onKeydown };
+  return { innerRef, onInput: commitDomDelta, onPaste: onPasteGesture, onKeydown };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { attach } from "../src/sync";
 import { FakeProvider, baseState, deltaOf, loadPeer } from "./sync-attach.helpers";
@@ -49,6 +49,49 @@ describe("synchronous re-entrancy (relay merges inside sendUpdate)", () => {
 });
 
 describe("faulty delivery", () => {
+  it("releases both subscriptions if the bootstrap send throws", () => {
+    const state = baseState();
+    const doc = loadPeer(state);
+    const peer = loadPeer(state);
+    const provider = new FakeProvider();
+    const unsubscribe = vi.fn();
+    const subscribe = provider.onUpdate.bind(provider);
+    provider.onUpdate = (handler) => {
+      const stop = subscribe(handler);
+      return () => {
+        stop();
+        unsubscribe();
+      };
+    };
+    const failure = new Error("bootstrap send failed");
+    const send = vi.fn().mockImplementationOnce(() => {
+      throw failure;
+    });
+    provider.sendUpdate = send;
+
+    expect(() => attach(doc, provider)).toThrow(failure);
+    doc.insertText("b0", 0, "local");
+    peer.insertText("b0", 0, "remote");
+    provider.deliver(deltaOf(peer, doc));
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(doc.getText("b0")).toBe("local");
+  });
+
+  it("releases local routing if the remote subscription throws", () => {
+    const doc = loadPeer(baseState());
+    const provider = new FakeProvider();
+    const failure = new Error("subscription failed");
+    provider.onUpdate = () => {
+      throw failure;
+    };
+
+    expect(() => attach(doc, provider)).toThrow(failure);
+    doc.insertText("b0", 0, "local");
+    expect(provider.sent).toEqual([]);
+  });
+
   it("malformed remote bytes propagate to the delivery caller and leave the session healthy", () => {
     const state = baseState();
     const doc1 = loadPeer(state);

@@ -48,7 +48,8 @@ createDoc(options?: CreateDocOptions): Doc
 // (the id defaults to crypto.randomUUID; the generator is injectable
 // via generateId). The initial state is only the root block
 // (an empty page); the root id equals the document id.
-// Reserved ids (Object.prototype keys) → InvalidOperationError.
+// An empty or reserved id, or a createdAt that is not an ISO 8601
+// date-time, throws InvalidOperationError before the document is created.
 // attributes — the initial doc-attributes record (value format below;
 // a reserved key → InvalidAttributeError).
 
@@ -118,10 +119,18 @@ doc.insertBlock<T extends BlockType>(
 doc.updateBlock(id: string, patch: BlockAttrsPatch): void
 // sets/overwrites the listed attrs; attrs are NEVER removed by this
 // command (align: "left" restores the default). An empty patch is a no-op.
+// A table-cell `colspan` / `rowspan` patch is admitted only when the
+// projected table grid (the table's current cells with the post-patch
+// span) stays valid: a span that would clamp (a run past the table's edge
+// or onto an occupied coordinate), collide (two cells in one column) or
+// overflow a row rejects with InvalidAttrsError before any write.
 doc.removeBlockAttr(id: string, key: string): void
 // the only path to delete an attr; no-op when absent; a required attr
 // is rejected (registry invariants hold after deletion, as post-patch
-// checks of updateBlock).
+// checks of updateBlock). Removing a table-cell `colspan` / `rowspan`
+// runs the same projected grid check over the post-removal attrs (the
+// span stood back to the single-cell default — the covered coordinates
+// stand free; restoring cells stands splitTableCells).
 doc.moveBlock(id: string, toParent: string, toIndex: number): void
 // pre-move index semantics.
 doc.changeBlockType<T extends BlockType>(
@@ -133,6 +142,9 @@ doc.changeBlockType<T extends BlockType>(
 // (matching current attrs carry over, type-specific attrs reset).
 doc.removeBlock(id: string): void         // cascades to the subtree
 ```
+
+Frame commands validate the resulting attributes against the parent before writing.
+A page frame requires `frameId` and forbids `title`; a frame on a surface allows `title` but forbids `frameId`.
 
 ### 2.4. Meta
 
@@ -192,7 +204,8 @@ doc.setCell(databaseId: string, rowId: string, colId: string,
 // the value is validated against the column type (InvalidCellValueError)
 doc.removeRow(databaseId: string, rowId: string): void
 doc.moveRow(databaseId: string, rowId: string, toIndex: number): void
-// pre-move index semantics
+// Pre-move index: a destination that leaves the order unchanged sends
+// no update and creates no undo step.
 
 // External form (tableId ref):
 doc.setDatabaseTable(databaseId: string, tableId: string): void
@@ -254,8 +267,9 @@ cell keeps its content; splitting the region restores empty cells, not their pre
 ```ts
 doc.setGeometry(id: string, geometry: Partial<Geometry> | null): void
 // partial merge with the existing geometry (the result must be complete
-// — x/y/w/h); null removes it; an incomplete merge / an invalid value
-// → InvalidGeometryError; setting the same value is a no-op.
+// — x/y/w/h); null removes it. An unknown patch field, invalid value or
+// incomplete merge throws InvalidGeometryError without changing the block.
+// Setting the same value is a no-op.
 doc.setZOrder(id: string, action: "forward" | "back" | "toFront" | "toBack"): void
 // reorders a surface canvas element (shape/connector/canvas-text/
 // group/frame) and rewrites the dense zIndex 1..N — one transaction =
@@ -267,12 +281,14 @@ doc.setZOrder(id: string, action: "forward" | "back" | "toFront" | "toBack"): vo
 Offsets are in the block's flattened text (`getTextLength` is the
 bound). Marks are Y.Text character attributes; `MarkInput` =
 `{ type: "bold" | "italic" | "strike" | "underline" | "code" } |
-{ type: "link"; href } | { type: "mention"; kind: "user" | "doc"; id } |
+{ type: "link"; href } | { type: "mention"; kind: "user" | "doc"; id; title? } |
 { type: "color"; value } | { type: "highlight"; value? }` (the registry
 is `MARK_REGISTRY` in schema; `mention` is the multi-field mark — the
-writer sets the id-only `{ kind, id }` form; a legacy `label` snapshot
-is readable). `code` is exclusive (it replaces the others);
-non-exclusive marks skip code spans.
+writer sets `{ kind, id }` plus the optional `title`, the user-set display
+override; the absence is the default — a re-set of the mark without
+`title` removes the override, leaving the consumer's live resolution;
+a legacy `label` snapshot is readable). `code` is exclusive (it replaces
+the others); non-exclusive marks skip code spans.
 
 ```ts
 doc.insertText(blockId: string, pos: number, text: string,
@@ -317,7 +333,13 @@ doc.canRedo: boolean
 
 The undo history is internal (`Y.UndoManager` is bundled inside core;
 Yjs types do not leak out). Undo/redo also restores the local
-selection.
+selection. An explicit `doc.transact(() => {})` still writes `updatedAt`, sends an
+update and creates an undo step. Skip the transaction when no edit is needed.
+
+**Concurrent deletion:** the block remains absent after a peer's concurrent
+text insertion arrives. If the removing replica receives the insertion before
+calling `undo()`, the undo restores the block with that text in a single update.
+This does not recover edits that first arrive after undo.
 
 ### 2.11. Reactivity
 

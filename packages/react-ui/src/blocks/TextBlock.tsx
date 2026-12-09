@@ -15,7 +15,6 @@
  * (`text-block-classes`).
  */
 import { useTranslation } from "react-i18next";
-import { useStore } from "zustand";
 
 import { useCallback, useRef } from "react";
 import type { ReactNode } from "react";
@@ -27,6 +26,7 @@ import { useDeleteBlock } from "../editing/use-delete-block";
 import { useEditorContext } from "../editor-provider";
 import { useBlockContext } from "../shared/providers/block-context";
 import { cn } from "../shared/ui/cn";
+import { useRowSelected, useRowSelector } from "../state";
 import { textOf, useTextInner } from "../text/text-inner";
 import { CodeBody } from "./CodeBody";
 import { TextBlockRowChrome } from "./TextBlockRowChrome";
@@ -92,8 +92,8 @@ function TextBlock({
   const canvasTextEditing =
     block.type === "canvas-text" && canvasTextEdit !== null && canvasTextEdit.canvasTextEditingId === id;
   const innerIsEditable = !viewMode && (block.type !== "canvas-text" || canvasTextEditing);
-  const selected = useStore(store, (state) => state.selection.kind === "blocks" && state.selection.ids.includes(id));
-  const collapsed = useStore(store, (state) => state.collapsedIds.includes(id));
+  const selected = useRowSelected(store, id);
+  const collapsed = useRowSelector(store, id, "chrome", (state) => state.collapsedIds.includes(id));
   // The marker's cycle index (1|2|3) from the block's indent — the
   // data-depth attr (the base view's CSS marker cycle; the motion view's
   // per-level row indent steps are the raw level).

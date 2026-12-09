@@ -1,20 +1,19 @@
-/** The editor provider's constants: the safe embed sandbox + its default
+/** The editor provider's constants: the embed sandbox + its default
  *  policy, and the selection's awareness publish debounce. */
 import type { EmbedSandboxPolicy } from "./models";
 
 /**
  * The embed sandbox (the default when no `embedSandbox` policy is supplied):
- * the embedded content runs with its own origin's grants (`allow-same-origin`
- * — the real-app requirement: a dashboard's own storage / cookies stand,
- * so the app boots like in a plain tab) + scripts, forms, and popups.
- * The frame's document stands a separate document either way: a
- * cross-origin embed cannot reach the parent's DOM or state. The one
- * posture consequence: a same-origin URL (the page's own origin) reaches
- * the parent over `window.parent` — the document author's own choice to
- * embed it. The `embedSandbox` policy stands the restriction (the
- * opaque-origin stand — no `allow-same-origin` — for the untrusted embeds).
+ * the empty string — the maximally restrictive `sandbox` value. The embedded
+ * content runs with no scripts, no forms, no popups, and an opaque origin:
+ * it cannot reach the parent's DOM, state, cookies, or storage (the
+ * untrusted-by-default posture over document-authored embed srcs). An
+ * interactive or same-origin embed is the consumer's explicit opt-in via
+ * the `embedSandbox` policy (e.g. `allow-scripts allow-same-origin` for a
+ * trusted app whose own storage must stand); `null` from the policy stands
+ * no sandbox at all (a fully trusted embed).
  */
-const DEFAULT_EMBED_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups";
+const DEFAULT_EMBED_SANDBOX = "";
 
 const defaultEmbedSandbox: EmbedSandboxPolicy = () => DEFAULT_EMBED_SANDBOX;
 

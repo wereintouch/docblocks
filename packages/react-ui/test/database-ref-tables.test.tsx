@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
 import { renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { BridgeError } from "../src/database/bridge";
 import type { DatabaseBridge, Id } from "../src/database/bridge";
-import { refEntryKey, useRefTables } from "../src/database/grid/use-ref-tables";
+import { loadFullPages, refEntryKey, useRefTables } from "../src/database/grid/use-ref-tables";
 import { newMutationContext } from "../src/database/use-database-table";
 
 function ctx() {
@@ -12,6 +13,21 @@ function ctx() {
 }
 
 describe("the ref tables' data — the cursor's continuation (the catalog stands complete)", () => {
+  it("rejects instead of returning partial rows when every cursor expires", async () => {
+    const base = createMemoryDatabaseBridge();
+    const table = await base.createTable({ name: "Options" }, ctx());
+    const bridge: DatabaseBridge = {
+      ...base,
+      snapshotTable: vi.fn(async (tableId, query) => {
+        const snapshot = await base.snapshotTable(tableId, query);
+        return { ...snapshot, page: { ...snapshot.page, nextCursor: "stale-cursor" } };
+      }),
+      queryNextPage: vi.fn().mockRejectedValue(new BridgeError("cursor_expired", "The cursor expired.")),
+    };
+
+    await expect(loadFullPages(bridge, table.result.id)).rejects.toMatchObject({ code: "cursor_expired" });
+    expect(bridge.snapshotTable).toHaveBeenCalledTimes(3);
+  });
   it("the dict over the page size stands the full option list (the first page's truncation is not a stand)", async () => {
     const bridge = createMemoryDatabaseBridge();
     const dict = await bridge.createTable({ name: "Statuses", system: true }, ctx());

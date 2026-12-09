@@ -16,6 +16,7 @@ import {
   selectionOrphaned,
 } from "../editing/dom-offset";
 import { diffTexts, rebaseOffset } from "../editing/text-diff";
+import { subscribeRow } from "../state";
 import type { EditorStore } from "../state";
 import { renderRunsInto } from "./runs-dom";
 
@@ -69,7 +70,7 @@ function useTextInnerRebuildCapture({
   pendingRef: RefObject<PendingRebuild | null>;
 }): void {
   useEffect(() => {
-    const unsubscribe = store.subscribe((state, prevState) => {
+    const unsubscribe = subscribeRow(store, id, "block", (state, prevState) => {
       const nextBlock = state.blocks[id];
       const prevBlock = prevState.blocks[id];
       if (nextBlock === prevBlock) return;

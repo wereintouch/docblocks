@@ -95,6 +95,25 @@ function newMutationContext(): MutationContext {
   return { operationId: crypto.randomUUID(), issuedAt: new Date().toISOString() };
 }
 
+/** The undo entry's forward-attempt context (the ambiguous write's stand):
+ *  the first attempt stands a fresh `operationId`; a failed attempt KEEPS
+ *  it — the retry of the same ambiguous write (the create whose response
+ *  was lost, the commit's fate unknown) replays under the same id, so the
+ *  bridge's idempotent dedup stands one effect, never a duplicate; a
+ *  successful attempt settles the context (the next cycle stands a fresh
+ *  id — a fresh logical operation). */
+function createAttemptContext(): { run: <T>(write: (context: MutationContext) => Promise<T>) => Promise<T> } {
+  let pending: MutationContext | undefined;
+  return {
+    run: async (write) => {
+      if (pending === undefined) pending = newMutationContext();
+      const result = await write(pending);
+      pending = undefined;
+      return result;
+    },
+  };
+}
+
 /** The structured error's code (null = the failure carries no machine
  *  code — the transport-level stand). */
 function errorCodeOf(error: unknown): BridgeErrorCode | null {
@@ -130,6 +149,7 @@ function rowOf(
 
 export {
   cellValueEqual,
+  createAttemptContext,
   columnToGrid,
   rowOfWire,
   descriptionToGrid,

@@ -89,29 +89,28 @@ function attach(doc: Doc, provider: SyncProvider): SyncSession {
   // accumulated state (if any) stands delivered right here, at subscribe
   // time — the late-attach recovery (the contract stands in SyncProvider
   // onUpdate).
-  const unsubscribeRemote = provider.onUpdate((bytes) => {
+  let unsubscribeRemote: (() => void) | undefined;
+  const detach = () => {
     if (detached) return;
-    doc.applyUpdate(bytes);
-  });
-
-  // Bootstrap the session with the document's full state. The provider's
-  // internal doc starts empty (or stands state from earlier sessions), and
-  // the initial layout is written before attach: incremental updates alone
-  // reference client clocks and items the session has never seen, which
-  // Yjs cannot integrate (they stay pending and never enter any state
-  // vector). A doc with no state at all (an opened doc, `openDoc`) has
-  // nothing to bootstrap: the session's first incoming update stands the
-  // whole state.
-  if (bootstrap) provider.sendUpdate(doc.encode());
-
-  return {
-    detach() {
-      if (detached) return;
-      detached = true;
-      ydoc.off("update", onUpdate);
-      unsubscribeRemote();
-    },
+    detached = true;
+    ydoc.off("update", onUpdate);
+    unsubscribeRemote?.();
   };
+
+  try {
+    unsubscribeRemote = provider.onUpdate((bytes) => {
+      if (detached) return;
+      doc.applyUpdate(bytes);
+    });
+    // Incremental updates alone may reference CRDT state the provider has
+    // never seen. An unwritten document has no state to bootstrap.
+    if (bootstrap) provider.sendUpdate(doc.encode());
+  } catch (error) {
+    detach();
+    throw error;
+  }
+
+  return { detach };
 }
 
 export { attach };

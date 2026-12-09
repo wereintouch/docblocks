@@ -7,28 +7,31 @@
  * setTableColumnWidth. The cell stands by its columnId binding, not
  * position (a positional scan would stand a foreign column's cell over a
  * leading-cell-absent short row); a legacy row (no bindings) keeps the
- * positional stand. The width entry is identity-keyed and follows the
- * column's id.
+ * positional stand. The width entry is identity-keyed (the canonical
+ * `attrs.columnWidths` map, mirrored to the legacy aux map) and follows
+ * the column's id.
  */
 import * as Y from "yjs";
 
 import { InvalidOperationError } from "../../errors";
 import { localTransact } from "../../layout";
+import { effectiveAttr } from "../legacy-attrs";
 import { getBlockMap } from "../structure";
 import {
   DEFAULT_TABLE_COLUMN_WIDTH,
   assertCellColor,
+  assertGeneratedId,
   assertIndex,
   assertWidth,
   clearBlockChildren,
   columnOrderOf,
-  ensureWidthsMap,
+  readWidthEntry,
   rowsOf,
   setCellColor,
   snapshotSubtree,
   tableOf,
-  widthsMap,
   writeSubtreeCopy,
+  writeWidthEntry,
 } from "./common";
 import { assertColumnDuplicateAllowed } from "./region-guards";
 
@@ -36,9 +39,7 @@ import { assertColumnDuplicateAllowed } from "./region-guards";
 function readColumnIdOf(ydoc: Y.Doc, cellId: string): string | null {
   const cell = getBlockMap(ydoc, cellId);
   if (cell === null) return null;
-  const attrs = cell.get("attrs");
-  if (!(attrs instanceof Y.Map)) return null;
-  const value = attrs.get("columnId");
+  const value = effectiveAttr(cell, "columnId");
   return typeof value === "string" ? value : null;
 }
 
@@ -85,7 +86,11 @@ function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: st
   // would take a cell on a covered coordinate.
   assertColumnDuplicateAllowed(ydoc, tableId, index);
   const sourceColumnId = columnOrder.toArray()[index]!;
+  // The fresh ids are generated and checked BEFORE the first write (a
+  // reserved id from a custom generator rejects the whole duplicate, not a
+  // half-inserted column).
   const newColumnId = generateId();
+  assertGeneratedId(newColumnId, "column");
   const rowIds = rows.toArray();
   const snaps: Array<{ snap: ReturnType<typeof snapshotSubtree>; position: number } | undefined> = rowIds.map(
     (rowId) => {
@@ -99,6 +104,10 @@ function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: st
         : { snap: snapshotSubtree(ydoc, generateId, source.cellId), position: source.position };
     }
   );
+  for (const entry of snaps) {
+    if (entry === undefined) continue;
+    for (const id of entry.snap.newIds) assertGeneratedId(id, "cell");
+  }
   localTransact(ydoc, () => {
     // The fresh column identity (the single source of the column set).
     columnOrder.insert(index + 1, [newColumnId]);
@@ -123,10 +132,10 @@ function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: st
       }
       cells.insert(source.position + 1, [newCellId]);
     });
-    // The explicit width entry, if any, follows the copy to the fresh id.
-    const widthMap = widthsMap(table);
-    const width = widthMap instanceof Y.Map ? widthMap.get(sourceColumnId) : undefined;
-    if (typeof width === "number") ensureWidthsMap(table).set(newColumnId, width);
+    // The explicit width entry, if any, follows the copy to the fresh id
+    // (the dual storage of ./widths: canonical map + aux mirror).
+    const width = readWidthEntry(ydoc, tableId, table, sourceColumnId);
+    if (width !== null) writeWidthEntry(ydoc, tableId, table, newColumnId, width);
   });
 }
 
@@ -168,11 +177,14 @@ function setTableColumnColor(ydoc: Y.Doc, tableId: string, index: number, color:
 }
 
 /**
- * Sets the width of the column at `index` (>= 50; no silent clamp): a single
- * identity-keyed entry (columnId → width). An equal-value set is a zero-byte
- * no-op: the comparison (against the stored entry or the default the read
- * would stand) runs BEFORE the transaction (a transaction always stamps
- * meta.updatedAt, so the no-op must skip the transaction, not the write).
+ * Sets the width of the column at `index` (>= 50; no silent clamp): one
+ * entry per column in the canonical `attrs.columnWidths` map (the legacy
+ * aux path mirrors the entry in the same transaction — the storage rules
+ * of ./widths). An
+ * equal-value set is a zero-byte no-op: the comparison (against the stored
+ * entry or the default the read would stand) runs BEFORE the transaction (a
+ * transaction always stamps meta.updatedAt, so the no-op must skip the
+ * transaction, not the write).
  */
 function setTableColumnWidth(ydoc: Y.Doc, tableId: string, index: number, width: number): void {
   const table = tableOf(ydoc, tableId);
@@ -181,11 +193,11 @@ function setTableColumnWidth(ydoc: Y.Doc, tableId: string, index: number, width:
   assertIndex(index, cols, "Column");
   assertWidth(width, tableId);
   const columnId = columnOrder.toArray()[index]!;
-  const stored = widthsMap(table)?.get(columnId);
-  const current = typeof stored === "number" ? stored : DEFAULT_TABLE_COLUMN_WIDTH;
+  const stored = readWidthEntry(ydoc, tableId, table, columnId);
+  const current = stored !== null ? stored : DEFAULT_TABLE_COLUMN_WIDTH;
   if (current === width) return;
   localTransact(ydoc, () => {
-    ensureWidthsMap(table).set(columnId, width);
+    writeWidthEntry(ydoc, tableId, table, columnId, width);
   });
 }
 

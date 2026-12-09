@@ -97,27 +97,34 @@ slash command is hidden without a bridge; the `sync-embed` block stands
 its broken state without a resolver; the `@` stays plain text without a
 mention catalog). The full props list:
 
-| Prop                         | Contract                                                                                                                                                                                                                                                                                                                                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doc`                        | The core `Doc` to render. Must not change after mount (a throw on change is the contract). Required for the `editor` stand; over the `viewer`'s level the doc IS the published snapshot (the security model — the reader's browser never receives the live document), and an absent stand renders the "not published yet" placeholder.                                                    |
-| `provider?`                  | A core `SyncProvider` for the wire + presence. Without it the editor is a single-client document (local edits stand, nothing syncs).                                                                                                                                                                                                                                                      |
-| `blockRenderers?`            | Per-type renderer overrides (see below).                                                                                                                                                                                                                                                                                                                                                  |
-| `blobStore?`                 | The blob bridge for image / pdf / file blocks and the document-attributes' cover (see below).                                                                                                                                                                                                                                                                                             |
-| `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                                    |
-| `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                                    |
-| `databaseTableSection?`      | The per-table section settings: `getHeaderHeight(tableId)` + `setHeaderHeight(tableId, height)` + optional `getRowCount(tableId)` (see Database below). The grid reads the header-row height and authoritative total row count per table; a block's own header-height attr wins over the section value.                                                                                   |
-| `syncEmbedResolver?`         | `(ref) => Doc \| null` — resolves a `sync-embed` block's ref to the master doc (see below).                                                                                                                                                                                                                                                                                               |
-| `embedSandbox?`              | `(src) => string \| null` — the embed iframe's `sandbox` policy. The default grants the same-origin (the embedded app's own storage / cookies stand, so the real apps boot); `null` stands no sandbox (a fully trusted embed). Over an untrusted URL stand the `""`'s return (the opaque origin, no scripts); the opaque-origin's restriction stands over this policy.                    |
-| `pdfPreview?`                | A first-page preview component for PDF file blocks (and legacy PDF image blocks).                                                                                                                                                                                                                                                                                                         |
-| `mentionProvider?`           | The `@` mention picker's search catalog (see below).                                                                                                                                                                                                                                                                                                                                      |
-| `mentionInteractions?`       | The mention chip's hover card and click handler (see below). Without the prop, a chip click only places the caret in edit mode.                                                                                                                                                                                                                                                           |
-| `rootBlockId?`               | Render the entry list of this block instead of the document root (the subtree view). Must not change after mount.                                                                                                                                                                                                                                                                         |
-| `commandPalettePlaceholder?` | The empty-block hint override; the default is localized (en/ru).                                                                                                                                                                                                                                                                                                                          |
-| `accessLevel?`               | The consumer's user access level (default `editor`): `viewer` forces the `published` mode (the current state is never rendered to a reader).                                                                                                                                                                                                                                              |
-| `mode?`                      | The document mode (default `edit`): `view` is a read-only live document; `published` renders the `publishedDoc` snapshot read-only.                                                                                                                                                                                                                                                       |
-| `publishedDoc?`              | The published snapshot (a hydrated core `Doc`; must not change after mount — remount over `key` for a new snapshot). The consumer owns the publish action and the snapshot storage.                                                                                                                                                                                                       |
-| `publishedCopyable?`         | The published stand's selection policy (default `false`): `true` makes the published snapshot's page text selectable and copyable — the `view` mode's parity (the editor's copy payload: marks, `@label` mentions, cross-block ranges, the table's grid serialization); the canvas world keeps the no-select stand. The consumer decides per reader. Session state — never document data. |
-| `presence?`                  | The local user's presence identity + the selection-sharing cipher (see Presence sharing below). Without the prop the editor keeps the legacy stand (the anonymous plaintext selection, always shared over the room).                                                                                                                                                                      |
+| Prop                         | Contract                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc`                        | The core `Doc` to render. Must not change after mount (a throw on change is the contract). Required for the `editor` stand; over the `viewer`'s level the doc IS the published snapshot (the security model — the reader's browser never receives the live document), and an absent stand renders the "not published yet" placeholder.                                                              |
+| `provider?`                  | A core `SyncProvider` for the wire + presence. Without it the editor is a single-client document (local edits stand, nothing syncs).                                                                                                                                                                                                                                                                |
+| `blockRenderers?`            | Per-type renderer overrides (see below).                                                                                                                                                                                                                                                                                                                                                            |
+| `blobStore?`                 | The blob bridge for image / pdf / file blocks and the document-attributes' cover (see below).                                                                                                                                                                                                                                                                                                       |
+| `blobLoading?`               | The blob loading policy: `lazy` (default) resolves a block's bytes only when it enters the viewport's preload band; `eager` resolves every block at mount. The metadata lookup always runs at mount (see Blobs below).                                                                                                                                                                              |
+| `scrollContainer?`           | The element that scrolls the document when the editor renders inside the consumer's own `overflow` box instead of the page — the lazy preload band and the first screen measure against it. `null` (default) stands the window. Read per render: pass a stable reference.                                                                                                                           |
+| `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                                              |
+| `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                                              |
+| `databaseTableSection?`      | The per-table section settings: `getHeaderHeight(tableId)` + `setHeaderHeight(tableId, height)` + optional `getRowCount(tableId)` (see Database below). The grid reads the header-row height and authoritative total row count per table; a block's own header-height attr wins over the section value.                                                                                             |
+| `syncEmbedResolver?`         | `(ref) => Doc \| null` — resolves a `sync-embed` block's ref to the master doc (see below).                                                                                                                                                                                                                                                                                                         |
+| `embedSandbox?`              | `(src) => string \| null` — the embed iframe's `sandbox` policy. The default is the maximally restrictive one (the empty string: no scripts, opaque origin, no parent reach). An interactive or same-origin embed is the explicit grant over this policy (e.g. `allow-scripts allow-same-origin` for a trusted app whose own storage must stand); `null` stands no sandbox (a fully trusted embed). |
+| `pdfPreview?`                | A first-page preview component for PDF file blocks (and legacy PDF image blocks).                                                                                                                                                                                                                                                                                                                   |
+| `mentionProvider?`           | The `@` mention picker's search catalog (see below).                                                                                                                                                                                                                                                                                                                                                |
+| `mentionInteractions?`       | The mention chip's hover card and click handler (see below). Without the prop, a chip click only places the caret in edit mode.                                                                                                                                                                                                                                                                     |
+| `hiddenAttributes?`          | The attribute keys hidden from the document-attributes panel (the preset, custom and system rows) over every mode. Consumer session state — never document data.                                                                                                                                                                                                                                    |
+| `docTags?`                   | The consumer-owned tags contract for the panel's `tags` row: the panel displays the list and reports the actions (`onTagAdd` / `onTagRemove` / `onTagClick`). Tags are never document data (see below).                                                                                                                                                                                             |
+| `docDescription?`            | The consumer-owned description contract for the panel's `description` row: the panel displays the value and reports the edit over `onEdit` (the empty string stands the removal). The description is never document data. Without the prop the built-in stand reads `attributes.description`.                                                                                                       |
+| `renderAttribute?`           | The per-key replacement of the panel's value zone (a preset or custom key; the `tags` and `description` rows stand out of its reach). `null` (or absent) selects the built-in editor for that key.                                                                                                                                                                                                  |
+| `attributeTypePicker?`       | The replacement of the custom-attribute add flow's type picker (the vocabulary is the shared `ATTRIBUTE_TYPES` enum; absent = the built-in picker).                                                                                                                                                                                                                                                 |
+| `rootBlockId?`               | Render the entry list of this block instead of the document root (the subtree view). Must not change after mount.                                                                                                                                                                                                                                                                                   |
+| `commandPalettePlaceholder?` | The empty-block hint override; the default is localized (en/ru).                                                                                                                                                                                                                                                                                                                                    |
+| `accessLevel?`               | The consumer's user access level (default `editor`): `viewer` forces the `published` mode (the current state is never rendered to a reader).                                                                                                                                                                                                                                                        |
+| `mode?`                      | The document mode (default `edit`): `view` is a read-only live document; `published` renders the `publishedDoc` snapshot read-only.                                                                                                                                                                                                                                                                 |
+| `publishedDoc?`              | The published snapshot (a hydrated core `Doc`; must not change after mount — remount over `key` for a new snapshot). The consumer owns the publish action and the snapshot storage.                                                                                                                                                                                                                 |
+| `publishedCopyable?`         | The published stand's selection policy (default `false`): `true` makes the published snapshot's page text selectable and copyable — the `view` mode's parity (the editor's copy payload: marks, `@label` mentions, cross-block ranges, the table's grid serialization); the canvas world keeps the no-select stand. The consumer decides per reader. Session state — never document data.           |
+| `presence?`                  | The local user's presence identity + the selection-sharing cipher (see Presence sharing below). Without the prop the editor keeps the legacy stand (the anonymous plaintext selection, always shared over the room).                                                                                                                                                                                |
 
 Two rules for the optional props:
 
@@ -497,7 +504,13 @@ interface BlobStore {
 - `get` rejects an unknown id; the block renders a placeholder while loading
   or when the id is unavailable (the cover banner stands absent over the
   unknown id). The library creates an object URL for the
-  returned blob and revokes it on replacement or unmount.
+  returned blob and revokes it on replacement or unmount. A definitive store
+  rejection — the id maps to no stored object (unknown, removed, or access
+  denied) — must reject with the typed `BlobNotFoundError` (the package's
+  errors); the block then discards its resolved view and renders the missing
+  placeholder. Any other rejection is treated as transient: a resolved block
+  keeps its last successful view (no placeholder flash) and re-reads on the
+  next store notification or when it re-enters the preload band.
 - **The meta-only stand (opt-in):** with the optional `getMeta` member the
   blocks resolve the metadata first (a cheap head stand, no body transfer).
   A MIME the block renders — `application/pdf` for the `file` block, the
@@ -521,7 +534,11 @@ interface BlobStore {
   card only). PDF payloads stay on the bytes' path (the preview and the
   iframe read the bytes); without `getMeta` — the MIME is unknown before
   the bytes — or over an executable-scheme URL, an image keeps that path as
-  well. The document attributes' cover stands the same contract: the
+  well. If the browser fails to load the URL (the img's `error` event — e.g.
+  the URL 404s), the figure renders the placeholder card with
+  `data-state="error"` instead of a broken image; a new URL (a store change
+  or a block edit) recovers the figure. The document attributes' cover stands
+  the same contract: the
   banner, the row's thumbnail and the preset cells render the store's URL,
   and the intrinsic-dimension probe plus the frame's tint read that same
   URL (a cross-origin URL without CORS taints the tint's canvas — the tint
@@ -532,8 +549,11 @@ interface BlobStore {
   viewport grown by the `--docblocks-image-preload-margin` token (200% by
   default, two viewport heights on each side). The blocks standing in view
   at mount resolve at once (the first screen's priority); a resolved view
-  never falls back to the placeholder on a store change, and outside the
-  band the bytes are not re-fetched. `blobLoading: "eager"` on the provider
+  never falls back to the placeholder on a store change or a transient read
+  failure (a definitive rejection, `BlobNotFoundError`, discards it), and a
+  store change outside the band defers the re-read — no transfer while the
+  block is away; the next band re-entry re-reads the fresh state.
+  `blobLoading: "eager"` on the provider
   resolves every block at mount (the pre-lazy behavior); `"lazy"` is the
   default, and a nested provider inherits the enclosing policy.
 - **The scroll container** (`scrollContainer`): the preload band and the
@@ -862,7 +882,9 @@ className?, tableSection? })` —
   follows the shipped dark set — the package's `styles.css` import is the
   only requirement).
 - `useTableList(bridge)` — `{ tables, loading, error, refresh, create,
-rename }`: the `listTables` catalog (the system tables stand out), the
+rename }`: the `listTables` catalog (the system tables stand excluded —
+  the contract's catalog excludes them; the hook stands no filter of its
+  own), the
   `createTable` / `renameTable` mutations (the fresh `operationId` per op;
   they reject with the `BridgeError`), and the catalog's re-read —
   automatic over the hook's own successful mutations + manual over
@@ -885,6 +907,13 @@ The renderer mounts a nested `EditorProvider` over the master (subtree
 mode), so the embedded content is a fully editable doc with its own
 selection and undo. `null` renders the broken state; cycles are guarded by
 the ancestor-doc chain (a doc cannot embed itself transitively).
+
+In `view` and `published` modes, the embedded document renders read-only.
+Publishing the parent freezes the reference, not the referenced content:
+if the resolver returns a live master, later changes to that master remain visible.
+For a static publication, return the master snapshot the reader may access,
+or `null` if no such snapshot is available. The read-only renderer is not
+an authorization boundary.
 
 ### Block renderers
 
@@ -1143,7 +1172,7 @@ value actually changes (the store's reference-stability contract):
   surroundings' glow's source. The read stands over the cover's resolved
   URL (the store's `downloadUrl` when supplied, the object URL otherwise);
   a cross-origin URL without CORS falls back to the fetched bytes.
-- `useDatabaseTable(bridge, tableId, filter?)` — the external database
+- `useDatabaseTable(bridge, tableId, filter?, sort?)` — the external database
   block's grid controller (a consumer-owned grid over the bridge).
 
 ### The `Editor` props
@@ -1291,6 +1320,38 @@ fixed value: if you define them yourself, declare your definitions after
 the `styles.css` import (same specificity — the later declaration wins) or
 on a wrapper around the editor (an element declaration beats the inherited
 `:root` value for everything inside it).
+
+### Accent palettes with light and dark variants
+
+Keep the palette and the light/dark mode independent. For example, set
+`data-palette="violet"` on `<html>` to select a palette and add `.dark` to
+that same element for its dark variant. Set the tokens on `<html>` so
+controls rendered in portals inherit the same palette. No editor prop is
+needed.
+
+To tint controls without replacing the editor's neutral surfaces or body
+text, override only the action colors and focus ring. Load these rules
+after `docblocks-react-ui/styles.css`:
+
+```css
+html[data-palette="violet"] {
+  --primary: #6d28d9;
+  --primary-foreground: #fff;
+  --ring: #7c3aed;
+}
+
+html[data-palette="violet"].dark {
+  --primary: #c4b5fd;
+  --primary-foreground: #2e1065;
+  --ring: #a78bfa;
+}
+```
+
+This changes primary buttons, checked checkboxes, and focus rings. Other
+UI that uses `--primary`, such as mentions and info callouts, also follows
+it. Leave `--accent` and `--accent-foreground` unchanged to keep the
+existing hover colors on ghost and outline buttons. The palette does not
+rewrite colors stored in the document.
 
 ### Overriding individual values
 

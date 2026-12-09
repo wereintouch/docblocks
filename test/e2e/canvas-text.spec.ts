@@ -96,12 +96,16 @@ async function caretIn(page: Page, blockId: string): Promise<void> {
   );
 }
 
-/** The selection's stand over the presses (the retry stands the clobber's race — the press's focus's move's spurious selectionchange's clobber): a same-point press over the standing caret re-stands the stable selection (the release's no-op's seat over the same point's stand stands no clobber). */
+/** The selection's stand over the presses (the retry stands the clobber's race — the press's focus's move's spurious selectionchange's clobber): a same-point press over the standing caret re-stands the stable selection (the release's no-op's seat over the same point's stand stands no clobber). The press holds until the selection stands (the `data-selected` attribute is the signal — no fixed wait). */
 async function pressForSelection(page: Page, item: Locator, x: number, y: number): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await page.mouse.click(x, y);
-    await page.waitForTimeout(120);
-    if ((await item.getAttribute("data-selected")) === "true") return;
+    try {
+      await expect.poll(async () => (await item.getAttribute("data-selected")) === "true", { timeout: 120 }).toBe(true);
+      return;
+    } catch {
+      // The selection did not stand within the window (the clobber's race) — the same-point's re-press.
+    }
   }
   await page.mouse.click(x, y);
   await expect(item).toHaveAttribute("data-selected", "true");

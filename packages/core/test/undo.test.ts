@@ -6,8 +6,7 @@ import { fixture } from "./fixtures";
 
 /**
  * Undo/redo (y-undo UndoManager, local origin only, captureTimeout 0).
- * Remote and loaded state never enter the history; undo never reverts
- * remote changes (the local-origin's capture stand).
+ * Remote updates and initial state do not create local history entries.
  */
 
 const CREATED_AT = "2026-01-01T00:00:00Z";
@@ -65,6 +64,20 @@ describe("undo/redo basics", () => {
     expect(doc.canUndo).toBe(true);
   });
 
+  it("captures the metadata write of an explicit empty transaction", () => {
+    const doc = loadDoc(baseState());
+    let updates = 0;
+    doc.raw.on("update", () => {
+      updates++;
+    });
+    doc.transact(() => {});
+    expect(updates).toBe(1);
+    expect(doc.canUndo).toBe(true);
+    doc.undo();
+    expect(doc.canUndo).toBe(false);
+    expect(doc.getBlock("b0")).not.toBeNull();
+  });
+
   it("undo and redo are safe no-ops on empty stacks", () => {
     const doc = createDoc({ id: "d1", createdAt: CREATED_AT });
     expect(doc.canUndo).toBe(false);
@@ -76,7 +89,7 @@ describe("undo/redo basics", () => {
   });
 });
 
-describe("undo never reverts remote or loaded state", () => {
+describe("local history with loaded and remote edits", () => {
   it("initial and loaded state is not undoable", () => {
     const doc = createDoc({ id: "d1", createdAt: CREATED_AT });
     expect(doc.canUndo).toBe(false);

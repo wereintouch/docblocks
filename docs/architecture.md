@@ -145,9 +145,10 @@ database block stands the not-connected placeholder — the package ships
 no default bridge), `syncEmbedResolver`,
 `pdfPreview` (a `pdf`-subtype image's first-page renderer; the native
 iframe stands when absent), `mentionProvider` (the `@` picker's catalog),
-`embedSandbox` (the default policy grants the same-origin — the embedded
-app's own storage / cookies stand; the opaque-origin restriction stands
-over the policy), `rootBlockId` (the subtree entry; the sync-embed's
+`embedSandbox` (the default policy stands the maximally restrictive
+sandbox — the empty string: no scripts, opaque origin, no parent reach; an
+interactive / same-origin embed is the explicit grant over the policy),
+`rootBlockId` (the subtree entry; the sync-embed's
 scoped view), `commandPalettePlaceholder`, `accessLevel` (the
 `"viewer"` / `"editor"` stand — the consumer's session state, never the
 document's data; the viewer stands the forced `published` mode + the
@@ -298,8 +299,11 @@ the versioned contract — the former event-based surface is gone):
   `path`). The client's rule per group: `not_found` / `forbidden` stop +
   clear; `conflict` rebaselines; the idempotency codes never a silent new
   operation; `cursor_expired` / `replay_expired` discard the page + the
-  fresh snapshot; `transient` / `unavailable` / `timeout` retry only with
-  the SAME `operationId`.
+  fresh snapshot. Cursor expiry does not end the editing session or clear
+  its undo history. A retry of an ambiguous mutation is an idempotent
+  replay only when it uses the original `operationId`. The grid preserves
+  that ID for table rename undo/redo and create-row, create-column and
+  paste-batch redo; other history operations may issue a new write.
 
 The in-memory REFERENCE bridge is the consumer's own implementation
 (`createMemoryDatabaseBridge`, the harness's
@@ -421,7 +425,7 @@ declared ids (the `name` / `color` names stand the legacy fallback).
 
 The cells are mini-docs (a flat page sequence per cell, only LEAF types may
 live inside — `LEAF_BLOCK_TYPES`: paragraph, heading, callout, code, image,
-embed, sync-embed, divider, database; the canvas types are NOT
+file, embed, sync-embed, divider, database; the canvas types are NOT
 cell-eligible). A cell may also carry its own runs (`content` — the v1
 text-cell shape: `insertText` on the cell is valid); the renderer stands
 the own runs as an editable layer at the top of the cell with the inCell
@@ -437,10 +441,18 @@ stable column ids (the count is derived; the `cols` scalar is gone) — and
 each cell binds its column via the `columnId` attr (the insert path sets it
 automatically from the cell's position in the row's columnOrder; the
 strict validator checks the binding). The `columnWidths` positional array
-in the JSON is stored identity-keyed (`Y.Map` of `columnId → width`,
-derived at read time — an absent key stands the default width, min 50):
-a per-key LWW op, so a concurrent width-set + column-move converge (a
-positional array's element ops would not). A short row
+in the JSON is stored identity-keyed (a `Y.Map` of `columnId → width` under
+`attrs`, eagerly allocated on table creation; derived at read time — an
+absent key stands the default width, min 50): a per-key LWW op, so a
+concurrent width-set + column-move converge (a positional array's element
+ops would not). Saved bytes that predate the map stand a shared top-level
+`tableWidths` aux map (keys are JSON `[tableId, columnId]` tuples) — a
+mapless table stands its aux entry and mirrors it into the canonical map in
+one transaction (the canonical map stays authoritative; the mirror covers
+the columns a lost concurrent map creation orphaned), while a table whose
+eagerly allocated map stands uses the canonical map alone (no stale mirror
+can resurrect a width an old client removed; the aux never reaches the
+JSON). A short row
 (fewer cells than `columnOrder`) is a valid concurrent row × column race
 residue the validator tolerates; the column ops stand over (they skip the
 missing cell). The row/column commands above are element-level Yjs
@@ -497,11 +509,11 @@ cloud` (the `line` variant is gone; legacy data keeps its
   `strokeWidth?` 1–4, `strokeStyle?` (`solid | dash | dot` — the `dot`
   data renders dotted but stands no pick), `arrowHead?` (absent = "arrow"),
   `arrowStart?` (absent = no start marker; the START end's own figure; the legacy boolean form reads leniently)).
-- `frame` — children = the nested page blocks (page block types only; no
-  frame-in-frame); a page container on the canvas (the flat page model
-  applies to its sequence). The frame renders through `FrameBlock` in
-  every context (a stray one at the page root renders its content in
-  place).
+- `frame` — a childless block with two forms. A surface child marks a
+  canvas region and participates in the surface's z-order (`FrameBlock`).
+  It accepts an optional `title` and forbids `frameId`. A root child
+  shows an inline view of a canvas frame (`FramePageBlock`). It requires
+  a non-empty `frameId` weak reference and forbids `title`.
 - `canvas-text` — runs + `fontSize?`/`fontFamily?`/`textAlign?`.
 - `group` (the flat marker) — the container: the
   `members` are weak refs to the surface's SIBLING blocks (a dangling
@@ -1164,11 +1176,13 @@ has no `unformat`).
 `underline`, `code` (EXCLUSIVE — a run with it carries no others; range
 operations skip such runs), `link` (`href` — an unsafe scheme never
 renders the raw `<a>`; the `isSafeLinkHref` gate stands the plain text),
-`mention` (`{ kind: "user" | "doc", id, label }` — the first
+`mention` (`{ kind: "user" | "doc", id, title?, label? }` — the first
 multi-field mark; `MarkSpec.fields` carries the per-field spec; the
-non-cascading weak ref — the label stands the snapshot, the consumer may
-render a "removed" state by id; rendered as an atomic
-`contenteditable=false` chip), `color` (hex), `highlight` (hex; the
+non-cascading weak ref — `title` is the user-set display override, the
+display otherwise stands the consumer's live resolution over the id, the
+legacy `label` snapshot is tolerated and ignored (the writer stands the
+id-only mark), the consumer may render a "removed" state by id; rendered
+as an atomic `contenteditable=false` chip), `color` (hex), `highlight` (hex; the
 optional value). Text blocks also carry the optional `align` attr
 (`left|center|right` — `updateBlock` never removes attrs, so `left`
 restores the default). The react-ui render (`text/runs.tsx` the React
@@ -1183,8 +1197,8 @@ logical character.
 
 ### Flat page model + the legacy normalization
 
-A page sequence (the root's children, a table cell's mini-doc, a frame's
-nested page) is one flat block list; a block's nesting is its `indent`
+A page sequence (the root's children, a table cell's mini-doc) is one
+flat block list; a block's nesting is its `indent`
 attr (default 0) relative to the PRECEDING block of the same sequence
 (the attach parent = the last shallower predecessor — the marker/
 numbering/nesting of the flat sequence is derived: a run = a maximal
@@ -1213,7 +1227,8 @@ icon catalog), `code` (`language` / `collapsed` / `caption` /
 `lineNumbers` / `wrap` / `mermaidMode` — the marks not applied),
 `table`/`table-row`/`table-cell` (above), `image` (`src` = the opaque blob
 key + `width?` px (absent/null = the editor's full width) + `align?` +
-`caption?` (the empty string is the removed state)), `embed` (`kind`:
+`caption?` (the empty string is the removed state)), `file` (`fileId` is the
+consumer-owned blob identifier), `embed` (`kind`:
 `iframe | github | figma | loom | html` + `src` — the `isSafeEmbedSrc`
 cross-field rule over the post-patch attrs: absolute http/https only, the
 `html` kind stands the `data:text/html` snippet additionally; `title`),
@@ -1325,10 +1340,12 @@ exceptions:
   (above);
 - each non-root block carries the Yjs-layout-only `parent` field (above);
 - the table's `columnWidths` (positional `number[]` in the JSON) is stored
-  identity-keyed (`columnId → width`, derived at read time — an absent key
-  stands the default width) — a per-key LWW op, the same shape as the
-  canvas `zIndex` (the stored form is the identity map, the read form is
-  positional);
+  identity-keyed (`columnId → width`, the eagerly allocated `attrs` map,
+  derived at read time — an absent key stands the default width) — a
+  per-key LWW op, the same shape as the canvas `zIndex` (the stored form is
+  the identity map, the read form is positional); pre-map legacy bytes (the
+  mapless tables) stand the top-level `tableWidths` aux map (Yjs-layout-only,
+  never in the JSON); an eagerly mapped table stands the canonical map alone;
 - the canvas `zIndex` is the derived dense 1..N mirror — the read path
   derives it from the (converged) `children` order (`derivedZIndex`), and
   `fromJSON`/`loadDoc` run `normalizeZOrder` (the schema layer) to re-

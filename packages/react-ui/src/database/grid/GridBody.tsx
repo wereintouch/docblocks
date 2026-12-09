@@ -63,7 +63,10 @@ function GridBody({
   const cardRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  const { refTableData, OptionsEditor } = useGridRefTables(bridge, data.table?.columns);
+  const { refTableData, OptionsEditor } = useGridRefTables(
+    bridge,
+    data.phase === "ready" ? data.table?.columns : undefined
+  );
 
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange });
 
@@ -214,8 +217,9 @@ function GridBody({
         )}
       </CardContent>
       {/* The transient failures' surface (the write / the read's refusal):
-          an overlay, so the grid's layout stands untouched. */}
-      <GridErrorNote error={data.error} code={data.errorCode} />
+          an overlay, so the grid's layout stands untouched. The retry's
+          stand re-reads the page (the re-mutation's stand is absent). */}
+      <GridErrorNote error={data.error} code={data.errorCode} onRetry={data.retry} />
       <DatabaseRangeMenu
         anchor={rangeMenu.anchor}
         onOpenChange={rangeMenu.onOpenChange}

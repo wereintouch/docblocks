@@ -20,6 +20,7 @@ import {
   UnknownRowError,
   formatValidationErrors,
 } from "../errors";
+import { effectiveAttr } from "./legacy-attrs";
 import { blockTypeOf, getBlockMap } from "./structure";
 
 /**
@@ -65,9 +66,7 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
  * no nested Y types): each element is a plain object of the column shape.
  */
 function readColumns(block: Y.Map<unknown>): DatabaseColumnView[] {
-  const attrs = block.get("attrs");
-  if (!(attrs instanceof Y.Map)) return [];
-  const columns = attrs.get("columns");
+  const columns = effectiveAttr(block, "columns");
   if (!(columns instanceof Y.Array)) return [];
   const result: DatabaseColumnView[] = [];
   columns.forEach((column) => {
@@ -113,14 +112,11 @@ function readRowOrder(block: Y.Map<unknown>): Y.Array<string> | null {
  * commands refuse with the typed ExternalDatabaseError.
  */
 function assertInlineForm(block: Y.Map<unknown>, databaseId: string): void {
-  const attrs = block.get("attrs");
-  if (attrs instanceof Y.Map) {
-    const tableId = attrs.get("tableId");
-    if (typeof tableId === "string" && tableId.length > 0) {
-      throw new ExternalDatabaseError(
-        `Database "${databaseId}" references the external table "${tableId}": its rows and schema live in the consumer's database, not in the document.`
-      );
-    }
+  const tableId = effectiveAttr(block, "tableId");
+  if (typeof tableId === "string" && tableId.length > 0) {
+    throw new ExternalDatabaseError(
+      `Database "${databaseId}" references the external table "${tableId}": its rows and schema live in the consumer's database, not in the document.`
+    );
   }
 }
 

@@ -27,19 +27,32 @@ async function listTables(core: MemoryBridgeCore): Promise<TableRef[]> {
   return [...core.tables.values()].filter((table) => !table.system).map(tableRefOf);
 }
 
-async function createTable(
+/** The table id's allocation over the name's slug (the collision-free
+ *  stand: the first free suffix). The enum catalog's plan stands the same
+ *  allocation ahead of its first side effect (the same synchronous turn
+ *  over the same state — the committed dictionary bears the planned id). */
+function allocateTableId(core: MemoryBridgeCore, name: string): string {
+  const base = tableIdFor(name);
+  let id = base;
+  let suffix = 2;
+  while (core.tables.has(id)) id = `${base}-${suffix++}`;
+  return id;
+}
+
+/** The table's create commit — synchronous by contract: the enum
+ *  catalog's create stands its dictionary over this in the same JS turn
+ *  as the outer column's publish (no await between the two — a concurrent
+ *  mutation cannot interleave). The public surface wraps it in a promise. */
+function createTable(
   core: MemoryBridgeCore,
   input: { name: string; system?: boolean },
   ctx: MutationContext
-): Promise<MutationReceipt<TableRef>> {
+): MutationReceipt<TableRef> {
   const name = typeof input.name === "string" ? input.name : "";
   if (name.trim() === "") throw new BridgeError("validation", "The table name must be a non-empty string.");
   const fingerprint = core.fingerprintOf("createTable", { name, system: input.system === true });
   return core.idempotent(ctx, fingerprint, () => {
-    const base = tableIdFor(name);
-    let id = base;
-    let suffix = 2;
-    while (core.tables.has(id)) id = `${base}-${suffix++}`;
+    const id = allocateTableId(core, name);
     const table: MemoryTable = {
       id,
       name,
@@ -94,4 +107,4 @@ async function describeTable(core: MemoryBridgeCore, tableId: string): Promise<T
   return { table: tableRefOf(table), columns: clone(table.columns), schemaRevision: table.schemaRevision };
 }
 
-export { createTable, describeProtocol, describeTable, listTables, renameTable };
+export { allocateTableId, createTable, describeProtocol, describeTable, listTables, renameTable };

@@ -7,7 +7,18 @@ import * as Y from "yjs";
 
 import { InvalidOperationError, UnknownBlockError } from "../errors";
 import { localTransact } from "../layout";
-import { blockTypeOf, childrenOf, findParent, getBlocks, indentOfBlock, isPageSequence, readCols } from "./structure";
+import { clearBlockStand } from "./legacy-attrs";
+import {
+  blockTypeOf,
+  childrenOf,
+  findParent,
+  getBlockMap,
+  getBlocks,
+  indentOfBlock,
+  isPageSequence,
+  readCols,
+} from "./structure";
+import { clearTableAux, tableColumnIdsOf } from "./table/widths";
 import { refreshSurfaceZIndex } from "./z-order";
 
 /** Removes a block and its whole subtree from the blocks map and parents. */
@@ -88,7 +99,21 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
       refreshSurfaceZIndex(ydoc, parentId);
     }
     const blocks = getBlocks(ydoc);
-    for (const blockId of subtree) blocks.delete(blockId);
+    // The width aux entries of a removed table die with its column set
+    // (the canonical map rides the block entry's removal; a stale aux entry
+    // would otherwise outlive the table it keyed).
+    if (type === "table") {
+      const table = getBlockMap(ydoc, id);
+      if (table !== null) clearTableAux(ydoc, id, tableColumnIdsOf(table));
+    }
+    for (const blockId of subtree) {
+      // The legacy attrs stand's residue dies with the block (a same-id
+      // recreation stands a new identity — a stale entry would otherwise
+      // stand over the recreated block's fallback read).
+      const blockMap = blocks.get(blockId);
+      if (blockMap instanceof Y.Map) clearBlockStand(ydoc, blockMap);
+      blocks.delete(blockId);
+    }
   });
 }
 

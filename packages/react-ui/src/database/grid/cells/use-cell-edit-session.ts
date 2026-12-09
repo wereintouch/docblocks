@@ -4,11 +4,13 @@
  * the deferred close's commit over the grid's teardown, and the cancel /
  * repeat / no-op's guards (the close stands no double write).
  */
-import { useEffect, useRef, useState } from "react";
+import { format } from "date-fns";
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { parseCellValue } from "../../bridge";
 import type { BridgeColumn } from "../../bridge";
-import { dateOnly, formatCellDateTime } from "../cell-datetime";
+import { dateOnly, formatCellDateTime, hasTime } from "../cell-datetime";
 
 /** The session's inputs (the cell's props' stand over the draft's state). */
 interface CellEditSessionParams {
@@ -17,6 +19,8 @@ interface CellEditSessionParams {
   isNumber: boolean;
   isDateTime: boolean;
   rawValue: string;
+  /** The parsed datetime's value (the drafts' open stand's source). */
+  dateValue: Date | null;
   revision: string | undefined;
   column: BridgeColumn;
   onChange: (value: unknown, expectedRevision?: string) => void;
@@ -30,6 +34,7 @@ function useCellEditSession({
   isNumber,
   isDateTime,
   rawValue,
+  dateValue,
   revision,
   column,
   onChange,
@@ -144,19 +149,29 @@ function useCellEditSession({
   // the flag guards the close's commit stands out (the session's close
   // commits otherwise — the close's contract).
   const dateTimeCancelledRef = useRef(false);
+  // Both entry paths pin the baseline before the picker paints. A revision
+  // change while the picker is open must not reset the draft or its CAS pin.
+  useLayoutEffect(() => {
+    if (!editing || !isDateTime) return;
+    sessionStoodOpenRef.current = true;
+    closeCommittedRef.current = false;
+    dateTimeCancelledRef.current = false;
+    committedIsoRef.current = undefined;
+    openDateRef.current = dateValue;
+    openRevisionRef.current = revision;
+    setDraftDate(dateValue !== null ? dateOnly(dateValue) : null);
+    setDraftTime(dateValue !== null && hasTime(dateValue) ? format(dateValue, "HH:mm:ss") : null);
+  }, [editing]);
+
   useEffect(() => {
-    if (!isDateTime) return;
-    if (editing) {
-      sessionStoodOpenRef.current = true;
-      closeCommittedRef.current = false;
-      dateTimeCancelledRef.current = false;
-      // The repeat-commit guard stands per session: a later session may
-      // legitimately re-commit an earlier ISO (the value moved away and
-      // back), so the open resets it.
-      committedIsoRef.current = undefined;
+    if (
+      editing ||
+      !isDateTime ||
+      !sessionStoodOpenRef.current ||
+      closeCommittedRef.current ||
+      dateTimeCancelledRef.current
+    )
       return;
-    }
-    if (!sessionStoodOpenRef.current || closeCommittedRef.current || dateTimeCancelledRef.current) return;
     sessionStoodOpenRef.current = false;
     commitDateTime();
   }, [editing]);
@@ -169,7 +184,6 @@ function useCellEditSession({
     textCancelledRef,
     textSettledRef,
     openValueRef,
-    openDateRef,
     openRevisionRef,
     draftDate,
     setDraftDate,

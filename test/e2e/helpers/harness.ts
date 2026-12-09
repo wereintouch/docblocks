@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, type Locator, type Page, errors, expect } from "@playwright/test";
 
 import { grantClipboardPermissions } from "./clipboard";
 import { HOME_END_STAND, homeEndStandEngine } from "./home-end";
@@ -99,38 +99,31 @@ async function openPane(
   }
 }
 
-/**
- * The pane's connection's settle with the engine's load-time connection's
- * drop stand (the firefox's engine drops the WS's attempt made during the
- * page's load, the provider stands no auto-reconnect — the harness's
- * reconnect control stands the retry). The retry is periodic (not a
- * single shot) — over the load the page's mount and the first reconnect's
- * attempt may both land in the drop's window, so the retry repeats until
- * the settle's end. The engine-independent chromium's first attempt lands
- * (the click never fires there).
- */
+/** Firefox can drop WebSocket attempts during page load. While the pane
+ * remains disconnected, retry via the playground's reconnect control. */
 async function connectedStatus(page: Page, client: "a" | "b", status: Locator, timeout: number): Promise<void> {
-  const start = Date.now();
-  let lastRetry = 0;
+  let nextRetry = 0;
   const retryInterval = Math.max(5_000, timeout / 3);
-  for (;;) {
-    const text = await status.textContent().catch(() => null);
-    if (text === "connected") return;
-    if (Date.now() - start >= timeout) {
-      throw new Error(
-        `the pane's status stands "${text ?? "(none)"}" over the ${timeout} ms settle (the connected's stand)`
-      );
-    }
-    const now = Date.now();
-    if (now - lastRetry >= retryInterval) {
-      const button = page.getByTestId(`reconnect-${client}`).first();
-      if ((await button.count()) > 0) {
-        await button.click().catch(() => {});
-        lastRetry = now;
-      }
-    }
-    await page.waitForTimeout(500);
-  }
+  const reconnect = page.getByTestId(`reconnect-${client}`).first();
+  await expect
+    .poll(
+      async () => {
+        const texts = await status.allTextContents();
+        const now = Date.now();
+        if (texts.length === 1 && texts[0] !== "connected" && now >= nextRetry && (await reconnect.isVisible())) {
+          nextRetry = now + retryInterval;
+          try {
+            await reconnect.click({ timeout: 500 });
+          } catch (error) {
+            // The control can become unavailable between observing it and clicking it.
+            if (!(error instanceof errors.TimeoutError)) throw error;
+          }
+        }
+        return texts;
+      },
+      { message: `pane ${client} connects to the relay`, timeout, intervals: [100, 250, 500] }
+    )
+    .toEqual(["connected"]);
 }
 
 /**

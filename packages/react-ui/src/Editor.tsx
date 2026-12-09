@@ -254,7 +254,7 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
                             layoutSlide={layoutSlide || draggingKey !== null}
                             draggingKey={draggingKey}
                             previewIndent={previewIndent}
-                            animated={enterGate.current}
+                            enterGate={enterGate}
                             onReorder={onRowReorder}
                             onDragStart={onRowDragStart}
                             onDragMove={onRowDragMove}

@@ -127,12 +127,11 @@ interface EditorProviderCustomizationProps {
   /**
    * Optional embed sandbox policy: the iframe's `sandbox` value for a given
    * embed src; `null` stands no sandbox (a fully trusted embed). Without it
-   * the default applies (`DEFAULT_EMBED_SANDBOX` — interactive with
-   * `allow-same-origin`: a real app's own storage / cookies stand, so the
-   * app boots like in a plain tab). The posture consequence: a same-origin
-   * URL reaches the parent over `window.parent` — restrict the untrusted
-   * embeds over this policy (the opaque-origin stand — no
-   * `allow-same-origin`).
+   * the default applies (`DEFAULT_EMBED_SANDBOX` — the empty string: no
+   * scripts, opaque origin, no parent reach — the embedded content stands
+   * untrusted by default). An interactive or same-origin embed is the
+   * explicit grant over this policy (e.g. `allow-scripts allow-same-origin`
+   * for a trusted app whose own storage must stand).
    *
    * Like `pdfPreview`, the value is read per render into the provider
    * context: pass a stable reference. A nested provider that supplies none

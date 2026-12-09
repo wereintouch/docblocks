@@ -141,26 +141,23 @@ test("the multi-enum / the multi row-links: the empty cell stands the multi edit
     await expect(option(todoId)).toBeVisible(SETTLE);
     await expect(option(todoId)).not.toHaveAttribute("data-state", "checked");
     await option(todoId).click();
-    await a.waitForTimeout(50);
+    await expect(option(todoId)).toHaveAttribute("data-state", "checked", SETTLE);
     await option(doneId).click();
-    await a.waitForTimeout(50);
     // The two picks' stand: the chips' train (the joined text is out) +
     // the array over the pane's bridge.
     await expect(async () => {
       expect(await chipsOf(tagsColId)).toEqual(["todo", "done"]);
     }).toPass({ timeout: 5_000 });
-    const cellsA = await bridgeCells();
-    expect(cellsA?.[tagsColId]).toEqual([todoId, doneId]);
+    await expect.poll(async () => (await bridgeCells())?.[tagsColId], SETTLE).toEqual([todoId, doneId]);
 
     // The uncheck's stand: the chips' update + the array's stand.
     await cell(tagsColId).dblclick();
     await expect(option(doneId)).toBeVisible(SETTLE);
     await option(todoId).click();
-    await a.waitForTimeout(50);
     await expect(async () => {
       expect(await chipsOf(tagsColId)).toEqual(["done"]);
     }).toPass({ timeout: 5_000 });
-    expect((await bridgeCells())?.[tagsColId]).toEqual([doneId]);
+    await expect.poll(async () => (await bridgeCells())?.[tagsColId], SETTLE).toEqual([doneId]);
 
     // ---- The undo's per toggle (the existing's contract): the two
     // toggles' stand the two entries (the uncheck's + the add's). The
@@ -202,27 +199,25 @@ test("the multi-enum / the multi row-links: the empty cell stands the multi edit
       a.locator(`[data-slot='docblocks/database-ref-multi-option'][data-option-value='${rowId}']`);
     await expect(ownerOption(linkPeopleIds[0]!)).toBeVisible(SETTLE);
     await ownerOption(linkPeopleIds[0]!).click();
-    await a.waitForTimeout(50);
+    await expect(ownerOption(linkPeopleIds[0]!)).toHaveAttribute("data-state", "checked", SETTLE);
     await ownerOption(linkPeopleIds[1]!).click();
-    await a.waitForTimeout(50);
     await expect(async () => {
       expect(await chipsOf(ownersColId)).toEqual(["Ann", "Bob"]);
     }).toPass({ timeout: 5_000 });
-    expect((await bridgeCells())?.[ownersColId]).toEqual([linkPeopleIds[0]!, linkPeopleIds[1]!]);
+    await expect
+      .poll(async () => (await bridgeCells())?.[ownersColId], SETTLE)
+      .toEqual([linkPeopleIds[0]!, linkPeopleIds[1]!]);
 
     // ---- The single's pick stands the SCALAR (the regression): the
     // single-enum's cell opens the picker (the multi's stand is out), the
     // pick commits the string (not the array). The row's option-value
     // stands the option's row id (the pk's stand = the dict's value).
     await cell(statusColId).dblclick();
-    await a.waitForTimeout(150);
     const enumPickerRow = a.locator("[data-slot='docblocks/database-enum-picker-row']");
     await expect(enumPickerRow.first()).toBeVisible(SETTLE);
     expect(await a.locator("[data-slot='docblocks/database-ref-multi-option']").count()).toBe(0);
     await a.locator(`[data-slot='docblocks/database-enum-picker-row'][data-option-value='${doingId}']`).click();
-    await a.waitForTimeout(50);
-    const singleEnum = (await bridgeCells())?.[statusColId];
-    expect(singleEnum).toBe(doingId);
+    await expect.poll(async () => (await bridgeCells())?.[statusColId], SETTLE).toBe(doingId);
 
     // The single row-link's cell opens the picker (the multi's stand is
     // out), the pick commits the row id's scalar.
@@ -233,9 +228,7 @@ test("the multi-enum / the multi row-links: the empty cell stands the multi edit
     await expect(rowPick.first()).toBeVisible(SETTLE);
     expect(await a.locator("[data-slot='docblocks/database-ref-multi-option']").count()).toBe(0);
     await rowPick.first().click();
-    await a.waitForTimeout(50);
-    const singleLink = (await bridgeCells())?.[ownerColId];
-    expect(singleLink).toBe(linkPeopleIds[0]!);
+    await expect.poll(async () => (await bridgeCells())?.[ownerColId], SETTLE).toBe(linkPeopleIds[0]!);
   } finally {
     await context.close();
   }

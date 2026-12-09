@@ -28,12 +28,14 @@ export {
   validateCanvasBlock,
   validateDatabaseBlock,
   validateDoc,
+  validateFrameContextFor,
   validateMarkSet,
 } from "./validate";
 export type { ValidationError } from "./validate";
 export {
   isDocAttributeValue,
   isHexColor,
+  isIso8601,
   isSafeEmbedSrc,
   isSafeLinkHref,
   linkHrefKindOf,

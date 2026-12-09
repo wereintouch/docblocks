@@ -1,4 +1,7 @@
+import { setOwn } from "@docblocks-core/schema";
 import type { MarkSet, TextRun } from "@docblocks-core/schema";
+
+import { cloneJsonValue } from "./text-model";
 
 /**
  * Run normalization (lazy, at read/export time; never affects correctness).
@@ -11,15 +14,20 @@ import type { MarkSet, TextRun } from "@docblocks-core/schema";
 /** A run mark value: the known mark shapes, or the opaque value of an unknown mark (the cross-minor stand). */
 type MarkValue = unknown;
 
-/** Deep equality for a single mark value (`true` or an attribute object). */
+/**
+ * Deep equality for a single mark value (`true` or an attribute object):
+ * objects compare recursively (additive fields included), and the container
+ * type is data — an array is not equal to a numerically-keyed object.
+ */
 function markValueEqual(a: MarkValue, b: MarkValue): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
   const aKeys = Object.keys(a);
   if (aKeys.length !== Object.keys(b).length) return false;
   const aObj = a as Record<string, unknown>;
   const bObj = b as Record<string, unknown>;
-  return aKeys.every((key) => aObj[key] === bObj[key]);
+  return aKeys.every((key) => Object.hasOwn(bObj, key) && markValueEqual(aObj[key], bObj[key]));
 }
 
 function marksEqual(a: MarkSet, b: MarkSet): boolean {
@@ -34,7 +42,8 @@ function cloneMarks(marks: MarkSet): MarkSet {
   const clone = {} as MarkSet;
   for (const [name, value] of Object.entries(marks)) {
     if (value === undefined) continue;
-    (clone as Record<string, unknown>)[name] = typeof value === "object" ? { ...value } : value;
+    // Deep copy with the shape preserved: no nested value aliases out of the snapshot.
+    setOwn(clone, name, cloneJsonValue(value));
   }
   return clone;
 }

@@ -3,20 +3,19 @@
  *  enter/exit geometry, the position-only layout slide). */
 import { Reorder, useDragControls } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { useStore } from "zustand";
 
 import { memo, useCallback, useRef } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
-import { BlockNodeView, FlatBlockView, indentOf, insertParagraphAfter, useBlockContext } from "../blocks";
+import { BlockNodeView, FlatBlockView, insertParagraphAfter, useBlockContext } from "../blocks";
 import { editorRootOf } from "../editing/dom-offset";
 import { parkEditorFocus } from "../editing/page-surface";
 import { useDeleteBlock } from "../editing/use-delete-block";
 import { useEditorContext } from "../editor-provider";
-import { useBlock } from "../hooks";
 import { Button } from "../shared/ui/Button";
 import { cn } from "../shared/ui/cn";
 import { GripVertical, Plus, Trash } from "../shared/ui/icons";
+import { useRowSelected, useRowSelector } from "../state";
 import { ANIMATE, ENTER, EXIT, TEXT_ROW_TYPES, TRANSITION } from "./constants";
 import type { RowItemProps } from "./models";
 
@@ -49,19 +48,18 @@ const RowItem = memo(
     const deleteBlock = useDeleteBlock();
     const blockContext = useBlockContext();
     const isList = node.kind !== undefined;
-    const block = useBlock(node.id);
-    const selected = useStore(
-      store,
-      (state) => state.selection.kind === "blocks" && state.selection.ids.includes(node.id)
-    );
+    // The block view owns content updates. Re-rendering Reorder.Item on a
+    // keystroke would make Motion measure the whole group's row geometry.
+    const blockType = useRowSelector(store, node.id, "block", (state) => state.blocks[node.id]?.type);
+    const selected = useRowSelected(store, node.id);
     // The row holding the live text caret (the selection's active end): its
     // position projection must never trail the container. A structural
     // reflow (a deletion above) shrinks the rows' box instantly, while a
     // sliding row holds its caret line below the new bottom edge for the
     // slide's duration — the caret row takes the zero-duration projection
     // instead (it snaps with the layout; the other rows keep the slide).
-    const caretRow = useStore(store, (state) => {
-      if (state.selection.kind !== "text") return false;
+    const caretRow = useRowSelector(store, node.id, "chrome", (state) => {
+      if (!layoutSlide || state.selection.kind !== "text") return false;
       const head = state.selection.to !== null ? state.selection.to : state.selection.from;
       return head.blockId === node.id;
     });
@@ -69,7 +67,7 @@ const RowItem = memo(
     // (the text rows' handle stands inside their own wrapper). The gutter
     // column follows the indent steps only — a list row's marker zone stands
     // in the row's content, so every row of one indent shares the columns.
-    const needsRowGutter = block !== undefined && !TEXT_ROW_TYPES.has(block.type) && !viewMode;
+    const needsRowGutter = blockType !== undefined && !TEXT_ROW_TYPES.has(blockType) && !viewMode;
 
     /** The gutter handle's pointerdown starts this row's framer drag. */
     const onRowPointerDown = useCallback(
@@ -124,9 +122,9 @@ const RowItem = memo(
       (event: ReactMouseEvent<HTMLButtonElement>) => {
         event.preventDefault();
         const id = node.id;
-        insertParagraphAfter(doc, id, blockContext.parentId, indentOf(block), editorRootOf(rowRef.current ?? document));
+        insertParagraphAfter(doc, id, blockContext.parentId, node.indent, editorRootOf(rowRef.current ?? document));
       },
-      [block, blockContext, doc, node.id, rowRef]
+      [blockContext, doc, node.id, node.indent, rowRef]
     );
 
     return (
@@ -138,11 +136,11 @@ const RowItem = memo(
         // block id — a table of contents scrolling to a heading): every
         // page row carries it, not only the block wrapper inside.
         data-block-id={node.id}
-        data-block-type={block !== undefined ? block.type : undefined}
+        data-block-type={blockType}
         data-selected={selected ? "true" : undefined}
         // The divider's row marker: the row's gutter controls center over
         // the row's box (the line's axis) instead of the first line's box.
-        data-divider={block !== undefined && block.type === "divider" ? "true" : undefined}
+        data-divider={blockType === "divider" ? "true" : undefined}
         value={node.id}
         // No tabIndex: the row stands inside the page's single editable —
         // a focusable row would stand the mousedown's focus fallback's

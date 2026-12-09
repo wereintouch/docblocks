@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { SETTLE, twoPanes } from "./helpers";
+import { SETTLE, expectStays, twoPanes } from "./helpers";
 
 /** The pane's rendered presence carets (the peer's selections accepted over the grant). */
 const carets = (page: Page, client: "a" | "b") =>
@@ -20,9 +20,13 @@ test("the default grant is off: the selection stands unpublished, the roster sta
 
     // B's presence panel lists A's identity (the roster's stand — the
     // identity frame stands even over the invisible selection). The
-    // frame's arrival is the positive stand before the absence's assert.
+    // frame's arrival is the positive stand before the absence's assert,
+    // which holds over the settle window (the single's shot stands no late
+    // commit's catch).
     await expect.poll(async () => await b.getByTestId("peer-b-user-a").innerText(), SETTLE).toContain("user: user-a");
-    await expect(carets(b, "b")).toHaveCount(0);
+    await expectStays(async () => {
+      await expect(carets(b, "b")).toHaveCount(0);
+    });
   } finally {
     await close();
   }
@@ -77,9 +81,12 @@ test("the targeted grant over a stranger: the peer stands no caret, the roster s
 
     // The ciphertext frame's arrival is the positive stand (the panel's
     // enc's line stands the raw frame's selections over B's wire's view);
-    // over it the caret's absence is stable (no decrypt, no render).
+    // over it the caret's absence holds the whole settle window (no
+    // decrypt, no render).
     await expect.poll(async () => await b.getByTestId("peer-b-user-a").innerText(), SETTLE).toContain("enc: 1");
-    await expect(carets(b, "b")).toHaveCount(0);
+    await expectStays(async () => {
+      await expect(carets(b, "b")).toHaveCount(0);
+    });
     // The roster's stand: A's identity stands over the invisible selection.
     await expect(b.getByTestId("peer-b-user-a")).toContainText("user: user-a");
   } finally {

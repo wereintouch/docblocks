@@ -8,11 +8,15 @@
  * shift the buttons). The preview's chrome stands no text selection
  * (`select-none`): the page indicator's and the controls' text is not
  * document content, and a selection stood there would flag the block /
- * pull the format toolbar over a non-text range. A failure stands the
- * error note over the native iframe fallback (the document stays viewable).
+ * pull the format toolbar over a non-text range. A fetch, parse, page
+ * read's or render's failure stands the error note over the current file's
+ * fallback stands (the native viewer iframe of an embeddable url, the
+ * download link beside it — or alone for the non-embeddable scheme — so a
+ * browser that blocks the embedded viewer still has a viable fallback):
+ * the failing page's stale bitmap clears, and a superseded render or a url
+ * switch drops its late failure.
  */
-import { RenderingCancelledException } from "pdfjs-dist";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFPageProxy, RenderTask } from "pdfjs-dist";
 import { useTranslation } from "react-i18next";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -24,23 +28,24 @@ import { isSafeDownloadHref } from "../shared/utils";
 import { PdfFullscreenOverlay } from "./PdfFullscreenOverlay";
 import { PdfPageControls } from "./PdfPageControls";
 import { PDF_VIEWER_SANDBOX, isEmbeddablePdfUrl } from "./constants";
+import { describePdfFailure, standPdfPageFailure } from "./pdf-page-failure";
 import { usePdfDocument } from "./use-pdf-document";
 
-/** Render one page to a canvas (the natural page size, the backing store
- * scaled by the device pixel ratio for a crisp retina display). Returns the
- * render task (the caller awaits its promise + cancels it on teardown).
- * Does NOT await the promise itself, so the caller can cancel the in-flight
- * render before it completes. */
-function renderPageToCanvas(pdf: PDFDocumentProxy, pageNumber: number, canvas: HTMLCanvasElement): Promise<RenderTask> {
-  return pdf.getPage(pageNumber).then((page) => {
-    const ratio = window.devicePixelRatio || 1;
-    const viewport = page.getViewport({ scale: ratio });
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    canvas.style.width = `${Math.max(1, Math.floor(viewport.width / ratio))}px`;
-    canvas.style.height = `${Math.max(1, Math.floor(viewport.height / ratio))}px`;
-    return page.render({ canvas, viewport });
-  });
+/** Size the canvas's backing store to the page's natural size (the backing
+ * store scales by the device pixel ratio for a crisp retina display) and
+ * start the render to it. Returns the render task (the caller awaits its
+ * promise + cancels it on teardown) without awaiting it, so the caller can
+ * cancel the in-flight render before it completes. The caller must guard
+ * the page read's late resolve before calling this: a superseded read must
+ * not size or render the stale canvas. */
+function renderSizedPageToCanvas(page: PDFPageProxy, canvas: HTMLCanvasElement): RenderTask {
+  const ratio = window.devicePixelRatio || 1;
+  const viewport = page.getViewport({ scale: ratio });
+  canvas.width = Math.max(1, Math.floor(viewport.width));
+  canvas.height = Math.max(1, Math.floor(viewport.height));
+  canvas.style.width = `${Math.max(1, Math.floor(viewport.width / ratio))}px`;
+  canvas.style.height = `${Math.max(1, Math.floor(viewport.height / ratio))}px`;
+  return page.render({ canvas, viewport });
 }
 
 function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
@@ -48,8 +53,22 @@ function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { phase, error, currentPage, totalPages, prevPage, nextPage, pdfDocRef } = usePdfDocument(url);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  // A page read's or render's failure at the current url (the load's own
+  // failure stands the hook's error phase): the preview falls back to the
+  // native viewer of the same file, naming the failing page.
+  const [pageFailure, setPageFailure] = useState<{ page: number; message: string } | null>(null);
   const openFullscreen = useCallback((): void => setIsFullscreen(true), []);
   const closeFullscreen = useCallback((): void => setIsFullscreen(false), []);
+
+  // A url switch stands a fresh load: the previous file's page failure
+  // must not carry over.
+  useEffect(() => {
+    setPageFailure(null);
+  }, [url]);
+
+  const reportPageFailure = useCallback((pageNumber: number, cause: unknown): void => {
+    setPageFailure({ page: pageNumber, message: describePdfFailure(cause) });
+  }, []);
 
   // Render the current page to the inline canvas (on page / phase change).
   useEffect(() => {
@@ -62,18 +81,17 @@ function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
 
     const run = async (): Promise<void> => {
       try {
-        renderTask = await renderPageToCanvas(pdf, currentPage, canvas);
+        const page = await pdf.getPage(currentPage);
+        // A superseded page read's late SUCCESS must not size or render the
+        // stale canvas: the teardown stands the guard.
+        if (cancelled) return;
+        renderTask = renderSizedPageToCanvas(page, canvas);
         await renderTask.promise;
       } catch (cause) {
-        if (
-          cancelled ||
-          cause instanceof RenderingCancelledException ||
-          (cause instanceof DOMException && cause.name === "AbortError")
-        ) {
-          return;
-        }
-        // A render failure (a corrupt page) leaves the canvas at the
-        // previous page; the document stays viewable.
+        // The failure stands at the current url and page: the stale
+        // bitmap clears and the preview falls back to the native viewer
+        // of the same file.
+        standPdfPageFailure(cause, { stale: cancelled, page: currentPage, canvas, onPageError: reportPageFailure });
       }
     };
 
@@ -82,15 +100,23 @@ function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
       cancelled = true;
       if (renderTask !== null) renderTask.cancel();
     };
-  }, [url, currentPage, phase]);
+  }, [url, currentPage, phase, reportPageFailure]);
 
-  if (phase === "error") {
+  if (phase === "error" || pageFailure !== null) {
+    const isEmbeddable = isEmbeddablePdfUrl(url);
+    const isDownloadable = isSafeDownloadHref(url);
+    // The error note's text: the load's own failure stands the hook's
+    // message, the failing page stands its own.
+    const errorNote =
+      phase === "error"
+        ? t("code.pdfPreviewUnavailable", { error })
+        : pageFailure !== null && t("code.pdfPageRenderFailed", { page: pageFailure.page, error: pageFailure.message });
     return (
       <div
         data-slot="docblocks/image-pdf-preview"
         data-block-id={id}
         data-block-type={blockType}
-        data-phase="error"
+        data-phase={phase === "error" ? "error" : "page-error"}
         className="mx-0 my-(--docblocks-block-spacing) select-none"
       >
         <div
@@ -101,9 +127,13 @@ function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
           "
         >
           <TriangleAlert className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{t("code.pdfPreviewUnavailable", { error })}</span>
+          <span className="min-w-0 flex-1 truncate">{errorNote}</span>
         </div>
-        {isEmbeddablePdfUrl(url) ? (
+        {/* The native viewer stands the embeddable url; the download link
+            stands beside it (or alone for the non-embeddable scheme) so a
+            browser that blocks the embedded viewer still has a viable
+            fallback for the current file. */}
+        {isEmbeddable && (
           <iframe
             data-slot="docblocks/image-pdf"
             data-subtype="pdf"
@@ -115,20 +145,21 @@ function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
               border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) outline-none
             "
           />
-        ) : isSafeDownloadHref(url) ? (
+        )}
+        {isDownloadable ? (
           <a
             data-slot="docblocks/image-pdf-download"
             href={url}
             download={name}
-            className="inline-block text-sm underline underline-offset-2"
+            className={cn("text-sm underline underline-offset-2", isEmbeddable ? "mt-2 inline-block" : "inline-block")}
           >
             {name}
           </a>
-        ) : (
+        ) : !isEmbeddable ? (
           <span data-slot="docblocks/image-pdf-download" className="inline-block text-sm">
             {name}
           </span>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -180,6 +211,7 @@ function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
           totalPages={totalPages}
           prevPage={prevPage}
           nextPage={nextPage}
+          onPageError={reportPageFailure}
           onClose={closeFullscreen}
         />
       )}

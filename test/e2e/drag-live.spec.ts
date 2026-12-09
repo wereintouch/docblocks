@@ -176,7 +176,10 @@ test("a peer deleting the dragged row mid-drag leaves the pane resynced (no stuc
       if (doc === null || doc === undefined) throw new Error("the pane's doc is not mounted");
       doc.removeBlock(id);
     }, draggedId);
-    await a.waitForTimeout(400);
+    // The peer's delete reaches the pane's store while the pointer stays
+    // down (the doc's order drops the dragged id — the resync's real
+    // signal, no fixed wait).
+    await expect.poll(async () => (await rootState(a, "a")).order.includes(draggedId), SETTLE).toBe(false);
     await a.mouse.up();
 
     // The pane resyncs: the rendered rows stand the store's sequence

@@ -35,20 +35,28 @@ import {
 import { cloneTableCheckpoint, restoreTableCheckpoint } from "./schema";
 import { clone, deepEqual, jsonSizeOf } from "./utils";
 
-async function batchRows(
-  core: MemoryBridgeCore,
-  tableId: string,
-  input: { ops: BatchOp[] },
-  ctx: MutationContext
-): Promise<MutationReceipt<{ rows: RowWire[] }>> {
-  const table = core.tableOf(tableId);
-  const ops: BatchOp[] = Array.isArray(input.ops) ? input.ops : [];
+function validateBatchLimits(ops: readonly BatchOp[]): void {
   if (ops.length > MAX_BATCH_OPS) {
     throw new BridgeError("limit_exceeded", `The batch exceeds the limit of ${MAX_BATCH_OPS} operations.`);
   }
   if (jsonSizeOf(ops) > MAX_REQUEST_BYTES) {
     throw new BridgeError("payload_too_large", `The batch exceeds the request limit of ${MAX_REQUEST_BYTES} bytes.`);
   }
+}
+
+/** The batch's commit — synchronous by contract: the enum catalog stands
+ *  its option rows over this in the same JS turn as the outer column's
+ *  publish (no await between the two). The public surface wraps it in a
+ *  promise. */
+function batchRows(
+  core: MemoryBridgeCore,
+  tableId: string,
+  input: { ops: BatchOp[] },
+  ctx: MutationContext
+): MutationReceipt<{ rows: RowWire[] }> {
+  const table = core.tableOf(tableId);
+  const ops: BatchOp[] = Array.isArray(input.ops) ? input.ops : [];
+  validateBatchLimits(ops);
   const fingerprint = core.fingerprintOf("batchRows", { tableId, ops });
   return core.idempotent(ctx, fingerprint, () => {
     const checkpoint = cloneTableCheckpoint(table);
@@ -197,4 +205,4 @@ async function undeleteRows(
   });
 }
 
-export { batchRows, undeleteRows };
+export { batchRows, undeleteRows, validateBatchLimits };

@@ -2,56 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import type { BlobMeta, BlobRef } from "../blob-store";
 import { useEditorContext } from "../editor-provider";
+import { BlobNotFoundError } from "../shared/errors";
 import { useInView } from "../shared/hooks/use-in-view";
-import { isSafeDownloadHref } from "../shared/utils";
-
-/**
- * The resolved file view: the blob, its authoritative metadata, and the
- * library-owned object URL.
- */
-interface BlobView {
-  blob: Blob;
-  meta: BlobMeta;
-  url: string;
-}
-
-/**
- * The store-URL view: the authoritative metadata with the store's direct
- * URL (`downloadUrl`) — the bytes never enter the JS heap and no object URL
- * stands. The URL serves either the non-renderable payload's download card
- * (`ready-meta`) or a renderable image's `src` (`ready-url` — the browser's
- * own cacheable subrequest; a payload fetched into an object URL never
- * reuses the native cache on WebKit).
- */
-interface BlobUrlView {
-  meta: BlobMeta;
-  /** The download's href (the `ready-meta` card) or the image's src (the
-   *  `ready-url` stand) — the store's `downloadUrl`. */
-  url: string;
-}
-
-/**
- * The file's resolution state over the blob store: `loading` over the
- * unresolved stand (the block's placeholder stands its spinner) with the
- * metadata the cheap head's lookup already returned (the placeholder's
- * aspect-ratio reservation reads it), `missing` over a rejected resolution
- * (the id stands no blob in this store — the cross-pane key's stand),
- * `ready` with the object URL over the resolved ref (the store change's
- * re-fetch keeps the previous view, so a rename's stand is the in-place
- * update, not the placeholder's flicker), `ready-meta` over the meta-only
- * stand (the store's `getMeta` + `downloadUrl` — no bytes, no object URL),
- * and `ready-url` over the direct-URL stand (a renderable image the store's
- * `downloadUrl` serves itself — the bytes' fetch is the browser's).
- */
-type BlobFileState =
-  | { status: "loading"; meta: BlobMeta | null }
-  | { status: "missing" }
-  | ({ status: "ready" } & BlobView)
-  | ({ status: "ready-meta" } & BlobUrlView)
-  | ({ status: "ready-url" } & BlobUrlView);
-
-/** The store-URL view's resolved state (the card's href or the image's src). */
-type BlobUrlState = Extract<BlobFileState, { status: "ready-meta" | "ready-url" }>;
+import { decideUrlStand } from "./blob-file-view";
+import type { BlobFileState, BlobUrlState, BlobView } from "./blob-file-view";
 
 interface BlobFileOptions {
   /** The eager stand: the bytes resolve at mount over the viewport gate's
@@ -67,8 +21,8 @@ interface BlobFileOptions {
 interface BlobFileResult {
   /** The resolution's state. */
   state: BlobFileState;
-  /** The observed element (the placeholder's box): the viewport gate's
-   *  target. Unused over the eager stand. */
+  /** The observed element (the block's stable wrapper): the viewport gate's
+   *  target. Unused when the eager option is set. */
   ref: (node: HTMLElement | null) => void;
 }
 
@@ -76,8 +30,8 @@ interface BlobFileResult {
  * Resolve a file id and keep the object URL synchronized with store
  * changes. The resolution stands in two phases: the metadata's lookup (the
  * store's opt-in `getMeta` — no body transfer) runs at mount, and the
- * bytes' fetch (`get` + the object URL) runs only once the placeholder's
- * box stands in the viewport's preload band (framed by the consumer's
+ * bytes' fetch (`get` + the object URL) runs only once the block's box
+ * stands in the viewport's preload band (framed by the consumer's
  * `scrollContainer` when the document scrolls inside one) — the
  * viewport-gated lazy loading. The gate waits for the head's metadata over a store that offers
  * it: the reserved aspect ratio is the layout the band's decision is made
@@ -90,10 +44,19 @@ interface BlobFileResult {
  * store member; the remaining renderable MIME (and the absent
  * `downloadUrl`) resolves the bytes over `get` as before. Without `getMeta`
  * the resolution stands the legacy path's phases: no metadata before the
- * bytes, the bytes over `get` once the block is in view. A store change
- * re-resolves over the current band, and a view that already resolved never
- * falls back to the placeholder outside it. An empty `fileId` stands the
- * missing stand without a store read (an absent cover's row).
+ * bytes, the bytes over `get` once the block is in view.
+ *
+ * The gate observes the block's stable wrapper (the element the caller
+ * attaches `ref` to) and keeps tracking it as it moves. A store change
+ * re-resolves while the block is inside the band; outside the band the
+ * re-read is deferred, and the next time the block re-enters the band the
+ * fresh state is resolved. A resolved view never falls back to the
+ * placeholder on a transient read failure: the last successful view stays,
+ * and the next store notification or band re-entry re-reads. A definitive
+ * store rejection — the id maps to no blob in this store (unknown, removed,
+ * or access denied), which the store signals by rejecting with
+ * `BlobNotFoundError` — and an id or store switch discard the resolved
+ * view. An empty `fileId` shows the missing state without any store read.
  */
 function useBlobFile(
   fileId: string,
@@ -117,10 +80,14 @@ function useBlobFile(
   // the one the placeholder reserves from the metadata.
   const headSettled =
     options.eager === true || blobStore.getMeta === undefined || headMeta !== null || urlView !== null || failed;
+  // Continuous tracking: the in-view flag follows the block's later moves
+  // (scrolling away and back), so a store change's re-read is gated on the
+  // block's actual position.
   const { ref: observeRef, inView } = useInView({
     disabled: options.eager === true,
     ready: headSettled,
     root: scrollContainer,
+    persistent: true,
   });
 
   // The gate's live stand: the effects below read it without re-running the
@@ -129,8 +96,17 @@ function useBlobFile(
   /** True once the bytes resolved: a later store change re-resolves them
    *  only over the band (the previous view keeps standing outside it). */
   const loadedRef = useRef(false);
-  const loadRef = useRef<(() => void) | null>(null);
+  /** A store change arrived outside the band and waits for a re-read: the
+   *  next band re-entry picks it up. The flag also stays set when the retry
+   *  itself fails transiently, so the following re-entry retries again. */
+  const pendingRefreshRef = useRef(false);
+  const loadRef = useRef<((freshHead: boolean) => void) | null>(null);
   const firstInViewRun = useRef(true);
+  /** Whether the block was in view when the mount load ran. The gate
+   *  effect's first in-view run issues the entry load only if the mount
+   *  load ran while out of band (then the first-screen load is deferred to
+   *  that entry). */
+  const mountLoadSawInViewRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -140,6 +116,8 @@ function useBlobFile(
     setHeadMeta(null);
     setFailed(false);
     loadedRef.current = false;
+    pendingRefreshRef.current = false;
+    mountLoadSawInViewRef.current = inViewRef.current;
     // The empty id stands no store key (an absent cover's row): the missing
     // stand without a read.
     if (fileId === "") {
@@ -155,6 +133,10 @@ function useBlobFile(
     let headRequest: Promise<BlobMeta> | null = null;
     /** The head decided a store-URL stand (no bytes stand over any band). */
     let urlOnly = false;
+    /** Whether a view resolved in this resolution's lifetime: a transient
+     *  rejection then keeps the current view instead of showing the missing
+     *  card. */
+    let lastStand = false;
 
     const load = async (freshHead: boolean): Promise<void> => {
       if (fileId === "") return;
@@ -173,34 +155,22 @@ function useBlobFile(
             // per resolution (a store change starts a fresh one).
             const pending = freshHead || headRequest === null ? getMeta(fileId) : headRequest;
             headRequest = pending;
-            const meta = await pending;
+            const meta = await pending.catch((error: unknown) => {
+              if (headRequest === pending) headRequest = null;
+              throw error;
+            });
             if (!current()) return;
             head = meta;
             setHeadMeta(meta);
-            const downloadUrl = blobStore.downloadUrl;
-            const url = downloadUrl === undefined ? null : downloadUrl(fileId);
-            urlOnly = false;
-            if (url !== null && rendersBytes !== undefined && !rendersBytes(meta.mimeType)) {
-              urlOnly = true;
+            // The store-URL decision (meta-only card or direct image URL):
+            // once the head decides a store-URL view, the bytes never load.
+            const stand = decideUrlStand(meta, fileId, blobStore.downloadUrl, rendersBytes, rendersFromUrl);
+            urlOnly = stand.urlOnly;
+            if (stand.view !== null) {
+              lastStand = true;
+              pendingRefreshRef.current = false;
               setRef(null);
-              setUrlView({ status: "ready-meta", meta, url });
-              setFailed(false);
-              return;
-            }
-            // The renderable image stands the store's own URL: the browser
-            // fetches and caches it natively, so the block neither holds the
-            // bytes nor loses the response cache on the next mount. An
-            // executable scheme stands the bytes' path (the store's URL is
-            // untrusted — the download href's gate).
-            if (
-              url !== null &&
-              rendersFromUrl !== undefined &&
-              rendersFromUrl(meta.mimeType) &&
-              isSafeDownloadHref(url)
-            ) {
-              urlOnly = true;
-              setRef(null);
-              setUrlView({ status: "ready-url", meta, url });
+              setUrlView(stand.view);
               setFailed(false);
               return;
             }
@@ -216,25 +186,49 @@ function useBlobFile(
         const next = await blobStore.get(fileId);
         if (!current()) return;
         loadedRef.current = true;
+        lastStand = true;
+        pendingRefreshRef.current = false;
         setRef(next);
         setUrlView(null);
         setFailed(false);
-      } catch {
-        // The read's failure stands the failed card (the consumer's
-        // notice) over a stale load's late stand — never a thrown render.
+      } catch (error) {
         if (!current()) return;
-        setRef(null);
-        setUrlView(null);
+        // A definitive rejection (BlobNotFoundError — the id maps to no blob
+        // in this store: unknown, removed, or access denied) discards the
+        // resolved view. Any other rejection is a transient read failure: a
+        // resolved view keeps showing (the next store notification or band
+        // re-entry re-reads); an initial read failure shows the missing card.
+        if (error instanceof BlobNotFoundError) {
+          lastStand = false;
+          loadedRef.current = false;
+          pendingRefreshRef.current = false;
+          setRef(null);
+          setUrlView(null);
+          setFailed(true);
+          return;
+        }
+        if (lastStand) {
+          // Keep the retry armed so the next band re-entry re-reads.
+          pendingRefreshRef.current = true;
+          return;
+        }
         setFailed(true);
       }
     };
-    loadRef.current = () => {
-      void load(false);
+    loadRef.current = (freshHead: boolean) => {
+      void load(freshHead);
     };
     const unsubscribe = blobStore.subscribe(fileId, () => {
-      // The store's change (a rename / a byte replacement) re-reads the
-      // head: the store's metadata is the source of truth.
-      void load(true);
+      // A store change (a rename or a byte replacement) re-reads the head:
+      // the store's metadata is the source of truth. Outside the band the
+      // re-read is deferred — no transfer while the block is away — and the
+      // next band re-entry picks it up.
+      if (inViewRef.current) {
+        pendingRefreshRef.current = false;
+        void load(true);
+      } else {
+        pendingRefreshRef.current = true;
+      }
     });
     void load(false);
 
@@ -246,13 +240,20 @@ function useBlobFile(
 
   useEffect(() => {
     inViewRef.current = inView;
-    // The mount's stand is the resolution effect's own load.
+    if (!inView) return;
     if (firstInViewRun.current) {
       firstInViewRun.current = false;
+      // The mount load is the resolution effect's own load: the entry load
+      // runs only when that load ran while out of band (the first-screen
+      // load is then deferred to this entry).
+      if (!mountLoadSawInViewRef.current || pendingRefreshRef.current) loadRef.current?.(pendingRefreshRef.current);
       return;
     }
-    if (!inView || loadedRef.current) return;
-    loadRef.current?.();
+    // A resolved view re-reads only when a deferred store change is pending.
+    // The pending flag is cleared by the load itself, so a transient failure
+    // keeps it set and the next band re-entry retries.
+    if (loadedRef.current && !pendingRefreshRef.current) return;
+    loadRef.current?.(pendingRefreshRef.current);
   }, [inView]);
 
   useEffect(() => {
@@ -268,8 +269,9 @@ function useBlobFile(
   if (view !== null) return { state: { status: "ready", ...view }, ref: observeRef };
   if (urlView !== null) return { state: urlView, ref: observeRef };
   if (failed) return { state: { status: "missing" }, ref: observeRef };
-  return { state: { status: "loading", meta: headMeta }, ref: observeRef };
+  return { state: { status: "loading", meta: headMeta, animatePlaceholder: !headSettled || inView }, ref: observeRef };
 }
 
 export { useBlobFile };
-export type { BlobFileOptions, BlobFileResult, BlobFileState, BlobUrlView, BlobView };
+export type { BlobFileOptions, BlobFileResult };
+export type { BlobFileState, BlobUrlView, BlobView } from "./blob-file-view";

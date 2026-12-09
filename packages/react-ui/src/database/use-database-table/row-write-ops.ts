@@ -7,7 +7,8 @@
  */
 import { BridgeError, toBridgeError } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
-import { cellValueEqual, newMutationContext, rowOf } from "./utils";
+import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
+import { cellValueEqual, createAttemptContext, newMutationContext, rowOf } from "./utils";
 
 interface RowWriteOps {
   insertRow: UseDatabaseTable["insertRow"];
@@ -15,8 +16,8 @@ interface RowWriteOps {
 }
 
 function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
-  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, setRows, setPendingRow } = ctx;
-  const { pushUndo, refresh, noteError, casOf, sameIdentity } = ctx;
+  const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, capabilitiesRef, setPendingRow } = ctx;
+  const { pushUndo, refresh, noteError, casOf, captureTail } = ctx;
 
   const insertRow = async (
     cells: Record<string, unknown> = {},
@@ -29,6 +30,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     // inverse addresses: the redo re-creates with a FRESH id (a fresh
     // logical operation), so every inverse stands the row the last
     // forward actually created.
+    const tail = captureTail();
     let liveRowId: string;
     let createdCells: Record<string, unknown> = {};
     let createdRevision: string | undefined;
@@ -43,24 +45,32 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
         throw new BridgeError("unavailable", "The insert's receipt carries no created row.");
       }
       liveRowId = created.id;
+      // The superseded session's drop: the receipt of the previous table
+      // or of the dead one (the fatal death, the retry's revival past it)
+      // stands no revision seeding, no undo entry, no refetch over the
+      // fresh / broken grid.
+      if (!tail()) return liveRowId;
       createdCells = { ...created.cells };
       createdRevision = created.revision;
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
     } catch (operationError) {
-      // The relink's drop: the failure belongs to the previous table —
-      // its note + rollback would land over the fresh one's grid.
-      if (sameIdentity()) noteError(operationError);
+      // The superseded session's drop: the failure belongs to the previous
+      // table (or the dead one) — its note would land over the fresh /
+      // broken grid's stand (the fatal error survives until the retry).
+      if (tail()) noteError(operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
-    if (!sameIdentity()) return liveRowId; // the relink's drop: no entry, no refetch over the fresh table
+    // The redo's attempt context: the retry of an ambiguous create (the
+    // lost response) replays under the same operation id (the bridge's
+    // dedup stands one row); a settled attempt stands a fresh id (a fresh
+    // logical operation).
+    const attempts = createAttemptContext();
     pushUndo(
       {
         label: `insert row ${liveRowId}`,
         forward: async () => {
-          const receipt = await bridge.batchRows(
-            tableId,
-            { ops: [{ op: "create", row: cells, beforeRowId }] },
-            newMutationContext()
+          const receipt = await attempts.run((context) =>
+            bridge.batchRows(tableId, { ops: [{ op: "create", row: cells, beforeRowId }] }, context)
           );
           const created = receipt.result.rows[0];
           if (created !== undefined) liveRowId = created.id;
@@ -76,19 +86,16 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     refresh((snapshot) => {
       if (snapshot.page.rows.some((row) => row.id === insertedRowId)) return;
       if (createdRevision !== undefined) revisionsRef.current.set(insertedRowId, createdRevision);
-      const inserted = { rowId: insertedRowId, cells: { ...createdCells } };
-      pendingRowRef.current = inserted;
-      setPendingRow(inserted);
+      setPendingRow({ rowId: insertedRowId, cells: { ...createdCells } });
     });
     return liveRowId;
   };
 
   const updateRow = async (rowId: string, cells: Record<string, unknown>, expectedRevision?: string): Promise<void> => {
-    const snapshot = rowsRef.current.map((row) => ({ rowId: row.rowId, cells: { ...row.cells } }));
-    const pendingSnapshot = pendingRowRef.current;
     // The effective stand (the committed page row, else the pending row):
     // the filtered-out row stands no entry over rowsRef, and the no-op
     // guard / the undo entry must not strand over its absent entry.
+    const tail = captureTail();
     const current = rowOf(rowsRef, pendingRowRef, rowId);
     const cleaned = cleanCells(cells);
     // The unchanged patch stands no write (no bridge call, no refetch,
@@ -100,33 +107,39 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     ) {
       return;
     }
-    setRows((rows) => rows.map((row) => (row.rowId === rowId ? { ...row, cells: { ...row.cells, ...cleaned } } : row)));
-    setPendingRow((current) =>
-      current?.rowId === rowId ? { ...current, cells: { ...current.cells, ...cleaned } } : current
-    );
+    const patches = [{ rowId, cells: cleaned }];
+    const restore = captureCellUndo(ctx, patches);
+    const settle = applyOptimisticCells(ctx, patches);
     try {
       const receipt = await bridge.batchRows(
         tableId,
         // The pinned revision (the draft session's open stand) stands
-        // the CAS over it; the absent pin stands the live revision.
+        // the CAS over it — but only over a negotiated `cas` capability:
+        // a baseline bridge stands the LWW default (no expectedRevision
+        // on the wire, pin or no pin); without a pin the live revision
+        // stands (`casOf`).
         {
           ops: [
             {
               op: "update",
               rowId,
               cells: cleaned,
-              ...(expectedRevision !== undefined ? { expectedRevision } : casOf(rowId)),
+              ...(expectedRevision !== undefined && capabilitiesRef.current.includes("cas")
+                ? { expectedRevision }
+                : casOf(rowId)),
             },
           ],
         },
         newMutationContext()
       );
-      // The relink's drop: the commit landed on the previous table — the
-      // revision map, the entry and the refetch belong to it.
-      if (!sameIdentity()) return;
+      // The superseded session's drop: the commit of the previous table or
+      // of the dead one — the revision map, the entry and the refetch
+      // belong to it.
+      if (!tail()) return;
+      const { committedSeq } = receipt;
+      settle(committedSeq);
       for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
       if (current !== undefined) {
-        const oldCells = { ...current.cells };
         pushUndo(
           {
             label: `update row ${rowId}`,
@@ -134,20 +147,10 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
               await bridge.batchRows(tableId, { ops: [{ op: "update", rowId, cells: cleaned }] }, newMutationContext());
             },
             inverse: async () => {
-              // The inverse patch covers the EDITED KEYS ONLY (the full
-              // old row would clobber a remote edit of another cell
-              // landed after the operation): the pre-operation value of
-              // each edited key, the absent-before key over the explicit
-              // null (the merge's removal stand). The same-cell conflict
-              // policy: the undo stands the newest write.
-              // The keys stand the bridge's column ids (the data's
-              // stand — a hostile id stands the inert own entry, not the
-              // prototype's write): the null-prototype's map.
-              const restore = Object.create(null) as Record<string, unknown>;
-              for (const key of Object.keys(cleaned)) {
-                restore[key] = oldCells[key] === undefined ? null : oldCells[key];
+              const [patch] = restore(committedSeq);
+              if (patch !== undefined) {
+                await bridge.batchRows(tableId, { ops: [{ op: "update", ...patch }] }, newMutationContext());
               }
-              await bridge.batchRows(tableId, { ops: [{ op: "update", rowId, cells: restore }] }, newMutationContext());
             },
           },
           bridge,
@@ -156,11 +159,11 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       }
       refresh();
     } catch (operationError) {
-      // The relink's drop: the rollback + the note stand the previous
-      // table's failure, not the fresh grid's state.
-      if (sameIdentity()) {
-        setRows(snapshot);
-        setPendingRow(pendingSnapshot);
+      // The superseded session's drop: the rollback + the note stand the
+      // previous table's (or the dead one's) failure, not the fresh /
+      // broken grid's state.
+      if (tail()) {
+        settle();
         noteError(operationError);
         refresh();
       }

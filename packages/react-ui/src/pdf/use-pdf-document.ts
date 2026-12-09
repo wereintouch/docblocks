@@ -3,13 +3,14 @@
  * the fetch is aborted on unmount / url change and the render task +
  * document are released, so a torn-down preview leaves no network request
  * or pdf.js worker behind. */
-import { RenderingCancelledException, getDocument } from "pdfjs-dist";
+import { getDocument } from "pdfjs-dist";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PdfFetchError } from "../shared/errors";
+import { describePdfFailure, isPdfRenderCancellation } from "./pdf-page-failure";
 import { PdfBinaryDataFactory, WASM_URL } from "./pdf-worker";
 
 /** The preview's render phase. */
@@ -64,15 +65,8 @@ function usePdfDocument(url: string): {
         setTotalPages(pdf.numPages);
         setPhase("ready");
       } catch (cause) {
-        if (
-          cancelled ||
-          cause instanceof RenderingCancelledException ||
-          (cause instanceof DOMException && cause.name === "AbortError")
-        ) {
-          return;
-        }
-        const message = cause instanceof Error ? cause.message : String(cause);
-        setError(message);
+        if (cancelled || isPdfRenderCancellation(cause)) return;
+        setError(describePdfFailure(cause));
         setPhase("error");
       }
     };

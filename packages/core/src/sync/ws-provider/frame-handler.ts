@@ -66,11 +66,7 @@ function parseFrame(
           // vector stands over the next exchange).
           if (encoding.length(reply) > 1) replies.push(encoding.toUint8Array(reply));
         } else {
-          // Unknown sync types stand malformed (the standard reader
-          // throws). The control-flow's throw — caught over the outer
-          // catch (the batch is dropped, the connection stands; the typed
-          // errors stand the command's level, not the wire's parse).
-          throw new Error(`unknown sync message type ${syncType}`);
+          return null; // An unsupported sync type makes the batch malformed.
         }
       } else if (type === MESSAGE_AWARENESS) {
         applyAwarenessUpdate(awareness, decoding.readVarUint8Array(decoder), null);

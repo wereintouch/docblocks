@@ -23,29 +23,24 @@ interface ColumnFormEditContext {
     capabilities: readonly string[];
   };
   bumpCatalogRefresh: () => void;
+  /** Bind each issued row ID as soon as its create commits. */
+  onCreatedOption: (uid: string, rowId: string) => void;
   /** The form's close (the commit's success stand). */
   close: () => void;
   /** The commit's failure message (the form's error line). */
   onError: (message: string) => void;
 }
 
-function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDraft): void {
-  const { bridge, data, bumpCatalogRefresh, close, onError } = ctx;
+function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDraft): Promise<void> {
+  const { bridge, data, bumpCatalogRefresh, onCreatedOption, close, onError } = ctx;
   const columnId = draft.editColumnId;
   const refTableId = draft.refPick;
   const column = data.table?.columns.find((entry) => entry.id === columnId);
-  if (columnId === undefined || refTableId === "" || column === undefined) return;
-  void (async () => {
+  if (columnId === undefined || refTableId === "" || column === undefined) return Promise.resolve();
+  return (async () => {
     try {
-      // The option's columns stand by their names (the bridge assigns
-      // the ids); the cell's keys read the ids. The full page set's
-      // stand (the cursor's continuation to the tail): the single
-      // page's chunk would truncate the catalog over one page (the
-      // diff's delete set over the truncated rows stands the
-      // silent-ignored delete of the truncated option).
-      // The full page set (the cursor's churn over the retry bound lands
-      // the partial set — the lenient read; the catalog's refresh re-reads
-      // it over the next event).
+      // A catalog diff requires all pages. Cursor retries that cannot
+      // produce a complete catalog leave the form open without writing.
       const snapshot = await loadFullPages(bridge, refTableId);
       // The consumer-declared catalog columns (the reference's
       // `displayColumnId` / `colorColumnId`) over the legacy `name` /
@@ -94,9 +89,12 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
       let createdIds: string[] = [];
       if (data.capabilities.includes("mixedBatch")) {
         const ops: BatchOp[] = [];
+        // Created rows in the receipt follow the create ops' order.
+        const createUids: (string | undefined)[] = [];
         for (const option of draftOptions) {
           if (option.rowId === undefined) {
             ops.push({ op: "create", row: cellOf(option), beforeRowId: null });
+            createUids.push(option.uid);
             continue;
           }
           keptRowIds.add(option.rowId);
@@ -122,9 +120,11 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
         }
         if (ops.length > 0) {
           const created = await bridge.batchRows(refTableId, { ops }, newMutationContext());
-          // The receipt's rows stand the created rows over the create
-          // op's order (the draft order over the new options).
           createdIds = created.result.rows.map((row) => row.id);
+          created.result.rows.forEach((row, index) => {
+            const uid = createUids[index];
+            if (uid !== undefined) onCreatedOption(uid, row.id);
+          });
         }
       } else {
         const addedRowIds: string[] = [];
@@ -135,7 +135,10 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
               { ops: [{ op: "create", row: cellOf(option), beforeRowId: null }] },
               newMutationContext()
             );
-            addedRowIds.push(created.result.rows[0]!.id);
+            const createdRowId = created.result.rows[0]!.id;
+            addedRowIds.push(createdRowId);
+            // A later sequential create can fail before the loop finishes.
+            if (option.uid !== undefined) onCreatedOption(option.uid, createdRowId);
             continue;
           }
           keptRowIds.add(option.rowId);

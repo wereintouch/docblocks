@@ -14,12 +14,11 @@ import { useEmbedView } from "./use-embed-view";
  * only (all kinds render as an iframe; per-kind card renderers come later),
  * so an unknown kind (newer data) still renders the same iframe. `src` is a
  * URL, not a blob key: the consumer's blob resolver does not apply. The
- * iframe stands a `sandbox` attribute — the default grants the same-origin
- * (the embedded app's own storage / cookies stand, so the real apps boot
- * like in a plain tab) or the consumer's `embedSandbox` policy (the
- * opaque-origin's restriction over the untrusted, `null` for the fully
- * trusted). The block is not text-editable, so the wrapper carries no gutter
- * handle.
+ * iframe stands a `sandbox` attribute — the default is the maximally
+ * restrictive one (the empty string: no scripts, opaque origin, no parent
+ * reach) or the consumer's explicit `embedSandbox` policy (`null` for the
+ * fully trusted). The block is not text-editable, so the wrapper carries no
+ * gutter handle.
  *
  * Height (the stretched stand): the wrapper's height stands the
  * `--docblocks-embed-height` token (the default — the minimum). The
@@ -57,10 +56,9 @@ import { useEmbedView } from "./use-embed-view";
 
 function EmbedBlock({ id, block }: { id: BlockId; block: EmbedBlockType }) {
   const { kind, src, title } = block.attrs;
-  // The embed's sandbox: the policy (the consumer's or the default) maps
-  // the src to the `sandbox` value; `null` stands no sandbox (a fully
-  // trusted embed). The default grants the same-origin (the real-app's
-  // own storage), so the embedded content boots like in a plain tab.
+  // The embed's sandbox: the policy (the consumer's explicit grant or the
+  // restrictive default — the empty string) maps the src to the `sandbox`
+  // value; `null` stands no sandbox (a fully trusted embed).
   const { embedSandbox } = useEditorContext();
   const sandbox = embedSandbox(src);
   const wrapperRef = useRef<HTMLDivElement | null>(null);

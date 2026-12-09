@@ -53,7 +53,11 @@ in-repo reference implementation used by the playground harness.
   `limit_exceeded` / `payload_too_large`) — plus retention horizons
   (`operationRetentionSeconds`, `retryHorizonSeconds`).
 - A version or baseline-capability mismatch is a `protocol_mismatch`, never
-  a silent downgrade (the capability gate runs on the client).
+  a silent downgrade. `useTableList` negotiates before catalog reads and
+  mutations. The grid enables its catalog and reference operations only
+  after the current table has finished bootstrapping. Consumers using the
+  headless `useDatabaseTable` hook call its mutation methods in the `ready`
+  phase.
 
 ## 3. Reading
 
@@ -119,9 +123,12 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
   id NEVER triggers a new mutation). This surface is for **consumers**:
   reconciliation is consumer-side (a BFF stack uses the surface for
   lost-response handling). The package's own UI surfaces — the grid /
-  `useDatabaseTable` — never call the status branch: their reconciliation
-  rests on rebaseline + idempotent replay, and the in-process memory
-  bridge cannot lose responses at all.
+  `useDatabaseTable` — never call the status branch: their convergence
+  relies on the next snapshot or envelope. The UI reuses the attempt's
+  `operationId` when retrying an unconfirmed table rename (undo or redo),
+  or a redo that creates a row, a column, or a batch of pasted rows. A
+  confirmed attempt ends that retry cycle: the next undo or redo is a new
+  write. Other history operations do not guarantee idempotent replay.
 
 ## 5. Live feed (push channel)
 

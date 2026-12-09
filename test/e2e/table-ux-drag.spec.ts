@@ -4,6 +4,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, expectStays, outCount, twoPanes } from "./helpers";
+import { colChipSel, rowChipSel, seedHover } from "./helpers/table-hover";
 
 // The two-pane's settle stands the default 30s budget at its edge (the 15s
 // SETTLE's panes + the page loads): the raised budget keeps the timeout
@@ -120,41 +121,6 @@ const rowHandle = (page: Page, index: number) =>
 const colHandle = (page: Page, index: number) =>
   page.locator(`[data-slot="docblocks/table-col-handle"][data-index="${index}"]`);
 
-/**
- * Seeds the table's hover from a cell (the handles' chips need it to stand
- * pointer-events on — the handle band itself does not set the hover) and
- * waits for the chip of the cell's row / column to stand.
- */
-const rowChipSel = (index: number) => `[data-slot="docblocks/table-row-handle"][data-index="${index}"]`;
-const colChipSel = (index: number) => `[data-slot="docblocks/table-col-handle"][data-index="${index}"]`;
-
-/**
- * Seeds the table's hover from a cell (the handles' chips need it to stand
- * pointer-events on — the handle band itself does not set the hover) and
- * waits for the SPECIFIC chip to stand (a stale hover keeps the other chips
- * on — waiting for any of them would resolve before the new hover lands).
- */
-async function seedHover(page: Page, cellIndex: number, chipSel: string): Promise<void> {
-  const cellBox = await page.locator("td").nth(cellIndex).boundingBox();
-  if (cellBox === null) throw new Error("the cell has no box");
-  const cx = cellBox.x + cellBox.width / 2;
-  const cy = cellBox.y + cellBox.height / 2;
-  // A transient overlay (a still-animating closed menu) may swallow the
-  // first moves, so the moves are re-dispatched until the chip stands.
-  const deadline = Date.now() + 2000;
-  for (;;) {
-    await page.mouse.move(cx, cy);
-    await page.mouse.move(cx + 1, cy);
-    const pe = await page.evaluate((sel) => {
-      const chip = document.querySelector(sel);
-      return chip === null ? null : getComputedStyle(chip).pointerEvents;
-    }, chipSel);
-    if (pe !== null && pe !== "none") return;
-    if (Date.now() >= deadline) throw new Error("the chip never stood pointer-events on");
-    await page.waitForTimeout(50);
-  }
-}
-
 /** The pointer drag from `from` to `to` (the stepped move stands the session's pointer-moves). */
 async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   await page.mouse.move(from.x, from.y);
@@ -269,15 +235,23 @@ test("the row drag moves the row over the wire (B); the parting preview stands m
     // cells — the `<tr>` is not a CSS transformable element), row 1's
     // cells shift up.
     await a.mouse.move(startX, startY + (targetY - startY) * 0.95, { steps: 6 });
-    await a.waitForTimeout(300);
-    const midStands = await a.evaluate(() => {
-      const table = document.querySelector<HTMLTableElement>('table[data-slot="docblocks/table"]');
-      return Array.from(table!.querySelectorAll<HTMLTableRowElement>("tbody > tr")).map(
-        (tr) => tr.querySelector<HTMLTableCellElement>("td")?.style.transform ?? ""
-      );
-    });
-    expect(midStands[0]).toMatch(/translate\(0px, \d+(\.\d+)?px\)/);
-    expect(midStands[1]).toMatch(/translate\(0px, -\d+(\.\d+)?px\)/);
+    // The mid-drag visual state stands while the gesture stays held: the
+    // same transforms' assertions are polled over the hold (no wall-clock
+    // wait; the release stands below the sample).
+    await expect
+      .poll(async () => {
+        const midStands = await a.evaluate(() => {
+          const table = document.querySelector<HTMLTableElement>('table[data-slot="docblocks/table"]');
+          return Array.from(table!.querySelectorAll<HTMLTableRowElement>("tbody > tr")).map(
+            (tr) => tr.querySelector<HTMLTableCellElement>("td")?.style.transform ?? ""
+          );
+        });
+        return {
+          dragged: /translate\(0px, \d+(\.\d+)?px\)/.test(midStands[0] ?? ""),
+          shifted: /translate\(0px, -\d+(\.\d+)?px\)/.test(midStands[1] ?? ""),
+        };
+      }, SETTLE)
+      .toEqual({ dragged: true, shifted: true });
     // No doc write mid-drag: the wire count stands (the window's stand).
     await expectStays(async () => {
       expect(await outCount(a, "a")).toBe(outBefore);

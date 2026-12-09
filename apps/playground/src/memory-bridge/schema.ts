@@ -55,6 +55,10 @@ function restoreTableCheckpoint(table: MemoryTable, checkpoint: TableCheckpoint)
   table.nextColumnSeq = checkpoint.nextColumnSeq;
 }
 
+function columnIdAt(tableId: string, sequence: number): string {
+  return `c-${tableId}-${sequence}`;
+}
+
 function reindexColumns(table: MemoryTable): void {
   table.columns.forEach((column, index) => {
     column.position = index;
@@ -147,5 +151,12 @@ function validateColumnSpec(
   }
 }
 
-export { cloneTableCheckpoint, reindexColumns, restoreTableCheckpoint, validateColumnSpec, validateReference };
+export {
+  cloneTableCheckpoint,
+  columnIdAt,
+  reindexColumns,
+  restoreTableCheckpoint,
+  validateColumnSpec,
+  validateReference,
+};
 export type { TableCheckpoint };

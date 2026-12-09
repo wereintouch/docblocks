@@ -144,10 +144,14 @@ describe("lifecycle", () => {
     // The internal doc did not claim the missed state: the state vector
     // stays behind (the recovery stand — the next exchange re-sends the
     // missed bytes; a behind-claiming vector would leave the app doc
-    // diverged for the connection's life).
+    // diverged for the connection's life). The decoded vectors stand Maps
+    // (client ID → clock): the comparison walks the source's real state
+    // vector (the doc's raw Y.Doc, not an update encoding) and checks the
+    // Map's entries, not the object's keys.
     const bSV = Y.decodeStateVector(providerB.getLocalStateVector());
-    const aSV = Y.decodeStateVector(a.doc.encode());
-    for (const client of Object.keys(aSV)) expect(bSV).not.toHaveProperty(client);
+    const aSV = Y.decodeStateVector(Y.encodeStateVector(a.doc.raw));
+    expect(aSV.size).toBeGreaterThan(0); // the missed edit's client IDs stand nonempty
+    for (const client of aSV.keys()) expect(bSV.has(client)).toBe(false);
     // The app doc holds no room state yet (the bootstrap delivery failed).
     expect(docB.getMap("blocks").size).toBe(0);
 
@@ -158,6 +162,11 @@ describe("lifecycle", () => {
     await relay.deliver();
     expect(docB.getMap("blocks").size).toBeGreaterThan(0);
     expect(loadDoc(Y.encodeStateAsUpdate(docB)).getText(p)).toBe("hello");
+    // The catch-up delivered the missed bytes: the internal vector's clocks
+    // now stand the missed edit's clocks (a, the source, wrote nothing in
+    // between, so the clocks compare equal).
+    const bSV2 = Y.decodeStateVector(providerB.getLocalStateVector());
+    for (const [client, clock] of aSV) expect(bSV2.get(client)).toBe(clock);
   });
 
   it("answers a query-awareness frame with the local awareness state", async () => {
