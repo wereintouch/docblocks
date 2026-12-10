@@ -1,5 +1,20 @@
 # docblocks-react-ui
 
+## 0.38.0
+
+### Minor Changes
+
+- 6355f22: Dock connector endpoints to group edges. New groups enclose their selected members, and coincident edges prefer the figure over its group.
+
+### Patch Changes
+
+- 11b8807: Drag anywhere on an object to pan with the hand tool or while holding Space. Double-clicking an object while panning no longer enters an editor or removes a connector waypoint.
+- ae7a102: Prevent the browser from selecting text under a canvas selection rectangle. Text selection inside an active editor remains available.
+- 32041d8: Keep the snapped starting corner fixed when dragging to draw shapes, frames, or containers, including when toggling the square constraint with Shift.
+- a6ae3aa: Center the selection line on the resize handles for shapes, groups, and frames.
+- 5cbb4cf: Clear canvas block selection and cancel editing gestures when switching to view mode. Editing toolbars and handles are available only in edit mode.
+- f912aad: Position the connector toolbar away from the selected route and its drag handles within the visible canvas.
+
 ## 0.37.1
 
 ### Patch Changes
