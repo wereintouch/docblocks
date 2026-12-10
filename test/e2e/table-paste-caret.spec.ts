@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { SETTLE, pasteFromClipboard, seedClipboardPayload, twoPanes } from "./helpers";
+import { SETTLE, caretIn, pasteFromClipboard, seedClipboardPayload, twoPanes } from "./helpers";
 
 const TABLE = '<table><tr><td rowspan="2"><strong>A</strong> plain</td><td>B</td></tr><tr><td>C</td></tr></table>';
 
@@ -72,3 +72,59 @@ test("table paste leaves the focused caret before the marked suffix", async ({ b
     await close();
   }
 });
+
+for (const [pasted, neighbor, suffix] of [
+  ["table", "divider", ""],
+  ["table", "paragraph", "tail"],
+  ["divider", "divider", ""],
+  ["divider", "paragraph", "tail"],
+  ["table", "code", ""],
+] as const) {
+  test(`typing after a pasted ${pasted} stays before the following ${neighbor}`, async ({ browser }) => {
+    const { a, close } = await twoPanes(browser, `paste-${pasted}-before-${neighbor}`, {
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    try {
+      await a.evaluate((type) => {
+        const doc = window.__paneDocs!.a!;
+        doc.transact(() => {
+          if (type === "divider") doc.insertBlock("divider");
+          if (type === "code") doc.insertBlock("code", { language: "mermaid", mermaidMode: "preview" });
+          doc.insertText(doc.insertBlock("paragraph"), 0, "neighbor");
+        });
+      }, neighbor);
+      const inner = a.locator('[data-testid="doc-a"] [data-slot="docblocks/block-content"]').first();
+      await inner.click();
+      await a.keyboard.type(`before${suffix}`);
+      for (let i = 0; i < suffix.length; i++) await a.keyboard.press("ArrowLeft");
+      await seedClipboardPayload(a, { html: pasted === "table" ? TABLE : "<hr>" });
+      await pasteFromClipboard(a);
+      await expect
+        .poll(async () => {
+          const id = await a.evaluate(() => {
+            const doc = window.__paneDocs!.a!;
+            return doc.getChildren(doc.meta.id)[2];
+          });
+          return caretIn(a, `[data-block-id="${id}"][data-slot="docblocks/block-content"]`);
+        })
+        .toBe(true);
+      await a.keyboard.type("!");
+      await expect
+        .poll(() =>
+          a.evaluate(() => {
+            const doc = window.__paneDocs!.a!;
+            return doc.getChildren(doc.meta.id).map((id) => [doc.getBlock(id)?.type, doc.getText(id)]);
+          })
+        )
+        .toEqual([
+          ["paragraph", "before"],
+          [pasted, ""],
+          ["paragraph", `!${suffix}`],
+          ...(neighbor === "paragraph" ? [] : [[neighbor, ""]]),
+          ["paragraph", "neighbor"],
+        ]);
+    } finally {
+      await close();
+    }
+  });
+}

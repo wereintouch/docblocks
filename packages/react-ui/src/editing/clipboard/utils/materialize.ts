@@ -14,12 +14,11 @@
  * row, the cells joined by ` | `) — the paste never throws on legitimate
  * content. The indents are re-based to the caret block's level and clamped
  * by the strict jump rule (a paste into a nested context nests, not
- * escapes). Returns the caret landing (the end of the last text block —
- * the next sibling or the seat when the landing is a non-text block), or
- * `null` when nothing was pasted.
+ * escapes). Returns the editable position after the pasted content and
+ * before the suffix, or `null` when nothing was pasted.
  */
 import { BLOCK_REGISTRY, InvalidAttrsError, InvalidMarkError, InvalidOperationError } from "docblocks-core";
-import type { BlockId, BlockType, Doc } from "docblocks-core";
+import type { Block, BlockId, BlockType, Doc } from "docblocks-core";
 
 import { findParentId, indentOf } from "../../block-commands";
 import type { MaterializedBlock } from "../models";
@@ -32,6 +31,12 @@ import {
   isTextType,
   sliceRuns,
 } from "./insertion";
+
+function canReceiveCaret(block: Block): boolean {
+  if (block.type === "code" && block.attrs?.language === "mermaid" && block.attrs.mermaidMode === "preview")
+    return false;
+  return isTextType(block.type);
+}
 
 function materializePaste(
   doc: Doc,
@@ -80,11 +85,8 @@ function materializePaste(
   });
 
   const delta = seatIndent - parsed[0]!.indent; // the re-base to the caret's level
-  let lastTextType: BlockType | null = null;
   const clamp = (raw: number, prev: number): number => Math.max(0, Math.min(raw + delta, prev + 1));
-  let lastTextId: BlockId | null = null;
-  let lastTextLen = 0;
-  let landingOffset = 0;
+  let landing = { blockId: seatId, offset: from };
 
   // The split: the selection AND the suffix leave the seat — the
   // prefix stands, the suffix is re-seated at the end of the paste (in the
@@ -122,7 +124,7 @@ function materializePaste(
   const firstConverts =
     !firstMerges && prefix === "" && suffix === "" && material[0]!.type !== seat.type && isTextType(material[0]!.type);
   const lastMaterial = material[material.length - 1]!;
-  const suffixOwnParagraph = suffix !== "" && !(isTextType(lastMaterial.type) && lastMaterial.type === "paragraph");
+  const suffixOwnParagraph = suffix !== "" && lastMaterial.type !== "paragraph";
   const insertsAnything = !firstMerges || (!firstConverts && material.length > 1) || suffixOwnParagraph;
   let anchorId = seatId;
   if (!removeSeat && insertsAnything) {
@@ -147,19 +149,15 @@ function materializePaste(
       const first = material[0]!;
       // The merge: the first pasted block continues the caret block (the same
       // text type — the block's own type and attrs stand).
-      if (isTextType(first.type) && first.type === seat.type) {
-        lastTextId = seatId;
-        lastTextType = seat.type;
-        lastTextLen = insertRuns(doc, seatId, from, first.runs);
-      } else if (prefix === "" && suffix === "" && first.type !== seat.type && isTextType(first.type)) {
+      if (firstMerges) {
+        insertRuns(doc, seatId, from, first.runs);
+      } else if (firstConverts) {
         // The empty caret block converts in place (the block id stands — the
         // undo chain and the peer carets rebase onto it). The non-text types
         // never convert (the core's content-loss guard): they are inserted
         // below (the empty paragraph seat is removed by the removeSeat path).
-        const converted = changeToType(doc, seatId, first);
-        lastTextId = seatId;
-        lastTextType = converted;
-        lastTextLen = first.runs.length > 0 ? insertRuns(doc, seatId, 0, first.runs) : 0;
+        changeToType(doc, seatId, first);
+        insertRuns(doc, seatId, 0, first.runs);
       } else {
         const anchor = removeSeat ? (beforeSeat ?? undefined) : prevId;
         if (removeSeat) doc.removeBlock(seatId);
@@ -167,12 +165,6 @@ function materializePaste(
         prevId = insertNative(doc, first, parentId, anchor, indent);
         if (removeSeat && beforeSeat === undefined) doc.moveBlock(prevId, parentId, 0);
         prevIndent = indent;
-        const firstBlock = doc.getBlock(prevId);
-        if (firstBlock !== null && isTextType(firstBlock.type)) {
-          lastTextId = prevId;
-          lastTextType = firstBlock.type;
-          lastTextLen = doc.getText(prevId).length;
-        }
       }
 
       for (let i = 1; i < material.length; i += 1) {
@@ -180,41 +172,27 @@ function materializePaste(
         const indent = clamp(m.indent, prevIndent);
         prevId = insertNative(doc, m, parentId, prevId, indent);
         prevIndent = indent;
-        if (m.type !== "table" && isTextType(m.type)) {
-          lastTextId = prevId;
-          lastTextType = m.type;
-          lastTextLen = doc.getText(prevId).length;
-        }
       }
 
-      // The caret landing: the end of the pasted content (before the suffix —
-      // the caret stands ready to continue the paste, the block's own tail
-      // after it).
-      landingOffset = lastTextLen;
-
-      // The suffix: the caret block's own tail lands in the last pasted
-      // paragraph (a new trailing paragraph when the last block is not one).
-      if (suffix !== "") {
-        if (lastTextId !== null && lastTextType === "paragraph") {
-          lastTextLen = insertRuns(doc, lastTextId, lastTextLen, suffixRuns);
-        } else {
-          const indent = clamp(material[material.length - 1]!.indent, prevIndent);
-          prevId = insertBlockWithIndent(doc, "paragraph", parentId, prevId, indent);
-          prevIndent = indent;
-          insertRuns(doc, prevId, 0, suffixRuns);
-        }
-      }
-
-      // The non-text landing at the sequence end (a table / divider):
-      // the trailing empty paragraph (the caret has nowhere to type otherwise
-      // — the same contract as the slash divider).
-      const sequenceNow = doc.getChildren(parentId);
-      const tail = sequenceNow[sequenceNow.length - 1];
-      if (tail === prevId) {
-        const tailBlock = doc.getBlock(prevId);
-        if (tailBlock !== null && !isTextType(tailBlock.type)) {
-          prevId = insertBlockWithIndent(doc, "paragraph", parentId, prevId, 0);
-        }
+      // A suffix paragraph is itself the landing, not an anchor to step past.
+      if (suffixOwnParagraph) {
+        const id = insertBlockWithIndent(doc, "paragraph", parentId, prevId, clamp(lastMaterial.indent, prevIndent));
+        insertRuns(doc, id, 0, suffixRuns);
+        landing = { blockId: id, offset: 0 };
+      } else if (isTextType(lastMaterial.type)) {
+        const id = material.length === 1 && (firstMerges || firstConverts) ? seatId : prevId;
+        const offset = doc.getText(id).length;
+        insertRuns(doc, id, offset, suffixRuns);
+        landing = { blockId: id, offset };
+      } else {
+        const siblings = doc.getChildren(parentId);
+        const nextId = siblings[siblings.indexOf(prevId) + 1];
+        const next = nextId === undefined ? null : doc.getBlock(nextId);
+        const id =
+          nextId !== undefined && next !== null && canReceiveCaret(next)
+            ? nextId
+            : insertBlockWithIndent(doc, "paragraph", parentId, prevId, next === null ? 0 : prevIndent);
+        landing = { blockId: id, offset: 0 };
       }
     });
   } catch (error) {
@@ -236,16 +214,7 @@ function materializePaste(
     throw error;
   }
 
-  // The caret landing: the text landing is the end of the last pasted text
-  // block (when it is the paste's last block); the non-text landing (a
-  // table / divider) seats in the sibling after the last pasted
-  // block (the suffix or the trailing paragraph when the paste ends the
-  // sequence — the trailing-paragraph logic guarantees the seat there).
-  const lastPasted = prevId;
-  if (lastTextId === lastPasted) return { blockId: lastTextId, offset: landingOffset };
-  const sequence = doc.getChildren(parentId);
-  const next = sequence[sequence.indexOf(lastPasted) + 1];
-  return { blockId: next ?? lastPasted, offset: 0 };
+  return landing;
 }
 
 export { insertNative } from "./insertion";
