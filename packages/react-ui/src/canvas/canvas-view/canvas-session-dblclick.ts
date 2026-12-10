@@ -76,7 +76,7 @@ function chipDoubleClick(ctx: CanvasSessionContext, id: BlockId, event: ReactMou
   event.stopPropagation();
   if (onEditInput) return;
   event.preventDefault();
-  if (ctx.viewMode) return;
+  if (ctx.viewMode || ctx.viewport.mode === "pan" || ctx.spacePan) return;
   const block = ctx.doc.getBlock(id);
   if (block === null || (block.type !== "group" && block.type !== "frame")) return;
   if ((block.attrs?.title ?? "") === "") return;
@@ -85,10 +85,8 @@ function chipDoubleClick(ctx: CanvasSessionContext, id: BlockId, event: ReactMou
 
 function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouseEvent<HTMLDivElement>) => void {
   return (event: ReactMouseEvent<HTMLDivElement>): void => {
-    // The read-only stand (view / published): the double press's entry's
-    // stand (the ghost's text's, the canvas-text's edit's, the shape's
-    // text's, the label's) stands off.
-    if (ctx.viewMode) return;
+    // Navigation gestures never enter an editor or change a waypoint.
+    if (ctx.viewMode || ctx.viewport.mode === "pan" || ctx.spacePan) return;
     // The waypoint dot's double-click stands the point's removal (the dot's
     // press opens the drag session, whose pointer capture retargets the
     // double-click to THIS container — the point's element is the read).

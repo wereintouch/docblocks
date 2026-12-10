@@ -73,6 +73,10 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     ctx.cardPressRef.current = false;
+    if (ctx.sessionRef.current?.kind === "pan") {
+      ctx.sessionRef.current = null;
+      return;
+    }
 
     // The connector endpoint's drag release: the commit (the port snap
     // or the free point; one updateBlock) or the no-op (a press-release

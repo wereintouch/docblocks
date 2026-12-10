@@ -45,6 +45,7 @@ function CanvasScreenChrome({
   culling,
   selection,
   viewMode,
+  panActive,
   targets,
   onChipPress,
   onChipDoubleClick,
@@ -63,6 +64,7 @@ function CanvasScreenChrome({
   culling: Set<BlockId> | null;
   selection: Selection | null;
   viewMode: boolean;
+  panActive: boolean;
   targets: Targets;
   onChipPress: (id: BlockId, event: ReactPointerEvent<HTMLDivElement>) => void;
   onChipDoubleClick: (id: BlockId, event: ReactMouseEvent<HTMLDivElement>) => void;
@@ -113,7 +115,7 @@ function CanvasScreenChrome({
     canvasToScreen({ x: box.x, y: box.y }, viewport.zoom, viewport.pan).x;
   return (
     <>
-      {!viewMode && (
+      {!viewMode && !panActive && (
         <>
           <CanvasSelectionOverlay
             viewport={viewport}
@@ -252,6 +254,7 @@ function CanvasScreenChrome({
         selection={selection}
         viewport={viewport}
         viewMode={viewMode}
+        panActive={panActive}
         onChipPress={onChipPress}
         onChipDoubleClick={onChipDoubleClick}
       />

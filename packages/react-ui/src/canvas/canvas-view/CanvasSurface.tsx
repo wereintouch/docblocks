@@ -66,6 +66,7 @@ function CanvasSurface({
   storeSelection,
   blocks,
   viewMode,
+  panActive,
   targets,
   beginEndpointDrag,
   beginWaypointDrag,
@@ -74,7 +75,6 @@ function CanvasSurface({
   onFit,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
-  /** The canvas container's measured size (screen px; zero over the unmeasured stand). */
   containerSize: { width: number; height: number };
   cursor: string;
   viewport: CanvasViewportState & { store: CanvasViewportStore };
@@ -100,11 +100,10 @@ function CanvasSurface({
   storeSelection: Selection | null;
   blocks: Record<BlockId, Block>;
   viewMode: boolean;
+  panActive: boolean;
   targets: Targets;
   beginEndpointDrag: (id: BlockId, which: "start" | "end", pointerId: number, clientX: number, clientY: number) => void;
-  /** The waypoint dot's drag (the container keeps the pointer, the release commits). */
   beginWaypointDrag: (id: BlockId, index: number, pointerId: number, clientX: number, clientY: number) => void;
-  /** The line's add-bend-point action (one updateBlock). */
   addConnectorWaypoint: (id: BlockId) => void;
   onResetZoom: () => void;
   onFit: () => void;
@@ -127,12 +126,7 @@ function CanvasSurface({
     previewEnd,
     hoverSnapPoint,
   } = targets;
-  // The viewport's culling (the off-viewport items' stand — no DOM of
-  // their own) stands the SurfaceLayer's `visibleIds` (the rendered
-  // wrappers' stand only): the SurfaceLayer's siblings' context keeps the
-  // surface's FULL children — the connector's endpoint's resolution stands
-  // the off-viewport blocks (the line's drop over the culled endpoint's
-  // regression's fix). `null` = no cull (the unknown container size's stand).
+  // Cull painted items only. Endpoint resolution needs the full sibling list.
   return (
     <div
       data-slot="docblocks/canvas-view"
@@ -191,11 +185,8 @@ function CanvasSurface({
               (viewport.pan.y + worldSnap.y) / viewport.zoom
             }px)`,
             zoom: viewport.zoom,
-            // The inverse zoom (the min-screen stroke's stand — the 1/zoom's
-            // compensation over the world-space strokes: the line / the
-            // shape's border's `max()` reads it natively, the no per-item
-            // re-render's stand). The cast: the CSSProperties' type stands
-            // no `--*` keys.
+            pointerEvents: panActive ? "none" : undefined,
+            // Compensate for world zoom when a stroke has a minimum screen width.
             "--docblocks-canvas-inv-zoom": 1 / viewport.zoom,
           } as CSSProperties
         }
@@ -274,6 +265,7 @@ function CanvasSurface({
         culling={culling}
         selection={storeSelection}
         viewMode={viewMode}
+        panActive={panActive}
         onChipPress={handlers.onChipPress}
         onChipDoubleClick={handlers.onChipDoubleClick}
         targets={{

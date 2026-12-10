@@ -172,12 +172,8 @@ function CanvasView() {
   // the root itself — the stand moves below the last hook's call.
   if (root === undefined) return null;
 
-  const cursor =
-    viewport.activeTool !== null
-      ? "cursor-crosshair"
-      : viewport.mode === "pan" || spacePan
-        ? "cursor-grab"
-        : "cursor-default";
+  const panActive = viewport.mode === "pan" || spacePan;
+  const cursor = panActive ? "cursor-grab" : viewport.activeTool !== null ? "cursor-crosshair" : "cursor-default";
 
   // The page miniature's selection (the two-click contract's first press):
   // the card stands the shared selection's outline (like an item) when the
@@ -224,6 +220,7 @@ function CanvasView() {
           storeSelection={storeSelection}
           blocks={blocks}
           viewMode={viewMode}
+          panActive={panActive}
           targets={{
             handleTarget,
             displayBox,

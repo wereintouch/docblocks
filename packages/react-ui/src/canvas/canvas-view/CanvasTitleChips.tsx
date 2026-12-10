@@ -44,6 +44,7 @@ function CanvasTitleChips({
   selection,
   viewport,
   viewMode,
+  panActive,
   onChipPress,
   onChipDoubleClick,
 }: {
@@ -55,6 +56,7 @@ function CanvasTitleChips({
   viewport: CanvasViewportState;
   /** The read-only stand (view / published): the chips render inert. */
   viewMode: boolean;
+  panActive: boolean;
   onChipPress: (id: BlockId, event: ReactPointerEvent<HTMLDivElement>) => void;
   onChipDoubleClick: (id: BlockId, event: ReactMouseEvent<HTMLDivElement>) => void;
 }) {
@@ -90,7 +92,9 @@ function CanvasTitleChips({
                 transform: "translate(-50%, -50%)",
                 pointerEvents: "none",
               }}
-              onPointerDown={(event) => onChipPress(childId, event)}
+              onPointerDown={(event) => {
+                if (!panActive) onChipPress(childId, event);
+              }}
               onDoubleClick={(event) => onChipDoubleClick(childId, event)}
             >
               <CanvasTitleChip
@@ -100,7 +104,7 @@ function CanvasTitleChips({
                 slot={block.type}
                 ariaLabel={block.type === "group" ? t("titleChip.containerTitle") : t("titleChip.frameTitle")}
                 restBorderColor="var(--docblocks-canvas-group-border-color)"
-                interactive={!viewMode}
+                interactive={!viewMode && !panActive}
               />
             </div>
           );

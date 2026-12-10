@@ -58,15 +58,11 @@ function onPointerDownOf(ctx: CanvasSessionContext, event: ReactPointerEvent<HTM
   if (ctx.viewMode && !(ctx.viewport.mode === "pan" || ctx.spacePan)) return;
   const point = ctx.centerRelativePoint(event);
 
-  // The active tool wins over the surface it lands on (the explicit
-  // placement intent: a shape / stroke / connector placed over the page
-  // miniature or a canvas-text inner stands on top of it).
+  // Panning takes precedence over placement tools and object editing.
+  if (panPress(ctx, event)) return;
   if (penPress(ctx, event, point)) return;
   if (toolPress(ctx, event, point)) return;
   if (connectorToolPress(ctx, event, point)) return;
-  // The pan (the dock's hand, the held space) wins over the editing
-  // surfaces it lands on (the hand's contract: a grab anywhere pans).
-  if (panPress(ctx, event)) return;
   if (editingSurfacePress(ctx, event)) return;
   if (handlePress(ctx, event)) return;
   if (surfacePress(ctx, event)) return;
@@ -85,6 +81,18 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
     // The pointer's stand for the paste's seat (any tool / the drag's
     // capture — the position is the cursor's, always current).
     ctx.lastPointerRef.current = ctx.centerRelativePoint(event);
+    const panSession = ctx.sessionRef.current;
+    if (panSession?.kind === "pan") {
+      if ((event.buttons & 1) === 0) {
+        dropCanvasSessions();
+      } else {
+        ctx.viewport.setPan({
+          x: panSession.startPanX + (event.clientX - panSession.startClientX),
+          y: panSession.startPanY + (event.clientY - panSession.startClientY),
+        });
+      }
+      return;
+    }
     // The connector's pending preview: the dashed line follows the cursor
     // (the hover of the two-click pick and the press-drag draw — the
     // button-less hover update runs before the buttons guard below). The
@@ -137,21 +145,10 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
     if (session === null) return;
     const point = ctx.centerRelativePoint(event);
 
-    if (session.kind === "pan") {
-      ctx.viewport.setPan({
-        x: session.startPanX + (event.clientX - session.startClientX),
-        y: session.startPanY + (event.clientY - session.startClientY),
-      });
-    } else if (session.kind === "marquee") {
+    if (session.kind === "marquee") {
       const start = ctx.viewport.marquee?.start ?? point;
       ctx.viewport.setMarquee({ start, end: point });
     } else if (session.kind === "place") {
-      // The drag-to-size preview: the box is the drag's extent (the
-      // marquee's math), the center anchor is the drag's midpoint; the shift
-      // stands the 1:1 square (the live constraint — the release's commit
-      // stands the same box, the preview's stand is the commit's stand). The
-      // The container's and the frame's preview stand the dashed box (the
-      // container's visual parity).
       const current = screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan);
       session.lastPoint = current;
       const box = placeDragBox(session.start, current, event.shiftKey);
