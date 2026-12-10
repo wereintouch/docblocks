@@ -166,6 +166,8 @@ function marqueePress(
   event: ReactPointerEvent<HTMLDivElement>,
   point: { x: number; y: number }
 ): void {
+  event.preventDefault();
+  ctx.containerRef.current?.focus();
   ctx.sessionRef.current = { kind: "marquee", additive: event.shiftKey };
   ctx.viewport.setMarquee({ start: point, end: point });
   event.currentTarget.setPointerCapture?.(event.pointerId);
