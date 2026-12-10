@@ -18,7 +18,7 @@
  */
 import { useTranslation } from "react-i18next";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { useState } from "react";
 
 import type { BlockId } from "docblocks-core";
@@ -63,6 +63,7 @@ function ConnectorToolbar({
   zStand,
   style,
   onAddWaypoint,
+  toolbarRef,
 }: {
   id: BlockId;
   variant: "straight" | "orthogonal" | "curved" | undefined;
@@ -74,8 +75,9 @@ function ConnectorToolbar({
   /** The z-order stand (the position / count over the surface's canvas
    *  elements); absent when the target's surface is unknown. */
   zStand: { position: number; count: number } | null;
-  /** The positioned style (the left/top at the line's midpoint). */
+  /** The positioned style in canvas screen space. */
   style: CSSProperties;
+  toolbarRef?: Ref<HTMLDivElement>;
   /** The add-bend-point action (the route's middle segment's middle). */
   onAddWaypoint?: () => void;
 }) {
@@ -217,17 +219,14 @@ function ConnectorToolbar({
 
   return (
     <div
+      ref={toolbarRef}
       data-slot="docblocks/canvas-chrome"
-      // The toolbar (the selected line's menu) stands the TOPMOST chrome:
-      // above the connector's endpoint handles (the port circles, z-50)
-      // and the world layer. At an equal z-index the handles — rendered
-      // after the toolbar in the canvas view — would paint over the menu
-      // in the overlap zone (the zone under the menu belongs to the menu:
-      // the port stands hidden and non-interactive there, and a click hits
-      // the menu). The handles keep their stand (re-anchor / the port snap)
-      // everywhere the menu does not cover them.
-      className="absolute z-60"
-      style={{ ...style, transform: "translate(-50%, -100%)" }}
+      className="
+        pointer-events-none absolute z-60
+        [&_button]:pointer-events-auto
+        **:[[role=slider]]:pointer-events-auto
+      "
+      style={style}
       onMouseDown={onBodyMouseDown}
     >
       <div

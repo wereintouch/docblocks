@@ -162,6 +162,7 @@ function CanvasScreenChrome({
             // The connector's chrome (the type toolbar over the line's midpoint,
             // the endpoint handles, the waypoint dots).
             <CanvasConnectorChrome
+              worldSnap={worldSnap}
               viewport={viewport}
               blocks={blocks}
               target={connectorToolbarTarget}

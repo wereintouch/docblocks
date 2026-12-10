@@ -13,12 +13,22 @@ import type { Block, BlockId } from "docblocks-core";
 import { ConnectorToolbar, canvasToScreen, connectorWaypointPoints } from "../../canvas";
 import type { CanvasViewportState } from "../viewport";
 import { CanvasWaypointHandles } from "./CanvasWaypointHandles";
-import { CONNECTOR_HANDLE_HIT_RADIUS_PX, CONNECTOR_HANDLE_RADIUS_PX, SURFACE_BG, TOOLBAR_OFFSET_PX } from "./constants";
+import { ConnectorToolbarHitArea } from "./ConnectorToolbarHitArea";
+import { placeConnectorToolbar, routeBounds } from "./connector-toolbar-placement";
+import {
+  CONNECTOR_HANDLE_HIT_RADIUS_PX,
+  CONNECTOR_HANDLE_RADIUS_PX,
+  CONNECTOR_WAYPOINT_HIT_RADIUS_PX,
+  SURFACE_BG,
+  TOOLBAR_OFFSET_PX,
+} from "./constants";
+import { useConnectorToolbarPlacement } from "./use-connector-toolbar-placement";
 
 type ConnectorTarget = {
   id: BlockId;
   childIds: readonly BlockId[];
   mid: { x: number; y: number };
+  path: string;
   variant: "straight" | "orthogonal" | "curved" | undefined;
   strokeColor: string | undefined;
   strokeWidth: number | undefined;
@@ -30,6 +40,7 @@ type ConnectorTarget = {
 
 function CanvasConnectorChrome({
   viewport,
+  worldSnap,
   blocks,
   target,
   handles,
@@ -38,6 +49,7 @@ function CanvasConnectorChrome({
   onAddWaypoint,
 }: {
   viewport: CanvasViewportState;
+  worldSnap: { x: number; y: number };
   blocks: Record<BlockId, Block>;
   target: ConnectorTarget;
   /** The line's endpoint points (surface-local); absent over the unresolved stand. */
@@ -49,7 +61,9 @@ function CanvasConnectorChrome({
   /** The add-bend-point action (the toolbar's button). */
   onAddWaypoint: () => void;
 }) {
-  const mid = canvasToScreen(target.mid, viewport.zoom, viewport.pan);
+  const pan = { x: viewport.pan.x + worldSnap.x, y: viewport.pan.y + worldSnap.y };
+  const mid = canvasToScreen(target.mid, viewport.zoom, pan);
+  const { ref, toolbar, viewport: size } = useConnectorToolbarPlacement();
   // The stored waypoints stand the STRAIGHT line only (the orthogonal route's
   // runs stand the segment drag; the curved line carries none). The in-flight
   // drag stands the live point — the dot follows the handle.
@@ -68,10 +82,29 @@ function CanvasConnectorChrome({
         target.childIds
       )
     : [];
-  const screenOf = (point: { x: number; y: number }) => canvasToScreen(point, viewport.zoom, viewport.pan);
+  const screenOf = (point: { x: number; y: number }) => canvasToScreen(point, viewport.zoom, pan);
+  const points = [...waypointPoints, ...(handles === null ? [] : [handles.start, handles.end])];
+  const bounds = routeBounds(
+    target.path,
+    points,
+    viewport.zoom,
+    pan,
+    Math.max(CONNECTOR_HANDLE_HIT_RADIUS_PX, CONNECTOR_WAYPOINT_HIT_RADIUS_PX)
+  );
+  const measured = size.width > 0 && size.height > 0 && toolbar.width > 0 && toolbar.height > 0;
+  const placement = measured
+    ? placeConnectorToolbar(mid, bounds, size, toolbar, {
+        path: target.path,
+        handles: points,
+        zoom: viewport.zoom,
+        pan,
+        radius: Math.max(CONNECTOR_HANDLE_HIT_RADIUS_PX, CONNECTOR_WAYPOINT_HIT_RADIUS_PX),
+      })
+    : { x: mid.x, y: mid.y - TOOLBAR_OFFSET_PX, collision: false };
   return (
     <>
       <ConnectorToolbar
+        toolbarRef={ref}
         id={target.id}
         variant={target.variant}
         strokeColor={target.strokeColor}
@@ -82,18 +115,28 @@ function CanvasConnectorChrome({
         zStand={target.zStand}
         onAddWaypoint={onAddWaypoint}
         style={{
-          left: `calc(50% + ${mid.x}px)`,
-          top: `calc(50% + ${mid.y - TOOLBAR_OFFSET_PX}px)`,
+          left: `calc(50% + ${placement.x}px)`,
+          top: `calc(50% + ${placement.y}px)`,
+          transform: measured ? undefined : "translate(-50%, -100%)",
         }}
       />
+      {placement.collision && (
+        <ConnectorToolbarHitArea
+          id={target.id}
+          path={target.path}
+          zoom={viewport.zoom}
+          pan={pan}
+          placement={placement}
+          toolbar={toolbar}
+          viewport={size}
+        />
+      )}
       {handles !== null && (
-        // The endpoint handles: the line's OWN options toolbar stands above
-        // them (the topmost chrome, z-60) — in the overlap zone the menu
-        // wins (the port stands hidden and non-interactive there), and the
-        // port keeps its stand where the menu does not cover it. The
-        // invisible wider hit circle stands the pointerdown; the visible
-        // circle stands the selection's cyan.
-        <div data-slot="docblocks/connector-handles" className="pointer-events-none absolute inset-0 z-50">
+        <div
+          data-slot="docblocks/connector-handles"
+          className="pointer-events-none absolute inset-0"
+          style={{ zIndex: placement.collision ? 62 : 50 }}
+        >
           {(["start", "end"] as const).map((which) => {
             const point = screenOf(handles[which]);
             return (
@@ -135,6 +178,7 @@ function CanvasConnectorChrome({
       <CanvasWaypointHandles
         connectorId={target.id}
         points={waypointPoints}
+        aboveToolbar={placement.collision}
         screenOf={screenOf}
         onPress={onWaypointPress}
       />

@@ -13,6 +13,7 @@ import { CONNECTOR_WAYPOINT_HIT_RADIUS_PX, CONNECTOR_WAYPOINT_RADIUS_PX, SURFACE
 function CanvasWaypointHandles({
   connectorId,
   points,
+  aboveToolbar,
   screenOf,
   onPress,
 }: {
@@ -20,6 +21,7 @@ function CanvasWaypointHandles({
   connectorId: string;
   /** The stored points (the surface-local px; the drag's live point stands in). */
   points: { x: number; y: number }[];
+  aboveToolbar: boolean;
   /** The surface-local point → the screen (the container-center relative). */
   screenOf: (point: { x: number; y: number }) => { x: number; y: number };
   /** The dot's press (the drag's open). */
@@ -27,7 +29,11 @@ function CanvasWaypointHandles({
 }) {
   if (points.length === 0) return null;
   return (
-    <div data-slot="docblocks/connector-waypoints" className="pointer-events-none absolute inset-0 z-50">
+    <div
+      data-slot="docblocks/connector-waypoints"
+      className="pointer-events-none absolute inset-0"
+      style={{ zIndex: aboveToolbar ? 62 : 50 }}
+    >
       {points.map((point, index) => {
         const screen = screenOf(point);
         return (
