@@ -63,16 +63,16 @@ describe("the side insets from the box's edges (the shape's text's parity)", () 
   });
 });
 
-describe("the selection's outline stand", () => {
-  it("the selected canvas-text stands the shared selection outline (the shape's parity)", () => {
+describe("the selection ring", () => {
+  it("shows the shared selection ring on selected canvas text", () => {
     const r = renderCanvas("seed");
     expect(r.item().hasAttribute("data-selected")).toBe(false);
-    expect(r.item().className).not.toContain("outline-(--docblocks-canvas-selection-border-color)");
+    expect(r.item().querySelector('[data-slot="docblocks/canvas-selection-ring"]')).toBeNull();
 
     pressBlock(r.view, r.doc, r.text);
 
     expect(r.item().hasAttribute("data-selected")).toBe(true);
-    expect(r.item().className).toContain("outline-(--docblocks-canvas-selection-border-color)");
+    expect(r.item().querySelector('[data-slot="docblocks/canvas-selection-ring"]')).not.toBeNull();
   });
 });
 

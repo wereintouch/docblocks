@@ -135,7 +135,7 @@ function CanvasScreenChrome({
               top: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).y}px)`,
               width: displayBox.w * viewport.zoom,
               height: displayBox.h * viewport.zoom,
-              transform: "translate(-50%, -50%)",
+              transform: `translate(-50%, -50%) translate(${worldSnap.x}px, ${worldSnap.y}px)`,
             }}
           >
             {RESIZE_HANDLE_POSITIONS.map(({ handle: handleId, className, style }) => (

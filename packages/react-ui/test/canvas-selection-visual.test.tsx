@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The canvas selection's visual contract: the selected item's thin cyan
-// outline over the tint, the marquee's line + the 50% fill (the cyan
+// The canvas selection's visual contract: the selected item's cyan ring
+// over the tint, the marquee's line + the 50% fill (the cyan
 // selection's tokens), and the selection's handles on the accent.
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,14 +11,20 @@ beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 describe("the visual contract", () => {
-  it("stands the selected item's outline over the tint", () => {
+  it("stands the selected item's ring over the tint", () => {
     const r = renderCanvas();
     click(r, r.a);
     const wrapper = r.wrapperOf(r.a);
     expect(wrapper.className).toContain("bg-(--docblocks-selected-background)");
-    expect(wrapper.className).toContain("outline-(--docblocks-canvas-selection-border-color)");
-    expect(wrapper.className).toContain("outline-(length:--docblocks-canvas-selection-border-width)");
-    expect(wrapper.className).toContain("outline-offset-1");
+    const svg = wrapper.querySelector('svg[data-slot="docblocks/canvas-selection-ring"]');
+    expect(svg).not.toBeNull();
+    expect(svg!.getAttribute("viewBox")).toBeNull();
+    const rect = svg!.querySelector("rect")!;
+    expect(rect.getAttribute("width")).toBe("100%");
+    expect(rect.getAttribute("height")).toBe("100%");
+    expect(rect.getAttribute("stroke-width")).toBe("var(--docblocks-canvas-selection-border-width)");
+    expect(rect.getAttribute("stroke")).toBe("var(--docblocks-canvas-selection-border-color)");
+    expect(r.wrapperOf(r.b).querySelector('svg[data-slot="docblocks/canvas-selection-ring"]')).toBeNull();
     // The unselected item stands neither.
     expect(r.wrapperOf(r.b).className).toBe("");
   });

@@ -36,25 +36,22 @@ function GroupBlock({
   const { t } = useTranslation("canvas");
   const title = block.attrs?.title ?? "";
 
-  const selectedColor = "var(--docblocks-canvas-selection-border-color)";
-  const borderColor = selected ? selectedColor : "var(--docblocks-canvas-group-border-color)";
-
   // The border's wide hit band's half (px): each of the four strips stands
   // the edge straddled (the half in, the half out).
   const HIT_HALF = BORDER_HIT_PX / 2;
 
   return (
     <div className="pointer-events-none h-full w-full">
-      {/* The visual border (the 1px ring + the selected outline):
+      {/* The resting visual border:
           pointer-TRANSPARENT — the interior stands the members' press (a
           full-box hit band would shield the members under the container). */}
       <div
         className="absolute rounded-(--docblocks-radius)"
         style={{
           inset: 0,
-          boxShadow: `inset 0 0 0 var(--docblocks-canvas-group-border-width) ${borderColor}`,
-          outline: selected ? `1px solid ${selectedColor}` : undefined,
-          outlineOffset: 1,
+          boxShadow: selected
+            ? undefined
+            : "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)",
         }}
       />
       {/* The border's wide hit bands (the press target — the ring ONLY, the

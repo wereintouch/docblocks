@@ -1,5 +1,5 @@
 // The selection's cyan contract (the marquee's line only — no fill — and
-// the selected item's thin outline, the shared token, the base cyan and
+// the selected item's thin ring, the shared token, the base cyan and
 // the muted dark) and the multi-selection's summary box (the union + the
 // 4px offset, the cyan tokens).
 import { type Page, expect, test } from "@playwright/test";
@@ -42,7 +42,7 @@ async function itemCenter(page: Page, client: "a" | "b", id: string): Promise<{ 
 }
 
 test.describe("the canvas mouse selection", () => {
-  test("the selection's cyan contract (the marquee's line only, the item's outline, light + dark)", async ({
+  test("the selection's cyan contract (the marquee's line only, the item's ring, light + dark)", async ({
     browser,
   }) => {
     const { a, close } = await twoPanes(browser, "cvs-sel-cyan");
@@ -52,35 +52,33 @@ test.describe("the canvas mouse selection", () => {
       const cL = await itemCenter(a, "a", left);
       await a.mouse.click(cL.x, cL.y);
 
-      // The dark pane (the harness default): the selected item's outline
-      // reads the token (the muted dark cyan) at the 1px solid line.
-      const outline = await a.evaluate(
+      // The selected ring uses the dark cyan token at 1px.
+      const ring = await a.evaluate(
         ({ client, id }) => {
           const view = document.querySelector(`[data-testid="doc-${client}"] [data-slot="docblocks/canvas-view"]`);
           if (view === null) return null;
           const wrapper = view.querySelector<HTMLElement>(`[data-slot="docblocks/canvas-item"][data-block-id="${id}"]`);
           if (wrapper === null) return null;
-          const style = getComputedStyle(wrapper);
+          const rect = wrapper.querySelector('[data-slot="docblocks/canvas-selection-ring"] rect');
+          if (rect === null) return null;
+          const style = getComputedStyle(rect);
           const editor = view.closest('[data-slot="docblocks/editor"]');
           const token =
             editor === null
               ? ""
               : getComputedStyle(editor).getPropertyValue("--docblocks-canvas-selection-border-color").trim();
           return {
-            color: style.outlineColor,
-            width: style.outlineWidth,
-            style_: style.outlineStyle,
+            color: style.stroke,
+            width: style.strokeWidth,
             token,
           };
         },
         { client: "a", id: left }
       );
-      expect(outline).not.toBeNull();
-      expect(outline!.width).toBe("1px");
-      expect(outline!.style_).toBe("solid");
-      // The token's dark value (the muted cyan) and the outline's color.
-      expect(outline!.token).toBe("#39c5cf");
-      expect(outline!.color).toBe("rgb(57, 197, 207)");
+      expect(ring).not.toBeNull();
+      expect(ring!.width).toBe("1px");
+      expect(ring!.token).toBe("#39c5cf");
+      expect(ring!.color).toBe("rgb(57, 197, 207)");
 
       // The selection's handles stand the accent too (the same cyan
       // token's fill, the theme's thin border).
