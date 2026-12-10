@@ -6,11 +6,12 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { RELAY, switchPaneView } from "./helpers";
+import { loadPlayground } from "./helpers/load-playground";
 
 /** The catalog pane (the deterministic doc: page text + the UI chrome). */
 async function openCatalogPane(page: Page): Promise<void> {
   const room = `fontui-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&catalog=1&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(page, `/?client=a&catalog=1&syncUrl=${RELAY}/${room}`);
   await expect(page.getByTestId("status-a")).toHaveText("connected");
   // The harness loads dark by default; clear the `.dark` class (a light pin).
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
@@ -64,7 +65,7 @@ test.describe("the UI default font (the self-hosted Inter)", () => {
 
 test("the shape text's own fontFamily stands over the UI default (the shape mechanism unchanged)", async ({ page }) => {
   const room = `fontshape-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(page, `/?client=a&syncUrl=${RELAY}/${room}`);
   await expect(page.getByTestId("status-a")).toHaveText("connected");
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
   await switchPaneView(page, "a", "canvas");

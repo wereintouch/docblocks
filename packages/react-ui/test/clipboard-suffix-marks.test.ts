@@ -85,17 +85,32 @@ describe("the paste into the middle of the line: the suffix keeps its marks", ()
 
   it("the tail lands as its own paragraph when the paste ends with a non-text block", () => {
     const { doc, seat } = seatWith([{ text: "a" }, { text: "bc", marks: LINK }]);
-    applyMdPaste(doc, seat, 1, 1, "one\n\n---");
+    const landing = applyMdPaste(doc, seat, 1, 1, "one\n\n---");
     const ids = doc.getChildren(doc.meta.id);
     expect(ids.map((id) => doc.getBlock(id)!.type)).toEqual(["paragraph", "divider", "paragraph"]);
-    expect(doc.getRuns(ids[0]!)).toEqual([
-      { text: "aone", marks: {} },
-      { text: "bc", marks: LINK },
-    ]);
+    expect(doc.getRuns(seat)).toEqual([{ text: "aone", marks: {} }]);
+    expect(doc.getRuns(ids[2]!)).toEqual([{ text: "bc", marks: LINK }]);
+    expect(landing).toEqual({ blockId: ids[2], offset: 0 });
   });
 });
 
 describe("the paste at the end of the line (no suffix)", () => {
+  it("reuses the next text block after a table without creating an empty paragraph", () => {
+    const { doc, seat } = seatWith([{ text: "start" }]);
+    const next = doc.insertBlock("paragraph");
+    doc.insertText(next, 0, "neighbor");
+    const landing = applyRichPaste(doc, seat, 5, 5, "<table><tr><td>A</td></tr></table>");
+    expect(landing).toEqual({ blockId: next, offset: 0 });
+    expect(doc.getChildren(doc.meta.id).map((id) => doc.getBlock(id)?.type)).toEqual([
+      "paragraph",
+      "table",
+      "paragraph",
+    ]);
+    expect(doc.getText(next)).toBe("neighbor");
+    doc.undo();
+    expect(doc.getChildren(doc.meta.id)).toEqual([seat, next]);
+  });
+
   it("the marks of the caret block's content stand untouched", () => {
     const { doc, seat } = seatWith([{ text: "ab", marks: { bold: true } }]);
     applyMdPaste(doc, seat, 2, 2, "cd");

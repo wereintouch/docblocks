@@ -22,6 +22,7 @@ import {
   pasteFromClipboard,
   seedClipboardPayload,
 } from "./helpers";
+import { loadPlayground } from "./helpers/load-playground";
 
 /** The paste markdown (the mapping subset under test: the heading, the bold, the lists, the task, the quote). */
 const PASTE_MD = ["## Title", "", "text **bold** tail", "", "- one", "- [x] done", "", "> quoted"].join("\n");
@@ -34,9 +35,9 @@ async function openPanes(browser: Browser, seed: string): Promise<{ a: Page; b: 
   await grantClipboardPermissions(contextB);
   const a = await contextA.newPage();
   const b = await contextB.newPage();
-  await a.goto(`/?client=a&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(a, `/?client=a&syncUrl=${RELAY}/${room}`);
   await expect(a.getByTestId("status-a")).toHaveText("connected");
-  await b.goto(`/?client=b&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(b, `/?client=b&syncUrl=${RELAY}/${room}`);
   await expect(b.getByTestId("status-b")).toHaveText("connected");
   return {
     a,

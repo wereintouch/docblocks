@@ -27,7 +27,7 @@
 //                     .tmp/e2e-file-durations.json's default)
 //   DRY_RUN — 1 = print the assignment's estimates and exit (no run)
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -99,6 +99,8 @@ if (process.env.DRY_RUN === "1") {
 }
 
 mkdirSync(outDir, { recursive: true });
+const runDir = mkdtempSync(path.join(outDir, "run-"));
+console.log(`e2e-shard: logs and test artifacts in ${path.relative(repoRoot, runDir)}`);
 
 /** The dot reporter's final summary lines (a pass prints one "N passed"
  *  line; a failure prints the flaky/failed/did-not-run counts above it). */
@@ -116,7 +118,8 @@ function runShard(index) {
   const vite = BASE_VITE + index + 1;
   const relay = BASE_RELAY + index + 1;
   const shardFiles = buckets[index].map((file) => path.join(e2eDir, file));
-  const logPath = path.join(outDir, `shard-${index + 1}.log`);
+  const shard = `shard-${index + 1}`;
+  const logPath = path.join(runDir, `${shard}.log`);
 
   const args = [
     "--no-install",
@@ -126,6 +129,8 @@ function runShard(index) {
     "--workers",
     String(WORKERS),
     "--reporter=dot",
+    "--output",
+    path.join(runDir, shard),
     ...shardFiles,
   ];
   const child = spawn("npx", args, {

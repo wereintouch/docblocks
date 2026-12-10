@@ -1,5 +1,11 @@
 # docblocks-react-ui
 
+## 0.37.1
+
+### Patch Changes
+
+- 22249db: Keep the caret immediately after a pasted table or divider. Typing continues before the original text suffix or in an editable block before the next non-text sibling.
+
 ## 0.37.0
 
 ### Minor Changes

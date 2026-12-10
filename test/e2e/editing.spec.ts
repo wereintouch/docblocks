@@ -172,29 +172,23 @@ test("undo of a type change re-seats the caret in the remounted block", async ({
   const { a, close } = await twoPanes(browser, "ui02a-undo-reseat");
   const para = paragraph(a, "a");
   await para.click();
-  await a.keyboard.type("hello");
-
-  const id: string | null = await a.evaluate(() => {
+  // A direct document command snapshots the mapped selection. Run it after
+  // the editor receives the native selection change for the last keystroke.
+  const id = await para.evaluate((el) => {
     const doc = window.__paneDocs?.a;
-    if (doc === undefined || doc === null) return null;
-    return doc.getChildren(doc.meta.id)[0] ?? null;
+    const blockId = el.getAttribute("data-block-id");
+    if (!doc || !blockId) throw new Error("Missing paragraph");
+    const onSelection = (event: Event) => {
+      const selection = window.getSelection();
+      if (!event.isTrusted || !selection?.isCollapsed || !el.contains(selection.anchorNode)) return;
+      if (selection.anchorOffset !== 5 || doc.getText(blockId) !== "hello") return;
+      document.removeEventListener("selectionchange", onSelection);
+      doc.changeBlockType(blockId, "list-item", { list: "bullet" });
+    };
+    document.addEventListener("selectionchange", onSelection);
+    return blockId;
   });
-  expect(id).not.toBeNull();
-
-  // The selectionchange mapping (the view's caret snapshot) settles after
-  // the last keystroke's event — the type change's snapshot reads the view
-  // at commit time, so the caret stands at the typed text's end first (the
-  // expected selection's poll, not a wall-clock's stand).
-  await expect.poll(async () => caretInBlock(a, id!, "a"), SETTLE).toBe(5);
-
-  // The type change remounts the block (the div -> li swap): the forward
-  // remount is driven by the doc command directly (the undo's inverse
-  // remount is what the re-seat pins).
-  await a.evaluate((blockId) => {
-    const doc = window.__paneDocs?.a;
-    if (doc === undefined || doc === null) throw new Error("no pane doc");
-    doc.changeBlockType(blockId, "list-item", { list: "bullet" });
-  }, id!);
+  await a.keyboard.type("hello");
   await expect
     .poll(
       async () =>
@@ -226,7 +220,7 @@ test("undo of a type change re-seats the caret in the remounted block", async ({
       SETTLE
     )
     .toBe(1);
-  await expect.poll(async () => caretInBlock(a, id!, "a"), SETTLE).toBe(5);
+  await expect.poll(async () => caretInBlock(a, id, "a"), SETTLE).toBe(5);
 
   // The redo takes the type change (and the remount) again: the same
   // re-seat stands over it.
@@ -242,7 +236,7 @@ test("undo of a type change re-seats the caret in the remounted block", async ({
       SETTLE
     )
     .toBe(1);
-  await expect.poll(async () => caretInBlock(a, id!, "a"), SETTLE).toBe(5);
+  await expect.poll(async () => caretInBlock(a, id, "a"), SETTLE).toBe(5);
 
   await close();
 });
