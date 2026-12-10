@@ -4,7 +4,7 @@
 // corner's clip, the mode's row's switch), and the unsupported type's
 // rejection (the MIME's gate). The canvas view never renders the banner (the
 // page view's stand).
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, switchPaneView, twoPanes } from "./helpers";
 
@@ -54,6 +54,20 @@ const coverBanner = (page: Page, client: "a" | "b") =>
   page.locator(`[data-testid="doc-${client}"] [data-slot="docblocks/cover-banner"]`);
 const editorRoot = (page: Page, client: "a" | "b") =>
   page.locator(`[data-testid="doc-${client}"] [data-slot="docblocks/editor"]`);
+
+async function expectCenterHeight(banner: Locator, height: number): Promise<void> {
+  // The unmeasured image fallback can also be 150px high. Only the
+  // decoded, background-painted slice has the proportional height.
+  await expect
+    .poll(() =>
+      banner.evaluateAll(([element]) => {
+        const slice = element?.firstElementChild;
+        if (!slice || getComputedStyle(slice).backgroundImage === "none") return null;
+        return Math.round(element.getBoundingClientRect().height);
+      })
+    )
+    .toBe(height);
+}
 
 /** The upload's modal's flow: the drop zone's click + the file's choice
  *  over the standard picker (the filechooser's stand). */
@@ -156,9 +170,7 @@ test("the cover's upload modal: the gate over the mode, the banner over the top,
     // The 1600x400's fixture scaled to the frame's width: the scaled
     // height exceeds the cap at the harness's width — the slice stands
     // the maximum.
-    const centerBox = await banner.boundingBox();
-    expect(centerBox, "the centering's banner should stand").not.toBeNull();
-    expect(Math.round(centerBox!.height), "the centered slice's cap").toBe(150);
+    await expectCenterHeight(banner, 150);
     await expect.poll(() => attributesOf(b, "b").then((m) => m?.coverMode ?? null), SETTLE).toBe("center");
 
     // The canvas view never renders the banner (the page view's stand).
@@ -208,10 +220,7 @@ test("the cover's upload modal: the centering's width gate + the unsupported typ
     // The sliced height over the scaled width (the cap's stand at the
     // harness's frame's width).
     const frameWidth = (await editorRoot(a, "a").boundingBox())!.width;
-    const wideBox = await banner.boundingBox();
-    expect(Math.round(wideBox!.height), "the capped slice's height").toBe(
-      Math.round(Math.min(150, (400 * frameWidth) / 1600))
-    );
+    await expectCenterHeight(banner, Math.round(Math.min(150, (400 * frameWidth) / 1600)));
     await expect.poll(() => attributesOf(b, "b").then((m) => m?.coverMode ?? null), SETTLE).toBe("center");
 
     // The short wide image — the scaled height's under-cap's stand: the
@@ -220,10 +229,7 @@ test("the cover's upload modal: the centering's width gate + the unsupported typ
     await expect(dialog).toBeVisible();
     await pickInModal(a, SHORT_WIDE_PNG);
     await expect(dialog).toBeHidden();
-    const shortBox = await banner.boundingBox();
-    expect(Math.round(shortBox!.height), "the under-cap slice's height").toBe(
-      Math.round(Math.min(150, (100 * frameWidth) / 1600))
-    );
+    await expectCenterHeight(banner, Math.round(Math.min(150, (100 * frameWidth) / 1600)));
   } finally {
     await close();
   }
