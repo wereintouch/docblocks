@@ -10,7 +10,7 @@
  * editing-surface guard is passed in (the keyboard hook shares it). */
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
-import { placeDragBox, screenToCanvas, snapAnySurfaceEdge } from "../../canvas";
+import { placeDragBox, screenToCanvas } from "../../canvas";
 import { snapPoint } from "../grid";
 import { createCanvasSessionContext } from "./canvas-session-context";
 import type { CanvasSessionContext, CanvasSessionDeps } from "./canvas-session-context";
@@ -97,10 +97,10 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
       if (hasStand) {
         ctx.viewport.setConnectorPreview({
           point: snapPoint(canvasPoint),
-          snap: snapAnySurfaceEdge(ctx.doc, canvasPoint),
+          snap: ctx.edgeAt(canvasPoint),
         });
       } else {
-        ctx.viewport.setConnectorHoverSnap(snapAnySurfaceEdge(ctx.doc, canvasPoint));
+        ctx.viewport.setConnectorHoverSnap(ctx.edgeAt(canvasPoint));
       }
     }
 

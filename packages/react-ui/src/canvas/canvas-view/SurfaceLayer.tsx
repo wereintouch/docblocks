@@ -154,11 +154,7 @@ function PortDots({ id }: { id: BlockId }) {
     const next: ReactNode[] = [];
     for (const childId of surface.children ?? []) {
       const block = blocks[childId];
-      // The connector stands no ports of its own (its ends are the ports'
-      // users; a line's box would stand phantom squares over its spans);
-      // the group's box is DERIVED (the flat marker) — its default-size
-      // box would stand phantom dots at the surface's center.
-      if (block === undefined || block.type === "connector" || block.type === "group") continue;
+      if (block === undefined || block.type === "connector") continue;
       const box = effectiveGeometry(block);
       const ports = portsOf(box);
       for (const port of ["north", "east", "south", "west"] as const) {

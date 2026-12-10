@@ -9,7 +9,7 @@
  * freshness, the closure's stability). */
 import type { Doc } from "docblocks-core";
 
-import type { CanvasPoint, ScreenPoint } from "./models";
+import type { CanvasPoint, PendingStand, ScreenPoint } from "./models";
 import { type StandPointRef, createConnectorSessions } from "./session-connector";
 import { createPlaceCommands } from "./session-place";
 import { createSegmentSessions } from "./session-segment";
@@ -66,16 +66,7 @@ function createCanvasViewportCommands(store: CanvasViewportStore, doc: Doc) {
   // The pending stand's extended setter: the store's slices + the press
   // point's ref (the non-render gesture data) + the previews' drop (a
   // new stand stands its own preview, not the last stand's).
-  const setPendingStand = (
-    stand: {
-      blockId?: string;
-      free?: CanvasPoint;
-      port?: "north" | "east" | "south" | "west";
-      freePort?: "north" | "east" | "south" | "west";
-      source?: string;
-    } | null,
-    pressPoint: CanvasPoint | null = null
-  ) => {
+  const setPendingStand = (stand: PendingStand | null, pressPoint: CanvasPoint | null = null) => {
     const state = store.getState();
     state.setPendingStand(stand);
     state.setConnectorPreview(null);

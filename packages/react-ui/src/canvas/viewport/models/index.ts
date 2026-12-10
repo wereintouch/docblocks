@@ -7,6 +7,7 @@ export type {
   EndpointPreview,
   EndpointSession,
   EndpointSnap,
+  PendingStand,
   WaypointSession,
 } from "./endpoint";
 export type { CanvasPoint, PenStroke, ResizeHandle, ScreenPoint, ScreenRect } from "./points";

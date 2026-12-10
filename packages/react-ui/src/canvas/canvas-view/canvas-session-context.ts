@@ -10,10 +10,9 @@ import type { RefObject } from "react";
 
 import type { Block, BlockId, Doc } from "docblocks-core";
 
+import { snapAnySurfaceEdge, snapEndpointEdge } from "../../canvas";
 import type { CanvasViewportState, CanvasViewportStore } from "../../canvas";
 import type { SelectionRef } from "../../editor-provider";
-import { effectiveGeometry, portsOf } from "../geometry";
-import { PORT_PICK_RADIUS_PX } from "./constants";
 import type { CanvasPointerSession, PendingCycleStep } from "./models";
 
 interface CanvasSessionDeps {
@@ -45,10 +44,8 @@ interface CanvasSessionContext extends CanvasSessionDeps {
   isChrome: (target: EventTarget | null) => boolean;
   /** The page miniature's card (the content keeps the caret; the card's move stands off the content). */
   isPageCard: (target: EventTarget | null) => boolean;
-  /** The canvas item under the target — EXCEPT the connector's own wrapper (a press on the line's hit band stands no stand on the line: the connector carries no box — the band is the line's hit aid, and the stand falls to the port / the free stand under the band, the pre-wrapper contract). */
-  standItemAt: (target: EventTarget | null) => HTMLElement | null;
-  /** The port-proximity pick (the connector's press / release): the canvas point stands within the pick radius of a canvas item's PORT (the edge strip falls to the page card / the background under the item — the exact-edge press misses the item's fill). The port's shape stands the block stand; the commit's snap stands the port itself. */
-  portBlockAt: (point: { x: number; y: number }) => string | null;
+  edgeAt: (point: { x: number; y: number }) => ReturnType<typeof snapAnySurfaceEdge>;
+  connectorBlockAt: (target: EventTarget | null, edge: ReturnType<typeof snapAnySurfaceEdge>) => string | null;
 }
 
 function createCanvasSessionContext(deps: CanvasSessionDeps): CanvasSessionContext {
@@ -72,31 +69,20 @@ function createCanvasSessionContext(deps: CanvasSessionDeps): CanvasSessionConte
   const isPageCard = (target: EventTarget | null) =>
     target instanceof Element && target.closest('[data-slot="docblocks/page-card"]') !== null;
 
-  const standItemAt = (target: EventTarget | null): HTMLElement | null => {
+  // Bound endpoints must resolve among the same surface's children.
+  const source = deps.viewport.pendingConnector;
+  const surface = source === null ? undefined : deps.surfaces.find(({ children }) => children.includes(source));
+  const edgeAt = (point: { x: number; y: number }) =>
+    surface === undefined ? snapAnySurfaceEdge(deps.doc, point) : snapEndpointEdge(deps.doc, surface.id, point);
+  const connectorBlockAt: CanvasSessionContext["connectorBlockAt"] = (target, edge) => {
+    if (edge !== null) return edge.blockId;
     const item = target instanceof Element ? target.closest<HTMLElement>('[data-slot="docblocks/canvas-item"]') : null;
-    if (item !== null && item.querySelector("[data-connector-hit]") !== null) return null;
-    return item;
+    const id = item?.dataset.blockId;
+    if (!id || deps.blocks[id]?.type === "connector" || (surface && !surface.children.includes(id))) return null;
+    return id;
   };
 
-  const portBlockAt = (point: { x: number; y: number }): string | null => {
-    for (const { children } of deps.surfaces) {
-      for (const childId of children) {
-        const block = deps.blocks[childId];
-        if (block === undefined || block.type === "connector") continue;
-        const ports = portsOf(effectiveGeometry(block));
-        if (
-          (Object.keys(ports) as ("north" | "east" | "south" | "west")[]).some(
-            (port) => Math.hypot(ports[port].x - point.x, ports[port].y - point.y) <= PORT_PICK_RADIUS_PX
-          )
-        ) {
-          return childId;
-        }
-      }
-    }
-    return null;
-  };
-
-  return { ...deps, centerRelativePoint, isChrome, isPageCard, standItemAt, portBlockAt };
+  return { ...deps, centerRelativePoint, isChrome, isPageCard, edgeAt, connectorBlockAt };
 }
 
 export { createCanvasSessionContext };

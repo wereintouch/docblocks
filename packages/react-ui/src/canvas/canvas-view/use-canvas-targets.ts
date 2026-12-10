@@ -252,7 +252,8 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
         : connectorPreviewFrom(
             previewStandBlock === undefined ? null : effectiveGeometry(previewStandBlock),
             viewport.pendingPort,
-            viewport.connectorPreview.point
+            viewport.connectorPreview.point,
+            viewport.pendingPortT
           );
   const previewSnap = viewport.connectorPreview?.snap ?? null;
   const previewSnapBlock = previewSnap !== null ? blocks[previewSnap.blockId] : undefined;

@@ -107,9 +107,7 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
       (ctx.viewport.pendingConnector !== null || ctx.viewport.pendingFree !== null)
     ) {
       const canvasPoint = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
-      const item = ctx.standItemAt(event.target);
-      const id = item?.getAttribute("data-block-id") ?? null;
-      const standId = id ?? ctx.portBlockAt(canvasPoint);
+      const standId = ctx.connectorBlockAt(event.target, ctx.edgeAt(canvasPoint));
       if (standId !== null && standId !== ctx.viewport.pendingConnector && standId !== ctx.viewport.pendingSource) {
         ctx.viewport.onConnectorCommit({ blockId: standId }, canvasPoint);
       } else if (standId === null) {

@@ -7,7 +7,7 @@
  * press branches otherwise). */
 import type { PointerEvent as ReactPointerEvent } from "react";
 
-import { connectorPressStand, screenToCanvas, snapAnySurfaceEdge } from "../../canvas";
+import { connectorPressStand, screenToCanvas } from "../../canvas";
 import { snapPoint } from "../grid";
 import type { CanvasSessionContext } from "./canvas-session-context";
 import { isPlaceTool } from "./utils";
@@ -144,11 +144,10 @@ function connectorToolPress(
   // keydown's reach).
   ctx.cardPressRef.current = true;
   ctx.containerRef.current?.focus();
-  const item = ctx.standItemAt(event.target);
-  const id = item?.getAttribute("data-block-id") ?? null;
   const hasStand = ctx.viewport.pendingConnector !== null || ctx.viewport.pendingFree !== null;
   const canvasPoint = screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan);
-  const standId = id ?? ctx.portBlockAt(canvasPoint);
+  const snap = ctx.edgeAt(canvasPoint);
+  const standId = ctx.connectorBlockAt(event.target, snap);
   ctx.connectorPressClientRef.current = { x: event.clientX, y: event.clientY };
   if (standId !== null && standId !== ctx.viewport.pendingConnector && standId !== ctx.viewport.pendingSource) {
     if (!hasStand) {
@@ -183,7 +182,7 @@ function connectorToolPress(
     ctx.connectorPressClientRef.current = null;
     return true;
   }
-  ctx.viewport.setConnectorPreview({ point: snapPoint(canvasPoint), snap: snapAnySurfaceEdge(ctx.doc, canvasPoint) });
+  ctx.viewport.setConnectorPreview({ point: snapPoint(canvasPoint), snap });
   // No pointer capture: the two-click's second pick and the
   // press-drag's release read the release TARGET (the item under the
   // cursor) — a capture would retarget the pointerup to the container

@@ -11,9 +11,10 @@ import type { Doc } from "docblocks-core";
 import { edgeAnchor, edgePointOf, effectiveGeometry } from "../geometry";
 import type { Box, CanvasPort } from "../geometry";
 import { snapPoint, snapPortT, snapSize } from "../grid";
+import { findParentSurface } from "../insert";
 import { ENDPOINT_SNAP_RADIUS } from "./constants";
 import type { CanvasPoint } from "./models";
-import type { EndpointSnap } from "./models";
+import type { EndpointSnap, PendingStand } from "./models";
 
 const SIDE_ORDER: readonly CanvasPort[] = ["north", "east", "south", "west"];
 
@@ -61,8 +62,9 @@ function sideCandidate(
 ): { t: number; dist: number } {
   const mid = edgePointOf(box, port, 0.5);
   const distMid = Math.hypot(p.x - mid.x, p.y - mid.y);
-  const candidate = distMid <= ENDPOINT_SNAP_RADIUS ? { t: 0.5, dist: distMid } : projectToSide(box, port, p);
-  return { ...candidate, t: snapPortT(candidate.t, port === "north" || port === "south" ? box.w : box.h) };
+  const projection = projectToSide(box, port, p);
+  const t = distMid <= ENDPOINT_SNAP_RADIUS ? 0.5 : projection.t;
+  return { dist: projection.dist, t: snapPortT(t, port === "north" || port === "south" ? box.w : box.h) };
 }
 
 /**
@@ -88,27 +90,25 @@ function snapEdgePoint(doc: Doc, blockId: string, point: CanvasPoint): EndpointS
   return snap;
 }
 
-/**
- * The endpoint drag / the draw's second pick: the surface sibling whose
- * edge stands the nearest point to `p` within the snap radius (the port's
- * stick disk included). A release over the dragged endpoint's OWN block
- * re-anchors it (the side and the position stand the release's stand —
- * the continuous contract replaces the legacy "the own port stands the
- * detach" rule). The connector and the group never stand edges (a
- * connector carries no box; the group's box is derived — the snap would
- * stand the default size).
- */
-function snapSurfaceEdge(doc: Doc, surfaceId: string, point: CanvasPoint): { snap: EndpointSnap; dist: number } | null {
+type Candidate = { snap: EndpointSnap; dist: number; group: boolean };
+
+function wins(dist: number, group: boolean, best: Candidate | null): boolean {
+  return best === null || dist < best.dist || (dist === best.dist && best.group && !group);
+}
+
+/** A figure sharing a container edge wins an exact distance tie. */
+function snapSurfaceEdge(doc: Doc, surfaceId: string, point: CanvasPoint): Candidate | null {
   const children = doc.getChildren(surfaceId);
-  let best: { snap: EndpointSnap; dist: number } | null = null;
+  let best: Candidate | null = null;
   for (const siblingId of children) {
     const sibling = doc.getBlock(siblingId);
-    if (sibling === null || sibling.type === "connector" || sibling.type === "group") continue;
+    if (sibling === null || sibling.type === "connector") continue;
+    const group = sibling.type === "group";
     const box = effectiveGeometry(sibling);
     for (const port of SIDE_ORDER) {
       const { t, dist } = sideCandidate(box, port, point);
-      if (dist < ENDPOINT_SNAP_RADIUS && (best === null || dist < best.dist)) {
-        best = { snap: { blockId: siblingId, port, t }, dist };
+      if (dist < ENDPOINT_SNAP_RADIUS && wins(dist, group, best)) {
+        best = { snap: { blockId: siblingId, port, t }, dist, group };
       }
     }
   }
@@ -123,17 +123,16 @@ function snapEndpointEdge(doc: Doc, surfaceId: string, point: CanvasPoint): Endp
  * The hover / the preview end's edge snap over ALL the root-level
  * surfaces' siblings (the nearest edge within the radius wins): the
  * draw's stand and the line's end can stand on any surface, not just the
- * hovered one's. The connector and the group stands no edges (the
- * `snapSurfaceEdge`'s contract).
+ * hovered one's.
  */
 function snapAnySurfaceEdge(doc: Doc, point: CanvasPoint): EndpointSnap | null {
   const rootChildren = doc.getChildren(doc.meta.id);
-  let best: { snap: EndpointSnap; dist: number } | null = null;
+  let best: Candidate | null = null;
   for (const childId of rootChildren) {
     const surface = doc.getBlock(childId);
     if (surface === null || surface.type !== "surface") continue;
     const candidate = snapSurfaceEdge(doc, childId, point);
-    if (candidate !== null && (best === null || candidate.dist < best.dist)) {
+    if (candidate !== null && wins(candidate.dist, candidate.group, best)) {
       best = candidate;
     }
   }
@@ -148,20 +147,33 @@ function snapAnySurfaceEdge(doc: Doc, point: CanvasPoint): EndpointSnap | null {
  * = the snapped side), the PLAIN block ref over the interior (the auto
  * anchor stands the render / the commit).
  */
-function connectorPressStand(
-  doc: Doc,
-  blockId: string,
-  point: CanvasPoint
-): { blockId?: string; free?: CanvasPoint; port?: CanvasPort; freePort?: CanvasPort } {
+function connectorPressStand(doc: Doc, blockId: string, point: CanvasPoint): PendingStand {
   const snap = snapEdgePoint(doc, blockId, point);
   if (snap === null) return { blockId };
   const block = doc.getBlock(blockId);
   if (block === null) return { blockId };
+  if (block.type === "group") return { blockId, port: snap.port, portT: snap.t };
   const box = effectiveGeometry(block);
   const portPoint = edgePointOf(box, snap.port, 0.5);
   if (Math.hypot(point.x - portPoint.x, point.y - portPoint.y) <= ENDPOINT_SNAP_RADIUS) {
     return { blockId, port: snap.port };
   }
+  // A shared border binds to the figure; an isolated continuous edge keeps its free start.
+  const surface = findParentSurface(doc, blockId);
+  const projection = edgePointOf(box, snap.port, projectToSide(box, snap.port, point).t);
+  const parallel =
+    snap.port === "north" || snap.port === "south" ? (["north", "south"] as const) : (["east", "west"] as const);
+  if (
+    surface !== null &&
+    doc.getChildren(surface).some((id) => {
+      const group = doc.getBlock(id);
+      return (
+        group?.type === "group" &&
+        parallel.some((side) => projectToSide(effectiveGeometry(group), side, projection).dist < 1e-8)
+      );
+    })
+  )
+    return { blockId, port: snap.port, portT: snap.t };
   const edgePoint = edgePointOf(box, snap.port, snap.t);
   return { free: snapPoint(edgePoint), freePort: snap.port };
 }
@@ -172,10 +184,9 @@ function connectorPressStand(
  * the cursor over the plain block ref (the auto anchor), the origin over
  * the missing block. The free stand stands its own point (no call).
  */
-function connectorPreviewFrom(box: Box | null, port: CanvasPort | null, cursor: CanvasPoint): CanvasPoint {
+function connectorPreviewFrom(box: Box | null, port: CanvasPort | null, cursor: CanvasPoint, t = 0.5): CanvasPoint {
   if (box === null) return { x: 0, y: 0 };
-  if (port !== null)
-    return edgePointOf(box, port, snapPortT(0.5, port === "north" || port === "south" ? box.w : box.h));
+  if (port !== null) return edgePointOf(box, port, snapPortT(t, port === "north" || port === "south" ? box.w : box.h));
   return edgeAnchor(box, cursor);
 }
 

@@ -25,6 +25,7 @@ describe("the dock", () => {
       pendingConnector: null,
       pendingFree: null,
       pendingPort: null,
+      pendingPortT: 0.5,
       pendingFreePort: null,
       pendingSource: null,
       zoomAt: noop,

@@ -83,7 +83,7 @@ function createConnectorSessions(store: CanvasViewportStore, doc: Doc, standPoin
     const start =
       firstBlock !== null
         ? firstPort !== null
-          ? { blockId: firstBlock, port: firstPort, portT: portTFor(doc, firstBlock, firstPort, 0.5) }
+          ? { blockId: firstBlock, port: firstPort, portT: portTFor(doc, firstBlock, firstPort, state.pendingPortT) }
           : snap(firstBlock, stand ?? pickPoint)
         : { ...snapPoint(firstFree!), ...(firstFreePort !== null ? { port: firstFreePort } : {}) };
     const end = second.blockId !== undefined ? snap(second.blockId, pickPoint) : snapPoint(second.free!);

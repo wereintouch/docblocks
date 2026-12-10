@@ -64,6 +64,12 @@ use grid-spaced positions along their sides. Paste translates copied geometry
 and connector routes together, remaps internal references, and turns external
 references into free endpoints. It is one undoable edit.
 
+Grouping a selection creates a grid-aligned container around its members.
+Connectors can attach anywhere along a group edge and follow the group as it
+moves or resizes. The nearest edge wins; where a figure shares the group’s
+edge, the connector attaches to the figure. Ungrouping leaves the attached
+endpoints at their last positions; undo restores the group and its connections.
+
 Entering an editable canvas repairs existing off-grid geometry and connector
 routes in one synced maintenance transaction without an undo step. An already
 aligned document makes no write; view and published modes do not repair it.
