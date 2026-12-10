@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { RELAY, SETTLE, insertBlockType, twoPanes } from "./helpers";
+import { loadPlayground } from "./helpers/load-playground";
 
 /** Insert one v1 type at the root through the pane's harness control. */
 async function insertType(page: Page, client: "a" | "b", type: string): Promise<void> {
@@ -47,7 +48,7 @@ test("an embed inserted in A renders in both panes and reaches the JSON", async 
 
 test("the catalog's embed renders in the motion pane (a non-text reorder target)", async ({ page }) => {
   const room = `embed-motion-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&catalog=1&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(page, `/?client=a&catalog=1&syncUrl=${RELAY}/${room}`);
   await expect(page.getByTestId("status-a")).toHaveText("connected");
 
   // The catalog embed is one of the root entries: it renders through the

@@ -13,6 +13,7 @@ import {
   readClipboardPayload,
   rowsSettled,
 } from "./helpers";
+import { loadPlayground } from "./helpers/load-playground";
 
 /**
  * A unique room per test: the relay keeps rooms for the dev server's
@@ -25,9 +26,9 @@ async function openPanes(browser: Browser, seed: string): Promise<{ a: Page; b: 
   const contextB = await editorContext(browser);
   const a = await contextA.newPage();
   const b = await contextB.newPage();
-  await a.goto(`/?client=a&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(a, `/?client=a&syncUrl=${RELAY}/${room}`);
   await expect(a.getByTestId("status-a")).toHaveText("connected");
-  await b.goto(`/?client=b&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(b, `/?client=b&syncUrl=${RELAY}/${room}`);
   await expect(b.getByTestId("status-b")).toHaveText("connected");
   return {
     a,

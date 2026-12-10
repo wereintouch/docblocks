@@ -4,11 +4,12 @@
 import { expect, test } from "@playwright/test";
 
 import { RELAY, SETTLE, expectStays } from "./helpers";
+import { loadPlayground } from "./helpers/load-playground";
 
 test("the embed's default sandbox renders the restrictive stand (the empty sandbox attr; the frame content stands inert)", async ({
   page,
 }) => {
-  await page.goto(`/?client=a&syncUrl=${RELAY}/sandbox-embed-${Math.random().toString(36).slice(2, 8)}`);
+  await loadPlayground(page, `/?client=a&syncUrl=${RELAY}/sandbox-embed-${Math.random().toString(36).slice(2, 8)}`);
   await expect(page.getByTestId("status-a")).toHaveText("connected");
 
   // Insert an embed pointing at the playground-served same-origin fixture
@@ -46,7 +47,7 @@ test("a text's press after the iframe's focus stands the focus's move out of the
   page,
 }) => {
   const room = `embed-iframe-focus-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&syncUrl=${RELAY}/${room}`);
+  await loadPlayground(page, `/?client=a&syncUrl=${RELAY}/${room}`);
   await expect(page.getByTestId("status-a")).toHaveText("connected");
 
   // The same-origin fixture's embed (the frame's document's focus's
