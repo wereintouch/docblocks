@@ -143,11 +143,7 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     ctx.sessionRef.current = null;
 
     if (session.kind === "place") {
-      // The release commits: a sub-threshold drag is the click place (the
-      // default size), a real drag lands the dragged box at the drag's
-      // midpoint (one transact, the tool resets, the preview drops); the
-      // shift stands the same 1:1 box as the preview (the no-jump contract
-      // — the preview's stand is the commit's stand).
+      // A click centers the default box; a drag keeps the pressed corner fixed.
       const current = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
       if (Math.hypot(event.clientX - session.startClientX, event.clientY - session.startClientY) < MOVE_THRESHOLD_PX) {
         ctx.viewport.onPlace(session.start);

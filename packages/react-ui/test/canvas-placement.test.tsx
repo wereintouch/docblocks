@@ -150,29 +150,29 @@ describe("placeDragBox (the drag-to-size place's box — the shift's 1:1)", () =
   it("the free drag (no shift) stands the drag's extent W×H", () => {
     expect(placeDragBox(START, { x: 120, y: 80 }, false)).toEqual({ x: 60, y: 40, w: 120, h: 80 });
     // The symmetric scene (the negative spans — the abs's stand).
-    expect(placeDragBox(START, { x: -90, y: -40 }, false)).toEqual({ x: -40, y: -20, w: 100, h: 40 });
+    expect(placeDragBox(START, { x: -90, y: -40 }, false)).toEqual({ x: -50, y: -20, w: 100, h: 40 });
   });
 
   it("the shift stands the square (W = H) — the larger span wins (both drag directions)", () => {
     // dx > dy: the square's side is dx.
-    expect(placeDragBox(START, { x: 120, y: 80 }, true)).toEqual({ x: 60, y: 40, w: 120, h: 120 });
+    expect(placeDragBox(START, { x: 120, y: 80 }, true)).toEqual({ x: 60, y: 60, w: 120, h: 120 });
     // dy > dx: the square's side is dy (the vertical drag's winner).
-    expect(placeDragBox(START, { x: 40, y: 200 }, true)).toEqual({ x: 20, y: 100, w: 200, h: 200 });
-    // The center is the drag's midpoint (the constraint stands the size, not the anchor).
-    expect(placeDragBox(START, { x: -100, y: 60 }, true)).toEqual({ x: -50, y: 30, w: 100, h: 100 });
+    expect(placeDragBox(START, { x: 40, y: 200 }, true)).toEqual({ x: 100, y: 100, w: 200, h: 200 });
+    // The pressed corner remains fixed as the constrained side grows.
+    expect(placeDragBox(START, { x: -100, y: 60 }, true)).toEqual({ x: -50, y: 50, w: 100, h: 100 });
   });
 
   it("the live shift toggle over the same input (the constraint stands / drops)", () => {
     const drag = { x: 120, y: 80 };
     expect(placeDragBox(START, drag, false)).toEqual({ x: 60, y: 40, w: 120, h: 80 });
-    expect(placeDragBox(START, drag, true)).toEqual({ x: 60, y: 40, w: 120, h: 120 });
+    expect(placeDragBox(START, drag, true)).toEqual({ x: 60, y: 60, w: 120, h: 120 });
     // The toggle back: the free box stands again (the same input).
     expect(placeDragBox(START, drag, false)).toEqual({ x: 60, y: 40, w: 120, h: 80 });
   });
 
   it("uses the minimum grid size for degenerate and sub-pixel drags", () => {
-    expect(placeDragBox(START, { x: 0, y: 0 }, false)).toEqual({ x: 0, y: 0, w: 20, h: 20 });
-    expect(placeDragBox(START, { x: 0, y: 0 }, true)).toEqual({ x: 0, y: 0, w: 20, h: 20 });
-    expect(placeDragBox(START, { x: 0.4, y: 0.2 }, false)).toEqual({ x: 0, y: 0, w: 20, h: 20 });
+    expect(placeDragBox(START, { x: 0, y: 0 }, false)).toEqual({ x: 10, y: 10, w: 20, h: 20 });
+    expect(placeDragBox(START, { x: 0, y: 0 }, true)).toEqual({ x: 10, y: 10, w: 20, h: 20 });
+    expect(placeDragBox(START, { x: 0.4, y: 0.2 }, false)).toEqual({ x: 10, y: 10, w: 20, h: 20 });
   });
 });

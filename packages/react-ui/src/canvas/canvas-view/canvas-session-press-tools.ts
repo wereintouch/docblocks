@@ -98,7 +98,7 @@ function toolPress(
     // commit yet), the drag stands the preview (the marquee's
     // gesture), the release commits the dragged size (a click stands
     // the default-size place).
-    const start = screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan);
+    const start = snapPoint(screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan));
     ctx.sessionRef.current = {
       kind: "place",
       tool,

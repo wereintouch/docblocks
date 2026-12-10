@@ -59,6 +59,9 @@ a bare `tsc`-only setup needs a one-line `declare module "*.css"` shim.
 Canvas editing uses a 10-world-pixel grid and 20-pixel dot spacing. Ordinary
 boxes have grid-aligned centers and dimensions in multiples of 20; freehand
 pen strokes align their centers without resizing their recorded geometry.
+Dragging to create a shape, frame, or container fixes the starting corner at the
+nearest grid point. Holding Shift constrains the box to a square without moving
+that corner. A click centers a default-sized item at the snapped point instead.
 Connector free points and route points align to the grid, and edge anchors
 use grid-spaced positions along their sides. Paste translates copied geometry
 and connector routes together, remaps internal references, and turns external

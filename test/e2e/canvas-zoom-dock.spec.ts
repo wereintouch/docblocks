@@ -73,9 +73,7 @@ test.describe("the canvas dock", () => {
     }
   });
 
-  test("the drag-to-size lands the dragged box at the drag's midpoint (the click stands the default)", async ({
-    browser,
-  }) => {
+  test("dragging grows a box from the pressed corner and clicking keeps the default size", async ({ browser }) => {
     const { a, b, close } = await twoPanes(browser, "canvas-dock-dragsize");
     try {
       await toCanvas(a, "a");

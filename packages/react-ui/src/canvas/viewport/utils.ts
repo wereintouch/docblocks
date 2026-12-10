@@ -202,24 +202,23 @@ function connectorPreviewPoint(cursor: CanvasPoint, snap: EndpointSnap | null, b
 }
 
 /**
- * The drag-to-size place's box: the center is the drag's midpoint (the
- * anchor stands regardless of the constraint), the size is the free drag's
- * W×H — or the SQUARE (W = H) while `shift` stands (the 1:1 constraint: the
- * larger of |dx| / |dy| wins). The center and size snap to the grid, with
- * a minimum size of one size step. The preview and the release's
- * commit read from this one function (the preview's stand is the commit's
- * stand — the no-jump contract).
+ * The drag-to-size box keeps the snapped start corner fixed. Each dimension
+ * follows its directed pointer span, with a minimum of one size step.
+ * Shift makes both dimensions match the larger span. Preview and commit use
+ * the same geometry.
  */
 function placeDragBox(
   start: CanvasPoint,
   current: CanvasPoint,
   shift: boolean
 ): { x: number; y: number; w: number; h: number } {
-  const dx = Math.abs(current.x - start.x);
-  const dy = Math.abs(current.y - start.y);
-  const w = snapSize(shift ? Math.max(dx, dy) : dx);
-  const h = snapSize(shift ? Math.max(dx, dy) : dy);
-  return { ...snapPoint({ x: (start.x + current.x) / 2, y: (start.y + current.y) / 2 }), w, h };
+  const dx = current.x - start.x;
+  const dy = current.y - start.y;
+  const spanX = Math.abs(dx);
+  const spanY = Math.abs(dy);
+  const w = snapSize(shift ? Math.max(spanX, spanY) : spanX);
+  const h = snapSize(shift ? Math.max(spanX, spanY) : spanY);
+  return { x: start.x + (dx < 0 ? -w : w) / 2, y: start.y + (dy < 0 ? -h : h) / 2, w, h };
 }
 
 export {

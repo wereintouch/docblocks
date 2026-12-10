@@ -123,11 +123,7 @@ test.describe("the new figure variants", () => {
       const preview = canvasView(a, "a").locator('[data-slot="docblocks/canvas-place-preview"]');
       const shapes = canvasView(a, "a").getByRole("toolbar", { name: "Canvas tools" }).getByLabel("Shapes");
 
-      // The cylinder's press-drag: the
-      // place session stands the dashed preview at the drag's box
-      // mid-drag, the release commits the dragged box (the center anchor
-      // at the drag's midpoint; one transact — the geometry over the
-      // wire to the other pane).
+      // The dashed preview and the synchronized cylinder share the same box.
       await shapes.click();
       await a.locator('[data-slot="docblocks/canvas-shapes-menu"]').getByLabel("Cylinder").click();
       await a.mouse.move(center.x - 150, center.y - 75);

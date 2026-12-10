@@ -2,7 +2,7 @@
 // The shape's drag-to-size placement (the dock's shapes menu gesture):
 // the press starts the session (no commit yet), the drag stands the
 // dashed preview (the marquee's gesture), the release commits the
-// dragged size at the drag's midpoint (one transact); a sub-threshold
+// snapped box from the pressed corner in one transact; a sub-threshold
 // click stands the default-size place. The stale-session drop (the
 // button-less move) and the Escape cancel write nothing.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -64,7 +64,7 @@ beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 describe("the drag-to-size placement", () => {
-  it("commits the dragged size at the drag's midpoint (one transact)", () => {
+  it("commits the dragged box from the pressed corner in one transaction", () => {
     const { doc, view } = renderCanvas();
     pickShapeTool(view, "Ellipse");
 
@@ -121,8 +121,8 @@ describe("the drag-to-size placement", () => {
 
     const shapes = placedShapes(doc).find((shape) => shape.variant === "ellipse");
     expect(shapes?.geometry).not.toBeNull();
-    // Divide by zoom before snapping the center and size to their grids.
-    expect(shapes?.geometry).toEqual({ x: 130, y: 110, w: 80, h: 60 });
+    // At 120%, the press at (100, 100) snaps to the world corner (80, 80).
+    expect(shapes?.geometry).toEqual({ x: 120, y: 110, w: 80, h: 60 });
   });
 
   it("drops the session on the button-less move (the stale release writes nothing)", () => {

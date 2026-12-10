@@ -26,6 +26,43 @@ async function shapeGeometry(page: Page, client: "a" | "b", variant: string) {
 }
 
 test.describe("the new figure variants", () => {
+  test("an off-grid press anchors preview and synchronized geometry", async ({ browser }) => {
+    const { a, b, close } = await twoPanes(browser, "cvs-shape-drag-anchor");
+    try {
+      await toCanvas(a, "a");
+      await toCanvas(b, "b");
+      const center = await canvasCenter(a, "a");
+      const view = canvasView(a, "a");
+      await view.getByRole("toolbar", { name: "Canvas tools" }).getByLabel("Shapes").click();
+      await a.locator('[data-slot="docblocks/canvas-shapes-menu"]').getByLabel("Ellipse", { exact: true }).click();
+      await a.mouse.move(center.x + 13, center.y + 17);
+      await a.mouse.down();
+      const preview = view.locator('[data-slot="docblocks/canvas-place-preview"]');
+      for (const [x, y] of [
+        [19, 26],
+        [25, 32],
+        [49, 54],
+        [94, 73],
+      ] as const) {
+        await a.mouse.move(center.x + x, center.y + y);
+        await expect(preview).toBeVisible();
+        const box = (await preview.boundingBox())!;
+        expect(box.x).toBeCloseTo(center.x + 10, 0);
+        expect(box.y).toBeCloseTo(center.y + 20, 0);
+      }
+      const box = await preview.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeCloseTo(80, 0);
+      expect(box!.height).toBeCloseTo(60, 0);
+      await a.mouse.up();
+      const expected = { x: 50, y: 50, w: 80, h: 60 };
+      await expect.poll(() => shapeGeometry(a, "a", "ellipse"), SETTLE).toEqual(expected);
+      await expect.poll(() => shapeGeometry(b, "b", "ellipse"), SETTLE).toEqual(expected);
+    } finally {
+      await close();
+    }
+  });
+
   test("the shift's 1:1 on the drag-to-size place (the square's stand, the free's regression, the live toggle)", async ({
     browser,
   }) => {
@@ -59,19 +96,19 @@ test.describe("the new figure variants", () => {
       await expect
         .poll(async () => {
           const geo = await shapeGeometry(a, "a", "ellipse");
-          return geo !== null && geo.w === 200 && geo.h === 200 && geo.x === 0 && geo.y === 0;
+          return geo !== null && geo.w === 200 && geo.h === 200 && geo.x === 0 && geo.y === 40;
         }, SETTLE)
         .toBe(true);
       await expect
         .poll(async () => {
           const geo = await shapeGeometry(b, "b", "ellipse");
-          return geo !== null && geo.w === 200 && geo.h === 200 && geo.x === 0 && geo.y === 0;
+          return geo !== null && geo.w === 200 && geo.h === 200 && geo.x === 0 && geo.y === 40;
         }, SETTLE)
         .toBe(true);
       await expect(preview).toHaveCount(0);
 
       // (b) The rect's shift drag: the square (the W = H's stand — the
-      // vertical span's 160 wins over the 60's width).
+      // horizontal span of 160 wins over the height of 60).
       await shapes.click();
       await a.locator('[data-slot="docblocks/canvas-shapes-menu"]').getByLabel("Rectangle", { exact: true }).click();
       await a.keyboard.down("Shift");
@@ -83,7 +120,7 @@ test.describe("the new figure variants", () => {
       await expect
         .poll(async () => {
           const geo = await shapeGeometry(a, "a", "rect");
-          return geo !== null && geo.w === 160 && geo.h === 160 && geo.x === 0 && geo.y === -50;
+          return geo !== null && geo.w === 160 && geo.h === 160 && geo.x === 0 && geo.y === 0;
         }, SETTLE)
         .toBe(true);
 
@@ -112,7 +149,7 @@ test.describe("the new figure variants", () => {
         .toBe(true);
 
       // (d) The live toggle: the shift's keydown over the standing drag
-      // squares the preview (the center stands), the keyup frees it again —
+      // squares the preview around the fixed corner, the keyup frees it again —
       // the release commits the free box (the shift's drop before the up).
       await canvasView(a, "a").focus();
       await shapes.click();
@@ -126,25 +163,24 @@ test.describe("the new figure variants", () => {
           return Math.abs(bb.width - bb.height);
         }, SETTLE)
         .toBeGreaterThan(40);
-      const freeCenter = await preview.evaluate((el) => {
+      const freeCorner = await preview.evaluate((el) => {
         const r = el.getBoundingClientRect();
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        return { x: r.x, y: r.y };
       });
       await a.keyboard.down("Shift");
-      // The shift's keydown squares the preview (the live stand — the center
-      // stands the drag's midpoint, the size grows to the larger span).
+      // Shift grows the square from the same pressed corner.
       await expect
         .poll(async () => {
           const bb = (await preview.boundingBox())!;
           return Math.abs(bb.width - bb.height);
         }, SETTLE)
         .toBeLessThan(2);
-      const shiftCenter = await preview.evaluate((el) => {
+      const shiftCorner = await preview.evaluate((el) => {
         const r = el.getBoundingClientRect();
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        return { x: r.x, y: r.y };
       });
-      expect(Math.abs(shiftCenter.x - freeCenter.x)).toBeLessThan(2);
-      expect(Math.abs(shiftCenter.y - freeCenter.y)).toBeLessThan(2);
+      expect(Math.abs(shiftCorner.x - freeCorner.x)).toBeLessThan(2);
+      expect(Math.abs(shiftCorner.y - freeCorner.y)).toBeLessThan(2);
       await a.keyboard.up("Shift");
       await expect
         .poll(async () => {
