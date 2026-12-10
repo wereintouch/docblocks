@@ -11,6 +11,7 @@ import { createDoc } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
 import { EditorProvider, useEditorContext } from "../src/editor-provider";
+import { useSelection } from "../src/hooks";
 import {
   CREATED_AT,
   IMAGE_STORE,
@@ -60,6 +61,38 @@ describe("the image figure's width and the align", () => {
 });
 
 describe("the click's blocks selection (the canvas token's ring + the ports)", () => {
+  it.each(["view", "published"] as const)("keeps image focus and clicks out of block selection in %s", async (mode) => {
+    const doc = createDoc({ id: "doc-img", createdAt: CREATED_AT });
+    doc.insertBlock("image", { src: "key-1" });
+    function SelectionKind() {
+      return <output>{useSelection().kind}</output>;
+    }
+    render(
+      <EditorProvider
+        doc={doc}
+        mode={mode}
+        accessLevel={mode === "published" ? "viewer" : "editor"}
+        blobStore={IMAGE_STORE}
+      >
+        <Editor />
+        <SelectionKind />
+      </EditorProvider>
+    );
+    await flushResolve();
+    const figure = figureOf();
+    fireEvent.focus(figure);
+    expect(screen.getByRole("status").textContent).toBe("none");
+    fireEvent.click(imgOf());
+    expect(screen.getByRole("status").textContent).toBe("none");
+    const expand = screen.getByRole("button", { name: "Expand the image to fullscreen" });
+    act(() => expand.focus());
+    fireEvent.click(expand);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("none");
+    expect(figure.hasAttribute("data-selected")).toBe(false);
+    expect(figure.querySelector('[data-slot="docblocks/image-port"]')).toBeNull();
+  });
+
   it("a click selects the figure (the ring stands, the four ports stand)", async () => {
     renderImageDoc();
     await flushResolve();

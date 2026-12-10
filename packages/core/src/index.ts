@@ -41,6 +41,8 @@ export type {
   OpenDocOptions,
   Selection,
   TableGridPoint,
+  TableInput,
+  TableMergeRect,
   TextPoint,
   ZOrderAction,
 } from "./core";
@@ -70,6 +72,7 @@ export {
   linkHrefKindOf,
   normalizeHrefInput,
   validateBlockAttrs,
+  validateCanvasBlock,
   validateDoc,
   validateMarkSet,
 } from "./schema";

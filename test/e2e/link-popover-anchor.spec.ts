@@ -18,6 +18,18 @@ const room = (): string => `link-anchor-${Math.random().toString(36).slice(2, 8)
 /** The seeded article: the paragraphs appended over the harness's seat; the
  *  middle paragraph's id stands the scroll's and the selection's target. */
 async function seedArticle(page: Page): Promise<string> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const doc = window.__paneDocs?.a;
+          if (!doc) return null;
+          const id = doc.getChildren(doc.toJSON().id)[0];
+          return id === undefined ? null : doc.getBlock(id)?.type;
+        }),
+      SETTLE
+    )
+    .toBe("paragraph");
   return page.evaluate((count) => {
     const doc = window.__paneDocs?.a;
     if (doc === null || doc === undefined) throw new Error("the pane's doc is not mounted");

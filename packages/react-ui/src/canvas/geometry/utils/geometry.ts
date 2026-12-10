@@ -10,6 +10,7 @@ import type { CSSProperties } from "react";
 import type { Block, BlockId, BlockType, CanvasRef } from "docblocks-core";
 
 import { assertNever } from "../../../shared/utils";
+import { GRID_STEP, snapGrid } from "../../grid";
 import { CANVAS_SUB_TYPES, DEFAULT_CANVAS_ITEM_SIZE, DEFAULT_PAGE_SIZE, PORT_NORMAL } from "../constants";
 import type { Box, CanvasPort, EndpointPoint, Ports } from "../models";
 import { edgeAnchor } from "./route";
@@ -217,7 +218,17 @@ function endpointPointOf(
     return { x: point.x, y: point.y, nx: normal.nx, ny: normal.ny };
   }
   const anchor = edgeAnchor(box, toward);
-  return { x: anchor.x, y: anchor.y, nx: anchor.nx, ny: anchor.ny };
+  if (
+    box.x % GRID_STEP !== 0 ||
+    box.y % GRID_STEP !== 0 ||
+    box.w % (GRID_STEP * 2) !== 0 ||
+    box.h % (GRID_STEP * 2) !== 0
+  ) {
+    return anchor;
+  }
+  return anchor.nx !== 0
+    ? { ...anchor, y: Math.min(box.y + box.h / 2, Math.max(box.y - box.h / 2, snapGrid(anchor.y))) }
+    : { ...anchor, x: Math.min(box.x + box.w / 2, Math.max(box.x - box.w / 2, snapGrid(anchor.x))) };
 }
 
 /** The drop's containment test: the

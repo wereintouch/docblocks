@@ -37,7 +37,7 @@ describe("placeShape", () => {
     const shape = block?.type === "shape" ? block : null;
     expect(shape).not.toBeNull();
     expect(shape?.attrs).toEqual({ variant: "ellipse", fill: DEFAULT_SHAPE_FILL, zIndex: 1 });
-    expect(shape?.geometry).toEqual({ x: 12, y: -8, w: 100, h: 80 });
+    expect(shape?.geometry).toEqual({ x: 10, y: -10, w: 100, h: 80 });
     // The target: the (created) first surface — the only root child (a
     // fresh doc has no page blocks: the starter paragraph is the consumer's).
     const root = doc.getBlock(doc.meta.id);
@@ -137,7 +137,7 @@ describe("placePenStroke", () => {
       ],
       zIndex: 1,
     });
-    expect(shape?.geometry).toEqual({ x: 10, y: 5, w: 24, h: 10 });
+    expect(shape?.geometry).toEqual({ x: 10, y: 10, w: 24, h: 10 });
     doc.undo();
     expect(doc.getBlock(id)).toBeNull();
     expect(validateDoc(doc.toJSON())).toEqual([]);
@@ -150,7 +150,7 @@ describe("placeDragBox (the drag-to-size place's box — the shift's 1:1)", () =
   it("the free drag (no shift) stands the drag's extent W×H", () => {
     expect(placeDragBox(START, { x: 120, y: 80 }, false)).toEqual({ x: 60, y: 40, w: 120, h: 80 });
     // The symmetric scene (the negative spans — the abs's stand).
-    expect(placeDragBox(START, { x: -90, y: -40 }, false)).toEqual({ x: -45, y: -20, w: 90, h: 40 });
+    expect(placeDragBox(START, { x: -90, y: -40 }, false)).toEqual({ x: -40, y: -20, w: 100, h: 40 });
   });
 
   it("the shift stands the square (W = H) — the larger span wins (both drag directions)", () => {
@@ -170,10 +170,9 @@ describe("placeDragBox (the drag-to-size place's box — the shift's 1:1)", () =
     expect(placeDragBox(START, drag, false)).toEqual({ x: 60, y: 40, w: 120, h: 80 });
   });
 
-  it("the 1 px floor stands over the degenerate drag (a zero extent commits a 1 px figure)", () => {
-    expect(placeDragBox(START, { x: 0, y: 0 }, false)).toEqual({ x: 0, y: 0, w: 1, h: 1 });
-    expect(placeDragBox(START, { x: 0, y: 0 }, true)).toEqual({ x: 0, y: 0, w: 1, h: 1 });
-    // A sub-px drag stands the 1 px floor (the w / h never stand 0).
-    expect(placeDragBox(START, { x: 0.4, y: 0.2 }, false)).toEqual({ x: 0.2, y: 0.1, w: 1, h: 1 });
+  it("uses the minimum grid size for degenerate and sub-pixel drags", () => {
+    expect(placeDragBox(START, { x: 0, y: 0 }, false)).toEqual({ x: 0, y: 0, w: 20, h: 20 });
+    expect(placeDragBox(START, { x: 0, y: 0 }, true)).toEqual({ x: 0, y: 0, w: 20, h: 20 });
+    expect(placeDragBox(START, { x: 0.4, y: 0.2 }, false)).toEqual({ x: 0, y: 0, w: 20, h: 20 });
   });
 });

@@ -39,6 +39,11 @@ function readGeometry(block: Y.Map<unknown>): Geometry | null {
  * an unsupplied key with a stale local value.
  */
 function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> | null): void {
+  const write = prepareGeometry(ydoc, blockId, geometry);
+  if (write) localTransact(ydoc, write);
+}
+
+function prepareGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> | null): (() => void) | undefined {
   const type = blockTypeOf(ydoc, blockId);
   if (type === null) throw new UnknownBlockError(`Unknown block "${blockId}".`);
   // The group carries its OWN geometry (the container's free box): the
@@ -50,8 +55,7 @@ function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> |
 
   if (geometry === null) {
     if (readGeometry(block) === null) return; // no-op: there is no geometry to remove
-    localTransact(ydoc, () => block.delete("geometry"));
-    return;
+    return () => block.delete("geometry");
   }
 
   const patch: Partial<Geometry> = Object.create(null);
@@ -91,7 +95,7 @@ function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> |
     return; // no-op: an equal-value set emits no update
   }
 
-  localTransact(ydoc, () => {
+  return () => {
     // The nested map is single-authored (created with the block): update the
     // existing one in place, create it when the block had no geometry.
     // Only the supplied keys that actually differ are written: re-writing
@@ -106,7 +110,7 @@ function setGeometry(ydoc: Y.Doc, blockId: string, geometry: Partial<Geometry> |
       const value = patch[key];
       if (value !== undefined && map.get(key) !== value) map.set(key, value);
     }
-  });
+  };
 }
 
-export { setGeometry };
+export { prepareGeometry, setGeometry };

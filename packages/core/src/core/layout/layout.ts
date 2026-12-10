@@ -145,12 +145,12 @@ function writeAttributeEntry(map: Y.Map<unknown>, key: string, value: unknown): 
  * bookkeeping field (every local transaction counts as a document change).
  * Nested calls join the outer transaction.
  */
-function localTransact(ydoc: Y.Doc, fn: () => void): void {
+function localTransact(ydoc: Y.Doc, fn: () => void, origin = localOriginOf(ydoc)): void {
   assertOpenedStateArrived(ydoc);
   ydoc.transact(() => {
     ydoc.getMap("meta").set("updatedAt", new Date().toISOString());
     fn();
-  }, localOriginOf(ydoc));
+  }, origin);
 }
 
 export {

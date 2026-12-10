@@ -125,7 +125,8 @@ function useLineSession(
     }
     const mvTouches =
       mv !== null &&
-      ((startBlockId !== null && mv.idSet.has(startBlockId)) ||
+      ((mv.connectorIds?.includes(id) ?? false) ||
+        (startBlockId !== null && mv.idSet.has(startBlockId)) ||
         (endBlockId !== null && mv.idSet.has(endBlockId)) ||
         [...mv.idSet].some((touched) => obstacleIds.has(touched)));
     const rpTouches = rp !== null && (rp.id === startBlockId || rp.id === endBlockId || obstacleIds.has(rp.id));

@@ -9,8 +9,10 @@ import type { BlockId, Doc, Selection } from "docblocks-core";
 
 import { effectiveGeometry } from "./geometry";
 import type { Box } from "./geometry";
+import { commitMovedRoutes } from "./move-routes";
 import { NUDGE_SHIFT_MULTIPLIER, NUDGE_STEP_PX } from "./viewport/constants";
 import { unitMembers } from "./viewport/hooks";
+import { pruneDeadSectors } from "./viewport/session-shape-prune";
 
 /** The nudge keys (the plain arrows — the Shift is the only modifier). */
 const NUDGE_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"] as const;
@@ -126,6 +128,8 @@ function nudgeSelection(doc: Doc, ids: BlockId[], dx: number, dy: number): Block
       doc.setGeometry(id, { x: box.x + dx, y: box.y + dy, w: box.w, h: box.h });
       nudged.push(id);
     }
+    commitMovedRoutes(doc, { ids: nudged, connectorIds: ids, dx, dy });
+    pruneDeadSectors(doc);
   });
   return nudged.length > 0 ? nudged : null;
 }

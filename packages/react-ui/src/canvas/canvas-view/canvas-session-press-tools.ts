@@ -8,6 +8,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { connectorPressStand, screenToCanvas, snapAnySurfaceEdge } from "../../canvas";
+import { snapPoint } from "../grid";
 import type { CanvasSessionContext } from "./canvas-session-context";
 import { isPlaceTool } from "./utils";
 
@@ -163,7 +164,7 @@ function connectorToolPress(
     }
   } else if (standId === null) {
     if (!hasStand) {
-      ctx.viewport.setPendingStand({ free: canvasPoint }, canvasPoint);
+      ctx.viewport.setPendingStand({ free: snapPoint(canvasPoint) }, canvasPoint);
     } else {
       // A plain click off the items cancels the stand (the
       // press-drag's release commits the free end instead — the
@@ -182,7 +183,7 @@ function connectorToolPress(
     ctx.connectorPressClientRef.current = null;
     return true;
   }
-  ctx.viewport.setConnectorPreview({ point: canvasPoint, snap: snapAnySurfaceEdge(ctx.doc, canvasPoint) });
+  ctx.viewport.setConnectorPreview({ point: snapPoint(canvasPoint), snap: snapAnySurfaceEdge(ctx.doc, canvasPoint) });
   // No pointer capture: the two-click's second pick and the
   // press-drag's release read the release TARGET (the item under the
   // cursor) — a capture would retarget the pointerup to the container

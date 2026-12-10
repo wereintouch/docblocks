@@ -214,7 +214,7 @@ test("the document canvas view and the page card read the zone-4 tokens", async 
     const s = getComputedStyle(el);
     return { size: s.backgroundSize, dotted: s.backgroundImage.includes("radial-gradient"), height: s.height };
   });
-  expect(grid.size).toBe("24px 24px");
+  expect(grid.size).toBe("20px 20px");
   expect(grid.dotted).toBe(true);
   expect(grid.height).not.toBe("0px");
 

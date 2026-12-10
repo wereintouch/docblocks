@@ -6,6 +6,7 @@
  * the length, the bend count, the longest-run's mid (the label's seat),
  * the bezier's midpoint.
  */
+import { snapGrid } from "../../grid";
 import { type Box, type ConnectorPath, type ConnectorVariant, type EdgeAnchor, type RoutePoint } from "../models";
 import { segmentHitsRect } from "./obstacles";
 
@@ -60,14 +61,14 @@ function connectorPath(start: Box, end: Box, variant: ConnectorVariant): Connect
     const dx = end.x - start.x;
     const dy = end.y - start.y;
     if (dx === 0 && dy === 0) {
-      return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, end: { x: b.x, y: b.y }, mid, points: [] };
+      return { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, end: { x: b.x, y: b.y }, mid, points: [a, b] };
     }
     if (Math.abs(dx) >= Math.abs(dy)) {
       // The horizontal dominant: out of the east/west mid-edges, the
       // vertical bend at the mid x between the two edge x's.
       const sx = start.x + (dx > 0 ? start.w / 2 : -start.w / 2);
       const ex = end.x - (dx > 0 ? end.w / 2 : -end.w / 2);
-      const bendX = (sx + ex) / 2;
+      const bendX = snapGrid((sx + ex) / 2);
       const points = [
         { x: sx, y: start.y },
         { x: bendX, y: start.y },
@@ -84,7 +85,7 @@ function connectorPath(start: Box, end: Box, variant: ConnectorVariant): Connect
     // The vertical dominant (the symmetric case).
     const sy = start.y + (dy > 0 ? start.h / 2 : -start.h / 2);
     const ey = end.y - (dy > 0 ? end.h / 2 : -end.h / 2);
-    const bendY = (sy + ey) / 2;
+    const bendY = snapGrid((sy + ey) / 2);
     const points = [
       { x: start.x, y: sy },
       { x: start.x, y: bendY },

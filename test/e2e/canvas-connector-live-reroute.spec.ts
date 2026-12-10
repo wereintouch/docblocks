@@ -84,7 +84,7 @@ test("the seeded's scene: the wrong-order's sectors stand the same route (the de
     // over the start's column, the h's run over the fixed's (the y = −200's),
     // the v's drop over the fixed's (the x = −10's), the tail over the end's
     // stub's row (the tail's collapse stands the drawn's parity).
-    expect(await dOf(a, id)).toBe("M -190 -60 L -172 -60 L -172 -200 L -10 -200 L -10 -80 L 20 -80");
+    expect(await dOf(a, id)).toBe("M -190 -60 L -170 -60 L -170 -200 L -10 -200 L -10 -80 L 20 -80");
     expect(await sectorsOf(a, id)).toHaveLength(2);
   } finally {
     await close();
@@ -117,7 +117,7 @@ test("the vertical run stands draggable (the parallel's shift's stand)", async (
     expect(after).not.toBe(before);
     // The sectors' commit (the route's path's order's stand).
     expect(await sectorsOf(a, id)).toEqual([
-      { axis: "h", offset: -200, from: [-172, -200], to: [10, -200] },
+      { axis: "h", offset: -200, from: [-170, -200], to: [10, -200] },
       { axis: "v", offset: 10, from: [10, -200], to: [10, -80] },
     ]);
   } finally {
@@ -133,17 +133,17 @@ test("the blocker's drag stands the LIVE's re-route (the crossing's absence's st
     const center = await canvasCenter(a, "a");
     const before = await dOf(a, id);
     // The blocker's center stands the canvas's (5, 25): the drag over the
-    // (−172, −130)'s (the entrance's column's crossing over the drop's
+    // (−170, −130)'s (the entrance's column's crossing over the drop's
     // path's stand).
     await a.mouse.move(center.x + 5, center.y + 25);
     await a.mouse.down();
-    await a.mouse.move(center.x - 172, center.y - 130, { steps: 10 });
+    await a.mouse.move(center.x - 170, center.y - 130, { steps: 10 });
     const mid = await dOf(a, id);
     // The live's re-route (the obstacle's list stands the preview's box):
     // the entrance's column stands blocked — the route stands re-computed
     // over the frame's (the old's freeze's stand stands the crossing).
     expect(mid).not.toBe(before);
-    expect(mid).not.toContain("L -172 -200");
+    expect(mid).not.toContain("L -170 -200");
     await a.mouse.up();
     const after = await dOf(a, id);
     await expect.poll(async () => (await dOf(a, id)) === after, SETTLE).toBe(true);

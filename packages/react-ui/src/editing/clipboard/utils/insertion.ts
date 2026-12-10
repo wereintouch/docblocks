@@ -88,7 +88,7 @@ function insertBlockOf(
     case "divider":
       return doc.insertBlock("divider", indent !== 0 ? { indent } : undefined, at);
     case "table":
-      return insertTable(doc, m, parent, after, indent);
+      return doc.insertTable({ rows: m.rows!, merges: m.merges, indent }, at);
     default:
       return insertBlockWithIndent(doc, "paragraph", parent, after, indent);
   }
@@ -162,61 +162,6 @@ function demotedTableRow(p: MaterializedBlock, row: number): MaterializedBlock {
     attrs: {},
     runs: cells.flatMap((cell, index) => (index === 0 ? cell : [{ text: " | ", marks: {} }, ...cell])),
   };
-}
-
-/**
- * The table + its rows + the anchor cells: the merged regions stand the
- * anchor's own `colspan`/`rowspan` attrs and the coordinates they cover hold
- * no cell at all (the model's contract — the grid resolver derives the
- * placement). The cells of a row a region covers are bound to their grid
- * column explicitly: the insert's automatic binding is the row position, which
- * only matches while the row is full.
- */
-function insertTable(
-  doc: Doc,
-  m: MaterializedBlock,
-  parent: BlockId,
-  after: BlockId | undefined,
-  indent: number
-): BlockId {
-  const rows = m.rows!;
-  const cols = rows[0]!.length;
-  const merges = m.merges ?? [];
-  const tableId = doc.insertBlock("table", { cols, indent }, { parent, after });
-  const table = doc.getBlock(tableId);
-  const columnIds = table !== null && table.type === "table" ? table.columnOrder : [];
-  const spans: Array<{ cellId: BlockId; rect: TableMergeRect }> = [];
-  let prevRow: BlockId | null = null;
-  rows.forEach((line, row) => {
-    const rowId: BlockId = doc.insertBlock("table-row", undefined, { parent: tableId, after: prevRow ?? undefined });
-    prevRow = rowId;
-    const covered = coveredColumnsOf(merges, row);
-    const anchorColumns = line.map((_, col) => col).filter((col) => !covered.includes(col));
-    let prevCell: BlockId | null = null;
-    anchorColumns.forEach((col, position) => {
-      const cellId: BlockId = doc.insertBlock("table-cell", undefined, { parent: rowId, after: prevCell ?? undefined });
-      prevCell = cellId;
-      const columnId = columnIds[col];
-      if (position !== col && columnId !== undefined) doc.updateBlock(cellId, { columnId });
-      const rect = merges.find((merge) => merge.row === row && merge.col === col);
-      if (rect !== undefined) spans.push({ cellId, rect });
-      // A cell is a mini-doc: its text stands in a child paragraph (the
-      // renderer draws the children sequence, not the cell's own content;
-      // a cell without a paragraph stands empty, small, and uneditable).
-      const paraId = doc.insertBlock("paragraph", undefined, { parent: cellId });
-      const runs = line[col]!;
-      if (runs.length > 0) insertRuns(doc, paraId, 0, runs);
-    });
-  });
-  // The spans land after every cell exists: a row under a region's row span
-  // takes no cell insert at all, so the writes cannot interleave.
-  for (const { cellId, rect } of spans) {
-    doc.updateBlock(cellId, {
-      ...(rect.colspan > 1 ? { colspan: rect.colspan } : {}),
-      ...(rect.rowspan > 1 ? { rowspan: rect.rowspan } : {}),
-    });
-  }
-  return tableId;
 }
 
 export { changeToType, demotedTableRow, insertBlockWithIndent, insertNative, insertRuns, isTextType, sliceRuns };

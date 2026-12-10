@@ -7,15 +7,17 @@
 import type { Block, Doc } from "docblocks-core";
 
 import { endpointPointOf } from "../geometry";
+import { snapPoint } from "../grid";
 import { findParentSurface } from "../insert";
 import { ENDPOINT_RELEASE_THRESHOLD_PX } from "./constants";
 import { screenToCanvas } from "./geometry";
 import type { CanvasPoint, WaypointSession } from "./models";
 import type { CanvasViewportStore } from "./viewport-store";
 
-/** The round point (the 2-decimal stand — the endpoints' own). */
+/** Stored waypoints use the same world grid as free endpoints. */
 function rounded(point: CanvasPoint): [number, number] {
-  return [Number(point.x.toFixed(2)), Number(point.y.toFixed(2))];
+  const snapped = snapPoint(point);
+  return [snapped.x, snapped.y];
 }
 
 /** The connector's session commands (the route's write / the drag / the
@@ -88,11 +90,11 @@ function createWaypointSessions(store: CanvasViewportStore, doc: Doc) {
       startClientX,
       startClientY,
       dragging: false,
-      point: seed,
+      point: snapPoint(seed),
       seeded: true,
     };
     state.setConnectorEndpoint({ connectorId, which: "waypoint", index, seeded: true });
-    state.setConnectorEndpointPreview({ point: seed, snap: null });
+    state.setConnectorEndpointPreview({ point: snapPoint(seed), snap: null });
   };
 
   const moveConnectorWaypoint = (pointer: { x: number; y: number }) => {
@@ -100,7 +102,7 @@ function createWaypointSessions(store: CanvasViewportStore, doc: Doc) {
     if (session === null) return;
     const state = store.getState();
     session.dragging = true;
-    const point = screenToCanvas(pointer, state.zoom, state.pan);
+    const point = snapPoint(screenToCanvas(pointer, state.zoom, state.pan));
     session.point = point;
     state.setConnectorEndpointPreview({ point, snap: null });
   };
@@ -132,7 +134,9 @@ function createWaypointSessions(store: CanvasViewportStore, doc: Doc) {
       return;
     }
     if (points[session.index] === undefined) return;
-    points[session.index] = rounded(session.point);
+    const next = rounded(session.point);
+    if (points[session.index]![0] === next[0] && points[session.index]![1] === next[1]) return;
+    points[session.index] = next;
     writePoints(session.connectorId, points);
   };
 

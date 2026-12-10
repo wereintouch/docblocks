@@ -135,13 +135,14 @@ test("inserting a canvas in A renders the scene in both panes (the shapes, the f
       // The four seeded shapes render as SVGs (the DIRECT wrappers' stand —
       // the window's copies' renders stand inside the frames' items, out
       // of the order's read).
-      const directShapes = await pane.evaluate(
-        () =>
-          Array.from(document.querySelectorAll<HTMLElement>('[data-slot="docblocks/shape"]')).filter(
-            (el) => el.closest('[data-slot="docblocks/frame-window-content"]') === null
-          ).length
-      );
-      await expect.poll(async () => directShapes, SETTLE).toBe(4);
+      const directShapes = () =>
+        pane.evaluate(
+          () =>
+            Array.from(document.querySelectorAll<HTMLElement>('[data-slot="docblocks/shape"]')).filter(
+              (el) => el.closest('[data-slot="docblocks/frame-window-content"]') === null
+            ).length
+        );
+      await expect.poll(directShapes, SETTLE).toBe(4);
       // The frames' titles stand (the chips over the screen layer, each
       // seated on its own block's box; the window's copies' chips stand
       // inside the other frame's item).
@@ -164,13 +165,16 @@ test("inserting a canvas in A renders the scene in both panes (the shapes, the f
       // The connector line is present (both endpoints resolve within the
       // surface — the DIRECT layer's stand; the window's copies' lines
       // stand inside the frames' items).
-      const directConnectors = await pane.evaluate(
-        () =>
-          Array.from(
-            document.querySelectorAll<SVGPathElement>('[data-slot="docblocks/connector-layer"] path[data-connector-id]')
-          ).filter((el) => el.closest('[data-slot="docblocks/frame-window-content"]') === null).length
-      );
-      await expect.poll(async () => directConnectors, SETTLE).toBe(1);
+      const directConnectors = () =>
+        pane.evaluate(
+          () =>
+            Array.from(
+              document.querySelectorAll<SVGPathElement>(
+                '[data-slot="docblocks/connector-layer"] path[data-connector-id]'
+              )
+            ).filter((el) => el.closest('[data-slot="docblocks/frame-window-content"]') === null).length
+        );
+      await expect.poll(directConnectors, SETTLE).toBe(1);
       // The DOM order of the direct wrappers is the scene's z-order (the
       // seed order: frame A, frame B, the shapes, the note, the connector).
       const order = await canvasItemOrder(pane, client);
@@ -211,7 +215,9 @@ test("a moveBlock to the front of the surface's children reorders pane B's DOM (
 
     // The seeded order stands the frames first — the rect (the variant's
     // stand) moves to the front.
-    const { surfaceId } = await surfaceInfo(a, "a");
+    const { surfaceId, children: original } = await surfaceInfo(a, "a");
+    expect(original[0]).not.toBe(rectId);
+    const expected = [rectId, ...original.filter((id) => id !== rectId)];
     await a.evaluate(
       ({ surfaceId, rectId }) => {
         if (rectId === null) return;
@@ -225,10 +231,9 @@ test("a moveBlock to the front of the surface's children reorders pane B's DOM (
     // no view-back's pin). The moved rect leads the order; the frames
     // stand their data's slots (the children order's parity over the
     // wire).
-    const bAfter = await surfaceInfo(b, "b");
-    const aBefore = await surfaceInfo(a, "a");
-    await expect.poll(async () => canvasItemOrder(b, "b"), SETTLE).toEqual(bAfter.children);
-    expect(bAfter.children).toEqual([rectId, ...aBefore.children.filter((id) => id !== rectId)]);
+    expect((await surfaceInfo(a, "a")).children).toEqual(expected);
+    await expect.poll(async () => (await surfaceInfo(b, "b")).children, SETTLE).toEqual(expected);
+    await expect.poll(() => canvasItemOrder(b, "b"), SETTLE).toEqual(expected);
   } finally {
     await close();
   }

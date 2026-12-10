@@ -33,16 +33,14 @@ describe("connectorPathPoints", () => {
     expect(vertical.d).toBe("M 0 -300 L 0 300");
   });
 
-  it("orthogonal: the port endpoints stand the right-angle approach (the 18-px stub along the outward normal)", () => {
+  it("orthogonal: the port endpoints use a grid-aligned stub along the outward normal", () => {
     // The side approach: the line stands the L at the START's own line (the
     // 1-bend's stand over the 2-bend's midpoint's elbow — the equal length,
-    // the bends' stand), the run over the port's stub's line (y = 100 - 18
-    // = 82, the port's outward side) into the north port. The run clears
-    // the arrowhead's 11-px body with 7 px to spare (the stub's 18-px
-    // offset), so the line leaves the arrow's base centre.
+    // the bends' stand), the run over the port's stub's line (y = 80)
+    // into the north port. The run clears the arrowhead's 11-px body.
     const side = connectorPathPoints({ x: 0, y: 100, nx: 0, ny: 0 }, { x: 200, y: 100, nx: 0, ny: -1 }, "orthogonal");
-    expect(side.d).toBe("M 0 100 L 0 82 L 200 82 L 200 100");
-    // Both anchored (the east / west ports): the stubs stand 18px OUTSIDE
+    expect(side.d).toBe("M 0 100 L 0 80 L 200 80 L 200 100");
+    // Both anchored (the east / west ports): the stubs stand 20px outside
     // the edges (the approach leaves / enters along the normal). The L at
     // the START's stub's column stands over the midpoint's elbow (the equal
     // length, the equal bends — the key's stand: the start's column's
@@ -53,7 +51,7 @@ describe("connectorPathPoints", () => {
       { x: 200, y: 100, nx: -1, ny: 0 },
       "orthogonal"
     );
-    expect(anchored.d).toBe("M -200 -100 L -182 -100 L -182 100 L 200 100");
+    expect(anchored.d).toBe("M -200 -100 L -180 -100 L -180 100 L 200 100");
     expect(anchored.mid).toEqual({ x: 0, y: 100 });
   });
 
@@ -77,12 +75,12 @@ describe("connectorPathPoints", () => {
 
     // The default elbow's vertical bend at x = 200 crosses the box
     // (200, 0, 100x100): the route reroutes over the box (the box's top
-    // edge offset by the 12-px margin: y = -50 - 12 = -62) — the line
+    // edge offset to the adjacent grid line at y = -60) — the line
     // never crosses the figure when a clear route stands.
     const blocked = connectorPathPoints({ x: 0, y: 0, nx: 0, ny: 0 }, { x: 400, y: 0, nx: 0, ny: 0 }, "orthogonal", {
       obstacles: [{ x: 200, y: 0, w: 100, h: 100 }],
     });
-    expect(blocked.d).toBe("M 0 0 L 0 -62 L 400 -62 L 400 0");
+    expect(blocked.d).toBe("M 0 0 L 0 -60 L 400 -60 L 400 0");
 
     // The box between the endpoints' own lines: the L-shapes stand the
     // clear candidates (the equal length — the Manhattan's span; the
@@ -112,8 +110,8 @@ describe("connectorPathPoints", () => {
 
     // The SEALED corridor (the endpoint boxes nearly touch — no single
     // bend line runs clear): the U detour stands (the two-bend-line
-    // candidate — up over box A's top, around its left side, down, and
-    // into box B's west port at the 12-px parallel run).
+    // candidate — around the right and bottom edges of the endpoint boxes,
+    // then into box B's west port).
     const sealedCorridor = connectorPathPoints(
       { x: -569.50390625, y: -157.51171875, nx: 1, ny: 0 },
       { x: -666.703125, y: -59.33984375, nx: -1, ny: 0 },
@@ -126,7 +124,7 @@ describe("connectorPathPoints", () => {
       }
     );
     expect(sealedCorridor.d).toBe(
-      "M -569.50390625 -157.51171875 L -551.50390625 -157.51171875 L -551.50390625 -219.51171875 L -781.50390625 -219.51171875 L -781.50390625 -59.33984375 L -666.703125 -59.33984375"
+      "M -569.50390625 -157.51171875 L -460 -157.51171875 L -460 0 L -686.703125 0 L -686.703125 -59.33984375 L -666.703125 -59.33984375"
     );
   });
 
@@ -146,14 +144,10 @@ describe("connectorPathPoints", () => {
     const withoutSide = connectorPathPoints(a, b, "orthogonal", { obstacles: [start, end] });
     // The side shape stands no effect: the route stands byte-for-byte.
     expect(withSide.d).toBe(withoutSide.d);
-    // The route detours the end's bottom (the start's bottom edge + the
-    // 12-px margin) — NOT over the side shape's top edge (the near's clear
-    // column stands over the far's — the length's stand). The start's
-    // slide back over the stub's line (the spike's start stand — the
-    // drawn stand keeps the port's exit run) stands the 12-px margin's
-    // column over the stub's own (the key's tie-break: the equal length).
+    // The route detours below the start box, without routing around the
+    // unrelated side shape. Intermediate detour lines follow the grid.
     expect(withSide.d).toBe(
-      "M 525.9049479166666 -247.91731770833334 L 537.9049479166666 -247.91731770833334 L 537.9049479166666 -166.85677083333334 L 252.1484375 -166.85677083333334 L 252.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
+      "M 525.9049479166666 -247.91731770833334 L 540 -247.91731770833334 L 540 -170 L 250.1484375 -170 L 250.1484375 -387.9981626272871 L 270.1484375 -387.9981626272871"
     );
     // The clear scene stands the default elbow byte-for-byte (the pool's
     // first entry — the elbow is the shortest clear candidate).
@@ -179,10 +173,10 @@ describe("connectorPathPoints", () => {
     const C = { x: 0, y: 0, w: 80, h: 80 };
     // The FIXED behavior: the obstacles are the members (NOT the container's
     // box). The route goes over C's top (C's top edge -40 offset by the
-    // 12-px margin: y = -40 - 12 = -52), NOT the straight line (which
+    // grid clearance: y = -50), NOT the straight line (which
     // crosses C).
     const fixed = connectorPathPoints(a, b, "orthogonal", { obstacles: [A, B, C] });
-    expect(fixed.d).toBe("M -60 0 L -42 0 L -42 -52 L 42 -52 L 42 0 L 60 0");
+    expect(fixed.d).toBe("M -60 0 L -40 0 L -40 -50 L 40 -50 L 40 0 L 60 0");
     // The BUG (the container's box as an obstacle): every inside route hits
     // the enclosing box -> the pool is empty -> the fallback elbow crosses C.
     const G = { x: 0, y: 0, w: 400, h: 300 };

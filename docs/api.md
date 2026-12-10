@@ -226,6 +226,19 @@ snapshot/subscribe/replay, idempotent writes) is implemented in
 ### 2.6. Table commands (rows, columns, and merged cells)
 
 ```ts
+interface TableMergeRect {
+  row: number;
+  col: number;
+  rowspan: number;
+  colspan: number;
+}
+interface TableInput {
+  rows: readonly (readonly (readonly TextRun[])[])[];
+  merges?: readonly TableMergeRect[];
+  indent?: number;
+}
+doc.insertTable(input: TableInput, at?: InsertBlockPosition): BlockId
+
 // rows
 doc.insertTableRow(tableId: string, at?: number): string
 // 0 = first row, count = last; omitted = append. Cells carry no
@@ -256,6 +269,17 @@ doc.setTableColumnWidth(tableId: string, index: number, width: number): void
 doc.mergeTableCells(tableId: string, first: TableGridPoint, second: TableGridPoint): void
 doc.splitTableCells(tableId: string, row: number, col: number): void
 ```
+
+`insertTable` creates a new populated table in one transaction and returns its ID;
+it does not modify the layout of an existing table. `rows` is a nonempty, dense,
+rectangular grid of cells, each containing an array of paragraph text runs.
+`merges` describes non-overlapping rectangles by zero-based top-left coordinate
+and positive integer spans. Each rectangle must fit the grid, and its covered
+cells other than the anchor must contain no text. The anchor retains its runs;
+covered cells are not created. Optional `indent` sets the table indent. `at`
+uses `insertBlock` placement semantics, but its explicit ID must be fresh.
+Input and placement are validated before any write. The new table has no stored
+column widths.
 
 A `TableGridPoint` is a zero-based `{ row, col }`. Merge takes opposite corners of a rectangle
 covering at least two grid positions inside the table, with no gaps. Its top-left position must
@@ -588,7 +612,7 @@ listed in §5.
 
 The public types: `AttrsFor`, `Change`, `CreateDocOptions`,
 `OpenDocOptions`, `InsertBlockArgs`, `InsertBlockPosition`,
-`MarkInput`, `Selection`, `TextPoint`, `ZOrderAction`, `TableGridPoint`, `TableGrid`, `GridAnchor`, `GridCellInput`,
+`MarkInput`, `Selection`, `TextPoint`, `ZOrderAction`, `TableInput`, `TableMergeRect`, `TableGridPoint`, `TableGrid`, `GridAnchor`, `GridCellInput`,
 `PresenceSelection`, `PresenceState`, `SyncProvider`, `SyncSession`,
 `Unsubscribe`, `WsLike`, `WsSyncOptions`, `LinkHrefKind`, and the
 schema types: `Block` (plus `RootBlock` — without `RootAttrs`: root has

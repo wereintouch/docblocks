@@ -75,6 +75,13 @@ entry points:
   state / the incremental update.
 - `doc.applyUpdate(bytes)` — apply an encoded update (the remote-apply path).
 
+`doc.applyMaintenancePatches(patches)` applies an array of `{ id, geometry?, attrs? }`
+repairs. `geometry` is a partial geometry; `attrs` is limited to the partial
+connector route fields `start`, `end`, `points`, and `sectors`. Call it outside
+user transactions. Changed patches share one synced transaction without an
+undo step; an empty or unchanged batch makes no write. This API supports
+consumer-owned data repairs without changing the JSON format version.
+
 `doc.raw` exposes the underlying `Y.Doc`; it is an explicit escape hatch
 and its shape is not guaranteed.
 
@@ -93,9 +100,20 @@ The commands translate into `Y.Doc` mutations inside a transaction:
   a block's own attrs over `removeBlockAttr`.
 - **Database rows** — the row commands (`insertRow`, `setCell`,
   `removeRow`, `moveRow`, …).
-- **Table rows / columns** — `insertTableRow`, `removeTableRow`,
+- **Tables** — `insertTable` creates a populated native table; `insertTableRow`, `removeTableRow`,
   `insertTableColumn`, `removeTableColumn`, the move / duplicate / color /
   width commands, and `setTableRowColor`.
+
+`doc.insertTable(input: TableInput, at?: InsertBlockPosition): BlockId` inserts
+one new table and returns its ID. `input.rows` is a nonempty rectangular grid:
+each cell is an array of paragraph `TextRun` objects. Optional `merges` are
+`TableMergeRect` objects `{ row, col, rowspan, colspan }`, using zero-based
+anchor coordinates and positive spans. Rectangles must fit the grid, not
+overlap, and contain no text in covered cells outside their anchor. Optional
+`indent` sets the table indent. `at` uses the same parent and sibling placement
+as `insertBlock`; an explicit ID must be fresh. Validation precedes writes,
+and the complete new layout is inserted in one transaction. This operation
+creates a new table; it does not replace or lay out an existing table.
 
 Reads: `getBlock(id)`, `getChildren(id)`, `getRuns(id)`, `getText(id)`,
 `getTextLength(id)`. History: `undo()` / `redo()` (with the `canUndo` /

@@ -4,9 +4,8 @@
  * from one number): the previewed block map (the moved / resized figures'
  * geometry shifted by the session's delta) + the route's AVOIDANCE
  * obstacles (the surface's non-connector, non-container siblings' boxes —
- * the endpoint's own box stands too, a route over it is a crossing; the
- * CONTAINER (the group) stands no obstacle: its box is a FRAME, the line
- * routes through it to reach the members' boxes, not around them). */
+ * including the endpoints themselves). Lines can cross frames and groups
+ * to reach the shapes inside them. */
 import type { Block, BlockId } from "docblocks-core";
 
 import type { Box } from "../canvas";
@@ -46,7 +45,7 @@ function connectorObstacleBoxes(previewBlocks: Record<BlockId, Block>, childIds:
   const boxes: Box[] = [];
   for (const childId of childIds) {
     const item = previewBlocks[childId];
-    if (item === undefined || item.type === "connector" || item.type === "group") continue;
+    if (item === undefined || item.type === "connector" || item.type === "group" || item.type === "frame") continue;
     boxes.push(effectiveGeometry(item));
   }
   return boxes;

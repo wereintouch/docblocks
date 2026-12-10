@@ -19,7 +19,7 @@ describe("the fixed sector's route", () => {
   it("stands the fixed run over its carrier line (the auto's links' drops)", () => {
     const { doc, connector } = scene({ sectors: SECTOR });
     const geometry = geometryOf(doc, connector);
-    expect(geometry.path).toBe("M -250 0 L -232 0 L -232 40 L 232 40 L 232 0 L 250 0");
+    expect(geometry.path).toBe("M -250 0 L -230 0 L -230 40 L 230 40 L 230 0 L 250 0");
     expect(geometry.deadSectors).toEqual([]);
   });
 
@@ -29,10 +29,10 @@ describe("the fixed sector's route", () => {
     const auto = scene({}, blocker);
     // The auto's route detours the blocker (the y = 40's crossing stands
     // rejected); the fixed's run stands drawn over it — the user's intent's
-    // absolute stand (the auto's links' drops stay clear: the x = ±232's
+    // absolute stand (the auto's links' drops stay clear: the x = ±230's
     // columns stand off the blocker's x −50..50).
-    expect(geometryOf(fixed.doc, fixed.connector).path).toBe("M -250 0 L -232 0 L -232 40 L 232 40 L 232 0 L 250 0");
-    expect(geometryOf(auto.doc, auto.connector).path).not.toBe("M -250 0 L -232 0 L -232 40 L 232 40 L 232 0 L 250 0");
+    expect(geometryOf(fixed.doc, fixed.connector).path).toBe("M -250 0 L -230 0 L -230 40 L 230 40 L 230 0 L 250 0");
+    expect(geometryOf(auto.doc, auto.connector).path).not.toBe("M -250 0 L -230 0 L -230 40 L 230 40 L 230 0 L 250 0");
   });
 
   it("stands the reversed sector ALIVE (the extent's unsigned stand)", () => {
@@ -43,7 +43,7 @@ describe("the fixed sector's route", () => {
     const { doc, connector } = scene({ sectors: [{ axis: "h", offset: 40, from: [10, 40], to: [-10, 40] }] });
     const geometry = geometryOf(doc, connector);
     expect(geometry.deadSectors).toEqual([]);
-    expect(geometry.path).toBe("M -250 0 L -232 0 L -232 40 L 232 40 L 232 0 L 250 0");
+    expect(geometry.path).toBe("M -250 0 L -230 0 L -230 40 L 230 40 L 230 0 L 250 0");
   });
 
   it("maps the dead's index over the lenient parse (the malformed's drop's parity)", () => {
@@ -51,7 +51,7 @@ describe("the fixed sector's route", () => {
     // (the strict validator's drop over the write — the raw's path over the
     // peer's older build): the lenient read's drop, the solver's dead's
     // index (the parsed list's order) maps back to the stored 1. The v
-    // sector over x = -232 (the start's stub's column) stands the corners'
+    // sector over x = -230 (the start's stub's column) stands the corners'
     // merge's dead (the entry's landing over the h line's corner — the
     // zero's extent).
     const { doc, connector } = scene({});
@@ -59,7 +59,7 @@ describe("the fixed sector's route", () => {
       const block = doc.raw.getMap("blocks").get(connector) as unknown as { get: (key: string) => unknown } | undefined;
       (block?.get("attrs") as { set: (key: string, value: unknown) => void } | undefined)?.set("sectors", [
         { bogus: true },
-        { axis: "v", offset: -232, from: [-232, 10], to: [-232, 50] },
+        { axis: "v", offset: -230, from: [-230, 10], to: [-230, 50] },
         { axis: "h", offset: 0, from: [-10, 0], to: [10, 0] },
       ]);
     });
@@ -81,7 +81,7 @@ describe("the live parallel's drag over the sector's line", () => {
 
   it("shifts the dragged sector's carrier line (the auto's links' re-route)", () => {
     const { doc, connector } = scene({ sectors: SECTOR });
-    // The route's vertices: [a, aOut, (−232,40), (232,40), bIn, b] — the run
+    // The route's vertices: [a, aOut, (−230,40), (230,40), bIn, b] — the run
     // over the index 2 (the fixed's piece) stands the dragged one.
     const live: CanvasSession = {
       ...EMPTY_SESSION,
@@ -89,7 +89,7 @@ describe("the live parallel's drag over the sector's line", () => {
     };
     // The line stands over y = 60 (the 20-px's shift); the links' drops stand
     // the same columns (the corners slide over the line).
-    expect(geometryOf(doc, connector, live).path).toBe("M -250 0 L -232 0 L -232 60 L 232 60 L 232 0 L 250 0");
+    expect(geometryOf(doc, connector, live).path).toBe("M -250 0 L -230 0 L -230 60 L 230 60 L 230 0 L 250 0");
   });
 
   it("stands the NEW sector over the auto run (the first's fix's stand)", () => {
@@ -101,7 +101,7 @@ describe("the live parallel's drag over the sector's line", () => {
       ...EMPTY_SESSION,
       segmentDrag: { connectorId: connector, index: 1, delta: 20 },
     };
-    expect(geometryOf(doc, connector, live).path).toBe("M -250 0 L -232 0 L -232 20 L 232 20 L 232 0 L 250 0");
+    expect(geometryOf(doc, connector, live).path).toBe("M -250 0 L -230 0 L -230 20 L 230 20 L 230 0 L 250 0");
   });
 });
 
@@ -111,7 +111,7 @@ describe("the label's seat (the line's own resolved geometry's mid — the chip 
   it("stands the sector's line's own mid over the committed line (the fixed's run's span)", () => {
     const { doc, connector } = scene({ sectors: SECTOR });
     const geometry = geometryOf(doc, connector);
-    // The longest run stands the fixed's span (the y = 40's line over ±232)
+    // The longest run stands the fixed's span (the y = 40's line over ±230)
     // — the seat's stand (the chip never floats off the drawn line).
     expect(geometry.mid).toEqual({ x: 0, y: 40 });
   });

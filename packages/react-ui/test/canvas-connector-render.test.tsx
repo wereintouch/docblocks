@@ -69,14 +69,11 @@ describe("canvas scene: the connectors", () => {
     if (p0 === undefined || p1 === undefined || p2 === undefined || p3 === undefined) {
       throw new Error("the path is malformed");
     }
-    // The waypoints stand as stored; the endpoints are the resolved EDGE
-    // anchors (the waypoint-less line's own — the waypoints' add stands
-    // the line's ends unchanged, the parity with the points-less line
-    // above).
-    expect(p0).toEqual({ x: -40, y: -40 + 40 * (60 / 220) });
+    // The waypoints stand as stored; resolved edge anchors align to the grid.
+    expect(p0).toEqual({ x: -40, y: -30 });
     expect(p1).toEqual({ x: 10, y: 10 });
     expect(p2).toEqual({ x: 40, y: 20 });
-    expect(p3).toEqual({ x: 90, y: -40 * (30 / 220) });
+    expect(p3).toEqual({ x: 90, y: -10 });
   });
 
   it("renders the connector's stroke style (the data-driven dasharray: dash / dot / the solid default)", () => {
@@ -139,10 +136,10 @@ describe("canvas scene: the connectors", () => {
       doc.updateBlock(IDS.connector, { variant: "orthogonal" });
     });
     // The horizontal-dominant elbow: out of the east mid-edge (-40, -40),
-    // the vertical bend at the mid x ((-40 + 90)/2 = 25), into the west
+    // the vertical bend at the grid-aligned mid x (30), into the west
     // mid-edge (90, 0).
     const orthogonal = document.querySelector<SVGPathElement>(`[data-connector-id="${IDS.connector}"]`)!;
-    expect(orthogonal.getAttribute("d")).toBe("M -40 -40 L 25 -40 L 25 0 L 90 0");
+    expect(orthogonal.getAttribute("d")).toBe("M -40 -40 L 30 -40 L 30 0 L 90 0");
 
     act(() => {
       doc.updateBlock(IDS.connector, { variant: "curved" });
@@ -153,6 +150,35 @@ describe("canvas scene: the connectors", () => {
     expect(curved.getAttribute("d")!.includes(" C ")).toBe(true);
     const curvedPoints = parsePathPoints(curved.getAttribute("d")!);
     expect(curvedPoints.length).toBe(4);
+  });
+
+  it("routes through a frame but around the shapes inside it", () => {
+    const scene = renderScene({
+      view: "canvas",
+      seed: (doc) => {
+        const parent = doc.insertBlock("surface");
+        const frame = doc.insertBlock("frame", undefined, { parent });
+        doc.setGeometry(frame, { x: 100, y: 0, w: 240, h: 200 });
+        const a = doc.insertBlock("shape", { variant: "rect" }, { parent });
+        doc.setGeometry(a, { x: 20, y: -70, w: 40, h: 20 });
+        const b = doc.insertBlock("shape", { variant: "rect" }, { parent });
+        doc.setGeometry(b, { x: 50, y: 70, w: 40, h: 20 });
+        doc.insertBlock(
+          "connector",
+          { variant: "orthogonal", start: { blockId: a, port: "west" }, end: { blockId: b, port: "west" } },
+          { parent }
+        );
+      },
+    });
+    const path = () => document.querySelector("path[data-connector-id]")?.getAttribute("d");
+    expect(path()).toBe("M 0 -70 L -20 -70 L -20 70 L 30 70");
+    act(() => {
+      scene.transact(() => {
+        const obstacle = scene.insertBlock("shape", { variant: "rect" }, { parent: IDS.surface });
+        scene.setGeometry(obstacle, { x: -20, y: 0, w: 8, h: 40 });
+      });
+    });
+    expect(path()).toBe("M 0 -70 L -10 -70 L -10 70 L 30 70");
   });
 
   it("stands the selected stroke on the selected connector", () => {

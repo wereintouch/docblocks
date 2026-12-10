@@ -143,15 +143,15 @@ function routeOf(doc: TestDoc, connector: string, session: CanvasSession = EMPTY
 
 describe("the orthogonal line's custom route", () => {
   // The reader's own route (the two runs the drag leaves): the stub points
-  // (-232, 0) / (232, 0) with the bends over them.
+  // (-230, 0) / (230, 0) with the bends over them.
   const BENDS: [number, number][] = [
-    [-232, -60],
-    [232, -60],
+    [-230, -60],
+    [230, -60],
   ];
 
   it("draws the stored bends between the stub points", () => {
     const { doc, connector } = scene(BENDS);
-    expect(routeOf(doc, connector)).toBe("M -250 0 L -232 0 L -232 -60 L 232 -60 L 232 0 L 250 0");
+    expect(routeOf(doc, connector)).toBe("M -250 0 L -230 0 L -230 -60 L 230 -60 L 230 0 L 250 0");
   });
 
   it("stands the automatic avoidance off over the stored bends (the reader's route)", () => {
@@ -168,7 +168,7 @@ describe("the orthogonal line's custom route", () => {
 
   it("moves the dragged run in the live stand", () => {
     const { doc, connector } = scene(BENDS);
-    // The route's vertices: [a, aOut, (-232,-60), (232,-60), bIn, b]; the run
+    // The route's vertices: [a, aOut, (-230,-60), (230,-60), bIn, b]; the run
     // over the indices 2→3 stands the moved one (the horizontal run down by
     // 20 canvas px).
     const live: CanvasSession = {
@@ -177,7 +177,7 @@ describe("the orthogonal line's custom route", () => {
     };
     // Both ends of the run take the new y (the neighbouring vertical runs
     // stretch — the drawio contract).
-    expect(routeOf(doc, connector, live)).toBe("M -250 0 L -232 0 L -232 -40 L 232 -40 L 232 0 L 250 0");
+    expect(routeOf(doc, connector, live)).toBe("M -250 0 L -230 0 L -230 -40 L 230 -40 L 230 0 L 250 0");
   });
 
   it("curved lines ignore the stored bends", () => {
@@ -188,64 +188,64 @@ describe("the orthogonal line's custom route", () => {
 
   it("re-orthogonalizes the attachment runs over the moved shape (the bends keep their world position)", () => {
     const { doc, connector } = scene(BENDS);
-    expect(routeOf(doc, connector)).toBe("M -250 0 L -232 0 L -232 -60 L 232 -60 L 232 0 L 250 0");
+    expect(routeOf(doc, connector)).toBe("M -250 0 L -230 0 L -230 -60 L 230 -60 L 230 0 L 250 0");
 
     // The end's shape's move east by 50: the anchor (250, 0) -> (300, 0),
-    // the stub point (232, 0) -> (282, 0). The bend (232, -60) holds its
-    // world position; the end's attachment run (232, -60) -> (282, 0)
+    // the stub point (230, 0) -> (280, 0). The bend (230, -60) holds its
+    // world position; the end's attachment run (230, -60) -> (280, 0)
     // would stand the DIAGONAL without the re-orth — the corner's insert
-    // (282, -60) keeps the middle run's line (y = -60) and the approach's
-    // stub's column (x = 282) — the line stays right-angled at the figure.
+    // (280, -60) keeps the middle run's line (y = -60) and the approach's
+    // stub's column (x = 280) — the line stays right-angled at the figure.
     const blocks = doc.toJSON().blocks;
     const rightId = Object.keys(blocks).find((id) => blocks[id]?.geometry?.x === 300);
     if (rightId === undefined) throw new Error("the right shape stands absent");
     doc.setGeometry(rightId, { x: 350, y: 0, w: 100, h: 100 });
-    expect(routeOf(doc, connector)).toBe("M -250 0 L -232 0 L -232 -60 L 282 -60 L 282 0 L 300 0");
+    expect(routeOf(doc, connector)).toBe("M -250 0 L -230 0 L -230 -60 L 280 -60 L 280 0 L 300 0");
   });
 
   it("re-orthogonalizes the start's attachment run over the moved shape (the exit along the port's normal)", () => {
     const { doc, connector } = scene(BENDS);
 
     // The start's shape's move west by 50: the anchor (−250, 0) -> (−300, 0),
-    // the stub point (−232, 0) -> (−282, 0). The bend (−232, −60) holds;
-    // the start's run (−282, 0) -> (−232, −60) would stand the DIAGONAL —
-    // the corner's insert (−282, −60) keeps the exit at the stub's column
+    // the stub point (−230, 0) -> (−280, 0). The bend (−230, −60) holds;
+    // the start's run (−280, 0) -> (−230, −60) would stand the DIAGONAL —
+    // the corner's insert (−280, −60) keeps the exit at the stub's column
     // (the east port's normal's axis) — no diagonal piece at the start's
     // figure.
     const blocks = doc.toJSON().blocks;
     const leftId = Object.keys(blocks).find((id) => blocks[id]?.geometry?.x === -300);
     if (leftId === undefined) throw new Error("the left shape stands absent");
     doc.setGeometry(leftId, { x: -350, y: 0, w: 100, h: 100 });
-    expect(routeOf(doc, connector)).toBe("M -300 0 L -282 0 L -282 -60 L 232 -60 L 232 0 L 250 0");
+    expect(routeOf(doc, connector)).toBe("M -300 0 L -280 0 L -280 -60 L 230 -60 L 230 0 L 250 0");
   });
 
   it("the start's notch's route stands no backtrack's spike over the moved shape", () => {
     // The reader's own route over the start's run's parallel drag's commit
     // (the notch: the jog's vertex, the run's end, the port's line's point).
     const { doc, connector } = scene([
-      [-232, 40],
+      [-230, 40],
       [0, 40],
       [0, 0],
     ]);
-    expect(routeOf(doc, connector)).toBe("M -250 0 L -232 0 L -232 40 L 0 40 L 0 0 L 250 0");
+    expect(routeOf(doc, connector)).toBe("M -250 0 L -230 0 L -230 40 L 0 40 L 0 0 L 250 0");
 
     // The start's shape's move east by 50 (past the notch's line): the
-    // stub's column (−182) stands BEHIND the notch's stored vertex (−232);
-    // the re-orth's corner (−182, 40) + the drawn stand's simplify shrink
+    // stub's column (−180) stands BEHIND the notch's stored vertex (−230);
+    // the re-orth's corner (−180, 40) + the drawn stand's simplify shrink
     // the run to the stub's column — the 180°'s backtrack (the spike
     // along the line) stands off.
     const blocks = doc.toJSON().blocks;
     const leftId = Object.keys(blocks).find((id) => blocks[id]?.geometry?.x === -300);
     if (leftId === undefined) throw new Error("the left shape stands absent");
     doc.setGeometry(leftId, { x: -250, y: 0, w: 100, h: 100 });
-    expect(routeOf(doc, connector)).toBe("M -200 0 L -182 0 L -182 40 L 0 40 L 0 0 L 250 0");
+    expect(routeOf(doc, connector)).toBe("M -200 0 L -180 0 L -180 40 L 0 40 L 0 0 L 250 0");
 
     // The end's shape's move west past the end's vertex: the end's run's
-    // backtrack (232 -> 168 over the port's line) stands simplified too
+    // backtrack (230 -> 168 over the port's line) stands simplified too
     // (the line shrinks to the port, no spike).
     const rightId = Object.keys(blocks).find((id) => id !== leftId && blocks[id]?.type === "shape");
     if (rightId === undefined) throw new Error("the right shape stands absent");
     doc.setGeometry(rightId, { x: 200, y: 0, w: 100, h: 100 });
-    expect(routeOf(doc, connector)).toBe("M -200 0 L -182 0 L -182 40 L 0 40 L 0 0 L 150 0");
+    expect(routeOf(doc, connector)).toBe("M -200 0 L -180 0 L -180 40 L 0 40 L 0 0 L 150 0");
   });
 });

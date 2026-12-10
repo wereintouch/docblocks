@@ -81,14 +81,14 @@ describe("canvas: shape variants", () => {
     expect(paths[1]!.getAttribute("d")).toBe("M 1 16 A 49 15 0 0 0 99 16");
     expect(paths[1]!.getAttribute("fill")).toBe("none");
 
-    // The cloud (the 130x95 box): the mirrored outline (the silhouette
+    // The cloud (the normalized 140x100 box): the mirrored outline (the silhouette
     // flipped over the vertical axisthe
     // box-proportional stand, the arc radii scale anisotropically, the
     // stroke width stands, the inverse sweep flags).
     const cloud = document.querySelector<SVGElement>('[data-slot="docblocks/shape"][data-variant="cloud"]')!;
     const cloudPath = cloud.querySelector("path")!;
     expect(cloudPath.getAttribute("d")).toBe(
-      "M 27.256410256410255 94 H 83.05128205128204 A 45.94871794871795 40.6875 0 1 0 39.00615384615384 41.6875 H 27.256410256410255 A 29.538461538461537 26.15625 0 1 0 27.256410256410255 94 Z"
+      "M 29.307692307692307 99 H 89.46153846153845 A 49.53846153846153 42.875 0 1 0 41.97538461538461 43.875 H 29.307692307692307 A 31.846153846153847 27.5625 0 1 0 29.307692307692307 99 Z"
     );
   });
 });

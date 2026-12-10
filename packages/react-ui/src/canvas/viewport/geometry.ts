@@ -6,8 +6,10 @@
  * marquee rectangle, the rect intersection, the resize's center-anchor math
  * (the Miro edge model), and the pen stroke's bounding box.
  */
+import { GRID_STEP, snapSize } from "../grid";
 import { MOVE_THRESHOLD_PX, RESIZE_FLOOR_PX } from "./constants";
 import type { Box, CanvasPoint, PenStroke, ResizeHandle, ScreenPoint, ScreenRect } from "./models";
+import { snapAspectSize } from "./resize-aspect";
 
 /** The screen point (center-relative) → the canvas point. */
 function screenToCanvas(point: ScreenPoint, zoom: number, pan: ScreenPoint): CanvasPoint {
@@ -32,8 +34,8 @@ function screenDeltaToCanvas(dx: number, dy: number, zoom: number): CanvasPoint 
 /**
  * The resize math (center-anchor semantics, the Miro edge model): the
  * handle's edge(s) move by the delta, the opposite edge(s) stand, and the
- * center re-derives. Shift on a corner keeps the aspect (the dominant axis
- * decides the scale; the opposite corner stays anchored). The size floors
+ * center re-derives. Shift on a corner scales by the dominant axis; on-grid
+ * boxes retain their exact aspect on the grid. The opposite corner stays anchored. The size floors
  * at RESIZE_FLOOR_PX per axis. A container's resize additionally clamps
  * each edge at the members' union box (the absent `memberUnion` — the
  * shape's resize — keeps the plain floor-only box). No-op (a sub-floor /
@@ -48,8 +50,8 @@ function resizeBox(box: Box, handle: ResizeHandle, dx: number, dy: number, shift
 
   let result: Box;
   if (shift && handle.length === 2) {
-    // The corner + shift: the aspect stands (the dominant axis decides
-    // the scale), the opposite corner is the anchor, and the size floors
+    // The corner + shift: the dominant axis decides the scale,
+    // the opposite corner is the anchor, and the size floors
     // at the anchor (a past-anchor drag clamps at the floor — no flip).
     // The moving edge's new position gives the scale (the nw/sw handles
     // move the west edge — the width changes by −dx; the ne/se, the east
@@ -85,8 +87,43 @@ function resizeBox(box: Box, handle: ResizeHandle, dx: number, dy: number, shift
     };
   }
 
-  // The container's members' union stand (the absent union keeps the box).
-  return memberUnion === undefined ? result : clampResizeBoxToUnion(box, result, memberUnion);
+  if (shift && handle.length === 2) {
+    const anchorX = handle.includes("w") ? right : left;
+    const anchorY = handle.includes("n") ? bottom : top;
+    const minimum =
+      memberUnion === undefined
+        ? { w: 0, h: 0 }
+        : clampResizeBoxToUnion(box, { x: anchorX, y: anchorY, w: 0, h: 0 }, memberUnion);
+    const size = snapAspectSize(box, result.w / box.w, minimum.w, minimum.h);
+    if (size !== null) {
+      return {
+        x: anchorX + (handle.includes("w") ? -size.w : size.w) / 2,
+        y: anchorY + (handle.includes("n") ? -size.h : size.h) / 2,
+        ...size,
+      };
+    }
+  }
+
+  const w = handle.includes("w") || handle.includes("e") ? snapSize(result.w) : box.w;
+  const h = handle.includes("n") || handle.includes("s") ? snapSize(result.h) : box.h;
+  result = {
+    x: handle.includes("w") ? right - w / 2 : handle.includes("e") ? left + w / 2 : box.x,
+    y: handle.includes("n") ? bottom - h / 2 : handle.includes("s") ? top + h / 2 : box.y,
+    w,
+    h,
+  };
+  if (memberUnion === undefined) return result;
+  const clamped = clampResizeBoxToUnion(box, result, memberUnion);
+  const floorSize = (size: number, original: number) =>
+    Math.min(original, Math.ceil(size / (GRID_STEP * 2)) * GRID_STEP * 2);
+  const clampedW = clamped.w > result.w ? Math.max(result.w, floorSize(clamped.w, box.w)) : result.w;
+  const clampedH = clamped.h > result.h ? Math.max(result.h, floorSize(clamped.h, box.h)) : result.h;
+  return {
+    x: handle.includes("w") ? right - clampedW / 2 : handle.includes("e") ? left + clampedW / 2 : box.x,
+    y: handle.includes("n") ? bottom - clampedH / 2 : handle.includes("s") ? top + clampedH / 2 : box.y,
+    w: clampedW,
+    h: clampedH,
+  };
 }
 
 /** The union of the boxes (the bounding box that covers all; null for an
@@ -115,8 +152,7 @@ function unionBox(boxes: readonly Box[]): Box | null {
  * (max/min), so the edge neither passes inside further nor is forced
  * outward. The clamp only ever enlarges (or holds) the box against the
  * resize's own result, so the per-axis floor stands never violated by it;
- * the shift-aspect yields to the clamp when a bound binds (the box may break
- * the aspect to stay over the members).
+ * legacy off-grid sizes can yield their shift-aspect to the clamp.
  */
 function clampResizeBoxToUnion(original: Box, box: Box, union: Box): Box {
   const oLeft = original.x - original.w / 2;

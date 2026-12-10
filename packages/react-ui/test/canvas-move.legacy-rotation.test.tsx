@@ -70,7 +70,7 @@ describe("the move preview on a legacy-rotated item", () => {
     // The release commits the canvas-axis delta (the commit writes
     // x/y/w/h only; the stored rotation survives the core's merge).
     fireEvent.pointerUp(view);
-    expect(doc.getBlock(id)?.geometry).toEqual({ x: 40, y: 20, w: 100, h: 50, rotation: 90 });
+    expect(doc.getBlock(id)?.geometry).toEqual({ x: 40, y: 20, w: 100, h: 60, rotation: 90 });
     // The layer's hint drops with the session.
     expect(wrapper.style.willChange).toBe("");
   });

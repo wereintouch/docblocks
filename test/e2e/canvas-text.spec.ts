@@ -181,7 +181,7 @@ test.describe("the canvas-text (the reworked interaction)", () => {
         .poll(async () => (await docBlocks(b, "b"))[id]?.geometry, SETTLE)
         .toEqual({
           x: before[id]!.geometry!.x + 30,
-          y: before[id]!.geometry!.y + 15,
+          y: before[id]!.geometry!.y + 20,
           w: before[id]!.geometry!.w,
           h: before[id]!.geometry!.h,
         });

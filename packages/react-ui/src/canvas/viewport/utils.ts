@@ -10,6 +10,7 @@ import type { Doc } from "docblocks-core";
 
 import { edgeAnchor, edgePointOf, effectiveGeometry } from "../geometry";
 import type { Box, CanvasPort } from "../geometry";
+import { snapPoint, snapPortT, snapSize } from "../grid";
 import { ENDPOINT_SNAP_RADIUS } from "./constants";
 import type { CanvasPoint } from "./models";
 import type { EndpointSnap } from "./models";
@@ -60,8 +61,8 @@ function sideCandidate(
 ): { t: number; dist: number } {
   const mid = edgePointOf(box, port, 0.5);
   const distMid = Math.hypot(p.x - mid.x, p.y - mid.y);
-  if (distMid <= ENDPOINT_SNAP_RADIUS) return { t: 0.5, dist: distMid };
-  return projectToSide(box, port, p);
+  const candidate = distMid <= ENDPOINT_SNAP_RADIUS ? { t: 0.5, dist: distMid } : projectToSide(box, port, p);
+  return { ...candidate, t: snapPortT(candidate.t, port === "north" || port === "south" ? box.w : box.h) };
 }
 
 /**
@@ -162,7 +163,7 @@ function connectorPressStand(
     return { blockId, port: snap.port };
   }
   const edgePoint = edgePointOf(box, snap.port, snap.t);
-  return { free: { x: edgePoint.x, y: edgePoint.y }, freePort: snap.port };
+  return { free: snapPoint(edgePoint), freePort: snap.port };
 }
 
 /**
@@ -173,7 +174,8 @@ function connectorPressStand(
  */
 function connectorPreviewFrom(box: Box | null, port: CanvasPort | null, cursor: CanvasPoint): CanvasPoint {
   if (box === null) return { x: 0, y: 0 };
-  if (port !== null) return edgePointOf(box, port, 0.5);
+  if (port !== null)
+    return edgePointOf(box, port, snapPortT(0.5, port === "north" || port === "south" ? box.w : box.h));
   return edgeAnchor(box, cursor);
 }
 
@@ -192,8 +194,8 @@ function connectorPreviewPoint(cursor: CanvasPoint, snap: EndpointSnap | null, b
  * The drag-to-size place's box: the center is the drag's midpoint (the
  * anchor stands regardless of the constraint), the size is the free drag's
  * W×H — or the SQUARE (W = H) while `shift` stands (the 1:1 constraint: the
- * larger of |dx| / |dy| wins, the Figma idiom; the 1 px floor stands so a
- * degenerate drag commits a 1 px figure). The preview and the release's
+ * larger of |dx| / |dy| wins). The center and size snap to the grid, with
+ * a minimum size of one size step. The preview and the release's
  * commit read from this one function (the preview's stand is the commit's
  * stand — the no-jump contract).
  */
@@ -204,9 +206,9 @@ function placeDragBox(
 ): { x: number; y: number; w: number; h: number } {
   const dx = Math.abs(current.x - start.x);
   const dy = Math.abs(current.y - start.y);
-  const w = shift ? Math.max(dx, dy, 1) : Math.max(dx, 1);
-  const h = shift ? Math.max(dx, dy, 1) : Math.max(dy, 1);
-  return { x: (start.x + current.x) / 2, y: (start.y + current.y) / 2, w, h };
+  const w = snapSize(shift ? Math.max(dx, dy) : dx);
+  const h = snapSize(shift ? Math.max(dx, dy) : dy);
+  return { ...snapPoint({ x: (start.x + current.x) / 2, y: (start.y + current.y) / 2 }), w, h };
 }
 
 export {

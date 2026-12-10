@@ -67,9 +67,12 @@ function ImageFigure({
   height?: number;
 }) {
   const { t } = useTranslation("blocks");
-  const { doc, store, selection: selectionRef } = useEditorContext();
+  const { doc, store, selection: selectionRef, viewMode } = useEditorContext();
   const blockContext = useContext(BlockContext);
-  const selected = useStore(store, (state) => state.selection.kind === "blocks" && state.selection.ids.includes(id));
+  const selected = useStore(
+    store,
+    (state) => !viewMode && state.selection.kind === "blocks" && state.selection.ids.includes(id)
+  );
   const figureRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   // The img's own load failure (the DOM error event after a valid URL was
@@ -164,7 +167,7 @@ function ImageFigure({
           data-slot="docblocks/image-figure"
           data-align={align}
           data-selected={selected ? "true" : undefined}
-          tabIndex={0}
+          tabIndex={viewMode ? undefined : 0}
           // The island's boundary: the figure is chrome, never text (the
           // caret and the selection never stand in it).
           contentEditable={false}
@@ -183,9 +186,9 @@ function ImageFigure({
           )}
           // Keep the caret: a default mousedown would move the focus out of the
           // editable (the figure is chrome, never text).
-          onMouseDown={preventDefault}
-          onClick={onFigureClick}
-          onFocus={onFigureFocus}
+          onMouseDown={viewMode ? undefined : preventDefault}
+          onClick={viewMode ? undefined : onFigureClick}
+          onFocus={viewMode ? undefined : onFigureFocus}
         >
           <img
             ref={imgRef}

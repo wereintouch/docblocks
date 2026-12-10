@@ -1,11 +1,4 @@
-/** The canvas connector's line geometry: the path's resolution over the
- * endpoints' stand (the legacy's box path's byte parity over the stored
- * attrs, the resolved point's path over the port / the free endpoint / the
- * drag, the stored waypoints' priority) + the live preview's boxes (the
- * in-flight move / resize's stand — ./connector-live). `null` over the
- * unresolvable endpoint (the caller stands its data-missing). The content's
- * stand (the line's SVG, the arrowheads, the connect badge) stands over
- * ./connector-line. */
+/** Resolve connector geometry against committed blocks and live previews. */
 import type { Block, BlockId, ConnectorBlock } from "docblocks-core";
 
 import { connectorObstacleBoxes, previewBlocksOf } from "./connector-live";
@@ -24,6 +17,8 @@ import {
   routePathOf,
 } from "./geometry";
 import type { ConnectorPath } from "./geometry";
+import { gridPort } from "./grid-ports";
+import { movedConnectorAttrs } from "./move-routes";
 import type { CanvasSession } from "./viewport";
 
 /** The line's resolved geometry (the caller's content's input). */
@@ -65,11 +60,10 @@ function connectorLineGeometryOf(
   blocks: Record<BlockId, Block>,
   session: CanvasSession
 ): ConnectorLineGeometry | null {
-  const attrs = block.attrs;
-  if (attrs === undefined) return null; // lenient data without attrs: no line
+  if (block.attrs === undefined) return null;
+  const attrs = movedConnectorAttrs(block.attrs, connectorId, session.movePreview, childIds);
 
   const { endpointDrag, endpointPreview, segmentDrag } = session;
-  // The live segment drag of THIS line (the orthogonal run's parallel move).
   const segment =
     segmentDrag !== null && segmentDrag.connectorId === connectorId
       ? { index: segmentDrag.index, delta: segmentDrag.delta }
@@ -81,7 +75,6 @@ function connectorLineGeometryOf(
   const previewBlocks = previewBlocksOf(session, blocks, childIds);
   const obstacleBoxes = connectorObstacleBoxes(previewBlocks, childIds);
 
-  // The two-pass resolution (the endpoint shape).
   const startBox = endpointBoxOf(attrs.start, childIds, previewBlocks);
   const endBox = endpointBoxOf(attrs.end, childIds, previewBlocks);
   const startFree =
@@ -89,11 +82,12 @@ function connectorLineGeometryOf(
   const endFree = attrs.end.x !== undefined && attrs.end.y !== undefined ? { x: attrs.end.x, y: attrs.end.y } : null;
   const startToward = endBox !== null ? { x: endBox.x, y: endBox.y } : (endFree ?? { x: 0, y: 0 });
   const endToward = startBox !== null ? { x: startBox.x, y: startBox.y } : (startFree ?? { x: 0, y: 0 });
-  // The resolution stands the stored attrs (the previewed blocks): a
-  // free point with a port stands the frozen direction (the normal),
-  // a block ref the port / the legacy anchor.
-  const startPoint = endpointPointOf(attrs.start, childIds, previewBlocks, startToward);
-  const endPoint = endpointPointOf(attrs.end, childIds, previewBlocks, endToward);
+  const resizeRef = (ref: typeof attrs.start) =>
+    session.resizePreview !== null && ref.blockId === session.resizePreview.id && ref.docId === undefined
+      ? gridPort(ref, session.resizePreview.box)
+      : ref;
+  const startPoint = endpointPointOf(resizeRef(attrs.start), childIds, previewBlocks, startToward);
+  const endPoint = endpointPointOf(resizeRef(attrs.end), childIds, previewBlocks, endToward);
   if (startPoint === null || endPoint === null) return null; // skipped: the wrapper carries data-missing
 
   const dragging = endpointDrag !== null && endpointDrag.connectorId === connectorId;

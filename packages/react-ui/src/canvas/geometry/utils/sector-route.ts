@@ -17,6 +17,7 @@
  * canonical's key (the unique winner's stand — the deterministic's
  * rerun's parity over the stored's data's order's irrelevance).
  */
+import { snapGrid } from "../../grid";
 import type { Box, EndpointPoint, RoutePoint } from "../models";
 import { orthoStubOf } from "./connector";
 import { orthoRouteOf } from "./ortho-route";
@@ -276,12 +277,12 @@ function draggedSectorsOf(
     const p = route[runIndex]!;
     const q = route[runIndex + 1]!;
     const axis = p.y === q.y ? "h" : "v";
-    const offset = (axis === "h" ? p.y : p.x) + delta;
+    const offset = snapGrid((axis === "h" ? p.y : p.x) + delta);
     live.push({ axis, offset, from: { x: p.x, y: p.y }, to: { x: q.x, y: q.y } });
     return live;
   }
   const s = live[own]!;
-  s.offset += delta;
+  s.offset = snapGrid(s.offset + delta);
   return live;
 }
 

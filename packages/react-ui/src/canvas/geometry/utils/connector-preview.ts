@@ -7,8 +7,10 @@
  * same two-pass resolution as the line's draw, so they stand from one
  * number.
  */
-import type { Block } from "docblocks-core";
+import type { Block, CanvasRef } from "docblocks-core";
 
+import { gridPort } from "../../grid-ports";
+import { movedConnectorAttrs } from "../../move-routes";
 import { PORT_NORMAL } from "../constants";
 import type { Box, CanvasPort, EndpointPoint } from "../models";
 import { connectorPathPoints } from "./connector";
@@ -20,8 +22,12 @@ import { connectorPath } from "./route";
  * geometry the line, the handles, and the line's midpoint seat (the label
  * chip / the toolbar's anchor) resolve from, so they stand from one
  * number. */
+function resizedRef(ref: CanvasRef, preview: ConnectorPreviews["resizePreview"]): CanvasRef {
+  return preview !== null && ref.blockId === preview.id && ref.docId === undefined ? gridPort(ref, preview.box) : ref;
+}
+
 interface ConnectorPreviews {
-  movePreview: { ids: readonly string[]; dx: number; dy: number } | null;
+  movePreview: { ids: readonly string[]; connectorIds?: readonly string[]; dx: number; dy: number } | null;
   resizePreview: { id: string; box: Box } | null;
   endpointDrag: { connectorId: string; which: "start" | "end" | "waypoint"; index?: number; seeded?: boolean } | null;
   endpointPreview: {
@@ -45,8 +51,8 @@ function connectorHandlePoints(
 ): { start: { x: number; y: number }; end: { x: number; y: number } } | null {
   const block = blocks[connectorId];
   if (block === undefined || block.type !== "connector") return null;
-  const attrs = block.attrs;
-  if (attrs === undefined) return null;
+  if (block.attrs === undefined) return null;
+  const attrs = movedConnectorAttrs(block.attrs, connectorId, previews.movePreview, childIds);
 
   // The live geometry: the in-flight move / resize previews stand the
   // endpoint resolution (like the connector's render).
@@ -83,8 +89,13 @@ function connectorHandlePoints(
   const endFree = attrs.end.x !== undefined && attrs.end.y !== undefined ? { x: attrs.end.x, y: attrs.end.y } : null;
   const startToward = endBox !== null ? { x: endBox.x, y: endBox.y } : (endFree ?? { x: 0, y: 0 });
   const endToward = startBox !== null ? { x: startBox.x, y: startBox.y } : (startFree ?? { x: 0, y: 0 });
-  const startPoint = endpointPointOf(attrs.start, childIds, previewBlocks, startToward);
-  const endPoint = endpointPointOf(attrs.end, childIds, previewBlocks, endToward);
+  const startPoint = endpointPointOf(
+    resizedRef(attrs.start, previews.resizePreview),
+    childIds,
+    previewBlocks,
+    startToward
+  );
+  const endPoint = endpointPointOf(resizedRef(attrs.end, previews.resizePreview), childIds, previewBlocks, endToward);
   if (startPoint === null || endPoint === null) return null;
 
   // The endpoint drag's live stand: the preview replaces the dragged
@@ -134,8 +145,8 @@ function connectorMidpoint(
 ): { x: number; y: number } | null {
   const block = blocks[connectorId];
   if (block === undefined || block.type !== "connector") return null;
-  const attrs = block.attrs;
-  if (attrs === undefined) return null; // lenient data without attrs: no line
+  if (block.attrs === undefined) return null;
+  const attrs = movedConnectorAttrs(block.attrs, connectorId, previews?.movePreview ?? null, childIds);
   // The live geometry: the in-flight move / resize previews stand the
   // endpoint resolution (like the connector's render and the handles).
   let live = blocks;
@@ -167,8 +178,13 @@ function connectorMidpoint(
   const endFree = attrs.end.x !== undefined && attrs.end.y !== undefined ? { x: attrs.end.x, y: attrs.end.y } : null;
   const startToward = endBox !== null ? { x: endBox.x, y: endBox.y } : (endFree ?? { x: 0, y: 0 });
   const endToward = startBox !== null ? { x: startBox.x, y: startBox.y } : (startFree ?? { x: 0, y: 0 });
-  const startPoint = endpointPointOf(attrs.start, childIds, live, startToward);
-  const endPoint = endpointPointOf(attrs.end, childIds, live, endToward);
+  const startPoint = endpointPointOf(
+    resizedRef(attrs.start, previews?.resizePreview ?? null),
+    childIds,
+    live,
+    startToward
+  );
+  const endPoint = endpointPointOf(resizedRef(attrs.end, previews?.resizePreview ?? null), childIds, live, endToward);
   if (startPoint === null || endPoint === null) return null;
   // The endpoint drag's live stand: the preview replaces the dragged
   // endpoint's point (the snap's edge anchor — the stick, the same
@@ -249,12 +265,15 @@ function connectorMidpoint(
  */
 function connectorWaypointPoints(
   block: Block | undefined,
-  previews: ConnectorPreviews | null
+  previews: ConnectorPreviews | null,
+  connectorId?: string,
+  childIds?: readonly string[]
 ): { x: number; y: number }[] {
   if (block === undefined || block.type !== "connector" || block.attrs === undefined) return [];
   const drag = previews?.endpointDrag ?? null;
   const preview = previews?.endpointPreview ?? null;
-  const stored = (block.attrs.points ?? []).map(([x, y]) => ({ x, y }));
+  const attrs = movedConnectorAttrs(block.attrs, connectorId ?? "", previews?.movePreview ?? null, childIds);
+  const stored = (attrs.points ?? []).map(([x, y]) => ({ x, y }));
   if (drag === null || drag.which !== "waypoint" || preview === null || drag.index === undefined) {
     return stored;
   }

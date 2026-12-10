@@ -28,7 +28,7 @@ describe("sectorRouteOf (the fixed-sectors' model)", () => {
     const result = sectorRouteOf(a, b, [sector], []);
     // a -> stub -> the drop over the start's column -> the run over y=40 ->
     // the drop over the end's column -> the stub -> b.
-    expect(flat(result.points)).toBe("-250 0 | -232 0 | -232 40 | 232 40 | 232 0 | 250 0");
+    expect(flat(result.points)).toBe("-250 0 | -230 0 | -230 40 | 230 40 | 230 0 | 250 0");
     expect(result.dead).toEqual([]);
   });
 
@@ -45,7 +45,7 @@ describe("sectorRouteOf (the fixed-sectors' model)", () => {
     // 4-bend's): the slide over the port's row to the v's line, the v's run
     // up to the h's, the h's run over the fixed's (the corner over the
     // intersection's stand), the exit's drop over the end's stub's column.
-    expect(flat(result.points)).toBe("-250 0 | -232 0 | 100 0 | 100 40 | 250 40 | 250 200 | 250 218");
+    expect(flat(result.points)).toBe("-250 0 | -230 0 | 100 0 | 100 40 | 250 40 | 250 198 | 250 218");
     expect(result.dead).toEqual([]);
   });
 
@@ -62,7 +62,7 @@ describe("sectorRouteOf (the fixed-sectors' model)", () => {
     expect(result.dead).toEqual([]);
     // The route stands the line's route (the direction's stand no parity
     // over the stored extent's orientation).
-    expect(flat(result.points)).toBe("-250 0 | -232 0 | -232 40 | 232 40 | 232 0 | 250 0");
+    expect(flat(result.points)).toBe("-250 0 | -230 0 | -230 40 | 230 40 | 230 0 | 250 0");
   });
 
   it("stands the fixed run over the obstacle (the absolute's stand) + the drop's detour", () => {
@@ -73,28 +73,28 @@ describe("sectorRouteOf (the fixed-sectors' model)", () => {
     // entry's drop; the fixed's run stands the crossing).
     const obstacles: Box[] = [{ x: -232, y: 20, w: 40, h: 80 }];
     const result = sectorRouteOf(a, b, [sector], obstacles);
-    // The entry's drop detours to the nearest clear column (-256 — the
+    // The entry's drop detours to the nearest clear column (-210 — the
     // detour's px over the span), the run stands drawn over the box.
-    expect(flat(result.points)).toBe("-250 0 | -232 0 | -256 0 | -256 40 | 232 40 | 232 0 | 250 0");
+    expect(flat(result.points)).toBe("-250 0 | -230 0 | -210 0 | -210 40 | 230 40 | 230 0 | 250 0");
     expect(result.dead).toEqual([]);
   });
 
   it("stands the dead sectors' fixed point (the corners' merge's prune)", () => {
     const a = east(-250, 0);
     const b = west(250, 0);
-    // The v sector's line over x = -232 (the start's stub's column): the
+    // The v sector's line over x = -230 (the start's stub's column): the
     // entry's landing stands the aOut itself (the cursor over the line),
     // the h line's corner stands the same point (the intersection over
-    // x = -232, y = 0) — the v run's zero's length -> the merge's dead.
+    // x = -230, y = 0) — the v run's zero's length -> the merge's dead.
     const sectors: SectorLine[] = [
       { axis: "h", offset: 0, from: { x: -10, y: 0 }, to: { x: 10, y: 0 } },
-      { axis: "v", offset: -232, from: { x: -232, y: 10 }, to: { x: -232, y: 50 } },
+      { axis: "v", offset: -230, from: { x: -230, y: 10 }, to: { x: -230, y: 50 } },
     ];
     const result = sectorRouteOf(a, b, sectors, []);
     // The v sector's splice (the stored's index 1), the h line's route's
     // stand (the port's row's run — the zero's run's collapse's stand).
     expect(result.dead).toEqual([1]);
-    expect(flat(result.points)).toBe("-250 0 | -232 0 | 232 0 | 250 0");
+    expect(flat(result.points)).toBe("-250 0 | -230 0 | 230 0 | 250 0");
   });
 
   it("stands the perpendicular pair's route over the both lines' (the seeded's scene)", () => {
@@ -116,7 +116,7 @@ describe("sectorRouteOf (the fixed-sectors' model)", () => {
     // the fixed's — the v run stands over the blocker: the absolute's
     // stand, the exit's drop over the target's column — the axis-aligned's
     // tail's stand, no diagonal's).
-    expect(flat(result.points)).toBe("-300 0 | -282 0 | -282 -100 | -100 -100 | -100 -40 | 82 -40 | 100 -40");
+    expect(flat(result.points)).toBe("-300 0 | -280 0 | -280 -100 | -100 -100 | -100 -40 | 80 -40 | 100 -40");
     // The stored's order's parity: the [h, v] stand stands the same route
     // (the deterministic's stand over the data's order's stand).
     const reversed = sectorRouteOf(a, b, [hLine, vLine], obstacles);
@@ -145,9 +145,9 @@ describe("orthoRouteOf's selection (the total order's stand)", () => {
     const obstacles: Box[] = [{ x: 0, y: 0, w: 40, h: 200 }];
     const points = orthoRouteOf(a, b, { obstacles });
     // The route detours under the box (the y1 = the box's edge + the
-    // margin's stand) over the near clear column (x1 = 32), and never
+    // margin's stand) over the near clear column (x1 = 30), and never
     // crosses the box's own span.
-    expect(flat(points)).toBe("-250 0 | -232 0 | -232 -112 | 32 -112 | 32 0 | 232 0 | 250 0");
+    expect(flat(points)).toBe("-250 0 | -230 0 | -230 -110 | 30 -110 | 30 0 | 230 0 | 250 0");
     // The deterministic's pin (the rerun's parity over the total order).
     const once = flat(points);
     for (let i = 0; i < 5; i += 1) {

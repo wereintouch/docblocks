@@ -77,9 +77,7 @@ test("the toolbar menu turns a paragraph into a list and back (one undo step)", 
   ).toContainText("hello world");
 
   // The other pane sees the same block over the wire.
-  const blockB = await blockOf(b, "b", id);
-  expect(blockB?.type).toBe("list-item");
-  expect(blockB?.attrs).toMatchObject({ list: "number" });
+  await expect.poll(() => blockOf(b, "b", id), SETTLE).toMatchObject({ type: "list-item", attrs: { list: "number" } });
 
   // One undo step restores the paragraph (the change was one command).
   // The type change swapped the wrapper tag (div -> li) and remounted the

@@ -97,8 +97,8 @@ test("the orthogonal run drags parallel and commits the reader's route", async (
       {
         axis: "h",
         offset: 40,
-        from: [-232, 40],
-        to: [232, 40],
+        from: [-230, 40],
+        to: [230, 40],
       },
     ]);
     // The fixed route stands the reader's: the automatic avoidance is off (a
@@ -122,8 +122,8 @@ test("the parallel runs aligned into one line merge (the bends drop)", async ({ 
     await seedLine(a, {
       variant: "orthogonal",
       bends: [
-        [-232, -40],
-        [232, -40],
+        [-230, -40],
+        [230, -40],
       ],
     });
     const view = canvasView(a, "a");
@@ -142,8 +142,8 @@ test("the parallel runs aligned into one line merge (the bends drop)", async ({ 
       {
         axis: "h",
         offset: 0,
-        from: [-232, 0],
-        to: [232, 0],
+        from: [-230, 0],
+        to: [230, 0],
       },
     ]);
     // The line stands the straight run between the ports (every vertex on
@@ -236,8 +236,8 @@ test("the label's chip follows the line over the parallel's drag (the live's sec
     expect((await lineOf(a)).sectors[0]).toEqual({
       axis: "h",
       offset: 80,
-      from: [-232, 80],
-      to: [232, 80],
+      from: [-230, 80],
+      to: [230, 80],
     });
   } finally {
     await close();

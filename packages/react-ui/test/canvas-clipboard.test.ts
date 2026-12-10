@@ -61,15 +61,15 @@ describe("pasteCanvasItems", () => {
     const { doc, surface, a, b } = scene();
     const clip = copyCanvasItems(doc, [a, b]);
     expect(clip).not.toBeNull();
-    // The union: x ∈ [-125, 125], y ∈ [-25, 25] → the center at (0, 0);
+    // The normalized union is centered at (0, 0);
     // the pointer at (300, 200) → the delta (300, 200).
     const pasted = pasteCanvasItems(doc, clip!, surface, { x: 300, y: 200 });
     expect(pasted).not.toBeNull();
     expect(pasted).toHaveLength(2);
     const aCopy = pasted!.find((id) => variantOf(doc, id) === "rect")!;
     const bCopy = pasted!.find((id) => variantOf(doc, id) === "ellipse")!;
-    expect(doc.getBlock(aCopy)?.geometry).toEqual({ x: 200, y: 200, w: 50, h: 50 });
-    expect(doc.getBlock(bCopy)?.geometry).toEqual({ x: 400, y: 200, w: 50, h: 50 });
+    expect(doc.getBlock(aCopy)?.geometry).toEqual({ x: 200, y: 200, w: 60, h: 60 });
+    expect(doc.getBlock(bCopy)?.geometry).toEqual({ x: 400, y: 200, w: 60, h: 60 });
     // The z-order: the paste stands the surface's children's tail.
     expect(doc.getChildren(surface).slice(-2)).toEqual([aCopy, bCopy]);
   });
@@ -123,8 +123,8 @@ describe("pasteCanvasItems", () => {
     // (-100, 0) → the west edge's point (75, 175), the normal (-1, 0) →
     // the frozen side "west"; the union = A's box only (the connector
     // stands no box) → the center (-100, 0); the delta (400, 300) →
-    // (475, 475).
-    expect(conn.attrs.end).toEqual({ x: 475, y: 475, port: "west" });
+    // (475, 475), snapped to (480, 480).
+    expect(conn.attrs.end).toEqual({ x: 480, y: 480, port: "west" });
     // The external shape E stands the paste out (the original stands).
     expect(doc.getBlock(e)).not.toBeNull();
   });
@@ -171,7 +171,7 @@ describe("pasteCanvasItems", () => {
       expect(member.geometry?.y).toBe(500);
     }
     const aCopy = members.find((id) => variantOf(doc, id) === "rect")!;
-    expect(doc.getBlock(aCopy)?.geometry).toEqual({ x: -100, y: 500, w: 50, h: 50 });
+    expect(doc.getBlock(aCopy)?.geometry).toEqual({ x: -100, y: 500, w: 60, h: 60 });
     // The group's own box shifts.
     expect(group.geometry).toEqual({ x: 0, y: 500, w: 300, h: 100 });
   });
@@ -213,8 +213,8 @@ describe("pasteCanvasItems", () => {
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(second![0]!).not.toBe(first![0]!);
-    expect(doc.getBlock(first![0]!)?.geometry).toEqual({ x: 300, y: 0, w: 50, h: 50 });
-    expect(doc.getBlock(second![0]!)?.geometry).toEqual({ x: 600, y: 0, w: 50, h: 50 });
+    expect(doc.getBlock(first![0]!)?.geometry).toEqual({ x: 300, y: 0, w: 60, h: 60 });
+    expect(doc.getBlock(second![0]!)?.geometry).toEqual({ x: 600, y: 0, w: 60, h: 60 });
   });
 
   it("drops the frame member from the container's copy (the autonomy stand)", () => {
@@ -236,7 +236,7 @@ describe("pasteCanvasItems", () => {
     expect(group.attrs.members).toHaveLength(1);
     const aCopy = group.attrs.members[0]!;
     expect(aCopy).not.toBe(a);
-    expect(doc.getBlock(aCopy)?.geometry).toEqual({ x: -100, y: 550, w: 50, h: 50 });
+    expect(doc.getBlock(aCopy)?.geometry).toEqual({ x: -100, y: 550, w: 60, h: 60 });
   });
 
   it("stands no paste over the empty clipboard's shape", () => {

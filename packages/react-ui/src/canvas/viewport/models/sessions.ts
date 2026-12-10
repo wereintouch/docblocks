@@ -30,6 +30,7 @@ interface MarqueeState {
  */
 interface MoveSession {
   ids: string[];
+  connectorIds: string[];
   startClientX: number;
   startClientY: number;
   snapshot: Record<string, { x: number; y: number; w: number; h: number } | undefined>;
@@ -50,6 +51,7 @@ interface MoveSession {
  * store selector: the pointermove re-renders the moved items only). */
 interface MovePreview {
   ids: string[];
+  connectorIds?: string[];
   idSet: ReadonlySet<string>;
   dx: number;
   dy: number;

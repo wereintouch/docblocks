@@ -6,6 +6,7 @@
 // data's prune (the extent ≤ 0's stand).
 import { describe, expect, it } from "vitest";
 
+import { nearestSegmentOf } from "../src/canvas/connector-segment";
 import { createSegmentSessions } from "../src/canvas/viewport/session-segment";
 import { createShapeSessions } from "../src/canvas/viewport/session-shape";
 import { createViewportStore } from "../src/canvas/viewport/viewport-store";
@@ -22,7 +23,7 @@ describe("the commit (the sectors' write + the points' drop)", () => {
 
   it("converts the old line's `points` over the next commit (the conversion's stand)", () => {
     // The legacy line: the stored bends (the y = −60's run). The drag over
-    // the run (the index 2, the 20-px's down shift) commits the SECTORS (the
+    // the run (a 20-px down shift) commits the SECTORS (the
     // drag's run stands the fixed's sector), the `points` stand dropped.
     const { doc, connector } = scene({
       points: [
@@ -31,12 +32,14 @@ describe("the commit (the sectors' write + the points' drop)", () => {
       ],
     });
     const sessions = createSegmentSessions(store(), doc);
-    sessions.beginConnectorSegment(connector, 2, "y", { x: 0, y: -60 });
+    const index = nearestSegmentOf(geometryOf(doc, connector).points, { x: 0, y: -60 }, 8);
+    expect(index).not.toBeNull();
+    sessions.beginConnectorSegment(connector, index!, "y", { x: 0, y: -60 });
     sessions.moveConnectorSegment({ x: 0, y: -40 });
     sessions.endConnectorSegment();
     const attrs = attrsOf(doc, connector);
     expect(attrs.points).toBeUndefined();
-    expect(attrs.sectors).toEqual([{ axis: "h", offset: -40, from: [-232, -40], to: [232, -40] }]);
+    expect(attrs.sectors).toEqual([{ axis: "h", offset: -40, from: [-230, -40], to: [230, -40] }]);
   });
 
   it("prunes the dead stored sector over the commit (the extent's collapse's stand)", () => {
@@ -63,7 +66,7 @@ describe("the commit (the sectors' write + the points' drop)", () => {
     sessions.endConnectorSegment();
     const attrs = attrsOf(doc, connector);
     expect(attrs.points).toBeUndefined();
-    expect(attrs.sectors).toEqual([{ axis: "h", offset: -20, from: [-232, -20], to: [232, -20] }]);
+    expect(attrs.sectors).toEqual([{ axis: "h", offset: -20, from: [-230, -20], to: [230, -20] }]);
   });
 
   it("converts the auto run's drag into the NEW sector, the stored one's extent re-derived (the conversion's stand)", () => {
@@ -87,7 +90,7 @@ describe("the commit (the sectors' write + the points' drop)", () => {
     // h sector's run over the route's earlier position — the solver's
     // traversal's order's convergence).
     expect(attrs.sectors).toEqual([
-      { axis: "h", offset: 20, from: [-232, 20], to: [0, 20] },
+      { axis: "h", offset: 20, from: [-230, 20], to: [0, 20] },
       { axis: "v", offset: 0, from: [0, 0], to: [0, 20] },
     ]);
   });

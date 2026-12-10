@@ -1,5 +1,12 @@
 # docblocks-core
 
+## 0.17.0
+
+### Minor Changes
+
+- 881a081: Align canvas editing to a world grid and repair existing off-grid canvas geometry and connector routes on editable entry. Add a synced, non-undoable maintenance patch API for geometry and connector routes.
+- 3f8f1de: Add atomic insertion of populated native tables with merged cells, and use it for table paste and document import.
+
 ## 0.16.3
 
 ### Patch Changes

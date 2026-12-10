@@ -82,7 +82,7 @@ describe("the drag-to-size placement", () => {
     const shapes = placedShapes(doc);
     const placed = shapes.find((shape) => shape.variant === "ellipse");
     expect(placed).toBeDefined();
-    expect(placed?.geometry).toEqual({ x: 125, y: 115, w: 50, h: 30 });
+    expect(placed?.geometry).toEqual({ x: 130, y: 120, w: 60, h: 40 });
     expect(view.querySelector('[data-slot="docblocks/canvas-place-preview"]')).toBeNull();
     // The tool resets after a place.
     expect(view.querySelector('[data-tool="shapes"]')?.getAttribute("aria-pressed")).toBe("false");
@@ -121,12 +121,8 @@ describe("the drag-to-size placement", () => {
 
     const shapes = placedShapes(doc).find((shape) => shape.variant === "ellipse");
     expect(shapes?.geometry).not.toBeNull();
-    // The screen delta (100/60) divided by the zoom: the canvas box is
-    // 83.33x50 at the drag's canvas midpoint.
-    expect(shapes?.geometry?.w).toBeCloseTo(100 / 1.2, 5);
-    expect(shapes?.geometry?.h).toBeCloseTo(60 / 1.2, 5);
-    expect(shapes?.geometry?.x).toBeCloseTo(100 / 1.2 + 100 / 2.4, 5);
-    expect(shapes?.geometry?.y).toBeCloseTo(100 / 1.2 + 30 / 1.2, 5);
+    // Divide by zoom before snapping the center and size to their grids.
+    expect(shapes?.geometry).toEqual({ x: 130, y: 110, w: 80, h: 60 });
   });
 
   it("drops the session on the button-less move (the stale release writes nothing)", () => {

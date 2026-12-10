@@ -56,6 +56,20 @@ The `styles.css` side-effect import stands the standard bundler's ambient
 `*.css` module declaration (shipped with the Vite / CRA / Next.js templates);
 a bare `tsc`-only setup needs a one-line `declare module "*.css"` shim.
 
+Canvas editing uses a 10-world-pixel grid and 20-pixel dot spacing. Ordinary
+boxes have grid-aligned centers and dimensions in multiples of 20; freehand
+pen strokes align their centers without resizing their recorded geometry.
+Connector free points and route points align to the grid, and edge anchors
+use grid-spaced positions along their sides. Paste translates copied geometry
+and connector routes together, remaps internal references, and turns external
+references into free endpoints. It is one undoable edit.
+
+Entering an editable canvas repairs existing off-grid geometry and connector
+routes in one synced maintenance transaction without an undo step. An already
+aligned document makes no write; view and published modes do not repair it.
+Consumers storing snapshots or updates should persist this maintenance update;
+no JSON format migration is required.
+
 - `EditorProvider` owns the per-instance editor state (the store projection
   of the doc, the selection view, the subscriptions). Multiple providers may
   coexist, each with its own doc.
@@ -317,6 +331,8 @@ attach(doc, provider);
 
 - `kind: "markdown" | "html"` — the paste parsers' shared materialization
   (the same typed block / table / runs writes the paste pipeline uses);
+- HTML paste and document import materialize each native table as a populated
+  new table through core's `insertTable` command;
 - an HTML table's `colspan` / `rowspan` lands as the data model's merged
   regions — the anchor cell carries the spans, the cells a region covers
   stand absent from their rows. A malformed span (a non-integer, below 1,
@@ -345,6 +361,17 @@ attach(doc, provider);
   `createdBy`, …), the unknown keys → the custom attribute keys; a
   frontmatter without a body is a meta-only import. The reserved
   `__proto__` key is dropped (the entries live in plain objects).
+
+To run the table import benchmark from the repository root, build the packages
+first, then run:
+
+```sh
+make build
+node packages/react-ui/bench/table-import.mjs [size] [plain|merged]
+```
+
+The optional size is an integer from 2 to 100 (default 50); the table kind
+defaults to `plain`. Supply a size before specifying a kind.
 
 ### Sync and presence
 
