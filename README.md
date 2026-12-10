@@ -110,6 +110,9 @@ The `Makefile` wraps the npm scripts for the daily loop: `make dev` (the
 playground), `make check` (lint + typecheck + deprecations + changesets), `make full`
 (the full gate), `make unit` / `make unit-f F=<test file>` (all unit tests /
 a single file), `make e2e-file F=<spec>` (a single e2e spec).
+`make e2e-shard` runs Chromium against parallel playground servers. It prints a unique
+local results directory for each run, with a log and a Playwright output directory per
+shard. A later run does not overwrite failed-attempt diagnostics.
 
 The E2E suite spawns its own dev server on `:5173` (strict port): a run
 with the port already occupied fails rather than silently testing a stale

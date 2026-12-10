@@ -14,6 +14,7 @@ import {
   rowsSettled,
 } from "./helpers";
 import { loadPlayground } from "./helpers/load-playground";
+import { test as peerTest } from "./helpers/peer-fixture";
 
 /**
  * A unique room per test: the relay keeps rooms for the dev server's
@@ -188,66 +189,66 @@ test("copy writes the indented plain text to the clipboard with the circle-check
   await close();
 });
 
-test("collapse toggles over the wire (the clamp stands in B); a short block's button is disabled", async ({
-  browser,
-}) => {
-  const { a, b, close } = await openPanes(browser, "code-collapse");
-  const longId = await seedCode(a, "a", "one\ntwo\nthree\nfour\nfive\nsix\nseven");
-  const shortId = await seedCode(a, "a", "one\ntwo");
-  await rowsSettled(a);
+peerTest(
+  "collapse toggles over the wire (the clamp stands in B); a short block's button is disabled",
+  async ({ peerPair }) => {
+    const { a, b } = await peerPair("code-collapse", { settle: { timeout: 5_000 } });
+    const longId = await seedCode(a, "a", "one\ntwo\nthree\nfour\nfive\nsix\nseven");
+    const shortId = await seedCode(a, "a", "one\ntwo");
+    await rowsSettled(a);
 
-  const longBlock = blockWrapper(a, "a", longId);
-  const shortBlock = blockWrapper(a, "a", shortId);
+    const longBlock = blockWrapper(a, "a", longId);
+    const shortBlock = blockWrapper(a, "a", shortId);
 
-  // The ≤5-logical-lines block: the button is disabled (not hidden).
-  expect(await shortBlock.locator('[data-slot="docblocks/code-collapse"]').isDisabled()).toBe(true);
+    // The ≤5-logical-lines block: the button is disabled (not hidden).
+    expect(await shortBlock.locator('[data-slot="docblocks/code-collapse"]').isDisabled()).toBe(true);
 
-  // Toggle the long block in A: B's body stands clamped (the attr syncs).
-  await longBlock.hover();
-  await longBlock.locator('[data-slot="docblocks/code-collapse"]').click();
-  const bodyB = pane(b, "b").locator(`[data-block-id="${longId}"] [data-slot="docblocks/code-body"]`);
-  await expect(bodyB).toHaveCSS("overflow", "hidden");
-  await expect.poll(async () => blockOf(b, "b", longId), SETTLE).toMatchObject({ attrs: { collapsed: true } });
-  // A collapsed block is always expandable.
-  expect(await longBlock.locator('[data-slot="docblocks/code-collapse"]').isDisabled()).toBe(false);
-  await close();
-});
+    // Toggle the long block in A: B's body stands clamped (the attr syncs).
+    await longBlock.hover();
+    await longBlock.locator('[data-slot="docblocks/code-collapse"]').click();
+    const bodyB = pane(b, "b").locator(`[data-block-id="${longId}"] [data-slot="docblocks/code-body"]`);
+    await expect(bodyB).toHaveCSS("overflow", "hidden");
+    await expect.poll(async () => blockOf(b, "b", longId), SETTLE).toMatchObject({ attrs: { collapsed: true } });
+    // A collapsed block is always expandable.
+    expect(await longBlock.locator('[data-slot="docblocks/code-collapse"]').isDisabled()).toBe(false);
+  }
+);
 
-test("the more menu's toggles flip over the wire (defaults ON); off removes the numbers column", async ({
-  browser,
-}) => {
-  const { a, b, close } = await openPanes(browser, "code-more");
-  const id = await seedCode(a, "a", "const x = 1;");
-  await rowsSettled(a);
+peerTest(
+  "the more menu's toggles flip over the wire (defaults ON); off removes the numbers column",
+  async ({ peerPair }) => {
+    const { a, b } = await peerPair("code-more", { settle: { timeout: 5_000 } });
+    const id = await seedCode(a, "a", "const x = 1;");
+    await rowsSettled(a);
 
-  const block = blockWrapper(a, "a", id);
-  // The defaults read as ON for a fresh block (the absent attrs): the
-  // numbers column stands.
-  expect((await blockOf(a, "a", id))?.attrs?.lineNumbers ?? true).toBe(true);
-  expect((await blockOf(a, "a", id))?.attrs?.wrap ?? true).toBe(true);
-  expect(await block.locator('[data-slot="docblocks/code-line-numbers"]').count()).toBe(1);
+    const block = blockWrapper(a, "a", id);
+    // The defaults read as ON for a fresh block (the absent attrs): the
+    // numbers column stands.
+    expect((await blockOf(a, "a", id))?.attrs?.lineNumbers ?? true).toBe(true);
+    expect((await blockOf(a, "a", id))?.attrs?.wrap ?? true).toBe(true);
+    expect(await block.locator('[data-slot="docblocks/code-line-numbers"]').count()).toBe(1);
 
-  await block.hover();
-  await block.locator('[data-slot="docblocks/code-more"]').click();
-  const menu = a.locator('[data-slot="docblocks/code-more-menu"]');
-  await expect(menu).toBeVisible();
-  // Both items stand checked (the defaults ON).
-  await expect(menu.locator('[data-code-option="lineNumbers"]')).toHaveAttribute("data-state", "checked");
-  await expect(menu.locator('[data-code-option="wrap"]')).toHaveAttribute("data-state", "checked");
-  await menu.locator('[data-code-option="lineNumbers"]').click();
-  await menu.locator('[data-code-option="wrap"]').click();
+    await block.hover();
+    await block.locator('[data-slot="docblocks/code-more"]').click();
+    const menu = a.locator('[data-slot="docblocks/code-more-menu"]');
+    await expect(menu).toBeVisible();
+    // Both items stand checked (the defaults ON).
+    await expect(menu.locator('[data-code-option="lineNumbers"]')).toHaveAttribute("data-state", "checked");
+    await expect(menu.locator('[data-code-option="wrap"]')).toHaveAttribute("data-state", "checked");
+    await menu.locator('[data-code-option="lineNumbers"]').click();
+    await menu.locator('[data-code-option="wrap"]').click();
 
-  // The attrs travel the wire and B stands them: no numbers column, the
-  // wrap-off classes.
-  await expect(await block.locator('[data-slot="docblocks/code-line-numbers"]').count()).toBe(0);
-  const blockB = blockWrapper(b, "b", id);
-  // B converges over the wire — wait for the stand (a one-shot read can
-  // catch B mid-convergence under full-suite load).
-  await expect.poll(() => blockOf(b, "b", id), SETTLE).toMatchObject({ attrs: { lineNumbers: false, wrap: false } });
-  await expect(blockB.locator('[data-slot="docblocks/code-line-numbers"]')).toHaveCount(0, SETTLE);
-  await expect(blockB.locator('[data-slot="docblocks/code-scroll"]')).toHaveClass(/overflow-x-auto/);
-  await close();
-});
+    // The attrs travel the wire and B stands them: no numbers column, the
+    // wrap-off classes.
+    await expect(await block.locator('[data-slot="docblocks/code-line-numbers"]').count()).toBe(0);
+    const blockB = blockWrapper(b, "b", id);
+    // B converges over the wire — wait for the stand (a one-shot read can
+    // catch B mid-convergence under full-suite load).
+    await expect.poll(() => blockOf(b, "b", id), SETTLE).toMatchObject({ attrs: { lineNumbers: false, wrap: false } });
+    await expect(blockB.locator('[data-slot="docblocks/code-line-numbers"]')).toHaveCount(0, SETTLE);
+    await expect(blockB.locator('[data-slot="docblocks/code-scroll"]')).toHaveClass(/overflow-x-auto/);
+  }
+);
 
 test("line numbers stand per LOGICAL line: wrapped continuations carry none", async ({ browser }) => {
   const { a, close } = await openPanes(browser, "code-numbers");
