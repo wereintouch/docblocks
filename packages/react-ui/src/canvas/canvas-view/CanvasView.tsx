@@ -17,6 +17,7 @@ import { CanvasTextEditProvider } from "../canvas-text-edit-context";
 import { CanvasSurface } from "./CanvasSurface";
 import { useCanvasCulling, useContainerSize } from "./culling";
 import type { CanvasPointerSession, PendingCycleStep } from "./models";
+import { useCanvasAccess } from "./use-canvas-access";
 import { useCanvasFit } from "./use-canvas-fit";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasSessions } from "./use-canvas-sessions";
@@ -150,6 +151,8 @@ function CanvasView() {
     viewMode,
   });
 
+  useCanvasAccess(viewMode, viewport, selection, containerRef, dropCanvasSessions, setSpacePan, cardPressRef);
+
   const { onKeyDown, onKeyUp } = useCanvasKeys({
     containerRef,
     viewport,
@@ -189,9 +192,9 @@ function CanvasView() {
   return (
     <CanvasViewportStoreContext.Provider value={viewport.store}>
       <CanvasTextEditProvider
-        editingId={viewport.shapeTextEditing}
+        editingId={viewMode ? null : viewport.shapeTextEditing}
         setEditingId={viewport.setShapeTextEditing}
-        canvasTextEditingId={viewport.canvasTextEditing}
+        canvasTextEditingId={viewMode ? null : viewport.canvasTextEditing}
         setCanvasTextEditingId={viewport.setCanvasTextEditing}
       >
         <CanvasSurface
@@ -202,7 +205,7 @@ function CanvasView() {
           handlers={{
             onPointerDown,
             onPointerMove,
-            onPointerUp,
+            onPointerUp: viewMode ? dropCanvasSessions : onPointerUp,
             onPointerCancel,
             onLostPointerCapture: dropCanvasSessions,
             onMouseDown,

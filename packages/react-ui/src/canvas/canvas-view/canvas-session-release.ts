@@ -46,6 +46,10 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     const live = ctx.viewport.store.getState();
     if (
       ctx.sessionRef.current === null &&
+      !live.moveSession &&
+      !live.resizeSession &&
+      live.connectorSegment === null &&
+      ctx.cycleStepRef.current === null &&
       live.movePreview === null &&
       live.resizePreview === null &&
       live.marquee === null &&

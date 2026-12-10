@@ -132,8 +132,7 @@ function CanvasSurface({
   // wrappers' stand only): the SurfaceLayer's siblings' context keeps the
   // surface's FULL children — the connector's endpoint's resolution stands
   // the off-viewport blocks (the line's drop over the culled endpoint's
-  // regression's fix). `null` = no cull (the unknown container size's
-  // stand).
+  // regression's fix). `null` = no cull (the unknown container size's stand).
   return (
     <div
       data-slot="docblocks/canvas-view"
@@ -237,10 +236,10 @@ function CanvasSurface({
             key={`label-chips-${id}`}
             children={children}
             selectedIds={storeSelection?.kind === "blocks" ? storeSelection.ids : undefined}
-            skipId={viewport.connectorLabelEditing}
+            skipId={viewMode ? null : viewport.connectorLabelEditing}
           />
         ))}
-        {connectorLabelTarget !== null && (
+        {!viewMode && connectorLabelTarget !== null && (
           // The label's inline edit: the
           // input at the line's midpoint (the world's space, so it
           // scales with the zoom — the line's parity). The world stands
@@ -256,13 +255,15 @@ function CanvasSurface({
             onClose={() => viewport.setConnectorLabelEditing(null)}
           />
         )}
-        <CanvasOverlays
-          viewport={viewport}
-          previewFrom={previewFrom}
-          previewEnd={previewEnd}
-          previewSnap={previewSnap}
-          hoverSnapPoint={hoverSnapPoint}
-        />
+        {!viewMode && (
+          <CanvasOverlays
+            viewport={viewport}
+            previewFrom={previewFrom}
+            previewEnd={previewEnd}
+            previewSnap={previewSnap}
+            hoverSnapPoint={hoverSnapPoint}
+          />
+        )}
       </div>
       <CanvasScreenChrome
         worldSnap={worldSnap}

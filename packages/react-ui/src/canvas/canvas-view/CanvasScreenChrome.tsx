@@ -113,130 +113,137 @@ function CanvasScreenChrome({
     canvasToScreen({ x: box.x, y: box.y }, viewport.zoom, viewport.pan).x;
   return (
     <>
-      <CanvasSelectionOverlay
-        viewport={viewport}
-        blocks={blocks}
-        multiSelectionBox={multiSelectionBox}
-        worldSnap={worldSnap}
-      />
-      {handleTarget !== null &&
-        viewport.activeTool === null &&
-        viewport.movePreview === null &&
-        displayBox !== null && (
-          // The selection's handles (the eight box handles):
-          // screen-space, over the world (they keep their on-screen size
-          // at any zoom). Hidden while a move preview is in flight (the
-          // box is stale then).
-          <div
-            data-slot="docblocks/canvas-handles"
-            className="pointer-events-none absolute z-40"
-            style={{
-              left: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).x}px)`,
-              top: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).y}px)`,
-              width: displayBox.w * viewport.zoom,
-              height: displayBox.h * viewport.zoom,
-              transform: `translate(-50%, -50%) translate(${worldSnap.x}px, ${worldSnap.y}px)`,
-            }}
-          >
-            {RESIZE_HANDLE_POSITIONS.map(({ handle: handleId, className, style }) => (
+      {!viewMode && (
+        <>
+          <CanvasSelectionOverlay
+            viewport={viewport}
+            blocks={blocks}
+            multiSelectionBox={multiSelectionBox}
+            worldSnap={worldSnap}
+          />
+          {handleTarget !== null &&
+            viewport.activeTool === null &&
+            viewport.movePreview === null &&
+            displayBox !== null && (
+              // The selection's handles (the eight box handles):
+              // screen-space, over the world (they keep their on-screen size
+              // at any zoom). Hidden while a move preview is in flight (the
+              // box is stale then).
               <div
-                key={handleId}
-                data-slot="docblocks/canvas-handle"
-                data-handle={handleId}
-                className={cn(
-                  "pointer-events-auto absolute size-2 rounded-full",
-                  `border border-(--docblocks-formatbar-border-color) bg-(--docblocks-canvas-selection-border-color)`,
-                  className
-                )}
-                style={style}
+                data-slot="docblocks/canvas-handles"
+                className="pointer-events-none absolute z-40"
+                style={{
+                  left: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).x}px)`,
+                  top: `calc(50% + ${canvasToScreen({ x: displayBox.x, y: displayBox.y }, viewport.zoom, viewport.pan).y}px)`,
+                  width: displayBox.w * viewport.zoom,
+                  height: displayBox.h * viewport.zoom,
+                  transform: `translate(-50%, -50%) translate(${worldSnap.x}px, ${worldSnap.y}px)`,
+                }}
+              >
+                {RESIZE_HANDLE_POSITIONS.map(({ handle: handleId, className, style }) => (
+                  <div
+                    key={handleId}
+                    data-slot="docblocks/canvas-handle"
+                    data-handle={handleId}
+                    className={cn(
+                      "pointer-events-auto absolute size-2 rounded-full",
+                      `
+                        border border-(--docblocks-formatbar-border-color)
+                        bg-(--docblocks-canvas-selection-border-color)
+                      `,
+                      className
+                    )}
+                    style={style}
+                  />
+                ))}
+              </div>
+            )}
+          {connectorToolbarTarget !== null && (
+            // The connector's chrome (the type toolbar over the line's midpoint,
+            // the endpoint handles, the waypoint dots).
+            <CanvasConnectorChrome
+              viewport={viewport}
+              blocks={blocks}
+              target={connectorToolbarTarget}
+              handles={selectedConnectorHandles}
+              onEndpointPress={onEndpointPress}
+              onWaypointPress={onWaypointPress}
+              onAddWaypoint={onAddWaypoint}
+            />
+          )}
+          {shapeToolbarTarget !== null && displayBox !== null && (
+            // The shape's color toolbar (the single `shape` selection): the
+            // fill/stroke sections above the box top edge. Hidden for the
+            // non-shape blocks, the multi selection, an active tool, and the
+            // in-flight sessions (the box is stale then).
+            <CanvasToolbarAnchor
+              centerX={boxCenterX(displayBox)}
+              boxTop={boxTop(displayBox)}
+              boxBottom={boxBottom(displayBox)}
+              container={containerSize}
+            >
+              <ShapeToolbar
+                id={shapeToolbarTarget.id}
+                fill={shapeToolbarTarget.fill}
+                stroke={shapeToolbarTarget.stroke}
+                strokeWidth={shapeToolbarTarget.strokeWidth}
+                strokeStyle={shapeToolbarTarget.strokeStyle}
+                variant={shapeToolbarTarget.variant}
+                text={shapeToolbarTarget.text}
+                fontSize={shapeToolbarTarget.fontSize}
+                fontFamily={shapeToolbarTarget.fontFamily}
+                textColor={shapeToolbarTarget.textColor}
+                textStyle={shapeToolbarTarget.textStyle}
+                textAlign={shapeToolbarTarget.textAlign}
+                zStand={shapeToolbarTarget.zStand}
               />
-            ))}
-          </div>
-        )}
-      {connectorToolbarTarget !== null && (
-        // The connector's chrome (the type toolbar over the line's midpoint,
-        // the endpoint handles, the waypoint dots).
-        <CanvasConnectorChrome
-          viewport={viewport}
-          blocks={blocks}
-          target={connectorToolbarTarget}
-          handles={selectedConnectorHandles}
-          onEndpointPress={onEndpointPress}
-          onWaypointPress={onWaypointPress}
-          onAddWaypoint={onAddWaypoint}
-        />
-      )}
-      {shapeToolbarTarget !== null && displayBox !== null && (
-        // The shape's color toolbar (the single `shape` selection): the
-        // fill/stroke sections above the box top edge. Hidden for the
-        // non-shape blocks, the multi selection, an active tool, and the
-        // in-flight sessions (the box is stale then).
-        <CanvasToolbarAnchor
-          centerX={boxCenterX(displayBox)}
-          boxTop={boxTop(displayBox)}
-          boxBottom={boxBottom(displayBox)}
-          container={containerSize}
-        >
-          <ShapeToolbar
-            id={shapeToolbarTarget.id}
-            fill={shapeToolbarTarget.fill}
-            stroke={shapeToolbarTarget.stroke}
-            strokeWidth={shapeToolbarTarget.strokeWidth}
-            strokeStyle={shapeToolbarTarget.strokeStyle}
-            variant={shapeToolbarTarget.variant}
-            text={shapeToolbarTarget.text}
-            fontSize={shapeToolbarTarget.fontSize}
-            fontFamily={shapeToolbarTarget.fontFamily}
-            textColor={shapeToolbarTarget.textColor}
-            textStyle={shapeToolbarTarget.textStyle}
-            textAlign={shapeToolbarTarget.textAlign}
-            zStand={shapeToolbarTarget.zStand}
-          />
-        </CanvasToolbarAnchor>
-      )}
-      {textToolbarTarget !== null && displayBox !== null && (
-        // The canvas-text's text toolbar (the single `canvas-text`
-        // selection): the text controls + the z-order menu above the box
-        // top edge (the shape toolbar's position's stand). Hidden for the
-        // non-text blocks, the multi selection, an active tool, and the
-        // in-flight sessions (the box is stale then).
-        <CanvasToolbarAnchor
-          centerX={boxCenterX(displayBox)}
-          boxTop={boxTop(displayBox)}
-          boxBottom={boxBottom(displayBox)}
-          container={containerSize}
-        >
-          <CanvasTextToolbar
-            id={textToolbarTarget.id}
-            fontFamily={textToolbarTarget.fontFamily}
-            textColor={textToolbarTarget.textColor}
-            textStyle={textToolbarTarget.textStyle}
-            fontSize={textToolbarTarget.fontSize}
-            textAlign={textToolbarTarget.textAlign}
-            zStand={textToolbarTarget.zStand}
-          />
-        </CanvasToolbarAnchor>
-      )}
-      {arrangeToolbarTarget !== null && displayBox !== null && (
-        // The container's z-order toolbar (the single `group` / `frame`
-        // selection): the unified's arrange's stand over the shapes (the
-        // same position over the box's top edge; the menu is the bar's
-        // whole content).
-        <CanvasToolbarAnchor
-          centerX={boxCenterX(displayBox)}
-          boxTop={boxTop(displayBox)}
-          boxBottom={boxBottom(displayBox)}
-          container={containerSize}
-        >
-          <ZOrderToolbar
-            id={arrangeToolbarTarget.id}
-            kind={arrangeToolbarTarget.kind}
-            zStand={arrangeToolbarTarget.zStand}
-          />
-        </CanvasToolbarAnchor>
+            </CanvasToolbarAnchor>
+          )}
+          {textToolbarTarget !== null && displayBox !== null && (
+            // The canvas-text's text toolbar (the single `canvas-text`
+            // selection): the text controls + the z-order menu above the box
+            // top edge (the shape toolbar's position's stand). Hidden for the
+            // non-text blocks, the multi selection, an active tool, and the
+            // in-flight sessions (the box is stale then).
+            <CanvasToolbarAnchor
+              centerX={boxCenterX(displayBox)}
+              boxTop={boxTop(displayBox)}
+              boxBottom={boxBottom(displayBox)}
+              container={containerSize}
+            >
+              <CanvasTextToolbar
+                id={textToolbarTarget.id}
+                fontFamily={textToolbarTarget.fontFamily}
+                textColor={textToolbarTarget.textColor}
+                textStyle={textToolbarTarget.textStyle}
+                fontSize={textToolbarTarget.fontSize}
+                textAlign={textToolbarTarget.textAlign}
+                zStand={textToolbarTarget.zStand}
+              />
+            </CanvasToolbarAnchor>
+          )}
+          {arrangeToolbarTarget !== null && displayBox !== null && (
+            // The container's z-order toolbar (the single `group` / `frame`
+            // selection): the unified's arrange's stand over the shapes (the
+            // same position over the box's top edge; the menu is the bar's
+            // whole content).
+            <CanvasToolbarAnchor
+              centerX={boxCenterX(displayBox)}
+              boxTop={boxTop(displayBox)}
+              boxBottom={boxBottom(displayBox)}
+              container={containerSize}
+            >
+              <ZOrderToolbar
+                id={arrangeToolbarTarget.id}
+                kind={arrangeToolbarTarget.kind}
+                zStand={arrangeToolbarTarget.zStand}
+              />
+            </CanvasToolbarAnchor>
+          )}
+        </>
       )}
       <ZoomControls zoom={viewport.zoom} onStep={viewport.stepZoom} onReset={onResetZoom} onFit={onFit} />
-      <CanvasCycleIndicator />
+      {!viewMode && <CanvasCycleIndicator />}
       <CanvasTitleChips
         surfaces={surfaces}
         blocks={blocks}
