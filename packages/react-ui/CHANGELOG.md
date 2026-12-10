@@ -1,5 +1,18 @@
 # docblocks-react-ui
 
+## 0.37.0
+
+### Minor Changes
+
+- 881a081: Align canvas editing to a world grid and repair existing off-grid canvas geometry and connector routes on editable entry. Add a synced, non-undoable maintenance patch API for geometry and connector routes.
+
+### Patch Changes
+
+- 3f8f1de: Add atomic insertion of populated native tables with merged cells, and use it for table paste and document import.
+- Updated dependencies [881a081]
+- Updated dependencies [3f8f1de]
+  - docblocks-core@0.17.0
+
 ## 0.36.3
 
 ### Patch Changes
