@@ -6,24 +6,8 @@
  */
 import path from "node:path";
 
-/**
- * Boundary enforcement:
- *
- * 1. `no-restricted-imports` — bare package specifiers: react-ui must not
- *    import yjs/y-protocols/lib0 or deep `docblocks-core/*` subpaths; the
- *    subpath-scoped peers (mermaid / pdfjs-dist) stand over their own
- *    subpath's source only (`./mermaid` / `./pdf`). framer-motion is a
- *    required peer (the Editor's page view is the motion row layer) and
- *    stands unrestricted.
- * 2. `docblocks/no-cross-boundary-import` — resolver-aware check:
- *    - packages/react-ui: relative imports must not escape the package dir
- *      (no reaching into packages/core from source);
- *    - packages/core: layers import only downward, schema <- core <- sync;
- *    - cross-layer imports use the layer's public interface via the
- *      `@docblocks-core/<layer>` alias — relative "../schema" imports are
- *      rejected (the alias maps to the layer barrel, see packages/core/tsconfig.json);
- *    - layer aliases are downward-only (no sideways/upward).
- */
+// Static import restrictions do not cover dynamic imports, so the boundary
+// rule also checks literal dynamic imports against the UI's shared patterns.
 
 const boundariesPlugin = {
   rules: {
@@ -178,8 +162,23 @@ const boundariesPlugin = {
             check(node, node.source.value);
           },
           ImportExpression(node) {
-            const source = node.source.value;
+            const source =
+              node.source.type === "TemplateLiteral" && node.source.expressions.length === 0
+                ? node.source.quasis[0].value.cooked
+                : node.source.value;
             check(node, source);
+            if (inside(file, reactUiDir) && typeof source === "string") {
+              const subpath = Object.keys(PEER_RESTRICTIONS).find((name) =>
+                inside(file, path.join(reactUiDir, "src", name))
+              );
+              const restrictions = subpath
+                ? peerSubpathRestrictions(subpath)
+                : inside(file, path.join(reactUiDir, "test"))
+                  ? reactUiBoundaryRestrictions
+                  : reactUiPeerRestrictions;
+              const restriction = restrictions.patterns.find(({ regex }) => new RegExp(regex).test(source));
+              if (restriction) context.report({ node, message: restriction.message });
+            }
           },
           ExportAllDeclaration(node) {
             if (node.source) check(node, node.source.value);
