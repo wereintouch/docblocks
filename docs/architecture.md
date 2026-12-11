@@ -389,7 +389,8 @@ hook); the hook's `error`/`errorCode` are the same state for consumer-owned
 surfaces. A stale view (a column deleted outside the grid) heals on the
 bootstrap: the
 read's `invalid_*` rejection stands a `describeTable`, the view's
-normalization over it, the retry and the attrs' repair. Column patches carry
+normalization over it and the retry. Only an editable grid persists the repaired attrs;
+a read-only grid uses the normalized query without a document write. Column patches carry
 the live revision (`ctx.expectedRevision`): `conflict` → a schema re-read +
 one retry.
 and the hook re-reads over the wire's `SortInput` (`fieldId` keys). The

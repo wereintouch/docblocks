@@ -72,6 +72,14 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
     // stands in the document, the data stays in the consumer's own stand).
     return <DatabaseDisconnected name={block.attrs.name} />;
   }
+  // The document can relink the block before React commits the next grid session.
+  const readLinkedBlock = () => {
+    const current = doc.getBlock(id);
+    return current?.type === "database" && current.attrs.tableId === tableId ? current : undefined;
+  };
+  const updateView = (patch: Record<string, unknown>) => {
+    if (readLinkedBlock() !== undefined) doc.updateBlock(id, patch);
+  };
   return (
     <GridBody
       blockId={id}
@@ -112,13 +120,9 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       }}
       // The view-attrs' write stand: one `updateBlock` (the CRDT data,
       // the undo step, the wire update).
-      onViewChange={(patch) => doc.updateBlock(id, patch)}
-      // The async tail's fresh read (the render-time attr stands stale
-      // over the await).
-      readColumnOrder={() => {
-        const current = doc.getBlock(id);
-        return current !== null && current.type === "database" ? current.attrs.columnOrder : undefined;
-      }}
+      onViewChange={updateView}
+      // Read the linked view's current order when an async column write settles.
+      readColumnOrder={() => readLinkedBlock()?.attrs.columnOrder}
       // The read-only stand (view / published): the grid's data stands
       // rendered, the editing's paths stand off.
       readOnly={viewMode}

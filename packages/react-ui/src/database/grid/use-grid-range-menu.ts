@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import type { BridgeColumn } from "../bridge";
@@ -23,45 +23,57 @@ interface GridRangePoint {
 function useGridRangeMenu({ selectedCells, data, columns, readOnly, onAction }: GridRangeMenuContext) {
   const [anchor, setAnchor] = useState<GridRangePoint | null>(null);
   const pendingOpenRef = useRef<(() => void) | null>(null);
+  const canActRef = useRef(false);
+  const canAct = !readOnly && selectedCells.size > 1;
+  const cancelPendingOpen = useCallback(() => {
+    pendingOpenRef.current?.();
+    pendingOpenRef.current = null;
+  }, []);
+
+  useLayoutEffect(() => {
+    canActRef.current = canAct;
+    if (!canAct) setAnchor(null);
+    return () => {
+      canActRef.current = false;
+      cancelPendingOpen();
+    };
+  }, [canAct, cancelPendingOpen]);
 
   const onTableContextMenu = (event: ReactMouseEvent<HTMLDivElement>): void => {
-    if (readOnly || selectedCells.size <= 1) return;
+    if (!canActRef.current) return;
     const target = event.target instanceof Element ? event.target : null;
     const cell = target?.closest<HTMLElement>("[data-slot='docblocks/database-cell'][data-key]");
     if (cell == null || !selectedCells.has(cell.dataset.key ?? "")) return;
     event.preventDefault();
-    pendingOpenRef.current?.();
-    const open = (x: number, y: number) => setAnchor({ x, y });
+    cancelPendingOpen();
+    const open = (x: number, y: number) => {
+      cancelPendingOpen();
+      if (canActRef.current) setAnchor({ x, y });
+    };
     if (event.buttons === 0) {
-      const task = window.setTimeout(() => {
-        pendingOpenRef.current = null;
-        open(event.clientX, event.clientY);
-      }, 0);
+      const task = window.setTimeout(() => open(event.clientX, event.clientY), 0);
       pendingOpenRef.current = () => window.clearTimeout(task);
       return;
     }
     // Opening under a held right button lets its release select the first item.
     const onUp = (up: PointerEvent) => {
-      if (up.button !== 2) {
-        window.addEventListener("pointerup", onUp, { once: true });
-        return;
-      }
-      pendingOpenRef.current = null;
-      open(up.clientX, up.clientY);
+      if (up.button === 2) open(up.clientX, up.clientY);
     };
-    window.addEventListener("pointerup", onUp, { once: true });
-    window.addEventListener("pointercancel", onUp, { once: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", cancelPendingOpen);
     pendingOpenRef.current = () => {
       window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("pointercancel", cancelPendingOpen);
     };
   };
 
   const clearRange = (): void => {
+    if (!canActRef.current) return;
     onAction?.();
     void clearGridCells(selectedCells, data, columns).catch(() => undefined);
   };
   const deleteRows = (): void => {
+    if (!canActRef.current) return;
     onAction?.();
     void data.removeRows(selectedGridRowIds(selectedCells)).catch(() => undefined);
   };
@@ -69,22 +81,7 @@ function useGridRangeMenu({ selectedCells, data, columns, readOnly, onAction }: 
     if (!open) setAnchor(null);
   };
 
-  useEffect(() => {
-    if (selectedCells.size > 1) return;
-    pendingOpenRef.current?.();
-    pendingOpenRef.current = null;
-    setAnchor(null);
-  }, [selectedCells]);
-
-  useEffect(
-    () => () => {
-      pendingOpenRef.current?.();
-      pendingOpenRef.current = null;
-    },
-    []
-  );
-
-  return { anchor, clearRange, deleteRows, onOpenChange, onTableContextMenu };
+  return { anchor: canAct ? anchor : null, clearRange, deleteRows, onOpenChange, onTableContextMenu };
 }
 
 export { useGridRangeMenu };

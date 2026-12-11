@@ -33,6 +33,7 @@ import { useGridCellInteraction } from "./use-grid-cell-interaction";
 import { useGridColumns } from "./use-grid-columns";
 import { useGridPendingRow } from "./use-grid-pending-row";
 import { useGridRefTables } from "./use-grid-ref-tables";
+import { useGridViewChange } from "./use-grid-view-change";
 
 function GridBody({
   blockId,
@@ -68,7 +69,8 @@ function GridBody({
     data.phase === "ready" ? data.table?.columns : undefined
   );
 
-  const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange });
+  const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange });
+  const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange: updateView });
 
   const { columns, frozenCount, effectiveFilter, effectiveSort, deleteColumn } = useGridColumns({
     schemaColumns: data.table?.columns,
@@ -78,9 +80,9 @@ function GridBody({
     frozenColumns,
     filter,
     sort,
-    onViewChange,
+    onViewChange: updateView,
     removeColumn: (columnId) => data.deleteColumn(columnId),
-    normalizedView: data.normalizedView,
+    normalizedView: data.table === null ? undefined : data.normalizedView,
   });
 
   const resolvedHeaderHeight = resolveDatabaseHeaderHeight(headerHeight, sectionHeaderHeight);
@@ -95,10 +97,6 @@ function GridBody({
     scrollerRef,
     onCommit: onHeightChange,
   });
-
-  const updateView = (patch: Record<string, unknown>) => {
-    onViewChange(patch);
-  };
 
   // The inserted row's temporary visibility (the `pendingRow` over the
   // filtered page's rows).

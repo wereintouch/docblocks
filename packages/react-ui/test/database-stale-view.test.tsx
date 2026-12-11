@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { act } from "react";
-
-import { createDoc } from "docblocks-core";
+import { attach, createDoc, loadDoc } from "docblocks-core";
 import type { DatabaseBlock } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
@@ -149,6 +147,63 @@ describe("the stale view's repair (a column deleted outside the grid)", () => {
       "the filter's popover"
     );
     expect(document.querySelectorAll("[data-slot='docblocks/filter-condition']")).toHaveLength(1);
+  });
+
+  it("recovers rows from a stale filter in view mode without writing the document or transport", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const seeded = await seedWithDeletedCount(bridge);
+    const snapshot = vi.spyOn(bridge, "snapshotTable");
+    const source = createDoc({ id: "doc-stale-view-read-only", createdAt: CREATED_AT });
+    source.insertBlock("database", {
+      tableId: seeded.tableId,
+      filter: {
+        logic: "and",
+        conditions: [
+          { columnId: seeded.countId, op: "is", value: 2 },
+          { columnId: seeded.titleId, op: "is", value: "alpha" },
+        ],
+      },
+      sort: [{ columnId: seeded.countId, direction: "desc" }],
+    });
+    const doc = loadDoc(source.encode());
+    const before = doc.toJSON();
+    const sendUpdate = vi.fn();
+    const changes = vi.fn();
+    const session = attach(doc, {
+      connect: async () => undefined,
+      disconnect: () => undefined,
+      sendUpdate,
+      onUpdate: () => () => undefined,
+      getLocalStateVector: () => new Uint8Array(),
+      setAwareness: () => undefined,
+      onAwareness: () => () => undefined,
+    });
+    sendUpdate.mockClear();
+    const unsubscribe = doc.onChange(changes);
+    try {
+      render(
+        <EditorProvider doc={doc} databaseBridge={bridge} mode="view">
+          <Editor />
+        </EditorProvider>
+      );
+      const titleCells = () =>
+        [...document.querySelectorAll(`[data-slot='docblocks/database-cell'][data-column-id='${seeded.titleId}']`)].map(
+          (cell) => cell.textContent
+        );
+      await until(() => titleCells().includes("alpha"), "the normalized read");
+      expect(titleCells()).toEqual(["alpha"]);
+      expect(snapshot.mock.calls[0]?.[1].sort?.[0]?.fieldId).toBe(seeded.countId);
+      expect(snapshot.mock.calls[1]?.[1].filter?.conditions).toEqual([
+        { columnId: seeded.titleId, op: "is", value: "alpha" },
+      ]);
+      expect.soft(changes).not.toHaveBeenCalled();
+      expect.soft(sendUpdate).not.toHaveBeenCalled();
+      expect.soft(doc.canUndo).toBe(false);
+      expect(doc.toJSON()).toEqual(before);
+    } finally {
+      unsubscribe();
+      session.detach();
+    }
   });
 
   it("stands the canonical empty filter when every condition's column is gone", async () => {
