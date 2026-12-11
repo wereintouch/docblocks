@@ -3,11 +3,17 @@ import {
   type ColumnUpdatePatch,
   type DatabaseBridge,
   type DatabaseBridgeExtensions,
+  type DatabaseImportWizardProps,
   type Expr,
   type ImportJob,
   type MutationReceipt,
+  type ProjectedColumnCreateInput,
+  type ProjectedColumnUpdatePatch,
+  type ProjectedDatabaseBridge,
   type Reversible,
+  type TableRef,
   newMutationContext,
+  validateProtocolDescriptor,
 } from "docblocks-react-ui";
 
 function bridgeVariants(
@@ -15,6 +21,10 @@ function bridgeVariants(
   imports: NonNullable<DatabaseBridgeExtensions["imports"]>
 ): DatabaseBridge[] {
   return [baseline, { ...baseline, extensions: {} }, { ...baseline, extensions: { imports } }];
+}
+
+function importWizardProps(bridge: DatabaseBridge, canImport: boolean, onSelect: (table: TableRef) => Promise<void>) {
+  return { bridge, canImport, onSelect } satisfies DatabaseImportWizardProps;
 }
 
 async function importTable(bridge: DatabaseBridge, file: File) {
@@ -52,7 +62,7 @@ async function saveFormula(bridge: DatabaseBridge, tableId: string) {
     fn: "mul",
     args: [
       { kind: "field", columnId: "subtotal" },
-      { kind: "literal", type: "numeric", value: "1.20" },
+      { kind: "literal", type: "numeric", value: "1.2" },
     ],
   };
   const { resultType } = await formulas.previewFormula(tableId, { registryVersion, expr });
@@ -75,6 +85,30 @@ async function renameColumn(bridge: DatabaseBridge, tableId: string, column: Col
   });
   const expr: Expr | undefined = receipt.result.formula?.expr;
   return expr;
+}
+
+async function writeClassicCells(bridge: DatabaseBridge, tableId: string, rowId: string, date: Date, amount: number) {
+  validateProtocolDescriptor(await bridge.describeProtocol());
+  return bridge.batchRows(tableId, { ops: [{ op: "update", rowId, cells: { date, amount } }] }, newMutationContext());
+}
+
+async function writeProjectedColumns(bridge: DatabaseBridge, tableId: string, columnId: string) {
+  const projected = (await bridge.openProjection!({
+    revision: "DBX/1",
+    scalarProfile: "exact-v1",
+  })) satisfies ProjectedDatabaseBridge;
+  const descriptor = await projected.describeProtocol();
+  const profile: { revision: "DBX/1"; scalarProfile: "exact-v1" } = descriptor.projection;
+  const capabilities = validateProtocolDescriptor(descriptor, { revision: "DBX/1", scalarProfile: "exact-v1" });
+
+  const patch: ProjectedColumnUpdatePatch = { name: "Amount" };
+  const input: ProjectedColumnCreateInput = {
+    column: { name: "Price", type: "numeric", position: 0, nullable: true },
+  };
+  await projected.updateColumn(tableId, columnId, patch, newMutationContext());
+  await projected.createColumn(tableId, input, newMutationContext());
+
+  return { profile, capabilities };
 }
 
 async function createPersonalView(bridge: DatabaseBridge, tableId: string) {
@@ -135,8 +169,11 @@ type PublicReceipts =
   | Awaited<ReturnType<Extension<"board">["moveCard"]>>
   | Awaited<ReturnType<Extension<"history">["reverse"]>>;
 type ExtraKeys<Result, Allowed extends PropertyKey> = Result extends unknown ? Exclude<keyof Result, Allowed> : never;
+type BaseDescriptor = Awaited<ReturnType<DatabaseBridge["describeProtocol"]>>;
 
 type DatabaseWriteBoundaries = [
+  ExpectNever<Record<never, never> extends Pick<BaseDescriptor, "projection"> ? never : "required base projection">,
+  ExpectNever<Exclude<DatabaseImportWizardProps["canImport"], boolean>>,
   ExpectNever<Exclude<Column, ColumnUpdatePatch>>,
   ExpectNever<Exclude<Column, Parameters<DatabaseBridge["createColumn"]>[1]["column"]>>,
   ExpectNever<Settable<Parameters<DatabaseBridge["createColumn"]>[1]["column"], "formula">>,
@@ -158,9 +195,12 @@ export {
   convertColumn,
   createPersonalView,
   importTable,
+  importWizardProps,
   moveFirstCard,
   renameColumn,
   saveFormula,
   undoEdit,
+  writeClassicCells,
+  writeProjectedColumns,
 };
 export type { DatabaseWriteBoundaries };

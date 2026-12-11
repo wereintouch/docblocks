@@ -5,6 +5,12 @@
 // annotation, the cell-value parse / filter evaluation, and the enum
 // option catalog.
 export { DBX_DESCRIPTOR, DBX_REVISION, getDatabaseExtension } from "./extensions/descriptor";
+export type {
+  DatabaseProjection,
+  ProjectedColumnCreateInput,
+  ProjectedColumnUpdatePatch,
+  ProjectedDatabaseBridge,
+} from "./extensions/projection";
 export type { DatabaseBridgeExtensions, DatabaseExtensionCapability } from "./extensions/descriptor";
 export type { DatabaseImportWizardProps, DatabaseTableGrants } from "./extensions/host";
 export type {

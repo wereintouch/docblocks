@@ -6,6 +6,8 @@
  * `protocol_mismatch` — the silent downgrade is not a stand).
  */
 import { BridgeError } from "./errors";
+import { DBX_REVISION } from "./extensions/descriptor";
+import type { DatabaseProjection } from "./extensions/projection";
 import type { DatabaseBridge, ProtocolCapability, ProtocolDescriptor } from "./models";
 
 /** The protocol's version. */
@@ -40,12 +42,26 @@ function isDatabaseBridge(candidate: unknown): candidate is DatabaseBridge {
  * `cas` / `serverSort` stands). A mismatched version or a missing baseline
  * capability rejects with `protocol_mismatch`.
  */
-function validateProtocolDescriptor(descriptor: ProtocolDescriptor): Set<ProtocolCapability> {
+function validateProtocolDescriptor(
+  descriptor: ProtocolDescriptor,
+  expectedProjection?: DatabaseProjection
+): Set<ProtocolCapability> {
   if (descriptor.protocolVersion !== PROTOCOL_VERSION) {
     throw new BridgeError(
       "protocol_mismatch",
       `The bridge's protocol version ${String(descriptor.protocolVersion)} is not supported (the client requires ${PROTOCOL_VERSION}).`
     );
+  }
+  const actual = descriptor.projection;
+  if (
+    expectedProjection === undefined
+      ? actual !== undefined
+      : expectedProjection?.revision !== DBX_REVISION ||
+        expectedProjection.scalarProfile !== "exact-v1" ||
+        actual?.revision !== expectedProjection.revision ||
+        actual.scalarProfile !== expectedProjection.scalarProfile
+  ) {
+    throw new BridgeError("protocol_mismatch", "The bridge did not confirm the requested database projection.");
   }
   const capabilities = new Set<ProtocolCapability>(descriptor.capabilities);
   for (const capability of BASELINE_CAPABILITIES) {

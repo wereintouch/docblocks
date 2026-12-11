@@ -6,6 +6,7 @@
  */
 import type { BridgeError } from "./errors";
 import type { DatabaseExtensionCapability } from "./extensions/descriptor";
+import type { DatabaseProjection } from "./extensions/projection";
 import type { Column, Id, IsoInstant, Revision, RowWire, TableDescription, TableRef } from "./wire-types";
 
 /** The write's context: the client-issued idempotency key (a UUID, unique
@@ -19,8 +20,10 @@ interface MutationContext {
 }
 
 /** The committed mutation's receipt: the operation's ids + the commit's
- *  sequence + the server-normalized result + the new revisions. The outer
- *  commit envelope of the same operation carries the very same receipt. */
+ *  sequence + the server-normalized result + the new revisions. The primary
+ *  operation's retained public receipt is the same in the reply, status and
+ *  feed. A reversible result carries only the public marker, never inverse
+ *  credentials, preimages, or private queries. */
 interface MutationReceipt<T> {
   operationId: Id;
   txId: Id;
@@ -67,6 +70,8 @@ interface ProtocolLimits {
  *  the retention horizons). */
 interface ProtocolDescriptor {
   protocolVersion: 2;
+  /** Absent on classic v2. Both describeProtocol and subscription readiness echo the selected offer. */
+  projection?: DatabaseProjection;
   capabilities: readonly ProtocolCapability[];
   limits: ProtocolLimits;
   operationRetentionSeconds: number;
@@ -103,7 +108,15 @@ interface TableEnvelopeBase {
 /** The per-table stream's frame: one committed transaction → one outer
  *  envelope → one `seq` / `prevSeq`; the `commit` kind carries the ordered
  *  nested domain events, the `invalidate` kind stands the explicit
- *  rebaseline (the server reset signal, the large rebalance). */
+ *  rebaseline (the server reset signal, the large rebalance).
+ *
+ *  For DBX/1, adapters project unrepresentable commits to `invalidate` when
+ *  the originating client session is unverified, domain events are unsupported,
+ *  or the matching public receipt is absent or expired. Retain the table and
+ *  transaction chain (`seq`, `prevSeq`, `txId`) and deduplicate by `seq`, even
+ *  when replay changes a commit to an invalidation. An unknown origin is null,
+ *  never an actor ID. Public origins identify client sessions for correlation,
+ *  not authority to retrieve private credentials. */
 type TableEvent = TableEnvelopeBase &
   (
     | {

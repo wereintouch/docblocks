@@ -7,6 +7,9 @@
       "given": {
         "tableId": "t",
         "asOfSeq": 70,
+        "profile": { "revision": "DBX/1", "scalarProfile": "exact-v1" },
+        "columnTypes": { "units": "integer", "price": "numeric", "total": "numeric", "ratio": "numeric" },
+        "enumGrouping": { "lane": { "nullable": true, "many": false }, "tags": { "nullable": true, "many": true } },
         "surfaces": {
           "standalone": { "userId": "a", "transportId": "transport-a", "kind": "grid" },
           "block-1": { "userId": "b", "transportId": "transport-b", "kind": "board" },
@@ -23,9 +26,25 @@
             ]
           }
         },
+        "ratioFormula": {
+          "columnId": "ratio",
+          "expr": {
+            "kind": "call",
+            "fn": "div",
+            "args": [
+              { "kind": "field", "columnId": "units" },
+              { "kind": "field", "columnId": "price" }
+            ]
+          }
+        },
+        "filterConditions": [
+          { "columnId": "lane", "op": "is", "value": "hold" },
+          { "columnId": "ratio", "op": "empty" },
+          { "columnId": "ratio", "op": "formula_error" }
+        ],
         "boardQuery": {
           "groupColumnId": "lane",
-          "filter": { "logic": "and", "conditions": [{ "columnId": "total", "op": "gte", "value": "1" }] },
+          "filter": { "logic": "and", "conditions": [{ "columnId": "total", "op": ">=", "value": "1" }] },
           "sort": [{ "fieldId": "total", "direction": "desc" }]
         },
         "enumOptions": [
@@ -37,7 +56,9 @@
           ["r1", 10, "r1-v1", "hold", "3", "1"],
           ["r2", 20, "r2-v1", "open", "6", "1"],
           ["r3", 30, "r3-v1", "open", "2", "1"],
-          ["r4", 40, "r4-v1", "open", "1", "1"]
+          ["r4", 40, "r4-v1", "open", "1", "1"],
+          ["r5", 50, "r5-v1", null, "1", null],
+          ["r6", 60, "r6-v1", "open", "1", "0"]
         ],
         "block2Scroll": { "lane": "open", "anchorRowId": "r2", "offsetPx": 12 },
         "block2Draft": { "dirty": true, "hiddenLanes": ["hold"] }
@@ -45,6 +66,7 @@
       "when": {
         "steps": [
           { "action": "mountAllSurfaces" },
+          { "action": "snapshotTableForEachCondition", "conditionsFrom": "given.filterConditions" },
           { "action": "holdLaneRead", "as": "oldRead", "surface": "block-2", "key": "open", "asOfSeq": 70 },
           {
             "action": "commitRowUpdate",
@@ -87,11 +109,17 @@
             "expectedRevision": "r2-v1",
             "cells": { "units": "0" }
           },
-          { "action": "reconnect", "transportId": "transport-b" }
+          { "action": "reconnect", "transportId": "transport-b" },
+          { "action": "renameEnumOption", "key": "open", "label": "In progress" },
+          { "action": "readBoardWithNullableGrouping", "query": { "groupColumnId": "lane" }, "key": null },
+          { "action": "snapshotBoard", "as": "multiEnum", "query": { "groupColumnId": "tags" } },
+          { "action": "disconnect", "transportId": "transport-b" },
+          { "action": "reconnect", "transportId": "transport-b", "readyProfile": null }
         ]
       },
       "then": {
         "initialTableSubscriptionsByTransport": { "transport-a": 1, "transport-b": 1 },
+        "rowIdsByFilterOperator": { "is": ["r1"], "empty": ["r5"], "formula_error": ["r6"] },
         "afterDuplicateAndOldRead": {
           "appliedSeq72CountByBlock": { "block-1": 1, "block-2": 1 },
           "gapResets": 0,
@@ -120,9 +148,14 @@
           "block2Scroll": { "lane": "open", "anchorRowId": "r4", "offsetPx": 12 },
           "block2Draft": { "dirty": true, "hiddenLanes": ["hold"] }
         },
+        "afterEnumRename": { "rowId": "r1", "cellLane": "open", "laneKey": "open", "laneLabel": "In progress" },
+        "nullableLane": { "key": null, "count": 1, "rowIds": ["r5"] },
+        "multiEnum": { "error": { "code": "validation" } },
+        "afterProfileMismatch": { "code": "protocol_mismatch", "replayedSeqs": [], "activeTableFeeds": 0 },
         "pageReloadCount": 0,
         "periodicTablePolls": 0,
-        "laneSubscriptions": 0
+        "laneSubscriptions": 0,
+        "additionalSockets": 0
       }
     },
     {
@@ -172,6 +205,202 @@
         },
         "publishedSnapshotId": "article-snapshot",
         "liveDocumentSubscriptions": 0
+      }
+    },
+    {
+      "name": "The existing table feed preserves exact deltas and normalizes unsafe commits without breaking replay",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 100,
+        "profile": { "revision": "DBX/1", "scalarProfile": "exact-v1" },
+        "writer": { "actorId": "a", "sessionId": "tab-a1" },
+        "sameActorOtherTab": { "actorId": "a", "sessionId": "tab-a2" },
+        "tableGrants": ["read", "editData", "saveCommonView"],
+        "columnTypes": {
+          "units": "integer",
+          "price": "numeric",
+          "computedUnits": "integer",
+          "computedPrice": "numeric"
+        },
+        "formulaSources": { "computedUnits": "units", "computedPrice": "price" },
+        "rows": [
+          {
+            "id": "r1",
+            "orderKey": 10,
+            "revision": "r1-v1",
+            "cells": { "units": "1", "price": "1", "computedUnits": "1", "computedPrice": "1" }
+          },
+          {
+            "id": "r2",
+            "orderKey": 20,
+            "revision": "r2-v1",
+            "cells": {
+              "units": "9007199254740992",
+              "price": "-0.12345678901234567890123456789",
+              "computedUnits": "9007199254740992",
+              "computedPrice": "-0.12345678901234567890123456789"
+            }
+          }
+        ]
+      },
+      "when": {
+        "steps": [
+          { "action": "subscribeTable", "tableId": "t", "sessionId": "tab-a2", "afterSeq": 100 },
+          {
+            "action": "batchRows",
+            "sessionId": "tab-a1",
+            "seq": 102,
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000701", "issuedAt": "2030-01-01T00:00:00Z" },
+            "input": {
+              "ops": [
+                {
+                  "op": "update",
+                  "rowId": "r1",
+                  "expectedRevision": "r1-v1",
+                  "cells": { "units": "9007199254740993", "price": "0.12345678901234567890123456789" }
+                },
+                { "op": "move", "rowId": "r2", "expectedRevision": "r2-v1", "beforeRowId": "r1" }
+              ]
+            }
+          },
+          {
+            "action": "saveCommonView",
+            "sessionId": "tab-a1",
+            "operationId": "00000000-0000-4000-8000-000000000702",
+            "seq": 105
+          },
+          { "action": "publishAuxiliaryReferenceChange", "backendEventType": "row.referencesCleared", "seq": 108 },
+          { "action": "publishWithoutAuthenticatedTab", "actorId": "a", "backendEventType": "row.update", "seq": 110 },
+          {
+            "action": "publishWithoutMatchingReceipt",
+            "sessionId": "tab-a1",
+            "backendEventType": "row.move",
+            "seq": 112
+          },
+          { "action": "replayExistingTableFeed", "as": "retainedReplay", "sessionId": "tab-a2", "afterSeq": 100 },
+          { "action": "expireReceipt", "seq": 102 },
+          { "action": "replayExistingTableFeed", "as": "expiredReplay", "sessionId": "tab-a2", "afterSeq": 100 }
+        ]
+      },
+      "then": {
+        "liveFrames": [
+          {
+            "tableId": "t",
+            "kind": "commit",
+            "seq": 102,
+            "prevSeq": 100,
+            "txId": "tx-102",
+            "originSessionId": "tab-a1",
+            "operationId": "00000000-0000-4000-8000-000000000701",
+            "receipt": {
+              "operationId": "00000000-0000-4000-8000-000000000701",
+              "txId": "tx-102",
+              "committedSeq": 102,
+              "result": { "rows": [] },
+              "revisions": { "r1": "r1-v2", "r2": "r2-v2" }
+            },
+            "events": [
+              {
+                "type": "row.updated",
+                "payload": {
+                  "row": {
+                    "id": "r1",
+                    "orderKey": 10,
+                    "revision": "r1-v2",
+                    "cells": {
+                      "units": "9007199254740993",
+                      "price": "0.12345678901234567890123456789",
+                      "computedUnits": "9007199254740993",
+                      "computedPrice": "0.12345678901234567890123456789"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "row.moved",
+                "payload": {
+                  "row": {
+                    "id": "r2",
+                    "orderKey": 5,
+                    "revision": "r2-v2",
+                    "cells": {
+                      "units": "9007199254740992",
+                      "price": "-0.12345678901234567890123456789",
+                      "computedUnits": "9007199254740992",
+                      "computedPrice": "-0.12345678901234567890123456789"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "tableId": "t",
+            "kind": "invalidate",
+            "seq": 105,
+            "prevSeq": 102,
+            "txId": "tx-105",
+            "originSessionId": "tab-a1",
+            "operationId": "00000000-0000-4000-8000-000000000702",
+            "receipt": null,
+            "events": []
+          },
+          {
+            "tableId": "t",
+            "kind": "invalidate",
+            "seq": 108,
+            "prevSeq": 105,
+            "txId": "tx-108",
+            "originSessionId": null,
+            "operationId": null,
+            "receipt": null,
+            "events": []
+          },
+          {
+            "tableId": "t",
+            "kind": "invalidate",
+            "seq": 110,
+            "prevSeq": 108,
+            "txId": "tx-110",
+            "originSessionId": null,
+            "operationId": "00000000-0000-4000-8000-000000000703",
+            "receipt": {
+              "operationId": "00000000-0000-4000-8000-000000000703",
+              "txId": "tx-110",
+              "committedSeq": 110,
+              "result": { "rows": [] },
+              "revisions": { "r1": "r1-v3" }
+            },
+            "events": []
+          },
+          {
+            "tableId": "t",
+            "kind": "invalidate",
+            "seq": 112,
+            "prevSeq": 110,
+            "txId": "tx-112",
+            "originSessionId": "tab-a1",
+            "operationId": "00000000-0000-4000-8000-000000000704",
+            "receipt": null,
+            "events": []
+          }
+        ],
+        "retainedReplay": { "framesMatch": "then.liveFrames" },
+        "expiredReplay": {
+          "firstFrame": {
+            "tableId": "t",
+            "kind": "invalidate",
+            "seq": 102,
+            "prevSeq": 100,
+            "txId": "tx-102",
+            "originSessionId": "tab-a1",
+            "operationId": "00000000-0000-4000-8000-000000000701",
+            "receipt": null,
+            "events": []
+          },
+          "remainingFramesMatchLiveSeqs": [105, 108, 110, 112]
+        },
+        "appliedSeqsAfterDuplicateReplay": [102, 105, 108, 110, 112]
       }
     }
   ]

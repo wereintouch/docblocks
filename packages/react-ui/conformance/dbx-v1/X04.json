@@ -1,6 +1,7 @@
 {
   "id": "X04",
   "revision": "DBX/1",
+  "scalarProfile": "exact-v1",
   "cases": [
     {
       "name": "Division errors trail values and null in both sort directions and are filterable on grid and board",
@@ -19,9 +20,24 @@
           ]
         },
         "rows": [
-          { "id": "r1", "orderKey": 10, "revision": "r1-v1", "cells": { "a": "4", "b": "2", "lane": "open" } },
-          { "id": "r2", "orderKey": 20, "revision": "r2-v1", "cells": { "a": "2", "b": "1", "lane": "open" } },
-          { "id": "r3", "orderKey": 30, "revision": "r3-v1", "cells": { "a": "6", "b": "2", "lane": "open" } },
+          {
+            "id": "r1",
+            "orderKey": 10,
+            "revision": "r1-v1",
+            "cells": { "a": "18014398509481984", "b": "2", "lane": "open" }
+          },
+          {
+            "id": "r2",
+            "orderKey": 20,
+            "revision": "r2-v1",
+            "cells": { "a": "9007199254740992", "b": "1", "lane": "open" }
+          },
+          {
+            "id": "r3",
+            "orderKey": 30,
+            "revision": "r3-v1",
+            "cells": { "a": "18014398509481984.000000000000000002", "b": "2", "lane": "open" }
+          },
           { "id": "r4", "orderKey": 40, "revision": "r4-v1", "cells": { "a": "6", "b": null, "lane": "open" } },
           { "id": "r5", "orderKey": 50, "revision": "r5-v1", "cells": { "a": "6", "b": "0", "lane": "open" } }
         ]
@@ -51,7 +67,7 @@
             "action": "snapshotTable",
             "as": "empty",
             "tableId": "t",
-            "query": { "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "is_empty" }] } }
+            "query": { "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "empty" }] } }
           },
           {
             "action": "snapshotTable",
@@ -60,24 +76,61 @@
             "query": { "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "formula_error" }] } }
           },
           {
+            "action": "snapshotTable",
+            "as": "ordinaryEquality",
+            "tableId": "t",
+            "query": {
+              "filter": {
+                "logic": "and",
+                "conditions": [{ "columnId": "a", "op": "is", "value": "18014398509481984.000000000000000002" }]
+              }
+            }
+          },
+          {
             "action": "snapshotBoard",
             "as": "board",
             "tableId": "t",
             "query": {
               "groupColumnId": "lane",
-              "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "gte", "value": "2" }] },
+              "filter": {
+                "logic": "and",
+                "conditions": [{ "columnId": "ratio", "op": ">=", "value": "9007199254740992.000000000000000001" }]
+              },
               "sort": [{ "fieldId": "ratio", "direction": "desc" }]
             }
           },
-          { "action": "readLane", "tableId": "t", "key": "open", "snapshotFrom": "board", "cursor": null }
+          { "action": "readLane", "tableId": "t", "key": "open", "snapshotFrom": "board", "cursor": null },
+          {
+            "action": "snapshotBoard",
+            "as": "boardErrors",
+            "tableId": "t",
+            "query": {
+              "groupColumnId": "lane",
+              "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "formula_error" }] }
+            }
+          },
+          {
+            "action": "readLane",
+            "as": "errorLane",
+            "tableId": "t",
+            "key": "open",
+            "snapshotFrom": "boardErrors",
+            "cursor": null
+          },
+          {
+            "action": "snapshotTable",
+            "as": "ordinaryErrors",
+            "tableId": "t",
+            "query": { "filter": { "logic": "and", "conditions": [{ "columnId": "a", "op": "formula_error" }] } }
+          }
         ]
       },
       "then": {
         "previewResultType": "numeric",
         "previewAndGridResultsByRowId": {
-          "r1": { "cells": { "ratio": "2" }, "cellErrors": {} },
-          "r2": { "cells": { "ratio": "2" }, "cellErrors": {} },
-          "r3": { "cells": { "ratio": "3" }, "cellErrors": {} },
+          "r1": { "cells": { "ratio": "9007199254740992" }, "cellErrors": {} },
+          "r2": { "cells": { "ratio": "9007199254740992" }, "cellErrors": {} },
+          "r3": { "cells": { "ratio": "9007199254740992.000000000000000001" }, "cellErrors": {} },
           "r4": { "cells": { "ratio": null }, "cellErrors": {} },
           "r5": { "cells": { "ratio": null }, "cellErrors": { "ratio": { "code": "division_by_zero" } } }
         },
@@ -93,15 +146,24 @@
         },
         "empty": { "rowIds": ["r4"] },
         "errors": { "rowIds": ["r5"] },
-        "board": { "lanes": [{ "key": "open", "label": "Open", "count": 3 }] },
-        "readLane": { "rowIds": ["r3", "r1", "r2"], "ratioValues": ["3", "2", "2"], "nextCursor": null }
+        "ordinaryEquality": { "rowIds": ["r3"] },
+        "board": { "lanes": [{ "key": "open", "label": "Open", "count": 1 }] },
+        "readLane": { "rowIds": ["r3"], "ratioValues": ["9007199254740992.000000000000000001"], "nextCursor": null },
+        "boardErrors": { "lanes": [{ "key": "open", "label": "Open", "count": 1 }] },
+        "errorLane": {
+          "rowIds": ["r5"],
+          "ratioValues": [null],
+          "cellErrorsByRowId": { "r5": { "ratio": { "code": "division_by_zero" } } },
+          "nextCursor": null
+        },
+        "ordinaryErrors": { "error": { "code": "invalid_operator" } }
       }
     },
     {
       "name": "Renaming a source keeps its stable ID and writes to the computed result are rejected atomically",
       "given": {
         "tableId": "t",
-        "permissions": ["read", "editSchema", "editRows"],
+        "grants": { "read": true, "editData": true, "saveCommonView": false, "managePersonalViews": true },
         "source": { "id": "a", "name": "Amount", "type": "numeric", "revision": "a-v1" },
         "formula": { "columnId": "ratio", "expr": { "kind": "field", "columnId": "a" } },
         "row": { "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "a": "4", "ratio": "4" } }
@@ -144,9 +206,9 @@
       }
     },
     {
-      "name": "Proposed decimal precision, rounding and scalar null semantics",
+      "name": "Exact decimal arithmetic, rounding, overflow and scalar null semantics",
       "given": {
-        "proposedSemantics": {
+        "semantics": {
           "numericEncoding": "canonical_decimal_string",
           "addSubMul": "exact_decimal",
           "divisionFractionalDigits": 18,
@@ -167,6 +229,22 @@
           "difference": ["sub", ["numeric", "9007199254740993"], ["numeric", "9007199254740992"]],
           "product": ["mul", ["numeric", "0.1"], ["numeric", "0.2"]],
           "nonterminating": ["div", ["numeric", "2"], ["numeric", "3"]],
+          "divisionPositiveTie": ["div", ["numeric", "1"], ["numeric", "2000000000000000000"]],
+          "divisionNegativeTie": ["div", ["numeric", "-1"], ["numeric", "2000000000000000000"]],
+          "divisionBelowTie": ["div", ["numeric", "-1"], ["numeric", "2000000000000000001"]],
+          "precisionOverflow": [
+            "add",
+            [
+              "numeric",
+              "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+            ],
+            ["numeric", "1"]
+          ],
+          "scaleOverflow": [
+            "mul",
+            ["numeric", "0.0000000000000000000000000000000000000000000000000000000000000001"],
+            ["numeric", "0.00000000000000000000000000000000000000000000000000000000000000001"]
+          ],
           "positiveTie": ["round", ["numeric", "1.005"], ["integer", "2"]],
           "negativeTie": ["round", ["numeric", "-1.005"], ["integer", "2"]],
           "belowTie": ["round", ["numeric", "1.0049999999999999999"], ["integer", "2"]],
@@ -194,6 +272,11 @@
           "difference": "1",
           "product": "0.02",
           "nonterminating": "0.666666666666666667",
+          "divisionPositiveTie": "0.000000000000000001",
+          "divisionNegativeTie": "-0.000000000000000001",
+          "divisionBelowTie": "0",
+          "precisionOverflow": null,
+          "scaleOverflow": null,
           "positiveTie": "1.01",
           "negativeTie": "-1.01",
           "belowTie": "1",
@@ -213,7 +296,10 @@
           "zero": false,
           "false": false
         },
-        "cellErrors": {}
+        "cellErrors": {
+          "precisionOverflow": { "code": "numeric_overflow" },
+          "scaleOverflow": { "code": "numeric_overflow" }
+        }
       }
     },
     {
@@ -286,6 +372,201 @@
         "schemaRevision": "schema-1",
         "asOfSeq": 46,
         "committedEnvelopes": []
+      }
+    },
+    {
+      "name": "The same scalar domain applies to writes, computed previews, read projections and filter operands",
+      "given": {
+        "tableId": "t",
+        "registryVersion": "registry-1",
+        "rowTemplate": { "lane": "open" },
+        "enumOptions": { "lane": [{ "key": "open", "label": "Open" }] },
+        "ordinaryColumnId": "amount",
+        "computedColumn": { "id": "computed", "expr": { "kind": "field", "columnId": "amount" } },
+        "inputTuple": ["type", "value"],
+        "inputs": {
+          "belowPositiveBoundary": ["integer", "9007199254740991"],
+          "positiveBoundary": ["integer", "9007199254740992"],
+          "abovePositiveBoundary": ["integer", "9007199254740993"],
+          "belowNegativeBoundary": ["integer", "-9007199254740993"],
+          "negativeBoundary": ["integer", "-9007199254740992"],
+          "aboveNegativeBoundary": ["integer", "-9007199254740991"],
+          "integerMin": ["integer", "-9223372036854775808"],
+          "integerMax": ["integer", "9223372036854775807"],
+          "integerBelow": ["integer", "-9223372036854775809"],
+          "integerAbove": ["integer", "9223372036854775808"],
+          "numericBeyondBigint": ["numeric", "9223372036854775808"],
+          "fraction": ["numeric", "0.666666666666666667"],
+          "negativeFraction": ["numeric", "-0.000000000000000001"],
+          "zero": ["numeric", "0"],
+          "precisionAt": [
+            "numeric",
+            "99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999.88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888"
+          ],
+          "precisionOver": [
+            "numeric",
+            "999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999.88888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888888"
+          ],
+          "scaleAt": [
+            "numeric",
+            "0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+          ],
+          "scaleOver": [
+            "numeric",
+            "0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+          ],
+          "jsonInteger": ["integer", 1],
+          "jsonDecimal": ["numeric", 0.1],
+          "leadingZeros": ["integer", "001"],
+          "negativeZero": ["integer", "-0"],
+          "decimalNegativeZero": ["numeric", "-0.0"],
+          "plusSign": ["numeric", "+1"],
+          "exponent": ["numeric", "1e3"],
+          "trailingFractionZeros": ["numeric", "0.10"],
+          "leadingFractionDot": ["numeric", ".1"],
+          "trailingFractionDot": ["numeric", "1."],
+          "decimalAsInteger": ["integer", "1.1"],
+          "whitespace": ["numeric", "1\n"]
+        }
+      },
+      "when": {
+        "action": "probeExactScalarInputs",
+        "eachInputStartsAtFreshEmptyTable": true,
+        "configureBothColumnTypesFrom": "input.type",
+        "write": {
+          "action": "batchRows",
+          "op": "create",
+          "cellsFrom": "given.rowTemplate",
+          "columnId": "amount",
+          "valueFrom": "input.value"
+        },
+        "preview": {
+          "action": "previewFormula",
+          "expr": { "kind": "literal", "typeFrom": "input.type", "valueFrom": "input.value" }
+        },
+        "ordinaryPredicate": {
+          "action": "snapshotTable",
+          "condition": { "columnId": "amount", "op": "is", "valueFrom": "input.value" }
+        },
+        "computedPredicate": {
+          "action": "snapshotBoard",
+          "groupColumnId": "lane",
+          "condition": { "columnId": "computed", "op": ">=", "valueFrom": "input.value" }
+        },
+        "readLaneOnBoardSuccess": { "action": "readLane", "key": "open", "cursor": null }
+      },
+      "then": {
+        "accepted": [
+          "belowPositiveBoundary",
+          "positiveBoundary",
+          "abovePositiveBoundary",
+          "belowNegativeBoundary",
+          "negativeBoundary",
+          "aboveNegativeBoundary",
+          "integerMin",
+          "integerMax",
+          "numericBeyondBigint",
+          "fraction",
+          "negativeFraction",
+          "zero",
+          "precisionAt",
+          "scaleAt"
+        ],
+        "acceptedProjections": {
+          "preview": { "resultTypeFrom": "input.type", "sampleValueFrom": "input.value", "diagnostics": [] },
+          "receiptRowsCount": 1,
+          "gridRowsCount": 1,
+          "laneRowsCount": 1,
+          "rowCellValuesFrom": { "amount": "input.value", "computed": "input.value" },
+          "rowCellValuesApplyTo": [
+            "receipt.result.rows",
+            "row.created.live",
+            "row.created.replay",
+            "grid.rows",
+            "lane.rows"
+          ]
+        },
+        "rejected": {
+          "integerBelow": "numeric_overflow",
+          "integerAbove": "numeric_overflow",
+          "precisionOver": "numeric_overflow",
+          "scaleOver": "numeric_overflow",
+          "jsonInteger": "invalid_scalar",
+          "jsonDecimal": "invalid_scalar",
+          "leadingZeros": "invalid_scalar",
+          "negativeZero": "invalid_scalar",
+          "decimalNegativeZero": "invalid_scalar",
+          "plusSign": "invalid_scalar",
+          "exponent": "invalid_scalar",
+          "trailingFractionZeros": "invalid_scalar",
+          "leadingFractionDot": "invalid_scalar",
+          "trailingFractionDot": "invalid_scalar",
+          "decimalAsInteger": "invalid_scalar",
+          "whitespace": "invalid_scalar"
+        },
+        "rejectedProjections": {
+          "write": {
+            "error": { "code": "validation", "details": { "reasonFrom": "then.rejected[inputId]" } },
+            "committedEnvelopes": []
+          },
+          "preview": { "resultType": null, "samples": [], "diagnosticCodeFrom": "then.rejected[inputId]" },
+          "ordinaryPredicate": {
+            "error": { "code": "invalid_filter", "details": { "reasonFrom": "then.rejected[inputId]" } }
+          },
+          "computedPredicate": {
+            "error": { "code": "invalid_filter", "details": { "reasonFrom": "then.rejected[inputId]" } }
+          }
+        }
+      }
+    },
+    {
+      "name": "Formula AST limits count root depth, every node and decoded UTF-8 bytes per literal",
+      "given": { "tableId": "t", "registryVersion": "registry-1", "schemaRevision": "schema-1", "asOfSeq": 48 },
+      "when": {
+        "action": "previewAndSaveFormulaBoundaries",
+        "registry": { "action": "getFormulaRegistry" },
+        "eachExpressionStartsAtGivenState": true,
+        "exercise": ["previewFormula", "saveFormula"],
+        "expand": {
+          "perLiteral": "A text literal with text repeated count times, followed by the optional suffix.",
+          "concatLeaves": "A balanced tree of binary concat calls with this many copies of the literal as leaves.",
+          "wrapConcat": "This many outer concat calls, each with the previous expression and an empty text literal.",
+          "wrapIsEmpty": "This many outer is_empty calls, each with the previous expression as its only argument."
+        },
+        "expressions": {
+          "depthAt": { "wrapConcat": 31, "perLiteral": { "text": "x", "count": 1 } },
+          "depthOver": { "wrapConcat": 32, "perLiteral": { "text": "x", "count": 1 } },
+          "nodesAt": { "concatLeaves": 128, "wrapIsEmpty": 1, "perLiteral": { "text": "x", "count": 1 } },
+          "nodesOver": { "concatLeaves": 128, "wrapIsEmpty": 2, "perLiteral": { "text": "x", "count": 1 } },
+          "literalAt": { "perLiteral": { "text": "é", "count": 2048 } },
+          "literalOver": { "perLiteral": { "text": "é", "count": 2048, "suffix": "x" } },
+          "twoLiteralsAt": { "concatLeaves": 2, "perLiteral": { "text": "é", "count": 2048 } }
+        }
+      },
+      "then": {
+        "registry": { "limits": { "maxDepth": 32, "maxNodes": 256, "maxLiteralBytes": 4096 } },
+        "accepted": ["depthAt", "nodesAt", "literalAt", "twoLiteralsAt"],
+        "acceptedProjections": {
+          "preview": {
+            "resultTypes": { "depthAt": "text", "nodesAt": "boolean", "literalAt": "text", "twoLiteralsAt": "text" },
+            "diagnostics": []
+          },
+          "save": { "committedEnvelopeCount": 1 }
+        },
+        "rejected": {
+          "depthOver": "limit_exceeded",
+          "nodesOver": "limit_exceeded",
+          "literalOver": "payload_too_large"
+        },
+        "rejectedProjections": {
+          "preview": { "resultType": null, "samples": [], "diagnosticCodeFrom": "then.rejected[expressionId]" },
+          "save": {
+            "error": { "codeFrom": "then.rejected[expressionId]" },
+            "asOfSeq": 48,
+            "schemaRevision": "schema-1",
+            "committedEnvelopes": []
+          }
+        }
       }
     }
   ]

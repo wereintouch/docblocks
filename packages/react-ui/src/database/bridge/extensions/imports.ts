@@ -22,6 +22,7 @@ interface ImportGridRange {
   lastDataRow?: number;
 }
 
+/** Logical import types; the adapter maps them to its storage types. */
 type ImportColumnType = "text" | "integer" | "numeric" | "boolean" | "date" | "timestamptz" | "json" | "enum";
 
 interface ImportColumnOverride {
@@ -51,10 +52,16 @@ type ImportSettings = {
   | { format: "json" }
 );
 
-/** All limits apply together. An adapter may advertise lower limits than these ceilings. */
+/**
+ * All advertised limits are inclusive and apply together. Exceeding a byte limit rejects with
+ * `payload_too_large` (`max_file_bytes` or `max_expanded_bytes`); exceeding a logical limit rejects
+ * with `limit_exceeded` (`max_rows`, `max_columns` or `max_cells`). These reasons are safe to display.
+ */
 interface ImportLimits {
-  /** At most 20 MiB. */
+  /** Uploaded file bytes; at most 20 MiB. */
   maxFileBytes: number;
+  /** Adapter-advertised decompressed byte budget across archive entries; count actual streamed bytes. */
+  maxExpandedBytes: number;
   /** At most 50,000 data rows. */
   maxRows: number;
   /** At most 200 columns. */
@@ -92,21 +99,23 @@ interface ImportColumn {
   sourceKey: string;
   name: string;
   type: ImportColumnType;
+  /** Effective nullability at publication. A two-state boolean target reports false. */
   nullable: boolean;
   skip: boolean;
   /** Enum options derived from unique source values after an explicit enum selection. */
   enumOptions?: EnumOptionInput[];
 }
 
-/** Grid rows are one-based; JSON array indices are zero-based. A field identifies the source column. */
+/** One-based XLSX rows or physical CSV record start lines; JSON indices are zero-based. Fields identify source columns. */
 type ImportLocation =
   { kind: "grid"; sheet: Id | null; row: number; field?: string } | { kind: "json"; index: number; key?: string };
 
+/** Projected integer and numeric cells use canonical decimal strings; native JSON numbers remain numbers. */
 type ImportSampleValue = string | number | boolean | null | ImportSampleValue[] | { [key: string]: ImportSampleValue };
 
 interface ImportSampleRow {
   location: ImportLocation;
-  /** Values keyed by source key, not by display name. */
+  /** Values keyed by source key. Omit an absent key; keep an explicit null as a present key. */
   cells: Partial<Record<string, ImportSampleValue>>;
 }
 
@@ -114,7 +123,7 @@ interface ImportIssue {
   location: ImportLocation;
   /** Stable, safe reason code for display. */
   reason: string;
-  /** Invalid nullable cells are skipped; a required invalid cell skips its row. */
+  /** An invalid nullable cell becomes null in a retained row. Discarded rows report only row-rejection issues. */
   disposition: "skipCell" | "skipRow";
 }
 
@@ -122,6 +131,7 @@ interface ImportTotals {
   /** Projected in a preview; actual for a succeeded job. */
   createdRows: number;
   skippedRows: number;
+  /** Counts skipped cells in retained rows only. */
   skippedCells: number;
 }
 
@@ -165,8 +175,13 @@ interface ImportIssuesPage {
   nextCursor: string | null;
 }
 
-/** Stages and previews files privately, then creates one new table atomically. */
+/**
+ * Sources, previews, jobs and issue pages are private to the authenticated creator. Missing and
+ * foreign resources reject identically with `not_found` and no reason. Deny a visible operation
+ * without the import grant with `forbidden`. Failure or cancellation before commit publishes no table.
+ */
 interface ImportJobsExtension {
+  /** File staging uses its own upload limits, separate from ordinary bridge request and frame limits. */
   stageImport(file: File, requestId: Id): Promise<StagedImport>;
   previewImport(sourceId: Id, settings: ImportSettings): Promise<ImportPreview>;
   /** An expired preview must be refreshed explicitly. Recover a lost reply using the same job ID. */

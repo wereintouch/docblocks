@@ -1,12 +1,14 @@
 {
   "id": "X03",
   "revision": "DBX/1",
+  "scalarProfile": "exact-v1",
   "cases": [
     {
       "name": "Text to integer validates all rows, clears only affected filters and undoes without casting back",
       "given": {
         "tableId": "t",
         "asOfSeq": 20,
+        "callerId": "editor-a",
         "column": { "id": "code", "name": "Code", "type": "text", "position": 1, "revision": "code-v1" },
         "rows": [
           { "id": "r1", "orderKey": 10, "revision": "r1-v1", "cells": { "code": "001", "label": "Keep" } },
@@ -15,14 +17,22 @@
         "commonView": {
           "filter": {
             "logic": "and",
-            "conditions": [{ "columnId": "label", "op": "eq", "value": "Keep" }],
-            "groups": [{ "logic": "or", "conditions": [{ "columnId": "code", "op": "eq", "value": "001" }] }]
+            "conditions": [{ "columnId": "label", "op": "is", "value": "Keep" }],
+            "groups": [{ "logic": "or", "conditions": [{ "columnId": "code", "op": "is", "value": "001" }] }]
           },
           "sort": [{ "fieldId": "code", "direction": "asc" }],
           "grid": { "hiddenColumns": ["code"] }
         },
+        "callerPersonalView": {
+          "id": "own-view",
+          "ownerId": "editor-a",
+          "filter": { "logic": "and", "conditions": [{ "columnId": "code", "op": "is", "value": "002" }] }
+        },
         "otherOwnerPersonalView": {
-          "filter": { "logic": "and", "conditions": [{ "columnId": "code", "op": "eq", "value": "bad" }] }
+          "id": "foreign-view",
+          "ownerId": "editor-b",
+          "name": "Private selection",
+          "filter": { "logic": "and", "conditions": [{ "columnId": "code", "op": "is", "value": "private-value" }] }
         }
       },
       "when": {
@@ -85,7 +95,8 @@
           "columnRevision": "code-v1",
           "asOfSeq": 20,
           "invalidCount": 1,
-          "issues": [{ "rowId": "r2", "reason": "invalid_integer" }]
+          "issues": [{ "rowId": "r2", "reason": "invalid_integer" }],
+          "dependenciesMatch": "then.validPreview.dependencies"
         },
         "invalidApply": {
           "error": { "code": "validation", "details": { "reason": "invalid_conversion_values" } },
@@ -96,17 +107,29 @@
           "otherOwnerPersonalViewMatches": "given.otherOwnerPersonalView",
           "committedEnvelopes": []
         },
-        "validPreview": { "invalidCount": 0, "issues": [], "exposedOtherOwnerPersonalViewCount": 0 },
+        "validPreview": {
+          "invalidCount": 0,
+          "issues": [],
+          "samples": [
+            { "rowId": "r1", "before": "001", "after": "1" },
+            { "rowId": "r2", "before": "002", "after": "2" }
+          ],
+          "dependencies": [
+            { "kind": "filter", "scope": "common" },
+            { "kind": "filter", "scope": "personal" }
+          ]
+        },
         "convert": {
           "receipt": { "result": { "reversible": true } },
           "committedEnvelopeCount": 1,
           "column": { "id": "code", "name": "Code", "type": "integer", "position": 1 },
-          "codeCellsByRow": { "r1": 1, "r2": 2 },
+          "codeCellsByRow": { "r1": "1", "r2": "2" },
           "commonView": {
-            "filter": { "logic": "and", "conditions": [{ "columnId": "label", "op": "eq", "value": "Keep" }] },
+            "filter": { "logic": "and", "conditions": [{ "columnId": "label", "op": "is", "value": "Keep" }] },
             "sort": [{ "fieldId": "code", "direction": "asc" }],
             "grid": { "hiddenColumns": ["code"] }
           },
+          "callerPersonalConditions": [],
           "otherOwnerPersonalConditions": []
         },
         "undo": {
@@ -114,8 +137,19 @@
           "columnType": "text",
           "codeCellsByRow": { "r1": "001", "r2": "002" },
           "commonFilterMatches": "given.commonView.filter",
+          "callerPersonalFilterMatches": "given.callerPersonalView.filter",
           "otherOwnerPersonalFilterMatches": "given.otherOwnerPersonalView.filter"
-        }
+        },
+        "foreignPrivateViewDataAbsentFrom": [
+          "invalidPreview.response",
+          "validPreview.response",
+          "convert.receipt",
+          "convert.live",
+          "convert.replay",
+          "undo.receipt",
+          "undo.live",
+          "undo.replay"
+        ]
       }
     },
     {
@@ -123,7 +157,7 @@
       "given": {
         "tableId": "t",
         "columnType": "integer",
-        "codeCellsByRow": { "r1": 1, "r2": 2 },
+        "codeCellsByRow": { "r1": "1", "r2": "2" },
         "rowRevisions": { "r1": "r1-v2", "r2": "r2-v2" },
         "asOfSeq": 31,
         "inverseToken": "token-fixture",
@@ -137,7 +171,9 @@
             "sessionId": "editor-2",
             "tableId": "t",
             "input": {
-              "ops": [{ "op": "update", "rowId": "r2", "expectedRevision": "r2-v2", "cells": { "code": 7 } }]
+              "ops": [
+                { "op": "update", "rowId": "r2", "expectedRevision": "r2-v2", "cells": { "code": "9007199254740993" } }
+              ]
             },
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000305", "issuedAt": "2030-01-01T00:00:00Z" }
           },
@@ -156,7 +192,180 @@
           "committedEnvelopes": []
         },
         "columnType": "integer",
-        "codeCellsByRow": { "r1": 1, "r2": 7 }
+        "codeCellsByRow": { "r1": "1", "r2": "9007199254740993" }
+      }
+    },
+    {
+      "name": "A conversion preview is stale when the public head changes despite an unchanged column revision",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 50,
+        "column": { "id": "code", "type": "text", "revision": "code-v1" },
+        "rows": [{ "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "code": "001", "label": "Before" } }]
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "previewConversion",
+            "as": "preview",
+            "tableId": "t",
+            "columnId": "code",
+            "input": { "target": { "type": "integer" } }
+          },
+          {
+            "action": "batchRows",
+            "as": "edit",
+            "tableId": "t",
+            "input": {
+              "ops": [{ "op": "update", "rowId": "r1", "expectedRevision": "r1-v1", "cells": { "label": "After" } }]
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000307", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          {
+            "action": "applyConversion",
+            "as": "apply",
+            "tableId": "t",
+            "columnId": "code",
+            "previewIdFrom": "preview",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000308", "issuedAt": "2030-01-01T00:00:01Z" }
+          }
+        ]
+      },
+      "then": {
+        "preview": { "columnRevision": "code-v1", "asOfSeq": 50, "invalidCount": 0 },
+        "edit": { "receipt": { "committedSeq": 51 } },
+        "apply": {
+          "error": { "code": "conflict", "details": { "reason": "stale_conversion_preview" } },
+          "asOfSeq": 51,
+          "columnType": "text",
+          "columnRevision": "code-v1",
+          "rowCells": { "code": "001", "label": "After" },
+          "committedEnvelopes": []
+        }
+      }
+    },
+    {
+      "name": "A soft-deleted row restores through conversion with its exact decimal and stable physical order",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 60,
+        "originSessionId": "editor-1",
+        "column": { "id": "code", "type": "text", "revision": "code-v1" },
+        "rows": [
+          { "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "code": "9007199254740993" } },
+          { "id": "r2", "revision": "r2-v1", "orderKey": 20, "cells": { "code": "0.666666666666666667" } }
+        ]
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "batchRows",
+            "as": "delete",
+            "tableId": "t",
+            "input": { "ops": [{ "op": "delete", "rowId": "r2", "expectedRevision": "r2-v1" }] },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000309", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          {
+            "action": "previewConversion",
+            "as": "preview",
+            "tableId": "t",
+            "columnId": "code",
+            "input": { "target": { "type": "numeric" } }
+          },
+          {
+            "action": "applyConversion",
+            "as": "convert",
+            "tableId": "t",
+            "columnId": "code",
+            "previewIdFrom": "preview",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000310", "issuedAt": "2030-01-01T00:00:01Z" }
+          },
+          { "action": "subscribeTable", "as": "live", "tableId": "t", "input": { "afterSeq": 62 } },
+          {
+            "action": "undeleteRows",
+            "as": "restore",
+            "tableId": "t",
+            "input": { "rowIds": ["r2"] },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000311", "issuedAt": "2030-01-01T00:00:02Z" }
+          },
+          { "action": "snapshotTable", "tableId": "t", "query": {} },
+          { "action": "subscribeTable", "as": "replay", "tableId": "t", "input": { "afterSeq": 62 } }
+        ]
+      },
+      "then": {
+        "delete": { "visibleRowIds": ["r1"] },
+        "preview": { "invalidCount": 0 },
+        "convert": { "receipt": { "committedSeq": 62 }, "columnType": "numeric", "visibleRowIds": ["r1"] },
+        "restore": {
+          "receipt": {
+            "committedSeq": 63,
+            "result": {
+              "rows": [{ "id": "r2", "revision": "r2-v3", "orderKey": 20, "cells": { "code": "0.666666666666666667" } }]
+            }
+          },
+          "liveEvent": {
+            "type": "row.restored",
+            "payload": {
+              "row": { "id": "r2", "revision": "r2-v3", "orderKey": 20, "cells": { "code": "0.666666666666666667" } }
+            }
+          },
+          "replayedEvent": {
+            "type": "row.restored",
+            "payload": {
+              "row": { "id": "r2", "revision": "r2-v3", "orderKey": 20, "cells": { "code": "0.666666666666666667" } }
+            }
+          }
+        },
+        "snapshotTable": { "rowIds": ["r1", "r2"], "codeValues": ["9007199254740993", "0.666666666666666667"] }
+      }
+    },
+    {
+      "name": "Numeric to integer rejects fractions and out-of-range values without rounding or partial conversion",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 64,
+        "column": { "id": "code", "type": "numeric", "revision": "code-v1" },
+        "rows": [
+          { "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "code": "-9223372036854775808" } },
+          { "id": "r2", "revision": "r2-v1", "orderKey": 20, "cells": { "code": "0.000000000000000001" } },
+          { "id": "r3", "revision": "r3-v1", "orderKey": 30, "cells": { "code": "9223372036854775808" } }
+        ]
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "previewConversion",
+            "as": "preview",
+            "tableId": "t",
+            "columnId": "code",
+            "input": { "target": { "type": "integer" } }
+          },
+          {
+            "action": "applyConversion",
+            "as": "apply",
+            "tableId": "t",
+            "columnId": "code",
+            "previewIdFrom": "preview",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000312", "issuedAt": "2030-01-01T00:00:00Z" }
+          }
+        ]
+      },
+      "then": {
+        "preview": {
+          "invalidCount": 2,
+          "samples": [{ "rowId": "r1", "before": "-9223372036854775808", "after": "-9223372036854775808" }],
+          "issues": [
+            { "rowId": "r2", "reason": "invalid_integer" },
+            { "rowId": "r3", "reason": "numeric_overflow" }
+          ]
+        },
+        "apply": {
+          "error": { "code": "validation", "details": { "reason": "invalid_conversion_values" } },
+          "asOfSeq": 64,
+          "columnType": "numeric",
+          "rowsMatch": "given.rows",
+          "committedEnvelopes": []
+        }
       }
     }
   ]

@@ -21,7 +21,7 @@
     "check:changesets": "node scripts/check-changesets.mjs",
     "test": "npm run test --workspaces --if-present",
     "test:boundaries": "node test/packaging/eslint-boundaries.test.mjs",
-    "test:packaging": "node --test test/packaging/audit-report.test.mjs test/packaging/dbx-vectors.test.mjs && npm run test:boundaries && node test/packaging/release-recipe.test.mjs && node test/packaging/packaging.test.mjs",
+    "test:packaging": "node --test test/packaging/audit-report.test.mjs test/packaging/dbx*-vectors.test.mjs && npm run test:boundaries && node test/packaging/release-recipe.test.mjs && node test/packaging/packaging.test.mjs",
     "test:e2e": "playwright test --project=chromium --reporter=dot",
     "test:e2e:shard": "node scripts/e2e-shard.mjs",
     "test:e2e:firefox": "playwright test --project=firefox --reporter=dot",

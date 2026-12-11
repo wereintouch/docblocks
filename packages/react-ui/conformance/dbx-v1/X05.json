@@ -1,6 +1,13 @@
 {
   "id": "X05",
   "revision": "DBX/1",
+  "defaultConfig": {
+    "kind": "grid",
+    "filter": { "logic": "and", "conditions": [] },
+    "sort": [],
+    "grid": {},
+    "board": { "groupColumnId": null, "titleColumnId": null, "fieldIds": [], "laneOrder": [], "hiddenLanes": [] }
+  },
   "cases": [
     {
       "name": "A reader can save a personal view but not the common view; only another tab of the same owner is notified",
@@ -8,26 +15,11 @@
         "tableId": "t",
         "tableHeadSeq": 50,
         "columns": [{ "id": "label", "type": "text" }],
-        "commonView": {
-          "id": "common",
-          "scope": "common",
-          "name": "Common",
-          "revision": "common-v1",
-          "config": { "kind": "grid" }
-        },
-        "personalView": {
-          "id": "mine",
-          "scope": "personal",
-          "ownerId": "reader-a",
-          "name": "My view",
-          "revision": "mine-v1",
-          "config": { "kind": "grid" }
-        },
-        "sessions": {
-          "a1": { "userId": "reader-a", "permissions": ["read"] },
-          "a2": { "userId": "reader-a", "permissions": ["read"] },
-          "b1": { "userId": "reader-b", "permissions": ["read"] }
-        }
+        "commonView": { "id": "common", "scope": "common", "name": "Common", "revision": "common-v1" },
+        "personalView": { "id": "mine", "ownerId": "reader-a", "name": "My view", "revision": "mine-v1" },
+        "configFrom": "vector.defaultConfig",
+        "grants": { "read": true, "editData": false, "saveCommonView": false, "managePersonalViews": true },
+        "sessions": { "a1": { "userId": "reader-a" }, "a2": { "userId": "reader-a" }, "b1": { "userId": "reader-b" } }
       },
       "when": {
         "steps": [
@@ -36,60 +28,33 @@
             "action": "saveView",
             "as": "saveCommon",
             "sessionId": "a1",
-            "tableId": "t",
             "viewId": "common",
-            "input": {
-              "name": "Not allowed",
-              "config": {
-                "kind": "grid",
-                "filter": { "logic": "and", "conditions": [] },
-                "sort": [],
-                "grid": {},
-                "board": {
-                  "groupColumnId": null,
-                  "titleColumnId": null,
-                  "fieldIds": [],
-                  "laneOrder": [],
-                  "hiddenLanes": []
-                }
-              },
-              "expectedRevision": "common-v1"
-            },
+            "input": { "name": "Not allowed", "expectedRevision": "common-v1" },
+            "configFrom": "vector.defaultConfig",
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000501", "issuedAt": "2030-01-01T00:00:00Z" }
           },
           {
             "action": "saveView",
             "as": "savePersonal",
             "sessionId": "a1",
-            "tableId": "t",
             "viewId": "mine",
-            "input": {
-              "name": "My sorted view",
-              "config": {
-                "kind": "grid",
-                "filter": { "logic": "and", "conditions": [] },
-                "sort": [{ "fieldId": "label", "direction": "desc" }],
-                "grid": {},
-                "board": {
-                  "groupColumnId": null,
-                  "titleColumnId": null,
-                  "fieldIds": [],
-                  "laneOrder": [],
-                  "hiddenLanes": []
-                }
-              },
-              "expectedRevision": "mine-v1"
-            },
+            "input": { "name": "My sorted view", "expectedRevision": "mine-v1" },
+            "configFrom": "vector.defaultConfig",
+            "configPatch": { "sort": [{ "fieldId": "label", "direction": "desc" }] },
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000502", "issuedAt": "2030-01-01T00:00:01Z" }
           }
         ]
       },
       "then": {
         "initialReadOrderPerSession": ["watchRequested", "watchAcknowledged", "listViews"],
-        "saveCommon": { "error": { "code": "forbidden" }, "commonViewRevision": "common-v1" },
+        "saveCommon": {
+          "error": { "code": "forbidden", "details": { "reason": "permission_denied" } },
+          "commonViewRevision": "common-v1"
+        },
         "savePersonal": {
           "view": { "id": "mine", "scope": "personal", "name": "My sorted view" },
-          "revisionChangedFrom": "mine-v1"
+          "revisionChangedFrom": "mine-v1",
+          "sort": [{ "fieldId": "label", "direction": "desc" }]
         },
         "privateRemoteInvalidationsBySession": { "a1": [], "a2": [{ "tableId": "t" }], "b1": [] },
         "personalViewNamesAfterRefresh": { "a1": ["My sorted view"], "a2": ["My sorted view"], "b1": [] },
@@ -102,12 +67,15 @@
       "given": {
         "tableId": "t",
         "commonView": { "id": "common", "name": "Common", "revision": "common-v1", "config": { "kind": "grid" } },
-        "sessionsWithCommonEdit": ["editor-1", "editor-2"],
+        "sessions": ["editor-1", "editor-2"],
+        "grants": { "read": true, "editData": true, "saveCommonView": true, "managePersonalViews": true },
         "tableHeadSeq": 55,
         "columns": [{ "id": "label", "type": "text" }]
       },
       "when": {
         "steps": [
+          { "action": "mountPersonalViews", "sessions": ["editor-1", "editor-2"], "tableId": "t" },
+          { "action": "subscribeTable", "tableId": "t", "input": { "afterSeq": 55 } },
           {
             "action": "editCommonViewDraft",
             "sessionId": "editor-2",
@@ -119,23 +87,8 @@
             "sessionId": "editor-1",
             "tableId": "t",
             "viewId": "common",
-            "input": {
-              "name": "First",
-              "config": {
-                "kind": "grid",
-                "filter": { "logic": "and", "conditions": [] },
-                "sort": [],
-                "grid": {},
-                "board": {
-                  "groupColumnId": null,
-                  "titleColumnId": null,
-                  "fieldIds": [],
-                  "laneOrder": [],
-                  "hiddenLanes": []
-                }
-              },
-              "expectedRevision": "common-v1"
-            },
+            "input": { "name": "First", "expectedRevision": "common-v1" },
+            "configFrom": "vector.defaultConfig",
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000503", "issuedAt": "2030-01-01T00:00:00Z" }
           },
           {
@@ -160,7 +113,20 @@
           }
         },
         "sharedCommonViewName": "First",
-        "publicConfigurationInvalidations": [{ "tableId": "t", "prevSeq": 55 }]
+        "publicConfigurationInvalidations": [
+          {
+            "kind": "invalidate",
+            "tableId": "t",
+            "prevSeq": 55,
+            "seq": 56,
+            "txId": "tx-56",
+            "originSessionId": "editor-1",
+            "operationId": "00000000-0000-4000-8000-000000000503",
+            "receipt": null,
+            "events": []
+          }
+        ],
+        "privateRemoteInvalidationsBySession": { "editor-1": [], "editor-2": [] }
       }
     },
     {
@@ -168,6 +134,7 @@
       "given": {
         "tableId": "t",
         "ownerSessions": ["a1", "a2"],
+        "grants": { "read": true, "editData": false, "saveCommonView": false, "managePersonalViews": true },
         "personalView": { "id": "mine", "name": "Old", "revision": "mine-v1", "config": { "kind": "grid" } },
         "disconnectedSession": "a2",
         "a2Draft": { "id": "mine", "name": "Local draft", "dirty": true, "baseRevision": "mine-v1" }
@@ -177,25 +144,9 @@
           {
             "action": "saveView",
             "sessionId": "a1",
-            "tableId": "t",
             "viewId": "mine",
-            "input": {
-              "name": "Remote update",
-              "config": {
-                "kind": "grid",
-                "filter": { "logic": "and", "conditions": [] },
-                "sort": [],
-                "grid": {},
-                "board": {
-                  "groupColumnId": null,
-                  "titleColumnId": null,
-                  "fieldIds": [],
-                  "laneOrder": [],
-                  "hiddenLanes": []
-                }
-              },
-              "expectedRevision": "mine-v1"
-            },
+            "input": { "name": "Remote update", "expectedRevision": "mine-v1" },
+            "configFrom": "vector.defaultConfig",
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000505", "issuedAt": "2030-01-01T00:00:00Z" }
           },
           { "action": "reconnectPersonalViews", "sessionId": "a2", "tableId": "t", "holdWatchAcknowledgement": true },
@@ -207,6 +158,152 @@
         "a2ReconnectOrder": ["watchRequested", "watchAcknowledged", "onReconnect", "listViews"],
         "a2SavedView": { "id": "mine", "name": "Remote update", "revisionChangedFrom": "mine-v1" },
         "a2Draft": { "id": "mine", "name": "Local draft", "dirty": true, "baseRevision": "mine-v1" },
+        "publicTableEnvelopes": []
+      }
+    },
+    {
+      "name": "Personal copy, rename and deletion use revision CAS and leave the public head unchanged",
+      "given": {
+        "tableId": "t",
+        "tableHeadSeq": 56,
+        "grants": { "read": true, "editData": true, "saveCommonView": true, "managePersonalViews": true },
+        "commonView": { "id": "common", "scope": "common", "name": "Common", "revision": "common-v1" },
+        "personalView": { "id": "mine", "scope": "personal", "name": "My view", "revision": "mine-v1" },
+        "configFrom": "vector.defaultConfig"
+      },
+      "when": {
+        "freshContextPerMutation": true,
+        "steps": [
+          {
+            "action": "createView",
+            "as": "copy",
+            "input": { "name": "Copy" },
+            "configFrom": "vector.defaultConfig"
+          },
+          { "action": "setLastView", "viewId": "common" },
+          { "action": "listViews", "as": "afterCommonChoice" },
+          { "action": "setLastView", "viewId": "mine" },
+          { "action": "listViews", "as": "afterPersonalChoice" },
+          {
+            "action": "saveView",
+            "as": "saveMismatch",
+            "viewId": "mine",
+            "input": { "name": "Rejected", "expectedRevision": "mine-v1" },
+            "configFrom": "vector.defaultConfig",
+            "ctx": { "expectedRevision": "elsewhere" }
+          },
+          {
+            "action": "deleteView",
+            "as": "deleteMismatch",
+            "viewId": "mine",
+            "input": { "expectedRevision": "mine-v1" },
+            "ctx": { "expectedRevision": "elsewhere" }
+          },
+          {
+            "action": "saveView",
+            "as": "rename",
+            "viewId": "mine",
+            "input": { "name": "Renamed", "expectedRevision": "mine-v1" },
+            "configFrom": "vector.defaultConfig"
+          },
+          {
+            "action": "saveView",
+            "as": "saveStale",
+            "viewId": "mine",
+            "input": { "name": "Stale", "expectedRevision": "mine-v1" },
+            "configFrom": "vector.defaultConfig"
+          },
+          { "action": "deleteView", "as": "deleteStale", "viewId": "mine", "input": { "expectedRevision": "mine-v1" } },
+          {
+            "action": "deleteView",
+            "as": "deleteCommon",
+            "viewId": "common",
+            "input": { "expectedRevision": "common-v1" }
+          },
+          {
+            "action": "deleteView",
+            "as": "deletePersonal",
+            "viewId": "mine",
+            "expectedRevisionFrom": "rename.revision"
+          },
+          { "action": "listViews", "as": "afterDelete" },
+          { "action": "setLastView", "viewIdFrom": "copy.id" },
+          { "action": "revokePersonalViewAccess", "viewIdFrom": "copy.id" },
+          { "action": "listViews", "as": "afterRevoke" }
+        ]
+      },
+      "then": {
+        "copy": {
+          "scope": "personal",
+          "name": "Copy",
+          "idDiffersFrom": "common",
+          "configMatches": "vector.defaultConfig"
+        },
+        "afterCommonChoice": { "lastPersonalOrCommonId": "common" },
+        "afterPersonalChoice": { "lastPersonalOrCommonId": "mine" },
+        "saveMismatch": { "error": { "code": "validation", "details": { "reason": "revision_mismatch" } } },
+        "deleteMismatch": { "error": { "code": "validation", "details": { "reason": "revision_mismatch" } } },
+        "rename": { "id": "mine", "name": "Renamed", "revisionChangedFrom": "mine-v1" },
+        "saveStale": { "error": { "code": "conflict" } },
+        "deleteStale": { "error": { "code": "conflict" } },
+        "deleteCommon": { "error": { "code": "validation" } },
+        "deletePersonal": { "id": "mine" },
+        "afterDelete": { "lastPersonalOrCommonId": "common", "personalNames": ["Copy"] },
+        "afterRevoke": { "lastPersonalOrCommonId": "common", "personalNames": [] },
+        "publicTableEnvelopes": [],
+        "publicOperationReceipts": [],
+        "tableHeadSeq": 56
+      }
+    },
+    {
+      "name": "Legacy preferences migrate once and an embed switches views locally without losing either layout",
+      "given": {
+        "tableId": "t",
+        "columns": ["cost", "label", "lane"],
+        "enumOptions": { "lane": [{ "key": "open", "label": "Open" }] },
+        "sessionsWithLegacyGrid": { "a": { "hiddenColumns": ["cost"] } },
+        "sessionsWithoutLegacyGrid": ["b"],
+        "commonView": {
+          "id": "common",
+          "config": {
+            "kind": "grid",
+            "filter": { "logic": "and", "conditions": [] },
+            "sort": [],
+            "grid": { "hiddenColumns": ["label"] },
+            "board": {
+              "groupColumnId": "lane",
+              "titleColumnId": null,
+              "fieldIds": ["cost"],
+              "laneOrder": ["open"],
+              "hiddenLanes": []
+            }
+          }
+        }
+      },
+      "when": {
+        "steps": [
+          { "action": "listViews", "as": "first", "tableId": "t", "sessionId": "a" },
+          { "action": "listViews", "as": "again", "tableId": "t", "sessionId": "a" },
+          { "action": "listViews", "as": "noLegacy", "tableId": "t", "sessionId": "b" },
+          { "action": "mountEmbeds", "tableId": "t", "surfaces": ["block-1", "block-2"], "sessionId": "a" },
+          { "action": "selectView", "surface": "block-1", "viewIdFrom": "first.personal.0.id" },
+          { "action": "selectView", "surface": "block-1", "viewId": "common" },
+          { "action": "switchLayout", "surface": "block-1", "kind": "kanban" },
+          { "action": "switchLayout", "surface": "block-1", "kind": "grid" }
+        ]
+      },
+      "then": {
+        "first": { "personalCount": 1, "migratedGrid": { "hiddenColumns": ["cost"] } },
+        "again": { "personalCount": 1, "samePersonalIdsAs": "first" },
+        "noLegacy": { "personal": [] },
+        "initialViewIdsByBlock": { "block-1": "common", "block-2": "common" },
+        "block2ViewChanges": [],
+        "block1RetainedLayouts": {
+          "gridMatches": "given.commonView.config.grid",
+          "boardMatches": "given.commonView.config.board"
+        },
+        "documentWrites": [],
+        "setLastViewCalls": [],
         "publicTableEnvelopes": []
       }
     }

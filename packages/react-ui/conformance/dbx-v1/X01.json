@@ -6,22 +6,10 @@
       "name": "A baseline protocol 2 bridge without extensions still renders and edits a grid",
       "given": {
         "protocolVersion": 2,
-        "capabilities": [
-          "orderedRows",
-          "snapshotReplay",
-          "idempotentWrites",
-          "structuredErrors",
-          "viewInvalidation",
-          "cas",
-          "rowRestore",
-          "columnRestore",
-          "columnSettingsReset",
-          "serverSort",
-          "mixedBatch",
-          "materializedWindow"
-        ],
+        "capabilities": ["orderedRows", "snapshotReplay", "idempotentWrites", "structuredErrors", "viewInvalidation"],
         "tableId": "t",
-        "permissions": ["read", "editRows"],
+        "openProjectionAvailable": false,
+        "grants": { "read": true, "editData": true, "saveCommonView": false, "managePersonalViews": false },
         "columns": [{ "id": "label", "type": "text" }],
         "rows": [{ "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "label": "Draft" } }],
         "asOfSeq": 10
@@ -46,7 +34,7 @@
       "given": {
         "protocolVersion": 2,
         "tableId": "t",
-        "permissions": ["read", "editSchema"],
+        "grants": { "read": true, "editData": true, "saveCommonView": true, "managePersonalViews": true },
         "extensionCapabilities": ["formulaV1"],
         "extensionSections": ["views"]
       },
@@ -54,12 +42,103 @@
       "then": { "initialView": "grid", "visibleExtensionControls": [], "extensionCalls": [] }
     },
     {
+      "name": "An exact projection offer opens an isolated bridge and leaves classic protocol 2 unchanged",
+      "given": {
+        "tableId": "t",
+        "openProjectionAvailable": true,
+        "asOfSeq": 10,
+        "columns": [
+          { "id": "amount", "type": "numeric" },
+          { "id": "units", "type": "integer" },
+          { "id": "label", "type": "text", "nullable": true }
+        ],
+        "rows": [
+          { "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "amount": "2.5", "units": "2", "label": null } }
+        ],
+        "extensionCapabilities": ["formulaV1"],
+        "extensionSections": ["formulas"]
+      },
+      "when": {
+        "steps": [
+          { "action": "openProjection", "as": "exact", "input": { "revision": "DBX/1", "scalarProfile": "exact-v1" } },
+          { "action": "describeProtocol", "as": "exactDescriptor", "bridgeFrom": "exact" },
+          { "action": "describeProtocol", "as": "classicDescriptor" },
+          {
+            "action": "snapshotTable",
+            "as": "exactSnapshot",
+            "tableId": "t",
+            "bridgeFrom": "exact",
+            "query": {
+              "filter": {
+                "logic": "and",
+                "conditions": [
+                  { "columnId": "amount", "op": ">=", "value": "2.5" },
+                  { "columnId": "units", "op": "is", "value": "2" },
+                  { "columnId": "label", "op": "empty" }
+                ]
+              }
+            }
+          },
+          {
+            "action": "snapshotTable",
+            "as": "classicSnapshot",
+            "tableId": "t",
+            "query": {
+              "filter": { "logic": "and", "conditions": [{ "columnId": "amount", "op": ">=", "value": 2.5 }] }
+            }
+          },
+          {
+            "action": "resolveRowDisplay",
+            "as": "classicDisplays",
+            "input": { "rowIds": ["r1", "missing"], "displayColumn": "amount" }
+          },
+          {
+            "action": "resolveRowDisplay",
+            "as": "exactDisplays",
+            "bridgeFrom": "exact",
+            "input": { "rowIds": ["r1", "missing"], "displayColumn": "amount" }
+          },
+          {
+            "action": "snapshotTable",
+            "as": "classicFormulaError",
+            "tableId": "t",
+            "query": { "filter": { "logic": "and", "conditions": [{ "columnId": "amount", "op": "formula_error" }] } }
+          },
+          {
+            "action": "openProjection",
+            "as": "unsupported",
+            "input": { "revision": "DBX/1", "scalarProfile": "unknown" }
+          }
+        ]
+      },
+      "then": {
+        "exact": { "isOriginalBridge": false },
+        "exactDescriptor": { "protocolVersion": 2, "projection": { "revision": "DBX/1", "scalarProfile": "exact-v1" } },
+        "classicDescriptor": { "protocolVersion": 2 },
+        "classicDescriptorHasProjection": false,
+        "exactSnapshot": {
+          "asOfSeq": 10,
+          "row": { "id": "r1", "orderKey": 10, "cells": { "amount": "2.5", "units": "2" } }
+        },
+        "classicSnapshot": {
+          "asOfSeq": 10,
+          "row": { "id": "r1", "orderKey": 10, "cells": { "amount": 2.5, "units": 2 } }
+        },
+        "classicDisplays": { "r1": "2.5", "missing": null },
+        "exactDisplays": { "r1": "2.5", "missing": null },
+        "unsupported": { "error": { "code": "protocol_mismatch" } },
+        "classicFormulaError": { "error": { "code": "invalid_operator" }, "rowsDelivered": false }
+      }
+    },
+    {
       "name": "A server requiring a compatible client withholds computed schemas and rejects a direct baseline write",
       "given": {
         "tableId": "t",
-        "clientUnderstandsFormulas": false,
+        "legacyProjection": "classic-v2",
         "rolloutPolicy": "requireCompatibleClient",
-        "permissions": ["read", "editRows"],
+        "tableHeadSeq": 11,
+        "existingClassicWatch": { "id": "before-formula", "afterSeq": 10, "openedBeforeFormulaEnabled": true },
+        "grants": { "read": true, "editData": true, "saveCommonView": false, "managePersonalViews": false },
         "serverColumns": [
           { "id": "amount", "type": "numeric" },
           {
@@ -68,26 +147,139 @@
             "formula": { "registryVersion": "registry-1", "expr": { "kind": "field", "columnId": "amount" } }
           }
         ],
-        "rows": [{ "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "amount": "2", "computed": "2" } }]
+        "serverRows": [{ "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "amount": "2", "computed": "2" } }]
       },
       "when": {
         "steps": [
+          { "action": "describeTable", "as": "legacySchema", "tableId": "t" },
           { "action": "snapshotTable", "as": "legacySnapshot", "tableId": "t", "query": {} },
+          { "action": "subscribeTable", "as": "legacyFeed", "tableId": "t", "input": { "afterSeq": 10 } },
+          {
+            "action": "deliverFormulaChange",
+            "as": "existingLegacyFeed",
+            "subscriptionId": "before-formula",
+            "seq": 11
+          },
           {
             "action": "batchRows",
+            "as": "legacyWrite",
             "tableId": "t",
             "input": {
-              "ops": [{ "op": "update", "rowId": "r1", "expectedRevision": "r1-v1", "cells": { "computed": "999" } }]
+              "ops": [{ "op": "update", "rowId": "r1", "expectedRevision": "r1-v1", "cells": { "computed": 999 } }]
             },
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000101", "issuedAt": "2030-01-01T00:00:00Z" }
           }
         ]
       },
       "then": {
-        "legacySnapshot": { "error": { "code": "protocol_mismatch" }, "schemaDelivered": false },
-        "error": { "code": "validation", "details": { "reason": "computed_column_read_only" } },
+        "legacySchema": { "error": { "code": "protocol_mismatch" }, "schemaDelivered": false },
+        "legacySnapshot": {
+          "error": { "code": "protocol_mismatch" },
+          "schemaDelivered": false,
+          "rowsDelivered": false
+        },
+        "legacyFeed": {
+          "error": { "code": "protocol_mismatch" },
+          "ready": false,
+          "events": [],
+          "activeSubscriptions": 0
+        },
+        "existingLegacyFeed": { "error": { "code": "protocol_mismatch" }, "events": [], "activeSubscriptions": 0 },
+        "legacyWrite": { "error": { "code": "validation", "details": { "reason": "computed_column_read_only" } } },
         "serverRow": { "id": "r1", "revision": "r1-v1", "cells": { "amount": "2", "computed": "2" } },
         "committedEnvelopes": []
+      }
+    },
+    {
+      "name": "Access defaults to deny and public errors expose only allowlisted safe hints",
+      "given": {
+        "tableGrantsById": {
+          "hidden": null,
+          "visible": { "read": true, "editData": false, "saveCommonView": false, "managePersonalViews": false }
+        },
+        "missingTableId": "missing",
+        "columnsByTable": { "visible": [{ "id": "label", "type": "text" }] },
+        "extensionCapabilities": ["namedViewsV1"],
+        "extensionSections": ["views"],
+        "transportError": {
+          "status": 422,
+          "code": "validation",
+          "message": "The request failed.",
+          "details": {
+            "path": "ops.0.cells.label",
+            "retryAfter": 2,
+            "reason": "invalid_value",
+            "context": "private backend context"
+          }
+        }
+      },
+      "when": {
+        "steps": [
+          { "action": "snapshotTable", "as": "hidden", "tableId": "hidden", "query": {} },
+          { "action": "snapshotTable", "as": "missing", "tableId": "missing", "query": {} },
+          {
+            "action": "batchRows",
+            "as": "visibleDenied",
+            "tableId": "visible",
+            "input": { "ops": [{ "op": "create", "row": { "label": "Denied" } }] },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000102", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          { "action": "projectBridgeError", "as": "safeError", "errorFrom": "given.transportError" },
+          {
+            "action": "mount",
+            "as": "unknownGrants",
+            "surface": "standalone",
+            "tableId": "visible",
+            "omitGrants": true
+          }
+        ]
+      },
+      "then": {
+        "hidden": { "error": { "code": "not_found", "message": "Table not found." } },
+        "missing": { "error": { "code": "not_found", "message": "Table not found." } },
+        "visibleDenied": {
+          "error": {
+            "code": "forbidden",
+            "message": "Permission denied.",
+            "details": { "reason": "permission_denied" }
+          }
+        },
+        "safeError": {
+          "error": {
+            "code": "validation",
+            "message": "The request failed.",
+            "path": "ops.0.cells.label",
+            "retryAfter": 2,
+            "details": { "reason": "invalid_value" }
+          },
+          "disallowedKeys": ["status", "context", "cause"]
+        },
+        "unknownGrants": { "visibleExtensionControls": [], "extensionCalls": [] },
+        "committedEnvelopes": []
+      }
+    },
+    {
+      "name": "Catalog import is allowed before a table exists and document binding needs its own grant",
+      "given": {
+        "existingTableId": null,
+        "sessions": {
+          "canImportOnly": { "canImport": true, "canEditDocument": false },
+          "documentOnly": { "canImport": false, "canEditDocument": true }
+        },
+        "extensionCapabilities": ["importJobsV1"],
+        "extensionSections": ["imports"]
+      },
+      "when": {
+        "steps": [
+          { "action": "attemptCatalogImport", "sessionId": "canImportOnly" },
+          { "action": "attemptCatalogImport", "sessionId": "documentOnly" },
+          { "action": "attemptImportResultBinding", "sessionId": "canImportOnly", "tableId": "imported" }
+        ]
+      },
+      "then": {
+        "createdTableIdsBySession": { "canImportOnly": ["imported"], "documentOnly": [] },
+        "blockLinksBySession": { "canImportOnly": [], "documentOnly": [] },
+        "importCallsBySession": { "documentOnly": [] }
       }
     }
   ]

@@ -32,32 +32,36 @@
         ],
         "query": {
           "groupColumnId": "lane",
-          "filter": { "logic": "and", "conditions": [{ "columnId": "visible", "op": "eq", "value": true }] }
+          "filter": { "logic": "and", "conditions": [{ "columnId": "visible", "op": "is", "value": true }] }
         }
       },
       "when": {
         "steps": [
           { "action": "snapshotBoard", "as": "baseline", "tableId": "t", "queryFrom": "given.query" },
-          {
-            "action": "readLane",
-            "as": "firstPage",
-            "tableId": "t",
-            "snapshotFrom": "baseline",
-            "key": "open",
-            "cursor": null
-          },
+          { "action": "readLane", "as": "firstPage", "snapshotFrom": "baseline", "key": "open", "cursor": null },
           {
             "action": "readLane",
             "as": "secondPage",
-            "tableId": "t",
             "snapshotFrom": "baseline",
             "key": "open",
             "cursorFrom": "firstPage.nextCursor"
           },
+          { "action": "readLane", "as": "wrongLane", "requestFrom": "secondPage", "key": "hold" },
+          {
+            "action": "readLane",
+            "as": "wrongQuery",
+            "requestFrom": "secondPage",
+            "query": { "groupColumnId": "lane" }
+          },
+          {
+            "action": "readLane",
+            "as": "wrongFingerprint",
+            "requestFrom": "secondPage",
+            "queryFingerprint": "different-fingerprint"
+          },
           {
             "action": "moveCard",
             "as": "move",
-            "tableId": "t",
             "snapshotFrom": "baseline",
             "input": {
               "rowId": "card",
@@ -67,31 +71,34 @@
             },
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000601", "issuedAt": "2030-01-01T00:00:00Z" }
           },
+          { "action": "readLane", "as": "stalePage", "requestFrom": "secondPage" },
           { "action": "readAllBoardPages", "as": "afterMove", "tableId": "t", "queryFrom": "given.query" },
-          {
-            "action": "getInverse",
-            "as": "inverse",
-            "tableId": "t",
-            "input": { "operationId": "00000000-0000-4000-8000-000000000601" }
-          },
+          { "action": "getInverse", "as": "inverse", "operationIdFrom": "move.receipt.operationId" },
           {
             "action": "reverse",
             "as": "undo",
-            "tableId": "t",
-            "tokenFrom": "inverse",
+            "tokenFrom": "inverse.token",
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000602", "issuedAt": "2030-01-01T00:00:01Z" }
           },
           { "action": "readAllBoardPages", "as": "afterUndo", "tableId": "t", "queryFrom": "given.query" }
         ]
       },
       "then": {
-        "baseline": { "countsByLane": { "open": 12, "hold": 1, "done": 0 }, "asOfSeq": 60 },
+        "baseline": {
+          "countsByLane": { "open": 12, "hold": 1, "done": 0 },
+          "asOfSeq": 60,
+          "hasQueryFingerprint": true
+        },
         "firstPage": {
           "rowIds": ["r01", "r02", "r03", "r04", "r05", "r06", "r07", "r08", "r09", "r10"],
           "hasNextCursor": true,
           "asOfSeq": 60
         },
         "secondPage": { "rowIds": ["r11", "r12"], "nextCursor": null, "asOfSeq": 60 },
+        "wrongLane": { "error": { "code": "cursor_expired" }, "rowsDelivered": false },
+        "wrongQuery": { "error": { "code": "cursor_expired" }, "rowsDelivered": false },
+        "wrongFingerprint": { "error": { "code": "cursor_expired" }, "rowsDelivered": false },
+        "stalePage": { "error": { "code": "cursor_expired" }, "rowsDelivered": false },
         "move": { "committedEnvelopeCount": 1, "undoEntryCount": 1, "receipt": { "result": { "reversible": true } } },
         "afterMove": {
           "countsByLane": { "open": 13, "hold": 0, "done": 0 },
@@ -128,11 +135,10 @@
       },
       "when": {
         "steps": [
-          { "action": "snapshotBoard", "as": "sorted", "tableId": "t", "queryFrom": "given.unsavedQuery" },
+          { "action": "snapshotBoard", "as": "sorted", "queryFrom": "given.unsavedQuery" },
           {
             "action": "moveCard",
             "as": "anchored",
-            "tableId": "t",
             "snapshotFrom": "sorted",
             "input": {
               "rowId": "r2",
@@ -145,27 +151,15 @@
           {
             "action": "moveCard",
             "as": "keepOrder",
-            "tableId": "t",
-            "snapshotFrom": "sorted",
-            "input": {
-              "rowId": "r2",
-              "expectedRowRevision": "r2-v1",
-              "toLane": "open",
-              "placement": { "mode": "keepOrder" }
-            },
+            "requestFrom": "anchored",
+            "input": { "placement": { "mode": "keepOrder" } },
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000604", "issuedAt": "2030-01-01T00:00:01Z" }
           },
           {
             "action": "moveCard",
             "as": "stale",
-            "tableId": "t",
-            "snapshotFrom": "sorted",
-            "input": {
-              "rowId": "r3",
-              "expectedRowRevision": "r3-v1",
-              "toLane": "open",
-              "placement": { "mode": "keepOrder" }
-            },
+            "requestFrom": "keepOrder",
+            "input": { "rowId": "r3", "expectedRowRevision": "r3-v1" },
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000605", "issuedAt": "2030-01-01T00:00:02Z" }
           },
           { "action": "readAllBoardPages", "as": "rebased", "tableId": "t", "queryFrom": "given.unsavedQuery" }
@@ -190,6 +184,115 @@
           "countsByLane": { "open": 2, "hold": 1 }
         },
         "savedQuery": { "groupColumnId": "lane" }
+      }
+    },
+    {
+      "name": "Renaming an enum option changes its label but not cell or lane identity",
+      "given": {
+        "tableId": "t",
+        "groupColumn": { "id": "lane", "nullable": true, "reference": { "kind": "enum", "many": false } },
+        "invalidGroupColumn": { "id": "tags", "reference": { "kind": "enum", "many": true } },
+        "query": { "groupColumnId": "lane" },
+        "enumOptions": [
+          { "key": "open", "label": "Open" },
+          { "key": "done", "label": "Done" }
+        ],
+        "rows": [
+          { "id": "r1", "orderKey": 10, "revision": "v1", "cells": { "lane": "open", "tags": ["open"] } },
+          { "id": "r2", "orderKey": 20, "revision": "v1", "cells": { "lane": null, "tags": [] } }
+        ]
+      },
+      "when": {
+        "steps": [
+          { "action": "readAllBoardPages", "as": "beforeRename", "tableId": "t", "queryFrom": "given.query" },
+          { "action": "renameEnumOption", "columnId": "lane", "optionId": "open", "label": "Ready" },
+          { "action": "snapshotBoard", "as": "renamedSnapshot", "tableId": "t", "queryFrom": "given.query" },
+          { "action": "readAllBoardPages", "as": "afterRename", "tableId": "t", "queryFrom": "given.query" },
+          { "action": "readLane", "as": "emptyPage", "snapshotFrom": "renamedSnapshot", "key": "done", "cursor": null },
+          { "action": "readLane", "as": "nullPage", "snapshotFrom": "renamedSnapshot", "key": null, "cursor": null },
+          { "action": "snapshotBoard", "as": "multiEnum", "tableId": "t", "query": { "groupColumnId": "tags" } },
+          {
+            "action": "moveCard",
+            "as": "emptyLaneMove",
+            "snapshotFrom": "renamedSnapshot",
+            "input": {
+              "rowId": "r1",
+              "expectedRowRevision": "v1",
+              "toLane": "done",
+              "placement": { "mode": "emptyLane" }
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000606", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          { "action": "readAllBoardPages", "as": "afterEmptyLaneMove", "queryFrom": "given.query" }
+        ]
+      },
+      "then": {
+        "beforeRename": { "row": { "id": "r1", "orderKey": 10, "cells": { "lane": "open" } } },
+        "afterRename": {
+          "lanes": [
+            { "key": "open", "label": "Ready", "count": 1 },
+            { "key": "done", "count": 0 },
+            { "key": null, "count": 1 }
+          ],
+          "row": { "id": "r1", "orderKey": 10, "cells": { "lane": "open" } }
+        },
+        "emptyPage": { "rows": [], "nextCursor": null },
+        "nullPage": { "rowIds": ["r2"], "nextCursor": null },
+        "multiEnum": { "error": { "code": "validation" }, "lanesDelivered": false },
+        "emptyLaneMove": { "committedEnvelopeCount": 1 },
+        "afterEmptyLaneMove": { "row": { "id": "r1", "orderKey": 10, "cells": { "lane": "done" } } }
+      }
+    },
+    {
+      "name": "Revoking board read access clears the lanes and cards and closes the feed",
+      "given": {
+        "tableId": "t",
+        "sessionId": "reader",
+        "grants": { "read": true, "editData": false, "saveCommonView": false, "managePersonalViews": true },
+        "query": { "groupColumnId": "lane" },
+        "enumOptions": [
+          { "key": "open", "label": "Open" },
+          { "key": "done", "label": "Done" }
+        ],
+        "rowsInOpenLane": 11,
+        "firstRow": { "id": "r1", "revision": "v1", "orderKey": 10, "cells": { "lane": "open" } }
+      },
+      "when": {
+        "steps": [
+          { "action": "mountBoard", "as": "baseline", "sessionId": "reader", "queryFrom": "given.query" },
+          { "action": "readLane", "as": "firstPage", "snapshotFrom": "baseline", "key": "open", "cursor": null },
+          {
+            "action": "moveCard",
+            "as": "deniedMove",
+            "snapshotFrom": "baseline",
+            "input": {
+              "rowId": "r1",
+              "expectedRowRevision": "v1",
+              "toLane": "done",
+              "placement": { "mode": "emptyLane" }
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000607", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          { "action": "revokeTableGrant", "tableId": "t", "sessionId": "reader" },
+          {
+            "action": "readLane",
+            "as": "stalePage",
+            "snapshotFrom": "baseline",
+            "key": "open",
+            "cursorFrom": "firstPage.nextCursor"
+          },
+          { "action": "snapshotBoard", "as": "refresh", "queryFrom": "given.query" }
+        ]
+      },
+      "then": {
+        "firstPage": { "rowCount": 10, "hasNextCursor": true },
+        "deniedMove": { "error": { "code": "forbidden", "details": { "reason": "permission_denied" } } },
+        "committedEnvelopes": [],
+        "stalePage": { "error": { "code": "not_found" }, "rowsDelivered": false },
+        "refresh": { "error": { "code": "not_found" }, "lanesDelivered": false },
+        "visibleBoard": { "lanes": [], "cards": [] },
+        "feedResets": [{ "code": "permission_lost" }],
+        "activeTableSubscriptions": 0
       }
     }
   ]

@@ -7,6 +7,7 @@
       "given": {
         "tableId": "t",
         "asOfSeq": 85,
+        "profile": { "revision": "DBX/1", "scalarProfile": "exact-v1" },
         "schemaRevision": "schema-1",
         "registryVersion": "registry-1",
         "columnTypes": { "amount": "numeric", "label": "text", "note": "text" },
@@ -15,8 +16,8 @@
         "commonFilter": {
           "logic": "and",
           "conditions": [
-            { "columnId": "computed", "op": "gte", "value": "2" },
-            { "columnId": "label", "op": "eq", "value": "Pencil" }
+            { "columnId": "computed", "op": ">=", "value": "2" },
+            { "columnId": "label", "op": "is", "value": "Pencil" }
           ]
         },
         "row": {
@@ -52,7 +53,7 @@
                   "op": "update",
                   "rowId": "r1",
                   "expectedRevision": "r1-v1",
-                  "cells": { "amount": "3", "note": "Kept" }
+                  "cells": { "amount": "9007199254740993.1234567890123456789", "note": "Kept" }
                 }
               ]
             },
@@ -104,7 +105,12 @@
           "columnType": "numeric",
           "exprMatches": "given.oldFormula",
           "commonFilterMatches": "given.commonFilter",
-          "rowCells": { "amount": "3", "label": "Pencil", "note": "Kept", "computed": "3" },
+          "rowCells": {
+            "amount": "9007199254740993.1234567890123456789",
+            "label": "Pencil",
+            "note": "Kept",
+            "computed": "9007199254740993.1234567890123456789"
+          },
           "committedEnvelopeCount": 1
         },
         "redo": {
@@ -112,7 +118,12 @@
           "columnType": "text",
           "exprMatches": "given.newFormula",
           "commonFilterColumnIds": ["label"],
-          "rowCells": { "amount": "3", "label": "Pencil", "note": "Kept", "computed": "Pencil" },
+          "rowCells": {
+            "amount": "9007199254740993.1234567890123456789",
+            "label": "Pencil",
+            "note": "Kept",
+            "computed": "Pencil"
+          },
           "committedEnvelopeCount": 1
         }
       }
@@ -122,10 +133,20 @@
       "given": {
         "tableId": "t",
         "asOfSeq": 90,
+        "profile": { "revision": "DBX/1", "scalarProfile": "exact-v1" },
         "schemaRevision": "schema-1",
         "registryVersion": "registry-1",
         "columns": [{ "id": "amount", "type": "numeric" }],
-        "sessions": { "a1": { "userId": "a" }, "a2": { "userId": "a" }, "b1": { "userId": "b" } },
+        "sessions": {
+          "a1": { "userId": "a", "cookie": "cookie-a", "grants": ["read", "editData"] },
+          "a2": { "userId": "a", "cookie": "cookie-a", "grants": ["read", "editData"] },
+          "b1": { "userId": "b", "cookie": "cookie-b", "grants": ["read"] }
+        },
+        "privateMaterial": {
+          "token": "fixture-inverse-key",
+          "preimage": "fixture-inverse-preimage",
+          "privateQuery": "fixture-private-query"
+        },
         "subscribedSessions": ["a1", "b1"],
         "extensionCapabilities": [
           "importJobsV1",
@@ -146,6 +167,7 @@
             "as": "save",
             "tableId": "t",
             "sessionId": "a1",
+            "holdBeforeReceipt": true,
             "reply": "dropAfterCommit",
             "input": {
               "name": "Computed",
@@ -155,12 +177,15 @@
             },
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000805", "issuedAt": "2030-01-01T00:00:00Z" }
           },
+          { "action": "getOperationStatus", "as": "absentReceiptStatus", "sessionId": "a1", "operationFrom": "save" },
+          { "action": "releaseHeldMutation", "requestFrom": "save" },
           {
             "action": "getOperationStatus",
             "as": "status",
             "sessionId": "a1",
             "operationId": "00000000-0000-4000-8000-000000000805"
           },
+          { "action": "getOperationStatus", "as": "otherReaderStatus", "sessionId": "b1", "operationFrom": "save" },
           {
             "action": "getInverse",
             "as": "originKey",
@@ -202,6 +227,25 @@
             "as": "differentBody",
             "requestFrom": "save",
             "inputOverride": { "name": "Different name" }
+          },
+          { "action": "replayExistingTableFeed", "as": "subscribedReplay", "afterSeq": 90, "sessionId": "b1" },
+          { "action": "advanceClock", "now": "2030-01-01T00:10:01Z" },
+          {
+            "action": "reverse",
+            "as": "expiredKey",
+            "tableId": "t",
+            "sessionId": "a1",
+            "tokenFrom": "originKey",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000806", "issuedAt": "2030-01-01T00:10:01Z" }
+          },
+          {
+            "action": "saveFormula",
+            "as": "visibleDenied",
+            "tableId": "t",
+            "sessionId": "b1",
+            "inputFrom": "save.input",
+            "inputOverride": { "name": "Another formula", "expectedSchemaRevision": "schema-2" },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000807", "issuedAt": "2030-01-01T00:10:02Z" }
           }
         ]
       },
@@ -214,20 +258,84 @@
           "b1Ready": "given.extensionCapabilities"
         },
         "fullCapabilitySetsEqualAcrossDescribeAndReady": true,
-        "status": {
-          "state": "committed",
-          "receipt": { "operationId": "00000000-0000-4000-8000-000000000805", "result": { "reversible": true } }
+        "projectionMatches": {
+          "describeProtocol": "given.profile",
+          "a1Ready": "given.profile",
+          "b1Ready": "given.profile"
         },
-        "originKey": { "hasToken": true, "hasExpiresAt": true },
+        "absentReceiptStatus": { "state": "pending" },
+        "status": { "state": "committed", "receiptMatches": "then.publicEnvelope.receipt" },
+        "otherReaderStatus": { "matches": "then.status" },
+        "publicEnvelope": {
+          "tableId": "t",
+          "kind": "commit",
+          "seq": 92,
+          "prevSeq": 90,
+          "txId": "tx-92",
+          "originSessionId": "a1",
+          "operationId": "00000000-0000-4000-8000-000000000805",
+          "receipt": {
+            "operationId": "00000000-0000-4000-8000-000000000805",
+            "txId": "tx-92",
+            "committedSeq": 92,
+            "result": { "reversible": true },
+            "revisions": { "computed": "computed-v1" }
+          },
+          "events": [
+            {
+              "type": "field.created",
+              "payload": {
+                "schemaRevision": "schema-2",
+                "column": {
+                  "id": "computed",
+                  "name": "Computed",
+                  "type": "numeric",
+                  "position": 1,
+                  "nullable": true,
+                  "revision": "computed-v1",
+                  "formula": { "expr": { "kind": "field", "columnId": "amount" }, "registryVersion": "registry-1" }
+                }
+              }
+            }
+          ]
+        },
+        "originKey": { "token": "fixture-inverse-key", "expiresAt": "2030-01-01T00:10:00Z" },
         "originKeyRetry": { "matches": "originKey" },
-        "sameUserOtherTab": { "error": { "code": "not_found" }, "errorMatches": "unknownOperation.error" },
-        "otherUser": { "error": { "code": "not_found" }, "errorMatches": "unknownOperation.error" },
-        "unknownOperation": { "error": { "code": "not_found" } },
-        "replay": { "receiptMatches": "status.receipt", "additionalEnvelopes": [] },
+        "sameUserOtherTab": { "error": { "code": "not_found", "message": "Operation not found." } },
+        "otherUser": { "error": { "code": "not_found", "message": "Operation not found." } },
+        "unknownOperation": { "error": { "code": "not_found", "message": "Operation not found." } },
+        "expiredKey": {
+          "error": {
+            "code": "conflict",
+            "message": "The inverse has expired.",
+            "details": { "reason": "inverse_expired" }
+          },
+          "additionalEnvelopes": []
+        },
+        "visibleDenied": {
+          "error": {
+            "code": "forbidden",
+            "message": "Permission denied.",
+            "details": { "reason": "permission_denied" }
+          },
+          "additionalEnvelopes": []
+        },
+        "replay": { "receiptMatches": "then.publicEnvelope.receipt", "additionalEnvelopes": [] },
         "differentBody": { "error": { "code": "idempotency_conflict" }, "additionalEnvelopes": [] },
+        "subscribedReplay": { "framesMatch": ["then.publicEnvelope"] },
         "publicEnvelopeCountsBySubscriber": { "a1": 1, "b1": 1 },
-        "receiptMatchesBySubscriber": { "a1": "status.receipt", "b1": "status.receipt" },
-        "outputsWithoutInverseToken": ["status", "replay", "a1Envelope", "b1Envelope"],
+        "publicEnvelopeMatchesBySubscriber": { "a1": "then.publicEnvelope", "b1": "then.publicEnvelope" },
+        "publicOutputsForbid": {
+          "outputs": [
+            "absentReceiptStatus",
+            "status",
+            "otherReaderStatus",
+            "replay",
+            "liveEnvelopes",
+            "subscribedReplay"
+          ],
+          "anyDepth": ["token", "preimage", "privateQuery"]
+        },
         "computedColumnCount": 1
       }
     }

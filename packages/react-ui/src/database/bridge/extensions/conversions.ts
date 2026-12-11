@@ -13,6 +13,8 @@ interface ConversionOptions {
   revision: Revision;
 }
 
+/** In the exact scalar profile, integer and numeric values are canonical JSON strings.
+ * Text is preserved in the source sample even when parsing it produces a different canonical target string. */
 interface ConversionSample {
   rowId: Id;
   before: CellMap[Id];
@@ -24,6 +26,8 @@ interface ConversionIssue {
   reason: string;
 }
 
+/** View dependencies are limited to the common view and the caller's own views.
+ * Pruning or restoring other users' views does not expose their dependencies, identities, or criteria. */
 type ConversionDependency =
   { kind: "formula"; columnId: Id; blocking: boolean } | { kind: "filter" | "board"; scope: "common" | "personal" };
 
@@ -34,19 +38,19 @@ interface ConversionPreview {
   samples: readonly ConversionSample[];
   invalidCount: number;
   issues: readonly ConversionIssue[];
-  /** Personal dependencies describe only the caller's own views. */
   dependencies: readonly ConversionDependency[];
 }
 
 interface ConversionsExtension {
   getConversionOptions(tableId: Id, columnId: Id): Promise<ConversionOptions>;
-  /** Checks the full column. An explicit timezone is required for date/instant conversions. */
+  /** Checks the full column independently of any view filter. An explicit timezone is required for date/instant conversions. */
   previewConversion(
     tableId: Id,
     columnId: Id,
     input: { target: ConversionTarget; timezone?: string }
   ): Promise<ConversionPreview>;
-  /** A rejected, expired, or stale preview commits nothing. */
+  /** Applies atomically at the preview's column revision and table head, preserving restorable row values in the new type.
+   * A rejected, expired, or stale preview commits nothing. */
   applyConversion(
     tableId: Id,
     columnId: Id,

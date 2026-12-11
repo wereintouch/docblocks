@@ -12,6 +12,7 @@ import type {
   SubscriptionObserver,
 } from "./event-types";
 import type { DatabaseBridgeExtensions } from "./extensions/descriptor";
+import type { DatabaseProjection, ProjectedDatabaseBridge } from "./extensions/projection";
 import type {
   CellMap,
   Column,
@@ -56,6 +57,8 @@ type ColumnUpdatePatch = Partial<Omit<Column, "id" | "revision" | "formula">> & 
  * executed again.
  */
 interface DatabaseBridge {
+  /** Select the scalar codec before reads, writes or watches. An unsupported offer rejects with protocol_mismatch. */
+  openProjection?(offer: DatabaseProjection): Promise<ProjectedDatabaseBridge>;
   extensions?: DatabaseBridgeExtensions;
   /** The protocol descriptor (the version + the capabilities + the
    *  limits): the client negotiates it before any use — a version /

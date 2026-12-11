@@ -81,6 +81,10 @@ export {
 } from "./database";
 export type {
   DatabaseBridgeExtensions,
+  DatabaseProjection,
+  ProjectedColumnCreateInput,
+  ProjectedColumnUpdatePatch,
+  ProjectedDatabaseBridge,
   DatabaseExtensionCapability,
   DatabaseImportWizardProps,
   DatabaseTableGrants,

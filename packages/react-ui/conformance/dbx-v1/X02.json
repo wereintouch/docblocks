@@ -1,5 +1,6 @@
 {
   "id": "X02",
+  "scalarProfile": "exact-v1",
   "revision": "DBX/1",
   "cases": [
     {
@@ -26,20 +27,31 @@
                 "G4": "true",
                 "H4": 3,
                 "I4": { "formula": "=H4*2", "cachedValue": 6 },
-                "J4": { "formula": "=H4+2" },
+                "J4": "not an integer",
                 "K4": "ignored",
                 "C5": "00456",
                 "D5": "Second label",
                 "F5": "false",
                 "G5": "maybe",
-                "H5": 5
+                "H5": 5,
+                "C6": "00123",
+                "D6": "Grouped label",
+                "F6": false,
+                "G6": "true",
+                "H6": 3,
+                "I6": { "formula": "=H6*2", "cachedValue": 6 },
+                "J6": { "formula": "=H6+2" }
               },
-              "mergedRanges": ["D4:E4"]
+              "mergedRanges": ["D6:E6"]
             }
           }
         },
         "sampleRowLimit": 1,
-        "targetConstraintsBySourceKey": { "G": { "nullable": false } }
+        "targetConstraintsBySourceKey": {
+          "F": { "nullable": false },
+          "G": { "nullable": false },
+          "J": { "nullable": true }
+        }
       },
       "when": {
         "steps": [
@@ -61,6 +73,7 @@
               "overrides": [
                 { "sourceKey": "F", "name": "Enabled", "type": "boolean", "skip": false },
                 { "sourceKey": "G", "name": "Required flag", "type": "boolean", "skip": false },
+                { "sourceKey": "I", "name": "Cached", "type": "numeric", "skip": false },
                 { "sourceKey": "J", "name": "Uncached", "type": "integer", "skip": false }
               ]
             }
@@ -78,39 +91,228 @@
       "then": {
         "preview": {
           "sourceKeysInOrder": ["C", "D", "E", "F", "G", "H", "I", "J"],
-          "inferredTypes": { "C": "text" },
+          "inferredTypes": { "C": "text", "H": "integer" },
+          "nullableBySourceKey": { "F": false, "G": false, "J": true },
           "sampleRowCount": 1,
-          "totals": { "dataRows": 2, "createdRows": 1, "skippedRows": 1, "skippedCells": 2 }
+          "totals": { "dataRows": 3, "createdRows": 1, "skippedRows": 2, "skippedCells": 1 }
         },
         "job": {
           "jobId": "job-1",
           "state": "succeeded",
-          "processed": 2,
-          "total": 2,
-          "totals": { "createdRows": 1, "skippedRows": 1, "skippedCells": 2 }
+          "processed": 3,
+          "total": 3,
+          "totals": { "createdRows": 1, "skippedRows": 2, "skippedCells": 1 }
         },
         "issuesByCoordinate": {
           "Items!F4": {
             "location": { "kind": "grid", "sheet": "Items", "row": 4, "field": "F" },
             "reason": "invalid_boolean",
-            "disposition": "skipCell"
-          },
-          "Items!J4": {
-            "location": { "kind": "grid", "sheet": "Items", "row": 4, "field": "J" },
-            "reason": "missing_formula_cache",
-            "disposition": "skipCell"
+            "disposition": "skipRow"
           },
           "Items!G5": {
             "location": { "kind": "grid", "sheet": "Items", "row": 5, "field": "G" },
             "reason": "invalid_boolean",
             "disposition": "skipRow"
+          },
+          "Items!J6": {
+            "location": { "kind": "grid", "sheet": "Items", "row": 6, "field": "J" },
+            "reason": "missing_formula_cache",
+            "disposition": "skipCell"
           }
         },
         "importedRowsBySourceKey": [
-          { "C": "00123", "D": "Grouped label", "E": null, "F": null, "G": true, "H": 3, "I": 6, "J": null }
+          { "C": "00123", "D": "Grouped label", "E": null, "F": false, "G": true, "H": "3", "I": "6", "J": null }
         ],
         "computedColumnIds": [],
         "importUndoEntries": 0
+      }
+    },
+    {
+      "name": "CSV detects commas, preserves quoted cells and rejects the invalid boolean at its physical line",
+      "given": {
+        "csv": "code,active,label\n00123,true,\"North, depot\"\n00007,maybe,\"South \"\"annex\"\"\"\n00000,false,West\n"
+      },
+      "when": {
+        "steps": [
+          { "action": "stageImport", "fileFrom": "csv", "requestId": "request-csv" },
+          { "action": "previewImport", "sourceIdFrom": "stageImport", "settingsFrom": "stageImport.defaults" },
+          {
+            "action": "previewImport",
+            "as": "selectedPreview",
+            "sourceIdFrom": "stageImport",
+            "settings": {
+              "format": "csv",
+              "encoding": "utf-8",
+              "delimiter": ",",
+              "range": { "header": { "kind": "auto" } },
+              "overrides": [{ "sourceKey": "active", "type": "boolean" }]
+            }
+          },
+          { "action": "startImportAndAwaitSuccess", "previewIdFrom": "selectedPreview", "jobId": "job-csv" }
+        ]
+      },
+      "then": {
+        "preview": {
+          "sourceKeysInOrder": ["code", "active", "label"],
+          "autoDelimiterMatchesExplicit": true,
+          "inferredTypes": { "code": "text" },
+          "nullableBySourceKey": { "active": false },
+          "totals": { "dataRows": 3, "createdRows": 2, "skippedRows": 1, "skippedCells": 0 }
+        },
+        "issuesByCoordinate": {
+          "CSV:3:active": {
+            "location": { "kind": "grid", "sheet": null, "row": 3, "field": "active" },
+            "reason": "invalid_boolean",
+            "disposition": "skipRow"
+          }
+        },
+        "importedRowsBySourceKey": [
+          { "code": "00123", "active": true, "label": "North, depot" },
+          { "code": "00000", "active": false, "label": "West" }
+        ]
+      }
+    },
+    {
+      "name": "JSON uses the key union and preserves absent keys, explicit null and native nested values in preview",
+      "given": {
+        "json": [
+          { "code": "00123", "active": true, "label": "North", "payload": { "tags": ["a", 1], "ready": true } },
+          { "code": "00007", "active": "maybe", "label": "South", "note": "flag check" },
+          { "code": "00000", "active": false, "label": "West", "payload": ["tail", { "n": 0 }], "note": null }
+        ]
+      },
+      "when": {
+        "steps": [
+          { "action": "stageImport", "fileFrom": "json", "requestId": "request-json" },
+          { "action": "previewImport", "sourceIdFrom": "stageImport", "settingsFrom": "stageImport.defaults" },
+          {
+            "action": "previewImport",
+            "as": "selectedPreview",
+            "sourceIdFrom": "stageImport",
+            "settings": { "format": "json", "overrides": [{ "sourceKey": "active", "type": "boolean" }] }
+          },
+          { "action": "startImportAndAwaitSuccess", "previewIdFrom": "selectedPreview", "jobId": "job-json" }
+        ]
+      },
+      "then": {
+        "preview": {
+          "sourceKeys": ["code", "active", "label", "payload", "note"],
+          "inferredTypes": { "code": "text", "payload": "json" },
+          "nullableBySourceKey": { "active": false, "note": true },
+          "sampleRowsBySourceKey": [
+            { "code": "00123", "active": true, "label": "North", "payload": { "tags": ["a", 1], "ready": true } },
+            { "code": "00000", "active": false, "label": "West", "payload": ["tail", { "n": 0 }], "note": null }
+          ],
+          "totals": { "dataRows": 3, "createdRows": 2, "skippedRows": 1, "skippedCells": 0 }
+        },
+        "issuesByCoordinate": {
+          "JSON:1:active": {
+            "location": { "kind": "json", "index": 1, "key": "active" },
+            "reason": "invalid_boolean",
+            "disposition": "skipRow"
+          }
+        },
+        "importedRowsBySourceKey": [
+          {
+            "code": "00123",
+            "active": true,
+            "label": "North",
+            "payload": { "tags": ["a", 1], "ready": true },
+            "note": null
+          },
+          { "code": "00000", "active": false, "label": "West", "payload": ["tail", { "n": 0 }], "note": null }
+        ]
+      }
+    },
+    {
+      "name": "A merged XLSX header yields distinct editable labels rather than repeating the merged title",
+      "given": {
+        "workbook": {
+          "sheets": {
+            "Members": {
+              "cells": {
+                "A1": "Import fixture",
+                "D2": "Not a header",
+                "B3": "Outside left",
+                "C3": "Member code",
+                "K3": "Outside right",
+                "B4": "Outside left",
+                "C4": "00123",
+                "D4": true,
+                "E4": "North",
+                "F4": 7,
+                "G4": "Dock A",
+                "H4": "Oslo",
+                "I4": "Red",
+                "J4": "Last A",
+                "K4": "Outside right",
+                "C5": "00007",
+                "D5": "maybe",
+                "E5": "South",
+                "F5": 8,
+                "G5": "Dock B",
+                "H5": "Lima",
+                "I5": "Blue",
+                "J5": "Last B",
+                "C6": "00000",
+                "D6": false,
+                "E6": "West",
+                "F6": 0,
+                "G6": "Dock C",
+                "H6": "Riga",
+                "I6": "Green",
+                "J6": "Last C"
+              },
+              "mergedRanges": ["C3:J3"]
+            }
+          }
+        }
+      },
+      "when": {
+        "steps": [
+          { "action": "stageImport", "fileFrom": "workbook", "requestId": "request-members" },
+          { "action": "previewImport", "sourceIdFrom": "stageImport", "settingsFrom": "stageImport.defaults" },
+          {
+            "action": "previewImport",
+            "as": "selectedPreview",
+            "sourceIdFrom": "stageImport",
+            "headerSelection": "C3:J3",
+            "settings": {
+              "format": "xlsx",
+              "sheet": "Members",
+              "range": {
+                "header": { "kind": "header", "firstRow": 3, "lastRow": 3 },
+                "firstColumn": 3,
+                "lastColumn": 10
+              },
+              "overrides": [{ "sourceKey": "D", "type": "boolean" }]
+            }
+          },
+          { "action": "startImportAndAwaitSuccess", "previewIdFrom": "selectedPreview", "jobId": "job-members" }
+        ]
+      },
+      "then": {
+        "preview": {
+          "sourceKeysInOrder": ["C", "D", "E", "F", "G", "H", "I", "J"],
+          "headerLabels": {
+            "C": "Member code",
+            "remaining": { "count": 7, "unique": true, "nonEmpty": true, "editable": true }
+          },
+          "inferredTypes": { "C": "text", "F": "integer" },
+          "nullableBySourceKey": { "D": false },
+          "totals": { "dataRows": 3, "createdRows": 2, "skippedRows": 1, "skippedCells": 0 }
+        },
+        "issuesByCoordinate": {
+          "Members!D5": {
+            "location": { "kind": "grid", "sheet": "Members", "row": 5, "field": "D" },
+            "reason": "invalid_boolean",
+            "disposition": "skipRow"
+          }
+        },
+        "importedRowsBySourceKey": [
+          { "C": "00123", "D": true, "E": "North", "F": "7", "G": "Dock A", "H": "Oslo", "I": "Red", "J": "Last A" },
+          { "C": "00000", "D": false, "E": "West", "F": "0", "G": "Dock C", "H": "Riga", "I": "Green", "J": "Last C" }
+        ]
       }
     },
     {
@@ -119,7 +321,10 @@
         "visibleTables": [],
         "previewId": "preview-1",
         "pauseBeforeCommit": true,
-        "validatedRows": [{ "label": "One" }, { "label": "Two" }]
+        "validatedRows": [
+          { "code": "00123", "active": true, "label": "North, depot" },
+          { "code": "00000", "active": false, "label": "West" }
+        ]
       },
       "when": {
         "steps": [
@@ -129,6 +334,7 @@
             "ctx": { "operationId": "00000000-0000-4000-8000-000000000202", "issuedAt": "2030-01-01T00:00:00Z" },
             "reply": "drop"
           },
+          { "action": "getImport", "as": "recoveredWhileRunning", "jobId": "job-1" },
           { "action": "listTables", "as": "beforeCommit" },
           { "action": "allowImportCommit", "jobId": "job-1" },
           { "action": "awaitImportTerminalState", "jobId": "job-1" },
@@ -142,11 +348,12 @@
         ]
       },
       "then": {
+        "recoveredWhileRunning": { "jobId": "job-1", "state": "running", "hasTableRef": false },
         "beforeCommit": [],
         "getImport": { "jobId": "job-1", "state": "succeeded", "hasTableRef": true },
         "cancelImport": { "jobId": "job-1", "state": "succeeded", "tableRefMatches": "getImport" },
         "afterCancel": { "tableCount": 1, "tableRefMatches": "getImport" },
-        "importedRows": [{ "label": "One" }, { "label": "Two" }],
+        "importedRowsMatch": "given.validatedRows",
         "committedTableCreations": 1
       }
     },
@@ -174,6 +381,106 @@
         "getImport": { "jobId": "job-2", "state": "cancelled", "hasTableRef": false },
         "visibleTables": [],
         "committedTableCreations": 0
+      }
+    },
+    {
+      "name": "Independent staging and streaming limits accept exactly at the boundary, with no partial publication over it",
+      "given": {
+        "bridgeMaxRequestBytes": 1048576,
+        "limits": {
+          "maxFileBytes": 20971520,
+          "maxExpandedBytes": 67108864,
+          "maxRows": 50000,
+          "maxColumns": 200,
+          "maxCells": 1000000
+        },
+        "boundaryInputs": {
+          "maxFileBytes": { "at": 20971520, "over": 20971521 },
+          "maxExpandedBytes": { "fileBytes": 131072, "atChunks": [33554432, 33554432], "overAdditionalChunk": 1 },
+          "maxRows": { "at": [50000, 1], "over": [50001, 1] },
+          "maxColumns": { "at": [1, 200], "over": [1, 201] },
+          "maxCells": { "at": [10000, 100], "over": [9901, 101] }
+        }
+      },
+      "when": { "action": "stageAndPreviewEachBoundaryIndependently", "inputsFrom": "given.boundaryInputs" },
+      "then": {
+        "at": "accepted",
+        "afterOver": { "committedTableCreations": 0, "visibleTables": [] },
+        "expandedStreamStopsOnFirstExcessChunk": true,
+        "overErrorsByLimit": {
+          "maxFileBytes": { "code": "payload_too_large", "details": { "reason": "max_file_bytes" } },
+          "maxExpandedBytes": { "code": "payload_too_large", "details": { "reason": "max_expanded_bytes" } },
+          "maxRows": { "code": "limit_exceeded", "details": { "reason": "max_rows" } },
+          "maxColumns": { "code": "limit_exceeded", "details": { "reason": "max_columns" } },
+          "maxCells": { "code": "limit_exceeded", "details": { "reason": "max_cells" } }
+        }
+      }
+    },
+    {
+      "name": "Foreign import resources are indistinguishable from missing ones while a visible operation can be forbidden",
+      "given": {
+        "owner": {
+          "actor": "owner",
+          "sourceId": "source-private",
+          "previewId": "preview-private",
+          "jobId": "job-private"
+        },
+        "other": { "actor": "other", "canImport": true },
+        "visibleWithoutGrant": { "actor": "owner", "canImport": false }
+      },
+      "when": {
+        "steps": [
+          { "action": "previewImport", "actor": "other", "sourceIdFrom": "given.owner.sourceId" },
+          { "action": "startImport", "actor": "other", "previewIdFrom": "given.owner.previewId" },
+          { "action": "getImport", "actor": "other", "jobIdFrom": "given.owner.jobId" },
+          { "action": "cancelImport", "actor": "other", "jobIdFrom": "given.owner.jobId" },
+          { "action": "readImportIssues", "actor": "other", "jobIdFrom": "given.owner.jobId" },
+          { "action": "repeatForeignCallsWithMissingIds", "actor": "other" },
+          { "action": "listImports", "actor": "other" },
+          {
+            "action": "startImport",
+            "as": "visibleDenied",
+            "actorFrom": "given.visibleWithoutGrant",
+            "previewIdFrom": "given.owner.previewId"
+          }
+        ]
+      },
+      "then": {
+        "foreignAndMissingError": { "code": "not_found", "message": "Import not found." },
+        "foreignAndMissingExposeReason": false,
+        "listImports": [],
+        "visibleDenied": { "error": { "code": "forbidden" } }
+      }
+    },
+    {
+      "name": "Catalog availability requires a separate grant and late success cannot relink a revoked or unmounted block",
+      "given": {
+        "importJobsV1": true,
+        "hasImportMethods": true,
+        "tableId": null,
+        "originalBlockId": "block-a",
+        "otherBlockId": "block-b"
+      },
+      "when": {
+        "steps": [
+          { "action": "renderCatalog", "as": "noGrant", "canImport": false },
+          { "action": "renderCatalog", "as": "withGrant", "canImport": true },
+          {
+            "action": "commitAfterHostChange",
+            "changes": ["revokeDocumentEdit", "unmountOriginalAndMountOther"],
+            "canImport": true
+          }
+        ]
+      },
+      "then": {
+        "noGrant": { "importAvailable": false },
+        "withGrant": { "importAvailable": true },
+        "perHostChange": {
+          "jobState": "succeeded",
+          "visibleCompleteTables": 1,
+          "documentWrites": 0,
+          "linkedBlockIds": []
+        }
       }
     }
   ]

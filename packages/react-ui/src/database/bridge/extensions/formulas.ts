@@ -21,9 +21,9 @@ type FormulaFunctionId =
 
 interface FormulaLiteralValues {
   text: string;
-  /** Exact base-10 integer, not a JSON number. */
+  /** Canonical base-10 string in the signed 64-bit range, with no fractional part. */
   integer: string;
-  /** Exact decimal, not a JSON number. */
+  /** Canonical decimal string, at most 1,000 digits (including a leading zero before the decimal) and scale 128. */
   numeric: string;
   boolean: boolean;
   /** An ISO calendar date. */
@@ -33,6 +33,8 @@ interface FormulaLiteralValues {
 
 type FormulaScalarType = keyof FormulaLiteralValues;
 
+/** In `exact-v1`, numeric literals use the same encoding as ordinary and computed numeric cells.
+ * JSON numbers, whitespace, a leading plus, exponents, leading zeros, negative zero and trailing fractional zeros are invalid. */
 type FormulaLiteral = {
   [T in FormulaScalarType]: { kind: "literal"; type: T; value: FormulaLiteralValues[T] | null };
 }[FormulaScalarType];
@@ -62,6 +64,8 @@ type FormulaNullBehavior =
   | { kind: "branch"; nullCondition: "then" | "else" | "null" };
 
 interface FormulaCellError {
+  /** Arithmetic is exact; division rounds half away from zero to at most 18 fractional digits.
+   * A result outside its scalar domain has code `numeric_overflow`. */
   code: string;
 }
 
@@ -79,6 +83,15 @@ interface FormulaFunctionDescriptor {
 interface FormulaRegistry {
   version: string;
   functions: readonly FormulaFunctionDescriptor[];
+  /** Inclusive limits, checked before compilation. */
+  limits: {
+    /** 32 in DBX/1; the root has depth 1. */
+    maxDepth: number;
+    /** 256 in DBX/1; every node occurrence counts, including the root. */
+    maxNodes: number;
+    /** 4,096 in DBX/1, measured on each decoded string literal in UTF-8 bytes. */
+    maxLiteralBytes: number;
+  };
 }
 
 interface FormulaDiagnostic {
