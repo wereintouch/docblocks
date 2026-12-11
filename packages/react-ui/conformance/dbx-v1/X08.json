@@ -1,0 +1,235 @@
+{
+  "id": "X08",
+  "revision": "DBX/1",
+  "cases": [
+    {
+      "name": "Undo and Redo restore the formula and affected filters but recompute from current row values",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 85,
+        "schemaRevision": "schema-1",
+        "registryVersion": "registry-1",
+        "columnTypes": { "amount": "numeric", "label": "text", "note": "text" },
+        "oldFormula": { "kind": "field", "columnId": "amount" },
+        "newFormula": { "kind": "field", "columnId": "label" },
+        "commonFilter": {
+          "logic": "and",
+          "conditions": [
+            { "columnId": "computed", "op": "gte", "value": "2" },
+            { "columnId": "label", "op": "eq", "value": "Pencil" }
+          ]
+        },
+        "row": {
+          "id": "r1",
+          "orderKey": 10,
+          "revision": "r1-v1",
+          "cells": { "amount": "2", "label": "Pencil", "note": "Before", "computed": "2" }
+        }
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "saveFormula",
+            "as": "replace",
+            "tableId": "t",
+            "sessionId": "editor-1",
+            "exprFrom": "given.newFormula",
+            "input": {
+              "columnId": "computed",
+              "name": "Computed",
+              "registryVersion": "registry-1",
+              "expectedSchemaRevision": "schema-1"
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000801", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          {
+            "action": "batchRows",
+            "tableId": "t",
+            "sessionId": "editor-2",
+            "input": {
+              "ops": [
+                {
+                  "op": "update",
+                  "rowId": "r1",
+                  "expectedRevision": "r1-v1",
+                  "cells": { "amount": "3", "note": "Kept" }
+                }
+              ]
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000802", "issuedAt": "2030-01-01T00:00:01Z" }
+          },
+          {
+            "action": "getInverse",
+            "as": "undoKey",
+            "tableId": "t",
+            "sessionId": "editor-1",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000801" }
+          },
+          {
+            "action": "reverse",
+            "as": "undo",
+            "tableId": "t",
+            "sessionId": "editor-1",
+            "tokenFrom": "undoKey",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000803", "issuedAt": "2030-01-01T00:00:02Z" }
+          },
+          {
+            "action": "getInverse",
+            "as": "redoKey",
+            "tableId": "t",
+            "sessionId": "editor-1",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000803" }
+          },
+          {
+            "action": "reverse",
+            "as": "redo",
+            "tableId": "t",
+            "sessionId": "editor-1",
+            "tokenFrom": "redoKey",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000804", "issuedAt": "2030-01-01T00:00:03Z" }
+          }
+        ]
+      },
+      "then": {
+        "replace": {
+          "columnId": "computed",
+          "columnType": "text",
+          "exprMatches": "given.newFormula",
+          "computedValue": "Pencil",
+          "commonFilterColumnIds": ["label"],
+          "committedEnvelopeCount": 1
+        },
+        "undo": {
+          "columnId": "computed",
+          "columnType": "numeric",
+          "exprMatches": "given.oldFormula",
+          "commonFilterMatches": "given.commonFilter",
+          "rowCells": { "amount": "3", "label": "Pencil", "note": "Kept", "computed": "3" },
+          "committedEnvelopeCount": 1
+        },
+        "redo": {
+          "columnId": "computed",
+          "columnType": "text",
+          "exprMatches": "given.newFormula",
+          "commonFilterColumnIds": ["label"],
+          "rowCells": { "amount": "3", "label": "Pencil", "note": "Kept", "computed": "Pencil" },
+          "committedEnvelopeCount": 1
+        }
+      }
+    },
+    {
+      "name": "A lost mutation reply recovers the public receipt; only the initiating session can recover the inverse key",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 90,
+        "schemaRevision": "schema-1",
+        "registryVersion": "registry-1",
+        "columns": [{ "id": "amount", "type": "numeric" }],
+        "sessions": { "a1": { "userId": "a" }, "a2": { "userId": "a" }, "b1": { "userId": "b" } },
+        "subscribedSessions": ["a1", "b1"],
+        "extensionCapabilities": [
+          "importJobsV1",
+          "columnConversionV1",
+          "formulaV1",
+          "namedViewsV1",
+          "kanbanV1",
+          "reversibleEditsV1"
+        ],
+        "extensionSections": ["imports", "conversions", "formulas", "views", "board", "history"]
+      },
+      "when": {
+        "steps": [
+          { "action": "describeProtocol" },
+          { "action": "subscribeTable", "tableId": "t", "afterSeq": 90, "sessions": ["a1", "b1"] },
+          {
+            "action": "saveFormula",
+            "as": "save",
+            "tableId": "t",
+            "sessionId": "a1",
+            "reply": "dropAfterCommit",
+            "input": {
+              "name": "Computed",
+              "registryVersion": "registry-1",
+              "expectedSchemaRevision": "schema-1",
+              "expr": { "kind": "field", "columnId": "amount" }
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000805", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          {
+            "action": "getOperationStatus",
+            "as": "status",
+            "sessionId": "a1",
+            "operationId": "00000000-0000-4000-8000-000000000805"
+          },
+          {
+            "action": "getInverse",
+            "as": "originKey",
+            "tableId": "t",
+            "sessionId": "a1",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000805" }
+          },
+          {
+            "action": "getInverse",
+            "as": "originKeyRetry",
+            "tableId": "t",
+            "sessionId": "a1",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000805" }
+          },
+          {
+            "action": "getInverse",
+            "as": "sameUserOtherTab",
+            "tableId": "t",
+            "sessionId": "a2",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000805" }
+          },
+          {
+            "action": "getInverse",
+            "as": "otherUser",
+            "tableId": "t",
+            "sessionId": "b1",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000805" }
+          },
+          {
+            "action": "getInverse",
+            "as": "unknownOperation",
+            "tableId": "t",
+            "sessionId": "b1",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000899" }
+          },
+          { "action": "retryMutation", "as": "replay", "requestFrom": "save" },
+          {
+            "action": "retryMutation",
+            "as": "differentBody",
+            "requestFrom": "save",
+            "inputOverride": { "name": "Different name" }
+          }
+        ]
+      },
+      "then": {
+        "describeProtocolVersion": 2,
+        "subscriberReadyProtocolVersions": { "a1": 2, "b1": 2 },
+        "extensionCapabilitySetsMatch": {
+          "describeProtocol": "given.extensionCapabilities",
+          "a1Ready": "given.extensionCapabilities",
+          "b1Ready": "given.extensionCapabilities"
+        },
+        "fullCapabilitySetsEqualAcrossDescribeAndReady": true,
+        "status": {
+          "state": "committed",
+          "receipt": { "operationId": "00000000-0000-4000-8000-000000000805", "result": { "reversible": true } }
+        },
+        "originKey": { "hasToken": true, "hasExpiresAt": true },
+        "originKeyRetry": { "matches": "originKey" },
+        "sameUserOtherTab": { "error": { "code": "not_found" }, "errorMatches": "unknownOperation.error" },
+        "otherUser": { "error": { "code": "not_found" }, "errorMatches": "unknownOperation.error" },
+        "unknownOperation": { "error": { "code": "not_found" } },
+        "replay": { "receiptMatches": "status.receipt", "additionalEnvelopes": [] },
+        "differentBody": { "error": { "code": "idempotency_conflict" }, "additionalEnvelopes": [] },
+        "publicEnvelopeCountsBySubscriber": { "a1": 1, "b1": 1 },
+        "receiptMatchesBySubscriber": { "a1": "status.receipt", "b1": "status.receipt" },
+        "outputsWithoutInverseToken": ["status", "replay", "a1Envelope", "b1Envelope"],
+        "computedColumnCount": 1
+      }
+    }
+  ]
+}

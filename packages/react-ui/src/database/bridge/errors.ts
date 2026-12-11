@@ -68,17 +68,19 @@ class BridgeError extends Error {
   readonly code: BridgeErrorCode;
   readonly retryAfter?: number;
   readonly path?: string;
+  readonly details?: { reason: string };
 
   constructor(
     code: BridgeErrorCode,
     message: string,
-    options?: { retryAfter?: number; path?: string; cause?: unknown }
+    options?: { retryAfter?: number; path?: string; details?: { reason: string }; cause?: unknown }
   ) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = "BridgeError";
     this.code = code;
     this.retryAfter = options?.retryAfter;
     this.path = options?.path;
+    if (options?.details) this.details = { reason: options.details.reason };
   }
 }
 
@@ -106,7 +108,13 @@ function isBridgeError(error: unknown): error is BridgeError {
 function toBridgeError(error: unknown): BridgeError {
   if (error instanceof BridgeError) return error;
   if (typeof error === "object" && error !== null) {
-    const candidate = error as { code?: unknown; message?: unknown; retryAfter?: unknown; path?: unknown };
+    const candidate = error as {
+      code?: unknown;
+      message?: unknown;
+      retryAfter?: unknown;
+      path?: unknown;
+      details?: { reason?: unknown } | null;
+    };
     if (isBridgeErrorCode(candidate.code)) {
       return new BridgeError(
         candidate.code,
@@ -114,6 +122,7 @@ function toBridgeError(error: unknown): BridgeError {
         {
           retryAfter: typeof candidate.retryAfter === "number" ? candidate.retryAfter : undefined,
           path: typeof candidate.path === "string" ? candidate.path : undefined,
+          details: typeof candidate.details?.reason === "string" ? { reason: candidate.details.reason } : undefined,
           cause: error,
         }
       );

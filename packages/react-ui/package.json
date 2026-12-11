@@ -8,7 +8,17 @@
     "dist",
     "!dist/.tmp",
     "theme.css",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "DATABASE-EXTENSIONS.md",
+    "conformance/dbx-v1/X01.json",
+    "conformance/dbx-v1/X02.json",
+    "conformance/dbx-v1/X03.json",
+    "conformance/dbx-v1/X04.json",
+    "conformance/dbx-v1/X05.json",
+    "conformance/dbx-v1/X06.json",
+    "conformance/dbx-v1/X07.json",
+    "conformance/dbx-v1/X08.json",
+    "conformance/dbx-v1/manifest.json"
   ],
   "sideEffects": [
     "**/*.css",
@@ -30,7 +40,8 @@
       "import": "./dist/pdf/index.mjs"
     },
     "./styles.css": "./dist/styles.css",
-    "./theme.css": "./theme.css"
+    "./theme.css": "./theme.css",
+    "./conformance/dbx-v1/*.json": "./conformance/dbx-v1/*.json"
   },
   "publishConfig": {
     "access": "public"

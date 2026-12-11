@@ -1,0 +1,292 @@
+{
+  "id": "X04",
+  "revision": "DBX/1",
+  "cases": [
+    {
+      "name": "Division errors trail values and null in both sort directions and are filterable on grid and board",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 40,
+        "registryVersion": "registry-1",
+        "columnTypes": { "a": "numeric", "b": "numeric", "ratio": "numeric", "lane": "enum" },
+        "enumOptions": { "lane": [{ "key": "open", "label": "Open" }] },
+        "formula": {
+          "kind": "call",
+          "fn": "div",
+          "args": [
+            { "kind": "field", "columnId": "a" },
+            { "kind": "field", "columnId": "b" }
+          ]
+        },
+        "rows": [
+          { "id": "r1", "orderKey": 10, "revision": "r1-v1", "cells": { "a": "4", "b": "2", "lane": "open" } },
+          { "id": "r2", "orderKey": 20, "revision": "r2-v1", "cells": { "a": "2", "b": "1", "lane": "open" } },
+          { "id": "r3", "orderKey": 30, "revision": "r3-v1", "cells": { "a": "6", "b": "2", "lane": "open" } },
+          { "id": "r4", "orderKey": 40, "revision": "r4-v1", "cells": { "a": "6", "b": null, "lane": "open" } },
+          { "id": "r5", "orderKey": 50, "revision": "r5-v1", "cells": { "a": "6", "b": "0", "lane": "open" } }
+        ]
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "previewFormula",
+            "tableId": "t",
+            "columnId": "ratio",
+            "registryVersion": "registry-1",
+            "exprFrom": "given.formula"
+          },
+          {
+            "action": "readAllGridPages",
+            "as": "asc",
+            "tableId": "t",
+            "query": { "sort": [{ "fieldId": "ratio", "direction": "asc", "nulls": "last" }], "limit": 2 }
+          },
+          {
+            "action": "readAllGridPages",
+            "as": "desc",
+            "tableId": "t",
+            "query": { "sort": [{ "fieldId": "ratio", "direction": "desc", "nulls": "last" }], "limit": 2 }
+          },
+          {
+            "action": "snapshotTable",
+            "as": "empty",
+            "tableId": "t",
+            "query": { "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "is_empty" }] } }
+          },
+          {
+            "action": "snapshotTable",
+            "as": "errors",
+            "tableId": "t",
+            "query": { "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "formula_error" }] } }
+          },
+          {
+            "action": "snapshotBoard",
+            "as": "board",
+            "tableId": "t",
+            "query": {
+              "groupColumnId": "lane",
+              "filter": { "logic": "and", "conditions": [{ "columnId": "ratio", "op": "gte", "value": "2" }] },
+              "sort": [{ "fieldId": "ratio", "direction": "desc" }]
+            }
+          },
+          { "action": "readLane", "tableId": "t", "key": "open", "snapshotFrom": "board", "cursor": null }
+        ]
+      },
+      "then": {
+        "previewResultType": "numeric",
+        "previewAndGridResultsByRowId": {
+          "r1": { "cells": { "ratio": "2" }, "cellErrors": {} },
+          "r2": { "cells": { "ratio": "2" }, "cellErrors": {} },
+          "r3": { "cells": { "ratio": "3" }, "cellErrors": {} },
+          "r4": { "cells": { "ratio": null }, "cellErrors": {} },
+          "r5": { "cells": { "ratio": null }, "cellErrors": { "ratio": { "code": "division_by_zero" } } }
+        },
+        "asc": {
+          "pageRowIds": [["r1", "r2"], ["r3", "r4"], ["r5"]],
+          "pageAsOfSeqs": [40, 40, 40],
+          "lastNextCursor": null
+        },
+        "desc": {
+          "pageRowIds": [["r3", "r1"], ["r2", "r4"], ["r5"]],
+          "pageAsOfSeqs": [40, 40, 40],
+          "lastNextCursor": null
+        },
+        "empty": { "rowIds": ["r4"] },
+        "errors": { "rowIds": ["r5"] },
+        "board": { "lanes": [{ "key": "open", "label": "Open", "count": 3 }] },
+        "readLane": { "rowIds": ["r3", "r1", "r2"], "ratioValues": ["3", "2", "2"], "nextCursor": null }
+      }
+    },
+    {
+      "name": "Renaming a source keeps its stable ID and writes to the computed result are rejected atomically",
+      "given": {
+        "tableId": "t",
+        "permissions": ["read", "editSchema", "editRows"],
+        "source": { "id": "a", "name": "Amount", "type": "numeric", "revision": "a-v1" },
+        "formula": { "columnId": "ratio", "expr": { "kind": "field", "columnId": "a" } },
+        "row": { "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "a": "4", "ratio": "4" } }
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "updateColumn",
+            "tableId": "t",
+            "columnId": "a",
+            "patch": { "name": "Total" },
+            "ctx": {
+              "operationId": "00000000-0000-4000-8000-000000000401",
+              "issuedAt": "2030-01-01T00:00:00Z",
+              "expectedRevision": "a-v1"
+            }
+          },
+          { "action": "describeTable", "tableId": "t" },
+          {
+            "action": "batchRows",
+            "tableId": "t",
+            "input": {
+              "ops": [
+                { "op": "update", "rowId": "r1", "expectedRevision": "r1-v1", "cells": { "a": "6", "ratio": "99" } }
+              ]
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000402", "issuedAt": "2030-01-01T00:00:01Z" }
+          },
+          { "action": "snapshotTable", "tableId": "t", "query": {} }
+        ]
+      },
+      "then": {
+        "source": { "id": "a", "name": "Total" },
+        "formulaExpr": { "kind": "field", "columnId": "a" },
+        "batchRows": {
+          "error": { "code": "validation", "details": { "reason": "computed_column_read_only" } },
+          "committedEnvelopes": []
+        },
+        "rowCells": { "a": "4", "ratio": "4" }
+      }
+    },
+    {
+      "name": "Proposed decimal precision, rounding and scalar null semantics",
+      "given": {
+        "proposedSemantics": {
+          "numericEncoding": "canonical_decimal_string",
+          "addSubMul": "exact_decimal",
+          "divisionFractionalDigits": 18,
+          "roundingMode": "half_away_from_zero",
+          "arithmeticNulls": "propagate_before_runtime_arithmetic",
+          "comparisonNulls": "propagate_even_when_both_null",
+          "concatNulls": "propagate",
+          "isEmptyMatches": [null, ""]
+        }
+      },
+      "when": {
+        "action": "previewFormulaScalarCalls",
+        "literalArgumentTuple": ["type", "value"],
+        "callTuple": ["fn", "...args"],
+        "calls": {
+          "decimalSum": ["add", ["numeric", "0.1"], ["numeric", "0.2"]],
+          "largeSum": ["add", ["numeric", "9007199254740992"], ["numeric", "1"]],
+          "difference": ["sub", ["numeric", "9007199254740993"], ["numeric", "9007199254740992"]],
+          "product": ["mul", ["numeric", "0.1"], ["numeric", "0.2"]],
+          "nonterminating": ["div", ["numeric", "2"], ["numeric", "3"]],
+          "positiveTie": ["round", ["numeric", "1.005"], ["integer", "2"]],
+          "negativeTie": ["round", ["numeric", "-1.005"], ["integer", "2"]],
+          "belowTie": ["round", ["numeric", "1.0049999999999999999"], ["integer", "2"]],
+          "nullNumerator": ["div", ["numeric", null], ["numeric", "0"]],
+          "eqNull": ["eq", ["text", null], ["text", null]],
+          "neNull": ["ne", ["text", ""], ["text", null]],
+          "ltNull": ["lt", ["numeric", null], ["numeric", "0"]],
+          "lteNull": ["lte", ["numeric", "0"], ["numeric", null]],
+          "gtNull": ["gt", ["numeric", null], ["numeric", "0"]],
+          "gteNull": ["gte", ["numeric", "0"], ["numeric", null]],
+          "compareDecimals": ["lt", ["numeric", "2"], ["numeric", "10"]],
+          "concatNull": ["concat", ["text", "a"], ["text", null]],
+          "concatEmpty": ["concat", ["text", "a"], ["text", ""]],
+          "emptyText": ["is_empty", ["text", ""]],
+          "nullText": ["is_empty", ["text", null]],
+          "spaceText": ["is_empty", ["text", " "]],
+          "zero": ["is_empty", ["numeric", "0"]],
+          "false": ["is_empty", ["boolean", false]]
+        }
+      },
+      "then": {
+        "results": {
+          "decimalSum": "0.3",
+          "largeSum": "9007199254740993",
+          "difference": "1",
+          "product": "0.02",
+          "nonterminating": "0.666666666666666667",
+          "positiveTie": "1.01",
+          "negativeTie": "-1.01",
+          "belowTie": "1",
+          "nullNumerator": null,
+          "eqNull": null,
+          "neNull": null,
+          "ltNull": null,
+          "lteNull": null,
+          "gtNull": null,
+          "gteNull": null,
+          "compareDecimals": true,
+          "concatNull": null,
+          "concatEmpty": "a",
+          "emptyText": true,
+          "nullText": true,
+          "spaceText": false,
+          "zero": false,
+          "false": false
+        },
+        "cellErrors": {}
+      }
+    },
+    {
+      "name": "Proposed IF and COALESCE evaluate lazily without hiding errors in selected arguments",
+      "given": {
+        "proposedSemantics": {
+          "ifNullCondition": "else",
+          "ifEvaluates": "selected_branch_only",
+          "coalesceEvaluates": "left_to_right_until_first_non_null_or_error",
+          "validateUnselectedArgs": true
+        },
+        "literalArgumentTuple": ["type", "value"],
+        "callTuple": ["fn", "...args"],
+        "nestedCallExpressions": { "divideByZero": ["div", ["numeric", "1"], ["numeric", "0"]] }
+      },
+      "when": {
+        "action": "previewFormulaScalarCalls",
+        "calls": {
+          "ifTrue": ["if", ["boolean", true], ["numeric", "7"], { "expression": "divideByZero" }],
+          "ifFalse": ["if", ["boolean", false], { "expression": "divideByZero" }, ["numeric", "8"]],
+          "ifUnknown": ["if", ["boolean", null], { "expression": "divideByZero" }, ["numeric", "9"]],
+          "ifSelectedError": ["if", ["boolean", true], { "expression": "divideByZero" }, ["numeric", "9"]],
+          "coalesceSkipsNull": ["coalesce", ["numeric", null], ["numeric", "0"], { "expression": "divideByZero" }],
+          "coalesceEmptyString": ["coalesce", ["text", ""], ["text", "fallback"]],
+          "coalesceAllNull": ["coalesce", ["text", null], ["text", null]],
+          "coalesceSelectedError": ["coalesce", ["numeric", null], { "expression": "divideByZero" }, ["numeric", "9"]]
+        }
+      },
+      "then": {
+        "results": {
+          "ifTrue": "7",
+          "ifFalse": "8",
+          "ifUnknown": "9",
+          "ifSelectedError": null,
+          "coalesceSkipsNull": "0",
+          "coalesceEmptyString": "",
+          "coalesceAllNull": null,
+          "coalesceSelectedError": null
+        },
+        "cellErrors": {
+          "ifSelectedError": { "code": "division_by_zero" },
+          "coalesceSelectedError": { "code": "division_by_zero" }
+        }
+      }
+    },
+    {
+      "name": "An unselected branch still has to type-check before save",
+      "given": { "tableId": "t", "schemaRevision": "schema-1", "registryVersion": "registry-1", "asOfSeq": 46 },
+      "when": {
+        "action": "saveFormula",
+        "tableId": "t",
+        "input": {
+          "name": "Invalid",
+          "registryVersion": "registry-1",
+          "expectedSchemaRevision": "schema-1",
+          "expr": {
+            "kind": "call",
+            "fn": "if",
+            "args": [
+              { "kind": "literal", "type": "boolean", "value": true },
+              { "kind": "literal", "type": "numeric", "value": "1" },
+              { "kind": "literal", "type": "text", "value": "one" }
+            ]
+          }
+        },
+        "ctx": { "operationId": "00000000-0000-4000-8000-000000000403", "issuedAt": "2030-01-01T00:00:00Z" }
+      },
+      "then": {
+        "error": { "code": "validation", "details": { "reason": "incompatible_branch_types" } },
+        "schemaRevision": "schema-1",
+        "asOfSeq": 46,
+        "committedEnvelopes": []
+      }
+    }
+  ]
+}

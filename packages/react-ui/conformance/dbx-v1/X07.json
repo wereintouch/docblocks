@@ -1,0 +1,178 @@
+{
+  "id": "X07",
+  "revision": "DBX/1",
+  "cases": [
+    {
+      "name": "Two embeds share ordered live delivery and recover duplicates, gaps and reconnects without reload",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 70,
+        "surfaces": {
+          "standalone": { "userId": "a", "transportId": "transport-a", "kind": "grid" },
+          "block-1": { "userId": "b", "transportId": "transport-b", "kind": "board" },
+          "block-2": { "userId": "b", "transportId": "transport-b", "kind": "board" }
+        },
+        "formula": {
+          "columnId": "total",
+          "expr": {
+            "kind": "call",
+            "fn": "mul",
+            "args": [
+              { "kind": "field", "columnId": "units" },
+              { "kind": "field", "columnId": "price" }
+            ]
+          }
+        },
+        "boardQuery": {
+          "groupColumnId": "lane",
+          "filter": { "logic": "and", "conditions": [{ "columnId": "total", "op": "gte", "value": "1" }] },
+          "sort": [{ "fieldId": "total", "direction": "desc" }]
+        },
+        "enumOptions": [
+          { "key": "open", "label": "Open" },
+          { "key": "hold", "label": "Hold" }
+        ],
+        "rowTuple": ["id", "orderKey", "revision", "lane", "units", "price"],
+        "rows": [
+          ["r1", 10, "r1-v1", "hold", "3", "1"],
+          ["r2", 20, "r2-v1", "open", "6", "1"],
+          ["r3", 30, "r3-v1", "open", "2", "1"],
+          ["r4", 40, "r4-v1", "open", "1", "1"]
+        ],
+        "block2Scroll": { "lane": "open", "anchorRowId": "r2", "offsetPx": 12 },
+        "block2Draft": { "dirty": true, "hiddenLanes": ["hold"] }
+      },
+      "when": {
+        "steps": [
+          { "action": "mountAllSurfaces" },
+          { "action": "holdLaneRead", "as": "oldRead", "surface": "block-2", "key": "open", "asOfSeq": 70 },
+          {
+            "action": "commitRowUpdate",
+            "surface": "standalone",
+            "seq": 72,
+            "prevSeq": 70,
+            "rowId": "r1",
+            "expectedRevision": "r1-v1",
+            "cells": { "lane": "open", "units": "8" }
+          },
+          { "action": "redeliverEnvelope", "transportId": "transport-b", "seq": 72 },
+          { "action": "resolveHeldLaneRead", "readFrom": "oldRead" },
+          { "action": "unmount", "surface": "block-1" },
+          {
+            "action": "commitRowUpdate",
+            "surface": "standalone",
+            "seq": 74,
+            "prevSeq": 72,
+            "rowId": "r3",
+            "expectedRevision": "r3-v1",
+            "cells": { "units": "0" },
+            "skipDeliveryTo": ["transport-b"]
+          },
+          {
+            "action": "commitRowUpdate",
+            "surface": "standalone",
+            "seq": 77,
+            "prevSeq": 74,
+            "rowId": "r4",
+            "expectedRevision": "r4-v1",
+            "cells": { "units": "2" }
+          },
+          { "action": "disconnect", "transportId": "transport-b" },
+          {
+            "action": "commitRowUpdate",
+            "surface": "standalone",
+            "seq": 79,
+            "prevSeq": 77,
+            "rowId": "r2",
+            "expectedRevision": "r2-v1",
+            "cells": { "units": "0" }
+          },
+          { "action": "reconnect", "transportId": "transport-b" }
+        ]
+      },
+      "then": {
+        "initialTableSubscriptionsByTransport": { "transport-a": 1, "transport-b": 1 },
+        "afterDuplicateAndOldRead": {
+          "appliedSeq72CountByBlock": { "block-1": 1, "block-2": 1 },
+          "gapResets": 0,
+          "openCardIdsByBlock": { "block-1": ["r1", "r2", "r3", "r4"], "block-2": ["r1", "r2", "r3", "r4"] },
+          "totalForR1OnAllSurfaces": "8",
+          "countsByLaneOnBothBlocks": { "open": 4, "hold": 0 },
+          "block2Scroll": { "lane": "open", "anchorRowId": "r2", "offsetPx": 12 }
+        },
+        "afterUnmount": { "activeTransportBTableSubscriptions": 1, "laterDeliveriesToBlock1": 0 },
+        "afterGap": {
+          "gapResets": 1,
+          "newSnapshotSeq": 77,
+          "block2OpenCardIds": ["r1", "r2", "r4"],
+          "countsByLane": { "open": 3, "hold": 0 },
+          "block2Scroll": { "lane": "open", "anchorRowId": "r2", "offsetPx": 12 }
+        },
+        "afterReconnect": {
+          "subscribeAfterSeq": 77,
+          "replayedSeqs": [79],
+          "activeTransportBTableSubscriptions": 1,
+          "block2OpenCards": [
+            { "id": "r1", "total": "8" },
+            { "id": "r4", "total": "2" }
+          ],
+          "countsByLane": { "open": 2, "hold": 0 },
+          "block2Scroll": { "lane": "open", "anchorRowId": "r4", "offsetPx": 12 },
+          "block2Draft": { "dirty": true, "hiddenLanes": ["hold"] }
+        },
+        "pageReloadCount": 0,
+        "periodicTablePolls": 0,
+        "laneSubscriptions": 0
+      }
+    },
+    {
+      "name": "Revoking a published embed's independent table grant clears both mounts without exposing a live document",
+      "given": {
+        "tableId": "t",
+        "publishedSnapshotId": "article-snapshot",
+        "viewerSession": "viewer",
+        "viewerTableGrant": ["read"],
+        "viewerBlocks": ["block-1", "block-2"],
+        "asOfSeq": 80,
+        "visibleRows": [{ "id": "r1", "cells": { "title": "Visible before revoke" } }]
+      },
+      "when": {
+        "steps": [
+          { "action": "mountPublishedArticle", "snapshotId": "article-snapshot", "sessionId": "viewer" },
+          {
+            "action": "attemptInlineEdit",
+            "surface": "block-1",
+            "rowId": "r1",
+            "columnId": "title",
+            "value": "Denied"
+          },
+          { "action": "revokeTableGrant", "tableId": "t", "sessionId": "viewer" },
+          {
+            "action": "commitRowUpdate",
+            "sessionId": "editor",
+            "seq": 81,
+            "prevSeq": 80,
+            "rowId": "r1",
+            "cells": { "title": "Not visible after revoke" }
+          },
+          { "action": "reconnect", "sessionId": "viewer" }
+        ]
+      },
+      "then": {
+        "beforeRevoke": {
+          "readOnlyBlocks": ["block-1", "block-2"],
+          "renderedRowIdsByBlock": { "block-1": ["r1"], "block-2": ["r1"] },
+          "tableWriteCalls": []
+        },
+        "afterRevoke": {
+          "viewerTableDeliveries": [],
+          "renderedRowIdsByBlock": { "block-1": [], "block-2": [] },
+          "activeViewerTableFeeds": 0,
+          "viewerReauthorized": false
+        },
+        "publishedSnapshotId": "article-snapshot",
+        "liveDocumentSubscriptions": 0
+      }
+    }
+  ]
+}

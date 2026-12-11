@@ -50,7 +50,10 @@ function checkConsumerTypes(consumerDir, resolution, module) {
 }
 
 function verifyConsumerTypes(consumerDir) {
-  copyFileSync(new URL("./fixtures/consumer-types.tsx", import.meta.url), join(consumerDir, "consumer-types.tsx"));
+  const fixtures = ["consumer-types.tsx", "dbx-consumer-types.ts"];
+  for (const fixture of fixtures) {
+    copyFileSync(new URL(`./fixtures/${fixture}`, import.meta.url), join(consumerDir, fixture));
+  }
   writeFileSync(
     join(consumerDir, "tsconfig.json"),
     JSON.stringify({
@@ -64,7 +67,7 @@ function verifyConsumerTypes(consumerDir) {
         skipLibCheck: false,
         noEmit: true,
       },
-      files: ["consumer-types.tsx"],
+      files: fixtures,
     })
   );
   for (const [resolution, module] of [

@@ -619,6 +619,8 @@ interface BlobStore {
 
 ### Database
 
+The optional [database extension declarations](./DATABASE-EXTENSIONS.md) and their packaged JSON fixtures are available for local adapter checks. They do not enable import, formula, named-view, or board controls in the current UI.
+
 The `database` block has two forms. The **inline** form keeps its columns
 and rows in the document. The **external** form keeps only a `tableId`
 reference; the schema and the rows live in the consumer's database behind

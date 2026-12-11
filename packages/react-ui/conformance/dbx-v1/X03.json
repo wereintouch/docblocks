@@ -1,0 +1,163 @@
+{
+  "id": "X03",
+  "revision": "DBX/1",
+  "cases": [
+    {
+      "name": "Text to integer validates all rows, clears only affected filters and undoes without casting back",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 20,
+        "column": { "id": "code", "name": "Code", "type": "text", "position": 1, "revision": "code-v1" },
+        "rows": [
+          { "id": "r1", "orderKey": 10, "revision": "r1-v1", "cells": { "code": "001", "label": "Keep" } },
+          { "id": "r2", "orderKey": 20, "revision": "r2-v1", "cells": { "code": "bad", "label": "Other" } }
+        ],
+        "commonView": {
+          "filter": {
+            "logic": "and",
+            "conditions": [{ "columnId": "label", "op": "eq", "value": "Keep" }],
+            "groups": [{ "logic": "or", "conditions": [{ "columnId": "code", "op": "eq", "value": "001" }] }]
+          },
+          "sort": [{ "fieldId": "code", "direction": "asc" }],
+          "grid": { "hiddenColumns": ["code"] }
+        },
+        "otherOwnerPersonalView": {
+          "filter": { "logic": "and", "conditions": [{ "columnId": "code", "op": "eq", "value": "bad" }] }
+        }
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "previewConversion",
+            "as": "invalidPreview",
+            "tableId": "t",
+            "columnId": "code",
+            "input": { "target": { "type": "integer" } }
+          },
+          {
+            "action": "applyConversion",
+            "as": "invalidApply",
+            "tableId": "t",
+            "columnId": "code",
+            "previewIdFrom": "invalidPreview",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000301", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          {
+            "action": "batchRows",
+            "tableId": "t",
+            "input": {
+              "ops": [{ "op": "update", "rowId": "r2", "expectedRevision": "r2-v1", "cells": { "code": "002" } }]
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000302", "issuedAt": "2030-01-01T00:00:01Z" }
+          },
+          {
+            "action": "previewConversion",
+            "as": "validPreview",
+            "tableId": "t",
+            "columnId": "code",
+            "input": { "target": { "type": "integer" } }
+          },
+          {
+            "action": "applyConversion",
+            "as": "convert",
+            "tableId": "t",
+            "columnId": "code",
+            "previewIdFrom": "validPreview",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000303", "issuedAt": "2030-01-01T00:00:02Z" }
+          },
+          {
+            "action": "getInverse",
+            "as": "inverse",
+            "tableId": "t",
+            "input": { "operationId": "00000000-0000-4000-8000-000000000303" }
+          },
+          {
+            "action": "reverse",
+            "as": "undo",
+            "tableId": "t",
+            "tokenFrom": "inverse",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000304", "issuedAt": "2030-01-01T00:00:03Z" }
+          }
+        ]
+      },
+      "then": {
+        "invalidPreview": {
+          "columnRevision": "code-v1",
+          "asOfSeq": 20,
+          "invalidCount": 1,
+          "issues": [{ "rowId": "r2", "reason": "invalid_integer" }]
+        },
+        "invalidApply": {
+          "error": { "code": "validation", "details": { "reason": "invalid_conversion_values" } },
+          "asOfSeq": 20,
+          "columnType": "text",
+          "codeCellsByRow": { "r1": "001", "r2": "bad" },
+          "commonViewMatches": "given.commonView",
+          "otherOwnerPersonalViewMatches": "given.otherOwnerPersonalView",
+          "committedEnvelopes": []
+        },
+        "validPreview": { "invalidCount": 0, "issues": [], "exposedOtherOwnerPersonalViewCount": 0 },
+        "convert": {
+          "receipt": { "result": { "reversible": true } },
+          "committedEnvelopeCount": 1,
+          "column": { "id": "code", "name": "Code", "type": "integer", "position": 1 },
+          "codeCellsByRow": { "r1": 1, "r2": 2 },
+          "commonView": {
+            "filter": { "logic": "and", "conditions": [{ "columnId": "label", "op": "eq", "value": "Keep" }] },
+            "sort": [{ "fieldId": "code", "direction": "asc" }],
+            "grid": { "hiddenColumns": ["code"] }
+          },
+          "otherOwnerPersonalConditions": []
+        },
+        "undo": {
+          "committedEnvelopeCount": 1,
+          "columnType": "text",
+          "codeCellsByRow": { "r1": "001", "r2": "002" },
+          "commonFilterMatches": "given.commonView.filter",
+          "otherOwnerPersonalFilterMatches": "given.otherOwnerPersonalView.filter"
+        }
+      }
+    },
+    {
+      "name": "Undo conflicts after a collaborator edits a converted cell",
+      "given": {
+        "tableId": "t",
+        "columnType": "integer",
+        "codeCellsByRow": { "r1": 1, "r2": 2 },
+        "rowRevisions": { "r1": "r1-v2", "r2": "r2-v2" },
+        "asOfSeq": 31,
+        "inverseToken": "token-fixture",
+        "inverseOwnerSession": "editor-1",
+        "inverseWouldRestore": { "columnType": "text", "codeCellsByRow": { "r1": "001", "r2": "002" } }
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "batchRows",
+            "sessionId": "editor-2",
+            "tableId": "t",
+            "input": {
+              "ops": [{ "op": "update", "rowId": "r2", "expectedRevision": "r2-v2", "cells": { "code": 7 } }]
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000305", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          {
+            "action": "reverse",
+            "sessionId": "editor-1",
+            "tableId": "t",
+            "input": { "token": "token-fixture" },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000306", "issuedAt": "2030-01-01T00:00:01Z" }
+          }
+        ]
+      },
+      "then": {
+        "reverse": {
+          "error": { "code": "conflict", "details": { "reason": "inverse_precondition_failed" } },
+          "committedEnvelopes": []
+        },
+        "columnType": "integer",
+        "codeCellsByRow": { "r1": 1, "r2": 7 }
+      }
+    }
+  ]
+}

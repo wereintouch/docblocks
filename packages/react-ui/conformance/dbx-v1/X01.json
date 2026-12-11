@@ -1,0 +1,94 @@
+{
+  "id": "X01",
+  "revision": "DBX/1",
+  "cases": [
+    {
+      "name": "A baseline protocol 2 bridge without extensions still renders and edits a grid",
+      "given": {
+        "protocolVersion": 2,
+        "capabilities": [
+          "orderedRows",
+          "snapshotReplay",
+          "idempotentWrites",
+          "structuredErrors",
+          "viewInvalidation",
+          "cas",
+          "rowRestore",
+          "columnRestore",
+          "columnSettingsReset",
+          "serverSort",
+          "mixedBatch",
+          "materializedWindow"
+        ],
+        "tableId": "t",
+        "permissions": ["read", "editRows"],
+        "columns": [{ "id": "label", "type": "text" }],
+        "rows": [{ "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "label": "Draft" } }],
+        "asOfSeq": 10
+      },
+      "when": {
+        "steps": [
+          { "action": "mount", "surface": "standalone", "tableId": "t" },
+          { "action": "mount", "surface": "embed", "tableId": "t" },
+          { "action": "editCell", "surface": "standalone", "rowId": "r1", "columnId": "label", "value": "Ready" }
+        ]
+      },
+      "then": {
+        "initialViews": { "standalone": "grid", "embed": "grid" },
+        "visibleExtensionControls": [],
+        "extensionCalls": [],
+        "committedEnvelopes": [{ "prevSeq": 10 }],
+        "visibleCells": { "standalone": { "r1": { "label": "Ready" } }, "embed": { "r1": { "label": "Ready" } } }
+      }
+    },
+    {
+      "name": "Capabilities and methods both gate extension controls",
+      "given": {
+        "protocolVersion": 2,
+        "tableId": "t",
+        "permissions": ["read", "editSchema"],
+        "extensionCapabilities": ["formulaV1"],
+        "extensionSections": ["views"]
+      },
+      "when": { "steps": [{ "action": "mount", "surface": "standalone", "tableId": "t" }] },
+      "then": { "initialView": "grid", "visibleExtensionControls": [], "extensionCalls": [] }
+    },
+    {
+      "name": "A server requiring a compatible client withholds computed schemas and rejects a direct baseline write",
+      "given": {
+        "tableId": "t",
+        "clientUnderstandsFormulas": false,
+        "rolloutPolicy": "requireCompatibleClient",
+        "permissions": ["read", "editRows"],
+        "serverColumns": [
+          { "id": "amount", "type": "numeric" },
+          {
+            "id": "computed",
+            "type": "numeric",
+            "formula": { "registryVersion": "registry-1", "expr": { "kind": "field", "columnId": "amount" } }
+          }
+        ],
+        "rows": [{ "id": "r1", "revision": "r1-v1", "orderKey": 10, "cells": { "amount": "2", "computed": "2" } }]
+      },
+      "when": {
+        "steps": [
+          { "action": "snapshotTable", "as": "legacySnapshot", "tableId": "t", "query": {} },
+          {
+            "action": "batchRows",
+            "tableId": "t",
+            "input": {
+              "ops": [{ "op": "update", "rowId": "r1", "expectedRevision": "r1-v1", "cells": { "computed": "999" } }]
+            },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000101", "issuedAt": "2030-01-01T00:00:00Z" }
+          }
+        ]
+      },
+      "then": {
+        "legacySnapshot": { "error": { "code": "protocol_mismatch" }, "schemaDelivered": false },
+        "error": { "code": "validation", "details": { "reason": "computed_column_read_only" } },
+        "serverRow": { "id": "r1", "revision": "r1-v1", "cells": { "amount": "2", "computed": "2" } },
+        "committedEnvelopes": []
+      }
+    }
+  ]
+}

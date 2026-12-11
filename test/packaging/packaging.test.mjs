@@ -14,6 +14,17 @@ import { verifyConsumerTypes } from "./consumer-types.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const repoRoot = resolve(here, "..", "..");
+const DBX_FILES = [
+  "X01.json",
+  "X02.json",
+  "X03.json",
+  "X04.json",
+  "X05.json",
+  "X06.json",
+  "X07.json",
+  "X08.json",
+  "manifest.json",
+].map((file) => `conformance/dbx-v1/${file}`);
 
 let failures = 0;
 function assert(cond, msg) {
@@ -108,12 +119,14 @@ try {
     "dist/index.mjs",
     "dist/index.d.mts",
     "dist/styles.css",
+    "DATABASE-EXTENSIONS.md",
     "theme.css",
     "dist/fonts/OFL.txt",
     "dist/pdf/index.mjs",
     "dist/pdf/index.d.mts",
     "dist/mermaid/index.mjs",
     "dist/mermaid/index.d.mts",
+    ...DBX_FILES,
   ]) {
     assert(uiFiles.includes(f), `the react-ui archive carries ${f}`);
   }
@@ -137,12 +150,14 @@ try {
     f === "README.md" ||
     f === "CHANGELOG.md" ||
     f === "LICENSE" ||
+    f === "DATABASE-EXTENSIONS.md" ||
     f === "theme.css" ||
     f === "dist/styles.css" ||
     f === "dist/fonts/OFL.txt" ||
     (f.startsWith("dist/fonts/") && f.endsWith(".woff2")) ||
     (f.startsWith("dist/") && !f.slice("dist/".length).includes("/") && (f.endsWith(".mjs") || f.endsWith(".d.mts"))) ||
-    uiSubpathModules.includes(f);
+    uiSubpathModules.includes(f) ||
+    DBX_FILES.includes(f);
   assert(uiFiles.every(uiAllowed), "the react-ui archive carries no files outside the exact allowlist");
   assert(
     !uiFiles.some((f) => f.startsWith("dist/.tmp/")),
@@ -240,13 +255,21 @@ for (const url of [mermaidUrl, pdfUrl, css, theme]) {
 const cssText = readFileSync(new URL(css), "utf8");
 if (cssText.length < 1000) throw new Error("styles.css is missing or empty");
 
+for (const file of ${JSON.stringify(DBX_FILES)}) {
+  const specifier = "docblocks-react-ui/" + file;
+  const url = import.meta.resolve(specifier);
+  if (!url.endsWith("/node_modules/" + specifier))
+    throw new Error(\`resolved outside the expected installed conformance path: \${url}\`);
+  await import(specifier, { with: { type: "json" } });
+}
+
 console.log("CONSUMER_OK");
 `
   );
   const consumerOut = sh("node", ["consume.mjs"], { cwd: consumerDir });
   assert(
     consumerOut.includes("CONSUMER_OK"),
-    "the clean consumer imports the core entry + the react-ui entry / subpaths and resolves the CSS over the installed copy"
+    "the clean consumer loads the entries, conformance JSON, and CSS from the installed packages"
   );
   verifyConsumerTypes(consumerDir);
   console.log("  ✓ strict bundler and nodenext consumers check declarations from their own install");

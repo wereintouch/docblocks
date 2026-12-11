@@ -1,0 +1,180 @@
+{
+  "id": "X02",
+  "revision": "DBX/1",
+  "cases": [
+    {
+      "name": "Selected XLSX columns preserve text codes, use cached formula values and report selected cell coordinates",
+      "given": {
+        "workbook": {
+          "sheets": {
+            "Items": {
+              "cells": {
+                "B3": "Outside",
+                "C3": "Code",
+                "D3": "Label",
+                "E3": "Note",
+                "F3": "Enabled",
+                "G3": "Required flag",
+                "H3": "Quantity",
+                "I3": "Cached",
+                "J3": "Uncached",
+                "K3": "Outside",
+                "B4": "ignored",
+                "C4": "00123",
+                "D4": "Grouped label",
+                "F4": "maybe",
+                "G4": "true",
+                "H4": 3,
+                "I4": { "formula": "=H4*2", "cachedValue": 6 },
+                "J4": { "formula": "=H4+2" },
+                "K4": "ignored",
+                "C5": "00456",
+                "D5": "Second label",
+                "F5": "false",
+                "G5": "maybe",
+                "H5": 5
+              },
+              "mergedRanges": ["D4:E4"]
+            }
+          }
+        },
+        "sampleRowLimit": 1,
+        "targetConstraintsBySourceKey": { "G": { "nullable": false } }
+      },
+      "when": {
+        "steps": [
+          { "action": "stageImport", "fileFrom": "workbook", "requestId": "request-1" },
+          { "action": "previewImport", "sourceIdFrom": "stageImport", "settingsFrom": "stageImport.defaults" },
+          {
+            "action": "previewImport",
+            "as": "selectedPreview",
+            "sourceIdFrom": "stageImport",
+            "headerSelection": "C3:J3",
+            "settings": {
+              "format": "xlsx",
+              "sheet": "Items",
+              "range": {
+                "header": { "kind": "header", "firstRow": 3, "lastRow": 3 },
+                "firstColumn": 3,
+                "lastColumn": 10
+              },
+              "overrides": [
+                { "sourceKey": "F", "name": "Enabled", "type": "boolean", "skip": false },
+                { "sourceKey": "G", "name": "Required flag", "type": "boolean", "skip": false },
+                { "sourceKey": "J", "name": "Uncached", "type": "integer", "skip": false }
+              ]
+            }
+          },
+          {
+            "action": "startImport",
+            "input": { "jobId": "job-1", "name": "Imported items" },
+            "previewIdFrom": "selectedPreview",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000201", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          { "action": "awaitImportTerminalState", "jobId": "job-1" },
+          { "action": "readImportIssues", "jobId": "job-1" }
+        ]
+      },
+      "then": {
+        "preview": {
+          "sourceKeysInOrder": ["C", "D", "E", "F", "G", "H", "I", "J"],
+          "inferredTypes": { "C": "text" },
+          "sampleRowCount": 1,
+          "totals": { "dataRows": 2, "createdRows": 1, "skippedRows": 1, "skippedCells": 2 }
+        },
+        "job": {
+          "jobId": "job-1",
+          "state": "succeeded",
+          "processed": 2,
+          "total": 2,
+          "totals": { "createdRows": 1, "skippedRows": 1, "skippedCells": 2 }
+        },
+        "issuesByCoordinate": {
+          "Items!F4": {
+            "location": { "kind": "grid", "sheet": "Items", "row": 4, "field": "F" },
+            "reason": "invalid_boolean",
+            "disposition": "skipCell"
+          },
+          "Items!J4": {
+            "location": { "kind": "grid", "sheet": "Items", "row": 4, "field": "J" },
+            "reason": "missing_formula_cache",
+            "disposition": "skipCell"
+          },
+          "Items!G5": {
+            "location": { "kind": "grid", "sheet": "Items", "row": 5, "field": "G" },
+            "reason": "invalid_boolean",
+            "disposition": "skipRow"
+          }
+        },
+        "importedRowsBySourceKey": [
+          { "C": "00123", "D": "Grouped label", "E": null, "F": null, "G": true, "H": 3, "I": 6, "J": null }
+        ],
+        "computedColumnIds": [],
+        "importUndoEntries": 0
+      }
+    },
+    {
+      "name": "Lost start response and cancel after commit recover the same whole table",
+      "given": {
+        "visibleTables": [],
+        "previewId": "preview-1",
+        "pauseBeforeCommit": true,
+        "validatedRows": [{ "label": "One" }, { "label": "Two" }]
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "startImport",
+            "input": { "jobId": "job-1", "previewId": "preview-1", "name": "Imported items" },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000202", "issuedAt": "2030-01-01T00:00:00Z" },
+            "reply": "drop"
+          },
+          { "action": "listTables", "as": "beforeCommit" },
+          { "action": "allowImportCommit", "jobId": "job-1" },
+          { "action": "awaitImportTerminalState", "jobId": "job-1" },
+          { "action": "getImport", "jobId": "job-1" },
+          {
+            "action": "cancelImport",
+            "jobId": "job-1",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000203", "issuedAt": "2030-01-01T00:00:01Z" }
+          },
+          { "action": "listTables", "as": "afterCancel" }
+        ]
+      },
+      "then": {
+        "beforeCommit": [],
+        "getImport": { "jobId": "job-1", "state": "succeeded", "hasTableRef": true },
+        "cancelImport": { "jobId": "job-1", "state": "succeeded", "tableRefMatches": "getImport" },
+        "afterCancel": { "tableCount": 1, "tableRefMatches": "getImport" },
+        "importedRows": [{ "label": "One" }, { "label": "Two" }],
+        "committedTableCreations": 1
+      }
+    },
+    {
+      "name": "Cancel before commit never publishes a table",
+      "given": {
+        "visibleTables": [],
+        "job": { "jobId": "job-2", "state": "running", "processed": 1, "total": 2 },
+        "pauseBeforeCommit": true
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "cancelImport",
+            "jobId": "job-2",
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000204", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          { "action": "allowImportCommit", "jobId": "job-2" },
+          { "action": "getImport", "jobId": "job-2" },
+          { "action": "listTables" }
+        ]
+      },
+      "then": {
+        "cancelImport": { "jobId": "job-2", "state": "cancelled", "hasTableRef": false },
+        "getImport": { "jobId": "job-2", "state": "cancelled", "hasTableRef": false },
+        "visibleTables": [],
+        "committedTableCreations": 0
+      }
+    }
+  ]
+}

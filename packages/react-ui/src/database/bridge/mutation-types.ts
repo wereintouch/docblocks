@@ -11,6 +11,7 @@ import type {
   SubscriptionHandle,
   SubscriptionObserver,
 } from "./event-types";
+import type { DatabaseBridgeExtensions } from "./extensions/descriptor";
 import type {
   CellMap,
   Column,
@@ -36,7 +37,7 @@ type BatchOp =
 /** Optional column attributes that can be removed from the stored schema. */
 type ColumnResetKey = "operators" | "reference" | "numberDisplay";
 
-type ColumnUpdatePatch = Partial<Omit<Column, "id" | "revision">> & {
+type ColumnUpdatePatch = Partial<Omit<Column, "id" | "revision" | "formula">> & {
   /** Requires `columnSettingsReset`. Remove these attributes atomically with the patch. */
   clear?: readonly ColumnResetKey[];
 };
@@ -55,6 +56,7 @@ type ColumnUpdatePatch = Partial<Omit<Column, "id" | "revision">> & {
  * executed again.
  */
 interface DatabaseBridge {
+  extensions?: DatabaseBridgeExtensions;
   /** The protocol descriptor (the version + the capabilities + the
    *  limits): the client negotiates it before any use — a version /
    *  baseline-capability mismatch stands the `protocol_mismatch`, not a

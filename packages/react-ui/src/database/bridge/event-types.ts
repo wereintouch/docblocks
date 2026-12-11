@@ -5,6 +5,7 @@
  * per-table envelope's stream, the subscription's contract).
  */
 import type { BridgeError } from "./errors";
+import type { DatabaseExtensionCapability } from "./extensions/descriptor";
 import type { Column, Id, IsoInstant, Revision, RowWire, TableDescription, TableRef } from "./wire-types";
 
 /** The write's context: the client-issued idempotency key (a UUID, unique
@@ -46,7 +47,8 @@ type ProtocolCapability =
   | "columnSettingsReset"
   | "serverSort"
   | "mixedBatch"
-  | "materializedWindow";
+  | "materializedWindow"
+  | DatabaseExtensionCapability;
 
 /** The negotiated finite limits (the server enforces the filter's depth /
  *  terms, the page size, the batch's count, the request / frame bytes and
