@@ -219,7 +219,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
           `The operation "${ctx.operationId}" was committed with a different body.`
         );
       }
-      return entry.receipt as MutationReceipt<T>;
+      return clone(entry.receipt) as MutationReceipt<T>;
     }
     return undefined;
   }
@@ -245,7 +245,8 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     // scope is closed before callbacks run, so a reentrant write starts fresh.
     if (parent !== undefined) parent.push(...envelopes);
     else deliver(envelopes, ctx.operationId);
-    return receipt;
+    // The ledger and outbox keep the canonical receipt; callers own their copies.
+    return clone(receipt);
   }
 
   /** The idempotency's body fingerprint (the keyed stand — the same

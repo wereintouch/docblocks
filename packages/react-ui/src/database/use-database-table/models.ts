@@ -133,6 +133,11 @@ interface RefCell<T> {
   current: T;
 }
 
+interface RowRevision {
+  revision: Revision;
+  asOfSeq: number;
+}
+
 /** The row-write ops' shared stand: the live rows / the pending row / the
  *  CAS revisions (the refs the optimistic apply + the inverses read), the
  *  state setters (the optimistic apply), and the write's plumbing (the
@@ -143,7 +148,7 @@ interface RowOpsContext {
   tableId: string;
   rowsRef: RefCell<DatabaseTableRow[]>;
   pendingRowRef: RefCell<DatabaseTableRow | null>;
-  revisionsRef: RefCell<Map<string, string>>;
+  revisionsRef: RefCell<Map<string, RowRevision>>;
   /** The negotiated protocol capabilities (the row-restore gate). */
   capabilitiesRef: RefCell<readonly ProtocolCapability[]>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
@@ -188,6 +193,7 @@ export type {
   InverseOp,
   RefCell,
   RowOpsContext,
+  RowRevision,
   TailCheck,
   UseDatabaseTable,
 };

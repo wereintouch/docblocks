@@ -10,6 +10,7 @@
 import { toBridgeError } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
 import type { RowStructureChange } from "./row-projection";
+import { recordReceiptRevisions } from "./row-revisions";
 import { newMutationContext, rowOf } from "./utils";
 
 interface RowStructureOps {
@@ -42,6 +43,7 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
       // of the dead one — the entry and the refetch belong to it.
       if (!tail()) return;
       settle(receipt.committedSeq);
+      recordReceiptRevisions(ctx.revisionsRef.current, receipt);
       setPendingRow((current) => (current !== null && removed.has(current.rowId) ? null : current));
       // Row restoration is an optional bridge capability; without it a
       // deletion never enters the undo stack.
@@ -96,6 +98,7 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
       // of the dead one — the entry and the refetch belong to it.
       if (!tail()) return;
       settle(receipt.committedSeq);
+      recordReceiptRevisions(ctx.revisionsRef.current, receipt);
       pushUndo(
         {
           label: `move row ${rowId}`,

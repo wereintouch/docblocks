@@ -83,7 +83,7 @@ async function getOperationStatus(core: MemoryBridgeCore, operationId: string): 
     entry.receipt = null;
     throw new BridgeError("operation_unknown", `The operation "${operationId}" is outside the retention horizon.`);
   }
-  return { state: "committed", receipt: entry.receipt };
+  return { state: "committed", receipt: clone(entry.receipt) };
 }
 
 function gcTable(core: MemoryBridgeCore, tableId: string): void {

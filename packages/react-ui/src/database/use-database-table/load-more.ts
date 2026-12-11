@@ -2,8 +2,9 @@ import type { Dispatch, SetStateAction } from "react";
 
 import type { DatabaseBridge } from "../bridge";
 import { isBridgeError } from "../bridge";
-import type { DatabaseTableRow, RefCell } from "./models";
+import type { DatabaseTableRow, RefCell, RowRevision } from "./models";
 import { recoverReadFailure } from "./read-failure";
+import { recordRowRevision } from "./row-revisions";
 import { isFatalTableError, rowOfWire } from "./utils";
 
 interface LoadMoreContext {
@@ -12,7 +13,7 @@ interface LoadMoreContext {
   nextCursor: string | null;
   loadTokenRef: RefCell<number>;
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
-  revisionsRef: RefCell<Map<string, string>>;
+  revisionsRef: RefCell<Map<string, RowRevision>>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setNextCursor: (cursor: string | null) => void;
   noteError: (operationError: unknown) => void;
@@ -49,9 +50,7 @@ function createLoadMore(ctx: LoadMoreContext): () => Promise<void> {
       });
       if (token !== loadTokenRef.current || !isCurrent()) return; // a newer snapshot stands the rows + cursor
       pageRef.current = { asOfSeq: page.asOfSeq, fingerprint: page.queryFingerprint };
-      // The appended rows' revisions stand the CAS (the same stand as the
-      // snapshot's page).
-      for (const row of page.rows) revisionsRef.current.set(row.id, row.revision);
+      for (const row of page.rows) recordRowRevision(revisionsRef.current, row.id, row.revision, page.asOfSeq);
       setRows((rows) => {
         const known = new Set(rows.map((row) => row.rowId));
         const appended = page.rows.filter((row) => !known.has(row.id)).map((row) => rowOfWire(row));

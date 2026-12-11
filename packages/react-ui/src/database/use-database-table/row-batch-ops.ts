@@ -12,6 +12,7 @@ import { BridgeError, toBridgeError } from "../bridge";
 import type { BatchOp } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
+import { recordReceiptRevisions } from "./row-revisions";
 import { cleanCells } from "./row-write-ops";
 import { cellValueEqual, createAttemptContext, newMutationContext, rowOf } from "./utils";
 
@@ -58,7 +59,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
       if (!tail()) return;
       const { committedSeq } = receipt;
       settle(committedSeq);
-      for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
+      recordReceiptRevisions(revisionsRef.current, receipt);
       pushUndo(
         {
           label: `update rows ${updates.map((entry) => entry.rowId).join(", ")}`,
@@ -148,7 +149,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
       // a bridge that would stand the wider set).
       const updatedIds = new Set(cleaned.map((entry) => entry.rowId));
       liveRowIds = receipt.result.rows.filter((row) => !updatedIds.has(row.id)).map((row) => row.id);
-      for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
+      recordReceiptRevisions(revisionsRef.current, receipt);
       // The redo's attempt context: the retry of an ambiguous paste (the
       // committed batch's lost response) replays under the same operation
       // id — the bridge's dedup stands one effect, never a duplicate

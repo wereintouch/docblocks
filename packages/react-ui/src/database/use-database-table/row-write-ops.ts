@@ -6,8 +6,9 @@
  * (the inverse covers the edited keys only).
  */
 import { BridgeError, toBridgeError } from "../bridge";
-import type { RowOpsContext, UseDatabaseTable } from "./models";
+import type { RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
+import { recordReceiptRevisions, recordRowRevision } from "./row-revisions";
 import { cellValueEqual, createAttemptContext, newMutationContext, rowOf } from "./utils";
 
 interface RowWriteOps {
@@ -33,7 +34,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     const tail = captureTail();
     let liveRowId: string;
     let createdCells: Record<string, unknown> = {};
-    let createdRevision: string | undefined;
+    let createdRevision: RowRevision | undefined;
     try {
       const receipt = await bridge.batchRows(
         tableId,
@@ -51,8 +52,9 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       // fresh / broken grid.
       if (!tail()) return liveRowId;
       createdCells = { ...created.cells };
-      createdRevision = created.revision;
-      for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
+      recordReceiptRevisions(revisionsRef.current, receipt);
+      recordRowRevision(revisionsRef.current, liveRowId, created.revision, receipt.committedSeq);
+      createdRevision = revisionsRef.current.get(liveRowId);
     } catch (operationError) {
       // The superseded session's drop: the failure belongs to the previous
       // table (or the dead one) — its note would land over the fresh /
@@ -85,7 +87,9 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     const insertedRowId = liveRowId;
     refresh((snapshot) => {
       if (snapshot.page.rows.some((row) => row.id === insertedRowId)) return;
-      if (createdRevision !== undefined) revisionsRef.current.set(insertedRowId, createdRevision);
+      if (createdRevision !== undefined) {
+        recordRowRevision(revisionsRef.current, insertedRowId, createdRevision.revision, createdRevision.asOfSeq);
+      }
       setPendingRow({ rowId: insertedRowId, cells: { ...createdCells } });
     });
     return liveRowId;
@@ -138,7 +142,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       if (!tail()) return;
       const { committedSeq } = receipt;
       settle(committedSeq);
-      for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
+      recordReceiptRevisions(revisionsRef.current, receipt);
       if (current !== undefined) {
         pushUndo(
           {

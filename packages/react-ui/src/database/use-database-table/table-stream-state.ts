@@ -15,14 +15,14 @@ import type {
   TableDescription,
   TableSnapshot,
 } from "../bridge";
-import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
+import type { DatabaseTablePhase, DatabaseTableRow, RefCell, RowRevision } from "./models";
 import { descriptionToGrid, rowOfWire } from "./utils";
 import type { BlockView } from "./view-over-schema";
 
 interface TableStreamState {
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   descriptionRef: RefCell<TableDescription | null>;
-  revisionsRef: RefCell<Map<string, string>>;
+  revisionsRef: RefCell<Map<string, RowRevision>>;
   pendingRowRef: RefCell<DatabaseTableRow | null>;
   loadTokenRef: RefCell<number>;
   subGenRef: RefCell<number>;
@@ -65,17 +65,28 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
     columns: snapshot.columns.map((column) => ({ ...column })),
     schemaRevision: snapshot.schemaRevision,
   };
-  const visibleIds = new Set(snapshot.page.rows.map((row) => row.id));
-  const pendingBefore = pendingRowRef.current;
-  const pendingRevision = pendingBefore === null ? undefined : revisionsRef.current.get(pendingBefore.rowId);
-  revisionsRef.current = new Map(snapshot.page.rows.map((row) => [row.id, row.revision]));
-  if (pendingBefore !== null && !visibleIds.has(pendingBefore.rowId) && pendingRevision !== undefined) {
-    revisionsRef.current.set(pendingBefore.rowId, pendingRevision);
+  const { rows, asOfSeq } = snapshot.page;
+  const known = revisionsRef.current;
+  const revisions = new Map<string, RowRevision>();
+  for (const row of rows) {
+    const cached = known.get(row.id);
+    revisions.set(
+      row.id,
+      cached !== undefined && cached.asOfSeq > asOfSeq ? cached : { revision: row.revision, asOfSeq }
+    );
   }
+  const pendingId = pendingRowRef.current?.rowId;
+  for (const [rowId, cached] of known) {
+    // The snapshot cannot supersede a later receipt or a pending row it does not contain.
+    if (!revisions.has(rowId) && (cached.asOfSeq > asOfSeq || rowId === pendingId)) {
+      revisions.set(rowId, cached);
+    }
+  }
+  revisionsRef.current = revisions;
   setTable(descriptionToGrid(snapshot));
-  setRows(snapshot.page.rows.map((row) => rowOfWire(row)));
-  state.rebaseRowStructure(snapshot.page.asOfSeq);
-  setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
+  setRows(rows.map((row) => rowOfWire(row)));
+  state.rebaseRowStructure(asOfSeq);
+  setPendingRow((current) => (current !== null && rows.some((row) => row.id === current.rowId) ? null : current));
   setNextCursor(snapshot.page.nextCursor);
   if (clearError) {
     state.errorRef.current++;

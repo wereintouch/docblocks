@@ -17,7 +17,7 @@ import { toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
 import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
-import type { ColumnOpsContext, DatabaseTablePhase, RowOpsContext, UseDatabaseTable } from "./models";
+import type { ColumnOpsContext, DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
 import { createRowBatchOps } from "./row-batch-ops";
 import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
@@ -54,7 +54,7 @@ function useDatabaseTable(
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
   const descriptionRef = useRef<TableDescription | null>(null);
-  const revisionsRef = useRef<Map<string, string>>(new Map());
+  const revisionsRef = useRef<Map<string, RowRevision>>(new Map());
   // The page's snapshot boundary (the `queryNextPage`'s `asOfSeq` + the
   // query fingerprint the continuation is bound to).
   const pageRef = useRef<{ asOfSeq: number; fingerprint: string }>({ asOfSeq: 0, fingerprint: "" });
@@ -171,7 +171,7 @@ function useDatabaseTable(
     noteError,
   });
 
-  const revisionOf = (rowId: string) => revisionsRef.current.get(rowId);
+  const revisionOf = (rowId: string) => revisionsRef.current.get(rowId)?.revision;
   // Without a negotiated CAS capability or a known revision, use LWW.
   const casOf = (rowId: string): { expectedRevision?: string } => {
     if (!capabilitiesRef.current.includes("cas")) return {};
