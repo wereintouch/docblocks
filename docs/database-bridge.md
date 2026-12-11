@@ -281,7 +281,9 @@ error }` parses a typed cell / filter value (`null` for an empty string;
   plus `application/x-docblocks-database-grid` (the versioned raw payload,
   only for the same `tableId`); external TSV resolves enum options by exact
   label and row links by unique display; changed cells carry the paste
-  range frame until the next grid action.
+  range frame until the next grid action. A paste that both changes existing rows and
+  creates overflow rows requires `mixedBatch`. Without it, the grid reports a validation
+  error before any write; it never splits the paste into separate transactions.
 - **Standalone surface** (the consumer's own page, not a document block;
   public entry export): **`DatabaseTable`** renders `GridBody` for the supplied
   `bridge` and `tableId`. `readOnly` disables editing; `view` seeds the initial

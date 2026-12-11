@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
+import { useDocblocksI18n } from "../../i18n";
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
@@ -204,7 +205,8 @@ function useDatabaseTable(
     captureTail,
   };
   const rowWrite = createRowWriteOps(rowCtx);
-  const rowBatch = createRowBatchOps(rowCtx);
+  const i18n = useDocblocksI18n();
+  const rowBatch = createRowBatchOps(rowCtx, () => i18n.t("database:state.mixedPasteUnavailable"));
   const rowStructure = createRowStructureOps({
     ...rowCtx,
     rowsRef: projection.visibleRowsRef,

@@ -3,5 +3,5 @@
 // and the provider's scope over the docblocks' subtree.
 export { createDocblocksI18nInstance, docblocksI18n, normalizeDocblocksLocale, resolveDocblocksLang } from "./instance";
 export type { DocblocksLang } from "./instance";
-export { DocblocksI18nProvider } from "./provider";
+export { DocblocksI18nProvider, useDocblocksI18n } from "./provider";
 export type { DocblocksI18nProviderProps } from "./provider";

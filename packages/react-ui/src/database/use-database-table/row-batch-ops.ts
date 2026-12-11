@@ -8,7 +8,7 @@
  * stand no optimistic pre-apply — the id is bridge-assigned, the rows
  * stand over the post-commit refresh).
  */
-import { toBridgeError } from "../bridge";
+import { BridgeError, toBridgeError } from "../bridge";
 import type { BatchOp } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
@@ -20,7 +20,7 @@ interface RowBatchOps {
   pasteRows: UseDatabaseTable["pasteRows"];
 }
 
-function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
+function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string): RowBatchOps {
   const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef } = ctx;
   const { pushUndo, refresh, noteError, casOf, captureTail } = ctx;
 
@@ -117,6 +117,11 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       return row === undefined || !Object.entries(cells).every(([key, value]) => cellValueEqual(row.cells[key], value));
     });
     if (!updatesChanged && creates.length === 0) return [];
+    if (cleaned.length > 0 && creates.length > 0 && !ctx.capabilitiesRef.current.includes("mixedBatch")) {
+      const error = new BridgeError("validation", mixedPasteMessage());
+      noteError(error);
+      throw error;
+    }
     const tail = captureTail();
     const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
