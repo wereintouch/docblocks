@@ -37,32 +37,24 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
   // (a table's rows/cells) are collected too.
   const segment: string[] = [];
   if (parentId !== null && isPageSequence(ydoc, parentId)) {
-    const seq = childrenOf(ydoc, parentId);
-    if (seq !== null) {
-      const childIds = seq.toArray();
-      const startIndex = childIds.indexOf(id);
-      const ownIndent = indentOfBlock(ydoc, id);
-      for (let i = startIndex + 1; i < childIds.length; i++) {
-        const next = childIds[i];
-        if (next === undefined || indentOfBlock(ydoc, next) <= ownIndent) break;
-        segment.push(next);
-      }
+    const childIds = readChildren(ydoc, parentId).filter((child) => findParent(ydoc, child) === parentId);
+    const startIndex = childIds.indexOf(id);
+    const ownIndent = indentOfBlock(ydoc, id);
+    for (let i = startIndex + 1; startIndex !== -1 && i < childIds.length; i++) {
+      const next = childIds[i];
+      if (next === undefined || indentOfBlock(ydoc, next) <= ownIndent) break;
+      segment.push(next);
     }
   }
 
-  const subtree: string[] = [id, ...segment];
+  const subtree = new Set<string>([id, ...segment]);
   const stack = [id, ...segment];
   while (stack.length > 0) {
     const current = stack.pop();
     if (current === undefined) break;
-    const children = childrenOf(ydoc, current);
-    if (children === null) continue;
-    for (const child of children.toArray()) {
-      // A concurrent move can leave a phantom (the id in `current`'s array,
-      // owned by another container per the parent field) — it is not part
-      // of `current`'s subtree and must not be deleted with it.
-      if (findParent(ydoc, child) !== current) continue;
-      subtree.push(child);
+    for (const child of readChildren(ydoc, current)) {
+      if (subtree.has(child) || findParent(ydoc, child) !== current) continue;
+      subtree.add(child);
       stack.push(child);
     }
   }
@@ -88,11 +80,10 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
       // structural parents, the whole derived segment for a page sequence —
       // is removed from the array (tail-first, so the lower indices stay).
       const current = parentChildren.toArray();
-      const indices = subtree
-        .map((blockId) => current.indexOf(blockId))
-        .filter((index) => index !== -1)
-        .sort((x, y) => y - x);
-      for (const index of indices) parentChildren.delete(index, 1);
+      for (let index = current.length - 1; index >= 0; index--) {
+        const blockId = current[index];
+        if (blockId !== undefined && subtree.has(blockId)) parentChildren.delete(index, 1);
+      }
     }
     // The canvas z-order mirror: a surface removal leaves a gap in the dense
     // zIndex — re-densify the remaining canvas elements (1..N, no gaps).

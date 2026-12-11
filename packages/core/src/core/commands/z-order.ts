@@ -16,6 +16,7 @@ import type { BlockId } from "@docblocks-core/schema";
 
 import { InvalidOperationError, UnknownBlockError } from "../errors";
 import { localTransact } from "../layout";
+import { readChildren } from "../read";
 import { blockTypeOf, childrenOf, findParent, getBlockMap } from "./structure";
 
 /** The z-order action: a step up / down, or to the top / bottom. */
@@ -148,7 +149,7 @@ function setZOrder(ydoc: Y.Doc, targetId: string, action: ZOrderAction): void {
 
   const order = children.toArray();
   // The canvas elements' relative order (the page blocks keep their position).
-  const canvasOrder = order.filter((id) => {
+  const canvasOrder = readChildren(ydoc, surfaceId).filter((id) => {
     const childType = blockTypeOf(ydoc, id);
     return childType !== null && CANVAS_ZORDER_TYPES.has(childType);
   });
@@ -189,11 +190,14 @@ function setZOrder(ydoc: Y.Doc, targetId: string, action: ZOrderAction): void {
   // page blocks keep their position (the canvas elements take the slots the
   // canvas elements occupied, in the new order).
   let cursor = 0;
+  const canvasIds = new Set(canvasOrder);
+  const seen = new Set<string>();
   const newOrder: string[] = [];
   for (const id of order) {
-    const childType = blockTypeOf(ydoc, id);
     const next = newCanvasOrder[cursor];
-    if (childType !== null && CANVAS_ZORDER_TYPES.has(childType)) {
+    if (canvasIds.has(id)) {
+      if (seen.has(id)) continue;
+      seen.add(id);
       if (next !== undefined) newOrder.push(next);
       cursor += 1;
     } else {
@@ -219,10 +223,8 @@ function setZOrder(ydoc: Y.Doc, targetId: string, action: ZOrderAction): void {
  * moveBlock) to keep the index dense and consistent with the order.
  */
 function refreshSurfaceZIndex(ydoc: Y.Doc, surfaceId: string): void {
-  const children = childrenOf(ydoc, surfaceId);
-  if (children === null) return;
   let pos = 0;
-  for (const childId of children.toArray()) {
+  for (const childId of readChildren(ydoc, surfaceId)) {
     const childType = blockTypeOf(ydoc, childId);
     if (childType !== null && CANVAS_ZORDER_TYPES.has(childType)) {
       pos += 1;
