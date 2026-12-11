@@ -89,7 +89,10 @@ exit 0
   npm: String.raw`#!/bin/sh
 state="$STUB_STATE"
 printf 'npm %s\n' "$*" >> "$state/npm.log"
-if [ "$1" = "run" ]; then exit 0; fi
+if [ "$1" = "run" ]; then
+  cp package-lock.json "$state/lock-at-build.json"
+  exit $?
+fi
 if [ "$1" = "--userconfig" ]; then
   cfg="$2"; shift 2
   if [ -f "$cfg" ]; then
@@ -111,7 +114,9 @@ if [ "$1" = "changeset" ] && [ "$2" = "status" ]; then
   exit 0
 fi
 if [ "$1" = "changeset" ] && [ "$2" = "version" ]; then
-  rm -f .changeset/*.md 2>/dev/null
+  for cs in .changeset/*.md; do
+    [ "$cs" = ".changeset/README.md" ] || rm -f -- "$cs"
+  done
   # The bump's effect on the manifests: a patch increment per targeted
   # package (the STUB_CHANGESET_BUMP list, or every package by default) —
   # the recipe's selection reads the before/after versions from here.
@@ -129,6 +134,10 @@ if [ "$1" = "changeset" ] && [ "$2" = "version" ]; then
     patch=$(( $3 + 1 ))
     sed -i "s/\"version\":\"$v\"/\"version\":\"$1.$2.$patch\"/" "$p/package.json" 2>/dev/null || true
   done
+  case " $targets " in
+    *' packages/core packages/react-ui '*)
+      sed -i 's/"docblocks-core":"\^1\.2\.3"/"docblocks-core":"^1.2.4"/' packages/react-ui/package.json ;;
+  esac
 fi
 exit 0
 `,
@@ -137,7 +146,8 @@ exit 0
 const CORE = "packages/core";
 const UI = "packages/react-ui";
 const MANIFESTS = `${CORE}/package.json\n${UI}/package.json\n`;
-const TRACKED = [".changeset/aaa.md", ".changeset/bbb.md"];
+const TRACKED = [".changeset/aaa.md", ".changeset/bbb note.md"];
+const RETAINED = ".changeset/README.md";
 
 // The disposable fixture repo: fake manifests + changesets + the stub state.
 // `staged` / `changed` / `untracked` stand the pre-bump worktree's dirt (the
@@ -155,22 +165,30 @@ function fixture({ staged = "", changed = "", untracked = "", quoted = "", envFi
     writeFileSync(join(stubs, name), body);
     chmodSync(join(stubs, name), 0o755);
   }
-  for (const [dir, version] of [
-    [CORE, "1.2.3"],
-    [UI, "4.5.6"],
-  ]) {
+  const workspaces = {
+    [CORE]: { name: "docblocks-core", version: "1.2.3" },
+    [UI]: { name: "docblocks-react-ui", version: "4.5.6", peerDependencies: { "docblocks-core": "^1.2.3" } },
+  };
+  for (const [dir, manifest] of Object.entries(workspaces)) {
     mkdirSync(join(root, dir, "src"), { recursive: true });
-    writeFileSync(join(root, dir, "package.json"), `${JSON.stringify({ name: dir.split("/")[1], version })}\n`);
+    writeFileSync(join(root, dir, "package.json"), `${JSON.stringify(manifest)}\n`);
     writeFileSync(join(root, dir, "CHANGELOG.md"), `# ${dir}\n`);
   }
+  const packages = {
+    "node_modules/docblocks-core": { resolved: CORE, link: true },
+    "node_modules/react": { version: "19.0.0" },
+    ...workspaces,
+  };
+  writeFileSync(join(root, "package-lock.json"), `${JSON.stringify({ lockfileVersion: 3, packages }, null, 2)}\n`);
   mkdirSync(join(root, ".changeset"));
   writeFileSync(join(root, ".changeset", "config.json"), "{}\n");
+  writeFileSync(join(root, RETAINED), "# Changesets\n");
   for (const cs of tracked) writeFileSync(join(root, cs), '---\n"docblocks-core": patch\n---\n\nA note.\n');
   writeFileSync(join(state, "staged"), staged);
   writeFileSync(join(state, "changed"), changed);
   writeFileSync(join(state, "untracked"), untracked);
   writeFileSync(join(state, "quoted"), quoted);
-  writeFileSync(join(state, "tracked"), tracked.length ? `${tracked.join("\n")}\n` : "");
+  writeFileSync(join(state, "tracked"), `${[...tracked, RETAINED].join("\n")}\n`);
   if (envFile !== null) writeFileSync(join(root, ".env"), envFile);
   fixtures.push(root);
   return { root, state, stubs };

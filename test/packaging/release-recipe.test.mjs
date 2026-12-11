@@ -10,8 +10,8 @@
 // file, always removed, and every failure stops before the first publish
 // call); the bump selection (a package is published only when its version
 // actually changed over the bump); and the release commit's composition
-// (exact per-package paths plus the intended changeset deletions; the
-// rollback unstages only this run's paths).
+// (the lockfile, exact per-package paths, and consumed changeset deletions;
+// the rollback unstages only this run's paths).
 //
 // Usage: node test/packaging/release-recipe.test.mjs
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -108,23 +108,32 @@ console.log("the token source and the fail-closed userconfig …");
 // --- 2. the release commit's composition -------------------------------------
 console.log("the release commit's composition …");
 {
-  // A clean tree with two bumped manifests: the commit carries exactly the
-  // per-package release paths plus the consumed changeset's deletions.
   const fx = fixture();
+  const lockPath = join(fx.root, "package-lock.json");
+  const expectedLock = JSON.parse(readFileSync(lockPath, "utf8"));
   const res = runPublish(fx, { NPM_TOKEN: "tok-commit" });
   const adds = git(fx).filter((l) => l.startsWith("add "));
   const pkgPaths = [CORE, UI].flatMap((p) => [`add -- ${p}/package.json`, `add -- ${p}/CHANGELOG.md`]);
-  const expected = pkgPaths.concat(TRACKED.map((cs) => `add -- ${cs}`));
+  const expected = [...pkgPaths, "add -- package-lock.json", ...TRACKED.map((cs) => `add -- ${cs}`)];
   assert(res.code === 0, "the two-bump run succeeds");
+  expectedLock.packages[CORE].version = "1.2.4";
+  expectedLock.packages[UI].version = "4.5.7";
+  expectedLock.packages[UI].peerDependencies["docblocks-core"] = "^1.2.4";
+  const expectedLockBytes = `${JSON.stringify(expectedLock, null, 2)}\n`;
+  assert(read(fx, "lock-at-build.json") === expectedLockBytes, "workspace versions and peer ranges match before build");
+  assert(readFileSync(lockPath, "utf8") === expectedLockBytes, "the final lockfile preserves unrelated entries");
   assert(
     adds.length === expected.length && expected.every((e) => adds.includes(e)),
     `the staged set is exact (got: ${adds.join(" | ")})`
   );
-  assert(
-    !git(fx).some((l) => l === `add -- ${CORE}` || l === "add -- .changeset"),
-    "no bare package or .changeset directory is staged"
-  );
-  assert(!git(fx).includes("reset -q"), "the clean staged diff needs no reset");
+  assert(!git(fx).some((l) => l.startsWith("reset ")), "the clean staged diff needs no reset");
+}
+{
+  const fx = fixture();
+  writeFileSync(join(fx.root, "package-lock.json"), '{"lockfileVersion":3,"packages":{}}\n');
+  const res = runPublish(fx, { NPM_TOKEN: "tok-lock" });
+  assert(res.code !== 0 && res.stderr.includes("lockfile"), "missing workspace lock metadata fails the release");
+  assert(npmLog(fx).length === 0 && !existsSync(join(fx.state, "commit.log")), "lockfile failure stops before publish");
 }
 {
   const fx = fixture();
@@ -134,8 +143,7 @@ console.log("the release commit's composition …");
 }
 {
   const fx = fixture();
-  // A path staged by another process after the preflight: prewritten into
-  // the stub index, never added by this run — the guard's sight.
+  // Simulate another process staging a path after preflight.
   writeFileSync(join(fx.state, "index"), "concurrent/user-file.ts\n");
   const res = runPublish(fx, { NPM_TOKEN: "tok-guard" });
   assert(res.code !== 0, "an unexpected staged path fails the run");
@@ -147,9 +155,11 @@ console.log("the release commit's composition …");
     `reset -q -- ${CORE}/CHANGELOG.md`,
     `reset -q -- ${UI}/package.json`,
     `reset -q -- ${UI}/CHANGELOG.md`,
+    "reset -q -- package-lock.json",
+    ...TRACKED.map((cs) => `reset -q -- ${cs}`),
   ];
   assert(
-    expectedReset.every((e) => resets.includes(e)),
+    resets.length === expectedReset.length && expectedReset.every((e) => resets.includes(e)),
     `the rollback unstages exactly this run's paths (got: ${resets.join(" | ")})`
   );
   assert(!resets.some((l) => !l.includes(" -- ")), "the rollback is scoped — no unscoped reset");

@@ -107,7 +107,8 @@ playground runs the stale build.
 | `npm run check`                   | Full local gate: lint → format → build → typecheck → deprecations → changesets → test → packaging → e2e |
 
 The `Makefile` wraps the npm scripts for the daily loop: `make dev` (the
-playground), `make check` (lint + typecheck + deprecations + changesets), `make full`
+playground), `make check` (lint + typecheck + deprecations + changesets +
+the stubbed release-recipe check, which does not publish), `make full`
 (the full gate), `make unit` / `make unit-f F=<test file>` (all unit tests /
 a single file), `make e2e-file F=<spec>` (a single e2e spec).
 `make e2e-shard` runs Chromium against parallel playground servers. It prints a unique
@@ -133,8 +134,8 @@ If a publish stops after one package has reached npm, keep the versioned tree
 and build artifacts. Check each intended `name@version` against the registry
 and verify the published tarball integrity against the local package. Do not
 repeat the bump or publish an existing version. Publish only verified missing
-versions, then commit the reviewed release manifests, changelogs and consumed
-changesets. If any existing artifact differs, stop and prepare a new version.
+versions, then commit the reviewed release manifests, changelogs, lockfile, and
+consumed changesets. If any existing artifact differs, stop and prepare a new version.
 
 ## Boundaries (enforced by ESLint)
 

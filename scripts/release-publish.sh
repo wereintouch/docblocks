@@ -25,8 +25,8 @@
 # stops the script before the first `npm publish` call.
 #
 # Commit contract: only exact release paths are staged — per bumped package,
-# `package.json` and `CHANGELOG.md`, plus the deletions of the tracked
-# changeset files present before the bump and gone after it. Every staged
+# `package.json` and `CHANGELOG.md`, plus an updated root lockfile and the
+# deletions of tracked changesets consumed by the bump. Every staged
 # path is verified against that exact intended set (not a pattern); an
 # unexpected path aborts the release and unstages only this run's exact
 # paths, leaving any concurrent staged content untouched.
@@ -110,6 +110,43 @@ if [ -z "$bumped" ]; then
   exit 1
 fi
 
+# Changesets updates manifests but not the npm lockfile. Mirror the release
+# metadata without resolving or installing dependencies.
+if ! lock_changed=$(node --input-type=module - $bumped <<'JS'
+import { readFileSync, writeFileSync } from "node:fs";
+
+const lockPath = "package-lock.json";
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const lock = readJson(lockPath);
+if (lock.lockfileVersion !== 3) throw new Error("Expected an npm v3 lockfile");
+
+let changed = false;
+for (const path of process.argv.slice(2)) {
+  const manifest = readJson(`${path}/package.json`);
+  const entry = lock.packages?.[path];
+  if (!entry || (entry.name !== undefined && entry.name !== manifest.name)) {
+    throw new Error(`Missing lockfile entry for ${path}`);
+  }
+  if (entry.version !== manifest.version) {
+    entry.version = manifest.version;
+    changed = true;
+  }
+  for (const [name, range] of Object.entries(manifest.peerDependencies ?? {})) {
+    if (!lock.packages[`node_modules/${name}`]?.link || entry.peerDependencies?.[name] === range) continue;
+    (entry.peerDependencies ??= {})[name] = range;
+    changed = true;
+  }
+}
+if (changed) {
+  writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+  console.log("yes");
+}
+JS
+); then
+  echo "publish: cannot sync the lockfile — refusing to publish" >&2
+  exit 1
+fi
+
 npm run build
 
 # --- publish: a private mktemp userconfig stands fail-closed, then the loop --
@@ -140,6 +177,7 @@ for p in $bumped; do
     add "$p/CHANGELOG.md"
   fi
 done
+if [ "$lock_changed" = yes ]; then add package-lock.json; fi
 printf '%s\n' "$pending_changesets" | while IFS= read -r cs; do
   if [ -n "$cs" ] && [ ! -e "$cs" ]; then add "$cs"; fi
 done
