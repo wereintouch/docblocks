@@ -37,23 +37,6 @@ function nowInstant(): string {
   return new Date().toISOString();
 }
 
-/** The harness's persistence stand (NOT the contract): writes the row's
- *  stored system instants back over the create replay — the contract's
- *  create stamps them at the backend's time, so the harness's own
- *  localStorage restore restores them directly. Invisible: no envelope, no
- *  head advance, no revision (the stream stands unchanged). */
-function setRowInstants(
-  table: MemoryTable,
-  rowId: string,
-  instants: { createdAt?: string; updatedAt?: string },
-  fail: (code: BridgeErrorCode, message: string) => never
-): void {
-  const row = liveRowOf(table, rowId);
-  if (row === undefined) fail("not_found", `The row "${rowId}" is unknown or deleted.`);
-  if (instants.createdAt !== undefined) row.createdAt = instants.createdAt;
-  if (instants.updatedAt !== undefined) row.updatedAt = instants.updatedAt;
-}
-
 /** The retained physical order (the live + the tombstoned rows) sorted by
  *  `(orderKey, id)`. */
 function physicalOrder(table: MemoryTable): MemoryRow[] {
@@ -263,7 +246,6 @@ export {
   nextRevision,
   physicalOrder,
   rowWireOf,
-  setRowInstants,
   stripUndefinedCells,
   tableRefOf,
   validateCells,

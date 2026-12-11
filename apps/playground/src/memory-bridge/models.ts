@@ -3,6 +3,8 @@
  *  store's entry. */
 import type { Column, MutationReceipt, TableEvent } from "docblocks-react-ui";
 
+import type { SnapshotInput } from "../bridge-snapshot";
+
 /** A row entry: the cells (the `cells` map is the single source of truth) +
  *  the order key + the tombstone. The order is NOT the array position — the
  *  physical order is `(orderKey, id)` over the retained (live + tombstoned)
@@ -63,6 +65,11 @@ interface MemoryTable {
 
 /** The factory options (the retention / replay stand). */
 interface MemoryBridgeOptions {
+  snapshot?: SnapshotInput;
+  /** When provided, malformed snapshot tables are skipped and reported without their contents. */
+  onRestoreError?: () => void;
+  /** Fires once per outer state-changing commit, before live delivery. */
+  onCommit?: () => void;
   /** The idempotency retention horizon (seconds, the default 7 days). */
   operationRetentionSeconds?: number;
   /** The retry horizon the descriptor advertises (seconds, the default

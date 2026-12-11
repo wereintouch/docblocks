@@ -25,6 +25,7 @@ import {
 } from "./constants";
 import { queryFingerprintOf, randomKeyBytes } from "./cursor";
 import type { MemoryBridgeOptions, MemoryIdempotencyEntry, MemoryTable } from "./models";
+import { restoreTables } from "./persistence";
 import { newTxId } from "./rows";
 import { clone } from "./utils";
 
@@ -81,7 +82,9 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
   const cursorKey: Uint8Array =
     options.cursorKey !== undefined ? new TextEncoder().encode(options.cursorKey) : randomKeyBytes();
 
-  const tables = new Map<string, MemoryTable>();
+  const tables = options.snapshot
+    ? restoreTables(options.snapshot, options.onRestoreError)
+    : new Map<string, MemoryTable>();
   const subscribers = new Map<string, Set<SubscriptionObserver>>();
   const idempotency = new Map<string, MemoryIdempotencyEntry>();
   let pendingEnvelopes: TableEvent[] | undefined;
@@ -244,7 +247,13 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     // Nested commits defer delivery until the outer receipt is stored. The
     // scope is closed before callbacks run, so a reentrant write starts fresh.
     if (parent !== undefined) parent.push(...envelopes);
-    else deliver(envelopes, ctx.operationId);
+    else {
+      try {
+        if (envelopes.length > 0) options.onCommit?.();
+      } finally {
+        deliver(envelopes, ctx.operationId);
+      }
+    }
     // The ledger and outbox keep the canonical receipt; callers own their copies.
     return clone(receipt);
   }

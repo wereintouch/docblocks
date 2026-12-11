@@ -3,14 +3,11 @@ import type { DatabaseBridge } from "docblocks-react-ui";
 import type { BlockId, DatabaseAttrs, Doc } from "docblocks-core";
 
 import { seedDemoTables } from "./database-seed-tables";
-import { databaseBridgeReady, persistentDatabaseBridge } from "./persistent-bridge";
+import { persistentDatabaseBridge } from "./persistent-bridge";
 
 /** The persistent bridge's demo tables' seed (the module's own upsert —
  *  the persisted snapshot stands first). */
-void (async () => {
-  await databaseBridgeReady();
-  await seedDemoTables(persistentDatabaseBridge);
-})();
+void seedDemoTables(persistentDatabaseBridge);
 
 /** The pane's persistent database bridge (the e2e + the dev tools drive it). */
 const databaseBridge: DatabaseBridge = persistentDatabaseBridge;

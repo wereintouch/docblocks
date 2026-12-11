@@ -1,93 +1,159 @@
-/**
- * The persistent bridge's snapshot (harness-only): the localStorage's
- * shape (the table's stable id + name, the live column schema, the live
- * rows in the visible order — the row wire's cells and the system
- * instants) and the snapshot's pure helpers — the
- * malformed raw's stand, the generated id's sequence read, the column's
- * create spec, and the restore's table order (a referenced table stands
- * before its referencer).
- */
 import type { Column, RowWire } from "docblocks-react-ui";
 
-/** The snapshot's storage key (the v2's stand over the former v1's
- *  shape). */
 const STORAGE_KEY = "docblocks-playground-bridge-v2";
+const BACKUP_STORAGE_KEY = `${STORAGE_KEY}-backup`;
+const ISO_INSTANT = /^(?:\d{4}|[+-]\d{6})-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
 
 interface SnapshotTable {
-  /** The table's stable id (the restore's identity — the doc's `tableId`
-   *  references depend on it surviving a rename + reload). */
   id: string;
   name: string;
-  /** The system (hidden) table's stand (the enum's options — the
-   *  `listTables` stands it out, so the snapshot names it explicitly). */
   system?: boolean;
   columns: Column[];
   rows: RowWire[];
+  /** Older snapshots contain only live records, without allocator high-water marks. */
+  nextRowSeq?: number;
+  nextColumnSeq?: number;
+  revisionCounter?: number;
+  revision?: string;
+  schemaRevision?: string;
 }
 
-interface Snapshot {
+interface SnapshotInput {
+  tables: readonly unknown[];
+}
+
+interface Snapshot extends SnapshotInput {
   tables: SnapshotTable[];
 }
 
-function loadSnapshot(): Snapshot | null {
+type StoredSnapshot = { storage: Storage; raw: string | null; snapshot?: SnapshotInput };
+
+function isSnapshotRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isSnapshotCounter(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isSnapshotReference(value: unknown): boolean {
+  return (
+    isSnapshotRecord(value) &&
+    (value.kind === "row" || value.kind === "enum") &&
+    typeof value.tableId === "string" &&
+    typeof value.many === "boolean" &&
+    [value.displayColumnId, value.colorColumnId, value.junctionTableId].every(
+      (id) => id === undefined || typeof id === "string"
+    )
+  );
+}
+
+function isSnapshotNumberDisplay(value: unknown): boolean {
+  return (
+    isSnapshotRecord(value) &&
+    (value.decimals === undefined ||
+      (typeof value.decimals === "number" && Number.isInteger(value.decimals) && value.decimals >= 0)) &&
+    [value.thousands, value.allowNegative].every((flag) => flag === undefined || typeof flag === "boolean") &&
+    [value.prefix, value.suffix].every((text) => text === undefined || typeof text === "string")
+  );
+}
+
+function isSnapshotColumn(value: unknown): value is Column {
+  return (
+    isSnapshotRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.type === "string" &&
+    value.type !== "" &&
+    typeof value.revision === "string" &&
+    isSnapshotCounter(value.position) &&
+    typeof value.nullable === "boolean" &&
+    (value.operators === undefined ||
+      (Array.isArray(value.operators) && value.operators.every((op) => typeof op === "string"))) &&
+    (value.reference === undefined || isSnapshotReference(value.reference)) &&
+    (value.system === undefined || value.system === "id" || value.system === "created" || value.system === "updated") &&
+    (value.numberDisplay === undefined || isSnapshotNumberDisplay(value.numberDisplay))
+  );
+}
+
+function isSnapshotScalar(value: unknown): boolean {
+  return value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+}
+
+function isSnapshotRow(value: unknown): value is RowWire {
+  return (
+    isSnapshotRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.revision === "string" &&
+    Number.isFinite(value.orderKey) &&
+    isSnapshotRecord(value.cells) &&
+    Object.values(value.cells).every(
+      (cell) => isSnapshotScalar(cell) || (Array.isArray(cell) && cell.every(isSnapshotScalar))
+    ) &&
+    [value.createdAt, value.updatedAt].every(
+      (instant) =>
+        instant === undefined ||
+        (typeof instant === "string" && ISO_INSTANT.test(instant) && Number.isFinite(Date.parse(instant)))
+    )
+  );
+}
+
+/** Validate stored values independently of the current schema and reference targets. */
+function isSnapshotTable(value: unknown): value is SnapshotTable {
+  return (
+    isSnapshotRecord(value) &&
+    typeof value.id === "string" &&
+    value.id !== "" &&
+    typeof value.name === "string" &&
+    (value.system === undefined || typeof value.system === "boolean") &&
+    [value.nextRowSeq, value.nextColumnSeq, value.revisionCounter].every(
+      (count) => count === undefined || isSnapshotCounter(count)
+    ) &&
+    [value.revision, value.schemaRevision].every(
+      (revision) => revision === undefined || typeof revision === "string"
+    ) &&
+    Array.isArray(value.columns) &&
+    value.columns.every(isSnapshotColumn) &&
+    Array.isArray(value.rows) &&
+    value.rows.every(isSnapshotRow)
+  );
+}
+
+function loadSnapshot(): StoredSnapshot | undefined {
+  let storage: Storage;
+  let raw: string | null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return null;
-    const parsed = JSON.parse(raw) as Snapshot;
-    return parsed !== null && typeof parsed === "object" && Array.isArray(parsed.tables) ? parsed : null;
+    storage = window.localStorage;
+    raw = storage.getItem(STORAGE_KEY);
   } catch {
-    return null;
+    // A session that cannot read the source must not overwrite it.
+    return undefined;
+  }
+  if (raw === null) return { storage, raw };
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return { storage, raw };
+  }
+  const snapshot = isSnapshotRecord(value) && Array.isArray(value.tables) ? { tables: value.tables } : undefined;
+  return { storage, raw, snapshot };
+}
+
+/** Keep the original bytes and never replace a different backup. */
+function backupSnapshot(storage: Storage, raw: string): boolean {
+  try {
+    const backup = storage.getItem(BACKUP_STORAGE_KEY);
+    if (backup !== null && backup !== raw) return false;
+    if (storage.getItem(STORAGE_KEY) !== raw) return false;
+    if (backup === null) storage.setItem(BACKUP_STORAGE_KEY, raw);
+    return storage.getItem(BACKUP_STORAGE_KEY) === raw && storage.getItem(STORAGE_KEY) === raw;
+  } catch {
+    // Leave the source untouched if the backup cannot be verified.
+    return false;
   }
 }
 
-/** The generated id's sequence over the `c-<tableId>-N` / `r-<tableId>-N`
- * allocation (null = an id outside the reference bridge's pattern). */
-function generatedSeq(tableId: string, kind: "c" | "r", id: string): number | null {
-  const prefix = `${kind}-${tableId}-`;
-  if (!id.startsWith(prefix)) return null;
-  const seq = Number(id.slice(prefix.length));
-  return Number.isInteger(seq) && seq > 0 ? seq : null;
-}
-
-/** The column's create spec (the wire `Column` minus the bridge-owned
- * `id` / `revision`). */
-function columnSpecOf(column: Column): Omit<Column, "id" | "revision"> {
-  return {
-    name: column.name,
-    type: column.type,
-    position: column.position,
-    nullable: column.nullable,
-    ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
-    ...(column.system !== undefined ? { system: column.system } : {}),
-    ...(column.reference !== undefined ? { reference: { ...column.reference } } : {}),
-    ...(column.numberDisplay !== undefined ? { numberDisplay: { ...column.numberDisplay } } : {}),
-  };
-}
-
-/** The restore's table order: a referenced table stands before its
- * referencer (the column's reference validation requires the linked
- * table's presence); a cycle keeps the snapshot's order. */
-function restoreOrder(tables: SnapshotTable[]): SnapshotTable[] {
-  const byId = new Map(tables.map((table) => [table.id, table]));
-  const placed = new Set<string>();
-  const out: SnapshotTable[] = [];
-  const visit = (table: SnapshotTable, chain: Set<string>): void => {
-    if (placed.has(table.id) || chain.has(table.id)) return;
-    chain.add(table.id);
-    for (const column of table.columns) {
-      const refTableId = column.reference?.tableId;
-      if (refTableId !== undefined) {
-        const linked = byId.get(refTableId);
-        if (linked !== undefined) visit(linked, chain);
-      }
-    }
-    chain.delete(table.id);
-    placed.add(table.id);
-    out.push(table);
-  };
-  for (const table of tables) visit(table, new Set());
-  return out;
-}
-
-export { STORAGE_KEY, columnSpecOf, generatedSeq, loadSnapshot, restoreOrder };
-export type { Snapshot, SnapshotTable };
+export { STORAGE_KEY, backupSnapshot, isSnapshotTable, loadSnapshot };
+export type { Snapshot, SnapshotInput, SnapshotTable };
