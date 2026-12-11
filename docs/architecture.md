@@ -80,7 +80,9 @@ string[] | MentionRef | TypedAttributeValue` — `InvalidAttributeError`), `last
   update is applied to, so `getLocalStateVector` is honest with or without
   an attached app document; a received update stands the app first (the
   `onUpdate` listeners), the internal doc mirrors it only if no listener
-  threw. While the socket is closed, document updates accumulate in the internal doc.
+  threw. A separate document accumulates only accepted incoming updates for late
+  `onUpdate` subscribers. Local updates buffered offline remain available for the
+  next handshake but do not enter that replay unless received from the wire.
   `maxPendingBytes` caps the reported byte count and flags overflow; it does not truncate
   the coalesced state sent on open. `maxFrameBytes` is a receive limit: the provider drops
   an oversized incoming message before decoding it. Reconnection is explicit. `attach(doc, provider)` is the glue: it routes doc ↔
