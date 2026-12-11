@@ -10,9 +10,10 @@ import type { BlockType } from "../../block-union";
 import { isReservedId } from "../../id-safety";
 import { BLOCK_REGISTRY } from "../../registry";
 import type { ValidationError } from "../models";
-import { checkDatabaseFilter, validateCanvasBlock, validateDatabaseBlock, validateGeometry } from "./blocks";
+import { validateCanvasBlock, validateDatabaseBlock, validateGeometry } from "./blocks";
 import { isPlainObject, isSafeEmbedSrc, show } from "./common";
 import { validateAttrs, validateContent, validateMarks } from "./content";
+import { checkDatabaseFilter, checkDatabaseSort } from "./database-contract";
 import { validateMeta } from "./doc-meta";
 import {
   validateFrameContext,
@@ -262,12 +263,10 @@ function validateBlockAttrs(
 ): ValidationError[] {
   const errors: ValidationError[] = [];
   validateAttrs(type, BLOCK_REGISTRY[type], attrs, "attrs", errors, lenient, strictKeys);
-  // The database's recursive filter payload is not expressible in the flat
-  // AttrSpec (the registry keeps `filter` a plain `object`): the command
-  // paths (insertBlock / updateBlock) reject an invalid payload here, like
-  // the doc-level validator does.
-  if (type === "database" && isPlainObject(attrs) && attrs.filter !== undefined) {
-    checkDatabaseFilter(attrs.filter, "attrs.filter", errors);
+  // View payloads have constraints beyond the registry's object and array checks.
+  if (type === "database" && isPlainObject(attrs)) {
+    if (attrs.filter !== undefined) checkDatabaseFilter(attrs.filter, "attrs.filter", errors);
+    if (attrs.sort !== undefined) checkDatabaseSort(attrs.sort, "attrs.sort", errors);
   }
   return errors;
 }

@@ -127,7 +127,7 @@ function validateObjectFields(
     }
   }
   for (const [fieldName, fieldValue] of Object.entries(value)) {
-    const fieldSpec = fields[fieldName];
+    const fieldSpec = Object.hasOwn(fields, fieldName) ? fields[fieldName] : undefined;
     if (fieldSpec === undefined) {
       // Lenient (cross-minor load): an additive field (a future minor's
       // data) is preserved as-is, not rejected; the known fields keep
