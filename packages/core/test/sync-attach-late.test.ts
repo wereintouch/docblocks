@@ -28,6 +28,22 @@ describe("late attach", () => {
     expect(provider.sent).toHaveLength(1); // the bootstrap only: the recovery stands no echo
   });
 
+  it("sends one full bootstrap containing both local state and synchronous replay", () => {
+    const provider = new FakeProvider();
+    const state = baseState();
+    const local = loadPeer(state);
+    const room = loadPeer(state);
+    local.setTitle("local title");
+    room.insertText("b0", 0, "remote text");
+    provider.receiveFromWire(room.encode());
+
+    attach(local, provider);
+
+    expect(local.meta.title).toBe("local title");
+    expect(local.getText("b0")).toBe("remote text");
+    expect(provider.sent.map((bytes) => loadPeer(bytes).toJSON())).toEqual([local.toJSON()]);
+  });
+
   it("a synchronous provider reply to the bootstrap send is captured by the session", () => {
     const provider = new FakeProvider();
     const state = baseState();
@@ -35,6 +51,7 @@ describe("late attach", () => {
     const doc2 = loadPeer(state);
     doc2.insertText("b0", 0, "remote");
     const delta = deltaOf(doc2, doc1);
+    const beforeReply = doc1.toJSON();
     // A relay that answers synchronously inside the send path: the
     // reply stands lost over a send-first order (the subscription is
     // not live yet).
@@ -47,7 +64,7 @@ describe("late attach", () => {
     attach(doc1, provider);
 
     expect(doc1.getText("b0")).toBe("remote");
-    expect(provider.sent).toHaveLength(1); // the bootstrap only: the reply is not re-sent
+    expect(provider.sent.map((bytes) => loadPeer(bytes).toJSON())).toEqual([beforeReply]);
   });
 
   it("a reattach after detach recovers the state the provider received while detached", () => {

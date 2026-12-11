@@ -122,10 +122,14 @@ into a `transact` is one step across the batch.
 
 ## Sync
 
-`attach(doc, provider)` is the glue between a `Doc` and a
-`SyncProvider`: it bootstraps the session (sending the full local state
-first), then routes local transactions out and remote updates in. `detach()`
-on the returned session tears the session down.
+`attach(doc, provider)` connects a `Doc` to a `SyncProvider`, routing local
+transactions out and remote updates in. It subscribes to incoming updates
+before sending a bootstrap. If the document already held CRDT state before
+subscription, its full-state bootstrap includes any state the provider
+replayed synchronously during subscription. That replay is not sent as a
+separate update. An unwritten document opened with `openDoc` sends no
+bootstrap, even if it receives a synchronous replay. Call `detach()` on the
+returned session to stop routing.
 
 `WsSyncProvider` speaks the standard y-protocols wire over a WebSocket
 (wire-compatible with a standard y-websocket / pycrdt server):
