@@ -58,6 +58,8 @@ function useGridCellInteraction({
 }: GridCellInteractionDeps) {
   const [selectionFrame, setSelectionFrame] = useState<GridCellSelectionFrame | null>(null);
   const [editingCell, setEditingCell] = useState<string | null>(null);
+  // Close the draft in the same render that disables cell writes.
+  if (readOnly && editingCell !== null) setEditingCell(null);
   const [pasteRange, setPasteRange] = useState<Set<string>>(new Set());
   const clearPasteRange = useCallback((): void => {
     setPasteRange((current) => (current.size === 0 ? current : new Set()));

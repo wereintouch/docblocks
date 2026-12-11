@@ -79,10 +79,11 @@ interface GridViewAttrs {
 function pruneColumnFromView(
   attrs: GridViewAttrs,
   columnId: string,
-  columns: ReadonlyArray<ColumnId>
+  visibleColumns: ReadonlyArray<ColumnId>,
+  schemaColumns: ReadonlyArray<ColumnId> = visibleColumns
 ): Partial<GridViewAttrs> {
   const patch: Partial<GridViewAttrs> = {};
-  const remaining = columns.filter((column) => column.id !== columnId);
+  const remaining = schemaColumns.filter((column) => column.id !== columnId);
   if (attrs.filter !== undefined) {
     const normalized = normalizeFilter(attrs.filter, knownColumnIds(remaining));
     patch.filter = normalized ?? { logic: "and", conditions: [] };
@@ -100,7 +101,7 @@ function pruneColumnFromView(
     patch.frozenColumns = attrs.frozenColumns.filter((id) => id !== columnId);
   }
   if (attrs.columnWidths !== undefined) {
-    const visibleIndex = columns.findIndex((column) => column.id === columnId);
+    const visibleIndex = visibleColumns.findIndex((column) => column.id === columnId);
     if (visibleIndex >= 0 && visibleIndex < attrs.columnWidths.length) {
       patch.columnWidths = attrs.columnWidths.filter((_, index) => index !== visibleIndex);
     }

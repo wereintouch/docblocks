@@ -76,9 +76,8 @@ async function handleGridCellPaste(
     else creates.push(cells);
   }
   if (updates.length === 0 && creates.length === 0) return null;
-  const lastUpdated = updates.at(-1);
-  const lastUpdatedIndex = lastUpdated === undefined ? -1 : rows.findIndex((row) => row.rowId === lastUpdated.rowId);
-  const successor = rows[lastUpdatedIndex + 1];
+  // Unchanged rows still occupy their positions in the pasted span.
+  const successor = rows[r0 + grid.length];
   const createdRowIds = await data.pasteRows({ updates, creates, beforeRowId: successor?.rowId ?? null });
   const updatedHighlights = updates.map(({ rowId, cells }) => ({ rowId, columnIds: Object.keys(cells) }));
   const createdHighlights = createdRowIds.flatMap((rowId, index) => {
