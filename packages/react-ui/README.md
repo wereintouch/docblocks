@@ -925,7 +925,8 @@ rename }`: the `listTables` catalog (the system tables stand excluded —
   the contract's catalog excludes them; the hook stands no filter of its
   own), the
   `createTable` / `renameTable` mutations (the fresh `operationId` per op;
-  they reject with the `BridgeError`), and the catalog's re-read —
+  they reject with a `BridgeError`). If the bridge changes or the hook unmounts
+  during protocol negotiation, the pending write is not sent. The catalog is re-read —
   automatic over the hook's own successful mutations + manual over
   `refresh` (the contract's catalog stands no push channel).
 

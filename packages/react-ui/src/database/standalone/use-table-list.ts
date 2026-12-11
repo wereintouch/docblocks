@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { toBridgeError, validateProtocolDescriptor } from "../bridge";
-import type { BridgeError, DatabaseBridge, TableRef } from "../bridge";
+import { BridgeError, toBridgeError, validateProtocolDescriptor } from "../bridge";
+import type { DatabaseBridge, TableRef } from "../bridge";
 import { newMutationContext } from "../use-database-table";
 import type { UseTableList } from "./models";
 
@@ -21,16 +21,23 @@ function useTableList(bridge: DatabaseBridge): UseTableList {
   const [tables, setTables] = useState<TableRef[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<BridgeError | null>(null);
-  // The bridge stand over a ref (the consumer's instance may re-render).
-  const bridgeRef = useRef(bridge);
-  bridgeRef.current = bridge;
+  // Returning to the same bridge starts a new session; pending writes belong to the old one.
+  const active = useRef<{ bridge: DatabaseBridge } | null>({ bridge });
+  useLayoutEffect(() => {
+    active.current ??= { bridge };
+    return () => {
+      active.current = null;
+    };
+  }, [bridge]);
   // The stale read's guard (the in-flight's supersede stands dropped).
   const readSeq = useRef(0);
 
   const refresh = useCallback(async () => {
-    const currentBridge = bridgeRef.current;
+    const session = active.current;
+    if (session === null) return;
+    const currentBridge = session.bridge;
     const seq = ++readSeq.current;
-    const isCurrent = () => seq === readSeq.current && bridgeRef.current === currentBridge;
+    const isCurrent = () => seq === readSeq.current && active.current === session;
     setLoading(true);
     try {
       validateProtocolDescriptor(await currentBridge.describeProtocol());
@@ -50,21 +57,20 @@ function useTableList(bridge: DatabaseBridge): UseTableList {
 
   useEffect(() => {
     void refresh();
-    // The bridge's identity stand: a relink (the consumer's fresh bridge
-    // instance) re-reads the catalog over the fresh bridge (the
-    // `useDatabaseTable`'s re-bootstrap parity); the own's mutations and
-    // the manual's `refresh` re-read over the stable instance (the
-    // refresh reads the bridge over its ref).
   }, [bridge, refresh]);
 
-  const create = useCallback(
-    async (name: string) => {
-      const currentBridge = bridgeRef.current;
+  const mutate = useCallback(
+    async <T>(dispatch: (target: DatabaseBridge) => Promise<T>): Promise<T> => {
+      const session = active.current;
       try {
-        validateProtocolDescriptor(await currentBridge.describeProtocol());
-        const receipt = await currentBridge.createTable({ name }, newMutationContext());
-        if (bridgeRef.current === currentBridge) await refresh();
-        return receipt.result;
+        if (session === null) throw new BridgeError("unavailable", "The table catalog is no longer active.");
+        const descriptor = await session.bridge.describeProtocol();
+        if (active.current !== session)
+          throw new BridgeError("unavailable", "The table catalog changed before the write.");
+        validateProtocolDescriptor(descriptor);
+        const result = await dispatch(session.bridge);
+        if (active.current === session) await refresh();
+        return result;
       } catch (error) {
         throw toBridgeError(error);
       }
@@ -72,18 +78,15 @@ function useTableList(bridge: DatabaseBridge): UseTableList {
     [refresh]
   );
 
+  const create = useCallback(
+    async (name: string) => (await mutate((target) => target.createTable({ name }, newMutationContext()))).result,
+    [mutate]
+  );
   const rename = useCallback(
     async (tableId: string, name: string) => {
-      const currentBridge = bridgeRef.current;
-      try {
-        validateProtocolDescriptor(await currentBridge.describeProtocol());
-        await currentBridge.renameTable(tableId, { name }, newMutationContext());
-        if (bridgeRef.current === currentBridge) await refresh();
-      } catch (error) {
-        throw toBridgeError(error);
-      }
+      await mutate((target) => target.renameTable(tableId, { name }, newMutationContext()));
     },
-    [refresh]
+    [mutate]
   );
 
   return { tables, loading, error, refresh, create, rename };
