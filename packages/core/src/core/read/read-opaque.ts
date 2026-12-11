@@ -9,8 +9,7 @@ import * as Y from "yjs";
 import { setOwn } from "@docblocks-core/schema";
 import type { OpaqueBlock, TextRun } from "@docblocks-core/schema";
 
-import { normalizeRuns } from "../normalize";
-import { attrsToMarkSet } from "../text-model";
+import { OPAQUE_RUNS_ATTRIBUTE, opaqueContentSignature, opaqueTextRuns } from "../layout/opaque-content";
 import type { TextDeltaOp } from "../text-model";
 import { readPlainValue } from "./values";
 
@@ -38,13 +37,8 @@ function readOpaqueBlock(yblock: Y.Map<unknown>, type: unknown): OpaqueBlock {
 
   const content = yblock.get("content");
   if (content instanceof Y.Text) {
-    const raw: TextRun[] = [];
-    for (const op of content.toDelta() as TextDeltaOp[]) {
-      if (typeof op.insert !== "string") continue;
-      raw.push({ text: op.insert, marks: attrsToMarkSet(op.attributes) });
-    }
-    const runs = normalizeRuns(raw);
-    if (runs.length > 0) block.content = runs;
+    const runs = readOpaqueContent(content);
+    if (runs !== undefined) block.content = runs;
   }
 
   const children = yblock.get("children");
@@ -76,12 +70,7 @@ function readOpaqueBlock(yblock: Y.Map<unknown>, type: unknown): OpaqueBlock {
     if (value instanceof Y.Text) {
       // A text field reads like the content: Y.Text -> runs (a plain value
       // must never leak a live Yjs type).
-      const raw: TextRun[] = [];
-      for (const op of value.toDelta() as TextDeltaOp[]) {
-        if (typeof op.insert !== "string") continue;
-        raw.push({ text: op.insert, marks: attrsToMarkSet(op.attributes) });
-      }
-      const runs = normalizeRuns(raw);
+      const runs = opaqueTextRuns(value.toDelta() as TextDeltaOp[]);
       if (runs.length > 0) setOwn(block, key, runs);
       continue;
     }
@@ -91,6 +80,20 @@ function readOpaqueBlock(yblock: Y.Map<unknown>, type: unknown): OpaqueBlock {
   }
 
   return block;
+}
+
+function readOpaqueContent(text: Y.Text): TextRun[] | undefined {
+  const canonical = text.toDelta() as TextDeltaOp[];
+  const saved: unknown = text.getAttribute(OPAQUE_RUNS_ATTRIBUTE);
+  // Unaware peers edit only Y.Text. A changed text or mark takes precedence over saved runs.
+  if (saved instanceof Y.Map && canonical.every((op) => typeof op.insert === "string")) {
+    const runs = saved.get("runs");
+    if (runs instanceof Y.Array && saved.get("canonical") === opaqueContentSignature(canonical)) {
+      return readPlainValue(runs) as TextRun[];
+    }
+  }
+  const runs = opaqueTextRuns(canonical);
+  return runs.length > 0 ? runs : undefined;
 }
 
 export { readOpaqueBlock };

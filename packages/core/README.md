@@ -166,10 +166,11 @@ keys — normalized in `fromJSON` / the validator) at the top level, plus a
 are flat: `indent` describes nesting. Structural containers such as tables
 own their children. Text is exported as `content: [{ text, marks }]` runs.
 
-The JSON format differs from CRDT storage in four places: `updatedAt` and
+For known types, the JSON format differs from CRDT storage in four places: `updatedAt` and
 the block's internal `parent` are not exported, table column widths are
 exported by position but stored by column ID, and canvas `zIndex` is
-derived from the surface's child order.
+derived from the surface's child order. For an unknown block type, an import
+also preserves run fields and boundaries that the canonical text cannot represent.
 
 The v1 registry covers the page types (`paragraph`, `quote`, `heading`,
 `list-item`, `callout`, `code`, `divider`, `image`, `file`, `embed`,

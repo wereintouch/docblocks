@@ -5,7 +5,7 @@ This document specifies the docblocks data format: the JSON document shape (vers
 ## 1. Design principles
 
 1. **Flat block map + explicit order.** All blocks live in one map keyed by `id`; the page order is a flat sequence (`root.children`, stored in Yjs as `rootOrder`), and nesting is the `indent` attribute. `children` exists only on genuinely structural containers (`table`/`table-row`/`table-cell`, `surface`); `frame` is childless (a region marker). Moving a block is a splice in a single `Y.Array`; lookup is O(1); re-nesting a page block is an attribute update.
-2. **JSON ↔ Yjs isomorphism.** Every JSON field has exactly one Yjs image (see [§5](#5-yjs-layout)), with four documented exceptions: `meta.updatedAt` and `parent` (Yjs-only, absent from JSON), `table.columnWidths` (positional in JSON / identity-keyed in Yjs), and canvas `zIndex` (a JSON attribute — a derived dense mirror). The nested `Y.Map` under `meta.attributes` is an isomorphic image, not an exception (one JSON field = one Yjs image); its concurrent-init resolution is whole-record LWW (§5).
+2. **JSON ↔ Yjs isomorphism for known types.** For documents containing only known block types, each JSON field has one Yjs image (see [§5](#5-yjs-layout)), with four documented exceptions: `meta.updatedAt` and `parent` (Yjs-only, absent from JSON), `table.columnWidths` (positional in JSON / identity-keyed in Yjs), and canvas `zIndex` (a JSON attribute — a derived dense mirror). The nested `Y.Map` under `meta.attributes` is an isomorphic image, not an exception (one JSON field = one Yjs image); its concurrent-init resolution is whole-record LWW (§5).
 3. **Versioning from day one.** The root `v` field carries the major version only (§8); additive changes (types, marks, optional fields) are minors; breaking changes require a major version plus a migration helper.
 4. **Text is a sequence, marks are character attributes.** A block's JSON content is an array of runs (`{ text, marks }`); in Yjs it is a **single `Y.Text`** with marks as character attributes. Formatting is a pure attribute operation, so character identity survives concurrent formatting and deletion.
 5. **The registry is the single extension point.** Commands, the validator, and readers read the `BLOCK_REGISTRY`/`MARK_REGISTRY` tables rather than branching on names; a new type or mark is a registry entry (plus a renderer in the UI layer).
@@ -211,6 +211,8 @@ Y.Doc
 │     └─ "columnOrder": Y.Array<string> (table)
 └─ "rootOrder": Y.Array<string>   (the top-level order = root's children)
 ```
+
+Unknown block types keep the same `Y.Text` for characters and marks. When its delta cannot represent all imported run fields or boundaries, a text-level attribute retains the original runs. It is not a character mark or a block field. Readers use the original runs only while the canonical text and marks match; a peer's subsequent text edits take precedence.
 
 Mapping table (the core of the contract):
 
