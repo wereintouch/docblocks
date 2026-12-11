@@ -1,4 +1,5 @@
 /** The in-memory reference bridge's conformance — the schema — the column lifecycle. */
+import type { ColumnUpdatePatch } from "docblocks-react-ui";
 import { describe, expect, it } from "vitest";
 
 import { createMemoryDatabaseBridge } from "../src/memory-bridge";
@@ -37,6 +38,66 @@ describe("the schema — the column lifecycle", () => {
     expect(types.flat()).toContain("field.updated");
     expect(types.flat()).toContain("field.deleted");
     expect(types.flat()).toContain("field.restored");
+    handle.unsubscribe();
+  });
+
+  it("clears column settings atomically, publishing one revisioned update and replaying its receipt", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId, ageColumnId: ageId } = await seedTable(bridge);
+    await bridge.updateColumn(
+      tableId,
+      ageId,
+      { numberDisplay: { decimals: 2 }, operators: ["is"], reference: { kind: "row", tableId, many: false } },
+      ctx()
+    );
+    const before = await bridge.snapshotTable(tableId, {});
+    const revision = before.columns.find((column) => column.id === ageId)!.revision;
+    const observer = recordingObserver();
+    const handle = bridge.subscribeTable(tableId, { afterSeq: before.page.asOfSeq }, observer);
+    const patch = { name: "Years", clear: ["numberDisplay", "operators", "reference"] } satisfies ColumnUpdatePatch;
+    const context = { ...ctx(), expectedRevision: revision };
+
+    await expect(
+      bridge.updateColumn(tableId, ageId, patch, { ...ctx(), expectedRevision: "stale" })
+    ).rejects.toMatchObject({ code: "conflict" });
+    for (const invalid of [
+      { ...patch, position: -1 },
+      { ...patch, numberDisplay: { decimals: 3 } },
+      { ...patch, clear: ["numberDisplay", "name"] },
+      { ...patch, clear: null },
+    ]) {
+      await expect(bridge.updateColumn(tableId, ageId, invalid as ColumnUpdatePatch, ctx())).rejects.toMatchObject({
+        code: "validation",
+      });
+    }
+    expect(await bridge.snapshotTable(tableId, {})).toEqual(before);
+    expect(observer.envelopes).toHaveLength(0);
+
+    expect((await bridge.describeProtocol()).capabilities).toContain("columnSettingsReset");
+    const receipt = await bridge.updateColumn(tableId, ageId, patch, context);
+    expect(receipt.result).toMatchObject({ name: "Years" });
+    expect(receipt.result).not.toHaveProperty("numberDisplay");
+    expect(receipt.result).not.toHaveProperty("operators");
+    expect(receipt.result).not.toHaveProperty("reference");
+    expect(receipt.result).not.toHaveProperty("clear");
+    expect(receipt.result.revision).not.toBe(revision);
+    expect(receipt.revisions[ageId]).toBe(receipt.result.revision);
+    expect(receipt.committedSeq).toBe(before.page.asOfSeq + 1);
+    const after = await bridge.describeTable(tableId);
+    expect(after.schemaRevision).not.toBe(before.schemaRevision);
+    expect(after.columns.find((column) => column.id === ageId)).toEqual(receipt.result);
+    expect(await bridge.updateColumn(tableId, ageId, patch, context)).toEqual(receipt);
+    await expect(
+      bridge.updateColumn(tableId, ageId, { ...patch, clear: ["numberDisplay"] }, context)
+    ).rejects.toMatchObject({ code: "idempotency_conflict" });
+    expect(observer.envelopes).toHaveLength(1);
+    expect(observer.envelopes[0]).toMatchObject({
+      kind: "commit",
+      events: [{ type: "field.updated", payload: { column: receipt.result, schemaRevision: after.schemaRevision } }],
+    });
+    const noOp = await bridge.updateColumn(tableId, ageId, patch, ctx());
+    expect(noOp.committedSeq).toBe(receipt.committedSeq);
+    expect(observer.envelopes).toHaveLength(1);
     handle.unsubscribe();
   });
 

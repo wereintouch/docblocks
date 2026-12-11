@@ -6,7 +6,14 @@
  * stay in the rows), and the restore (the schema's re-insert over the
  * detached state). Every op stands the idempotent + the envelope's publish.
  */
-import type { Column, ColumnCreateInput, MutationContext, MutationReceipt } from "docblocks-react-ui";
+import type {
+  Column,
+  ColumnCreateInput,
+  ColumnResetKey,
+  ColumnUpdatePatch,
+  MutationContext,
+  MutationReceipt,
+} from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
 import { createEnumCatalog, preValidateEnumCreate } from "./bridge-enum-catalog";
@@ -116,26 +123,15 @@ async function updateColumn(
   core: MemoryBridgeCore,
   tableId: string,
   columnId: string,
-  patch: Partial<Omit<Column, "id" | "revision">>,
+  patch: ColumnUpdatePatch,
   ctx: MutationContext
 ): Promise<MutationReceipt<Column>> {
   const table = core.tableOf(tableId);
   const fingerprint = core.fingerprintOf("updateColumn", { tableId, columnId, patch });
-  // The column lookup stands the fresh execution only (inside the
-  // closure): a replay of the committed patch must stand the stored
-  // receipt, not the invalid_column of the already-deleted column.
+  // Idempotent replay still works after the live column has been deleted.
   return core.idempotent(ctx, fingerprint, (stageCommit) => {
     const column = table.columns.find((entry) => entry.id === columnId);
     if (column === undefined) throw new BridgeError("invalid_column", `The column "${columnId}" is unknown.`);
-    // Pre-validate the whole patch before the mutation: the patch merged
-    // over the current column stands the complete spec (the create's
-    // full validation — the per-key check stood the name / the nullable
-    // / the position only and missed the numberDisplay / the operators
-    // / the reference's contract), and the invalid spec stands no
-    // partial apply (the patch's all-or-nothing stand).
-    // The CAS stand: the stale expectedRevision (a concurrent rename /
-    // patch) rejects with `conflict` — the client retries over the fresh
-    // read instead of silently overwriting.
     assertCas(
       column.revision,
       ctx.expectedRevision,
@@ -144,25 +140,30 @@ async function updateColumn(
       },
       `the column "${columnId}"`
     );
-    const spec: Record<string, unknown> = { ...column };
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined || key === "id" || key === "revision") continue;
-      spec[key] = value;
+    const { clear: requested = [], ...changes } = patch;
+    if (!Array.isArray(requested)) throw new BridgeError("validation", "Column clear must be a list of settings.");
+    const clear: ColumnResetKey[] = [];
+    const entries = Object.entries(changes).filter(
+      ([key, value]) => value !== undefined && key !== "id" && key !== "revision"
+    );
+    const spec = { ...column, ...Object.fromEntries(entries) };
+    for (const key of requested as readonly unknown[]) {
+      if (key !== "operators" && key !== "reference" && key !== "numberDisplay") {
+        throw new BridgeError("validation", "Column clear contains an unsupported setting.");
+      }
+      if (changes[key] !== undefined) throw new BridgeError("validation", `Column patch both sets and clears ${key}.`);
+      if (Object.hasOwn(column, key)) clear.push(key);
+      delete spec[key];
     }
-    validateColumnSpec(core.tables, table, spec as Omit<Column, "id" | "revision">, columnId);
-    let changed = false;
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined || key === "id" || key === "revision" || deepEqual(column[key as keyof Column], value))
-        continue;
-      (column as unknown as Record<string, unknown>)[key] = clone(value);
-      changed = true;
-    }
-    if (!changed) return noOpReceipt(ctx, table, clone(column));
-    // The position patch stands the move (the reindex rewrites the
-    // positions over the array's order — the patch's value stands the
-    // re-insert at the target index, not the stored number): the
-    // clamped stand (the create's Math.min position over the insert
-    // index stands the move's last-index stand).
+    // Validate the final shape and prepare copies before touching the live column.
+    validateColumnSpec(core.tables, table, spec, columnId);
+    const replacements = entries
+      .filter(([key, value]) => !deepEqual(column[key as keyof Column], value))
+      .map(([key, value]) => [key, clone(value)] as const);
+    if (clear.length === 0 && replacements.length === 0) return noOpReceipt(ctx, table, clone(column));
+    for (const key of clear) delete column[key];
+    for (const [key, value] of replacements) (column as unknown as Record<string, unknown>)[key] = value;
+    // Reinsert at the clamped position before mirroring array order into the schema.
     const at = table.columns.indexOf(column);
     if (typeof patch.position === "number" && Number.isInteger(patch.position) && patch.position >= 0) {
       const target = Math.min(patch.position, table.columns.length - 1);

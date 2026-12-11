@@ -88,6 +88,8 @@ export type {
   Column,
   ColumnCreateInput,
   ColumnCreateReference,
+  ColumnResetKey,
+  ColumnUpdatePatch,
   ColumnSystem,
   DatabaseBridge,
   DatabaseTablePhase,

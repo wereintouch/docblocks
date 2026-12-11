@@ -1,12 +1,44 @@
-/**
- * The grid column's wire spec stand: the grid's flat reference / number
- * display fields map to the wire's nested shapes, a new column stands
- * nullable (the empty cells stand the nulls) except the boolean (its cells
- * are never null), the operators stand the override, and the reference /
- * number fields merge over the CURRENT column's values (the patch never
- * removes an attribute).
- */
-import type { BridgeColumn, Column, ColumnCreateInput } from "../bridge";
+/** Maps flat grid settings to wire attributes and rebases history patches on the current column. */
+import type { BridgeColumn, Column, ColumnCreateInput, ColumnResetKey, ColumnUpdatePatch } from "../bridge";
+import { columnToGrid } from "./utils";
+
+type ColumnSettingsPatch = Partial<Omit<BridgeColumn, "id" | "name">>;
+const NUMBER_KEYS = ["decimals", "thousands", "prefix", "suffix", "allowNegative"] as const;
+const OPTIONAL_REFERENCE_KEYS = [
+  ["refDisplayColumn", "displayColumnId"],
+  ["refColorColumn", "colorColumnId"],
+  ["refJunctionTable", "junctionTableId"],
+] as const;
+const COLUMN_SETTING_KEYS = [
+  "operators",
+  "refKind",
+  "refTableId",
+  "refMany",
+  ...OPTIONAL_REFERENCE_KEYS.map(([setting]) => setting),
+  ...NUMBER_KEYS,
+] as const satisfies readonly (keyof ColumnSettingsPatch)[];
+
+type ColumnSettingKey = (typeof COLUMN_SETTING_KEYS)[number];
+
+interface ColumnSettingsInverse {
+  values: ColumnSettingsPatch;
+  absent: ReadonlySet<ColumnSettingKey>;
+  numberDisplayWasAbsent: boolean;
+  createdReference?: Column["reference"];
+}
+
+function overlayNumberDisplay(current: Column["numberDisplay"], patch: ColumnSettingsPatch): Column["numberDisplay"] {
+  const display = { ...current };
+  const set = <Key extends (typeof NUMBER_KEYS)[number]>(key: Key): boolean => {
+    const value = patch[key];
+    if (value === undefined) return false;
+    display[key] = value;
+    return true;
+  };
+  let changed = false;
+  for (const key of NUMBER_KEYS) if (set(key)) changed = true;
+  return changed ? display : undefined;
+}
 
 /** The fresh column's wire spec: the flat reference / number fields map to
  *  the wire's nested shapes. The fresh id is bridge-assigned (the grid's
@@ -37,29 +69,8 @@ function columnSpecOf(column: BridgeColumn, position: number): ColumnCreateInput
       ...(column.refJunctionTable !== undefined ? { junctionTableId: column.refJunctionTable } : {}),
     };
   }
-  const numberDisplay: NonNullable<Column["numberDisplay"]> = {};
-  let hasNumberDisplay = false;
-  if (column.decimals !== undefined) {
-    numberDisplay.decimals = column.decimals;
-    hasNumberDisplay = true;
-  }
-  if (column.thousands !== undefined) {
-    numberDisplay.thousands = column.thousands;
-    hasNumberDisplay = true;
-  }
-  if (column.prefix !== undefined) {
-    numberDisplay.prefix = column.prefix;
-    hasNumberDisplay = true;
-  }
-  if (column.suffix !== undefined) {
-    numberDisplay.suffix = column.suffix;
-    hasNumberDisplay = true;
-  }
-  if (column.allowNegative !== undefined) {
-    numberDisplay.allowNegative = column.allowNegative;
-    hasNumberDisplay = true;
-  }
-  if (hasNumberDisplay) spec.numberDisplay = numberDisplay;
+  const numberDisplay = overlayNumberDisplay(undefined, column);
+  if (numberDisplay !== undefined) spec.numberDisplay = numberDisplay;
   return spec;
 }
 
@@ -67,12 +78,8 @@ function columnSpecOf(column: BridgeColumn, position: number): ColumnCreateInput
  *  reference fields merge over the current column's reference, the flat
  *  number fields merge over the current `numberDisplay`. `null` = the
  *  patch stands no wire change (the write is a no-op). */
-function columnPatchOf(
-  current: Column | undefined,
-  patch: Partial<Omit<BridgeColumn, "id" | "name">>
-): Partial<Omit<Column, "id" | "revision">> | null {
-  if (current === undefined) return null;
-  const wirePatch: Partial<Omit<Column, "id" | "revision">> = {};
+function columnPatchOf(current: Column, patch: ColumnSettingsPatch): ColumnUpdatePatch | null {
+  const wirePatch: ColumnUpdatePatch = {};
   if (patch.operators !== undefined) wirePatch.operators = [...patch.operators];
   if (
     patch.refKind !== undefined ||
@@ -83,44 +90,93 @@ function columnPatchOf(
     patch.refJunctionTable !== undefined
   ) {
     wirePatch.reference = {
+      ...current.reference,
       kind: patch.refKind ?? current.reference?.kind ?? "row",
       tableId: patch.refTableId ?? current.reference?.tableId ?? "",
       many: patch.refMany ?? current.reference?.many ?? false,
-      ...(patch.refDisplayColumn !== undefined || current.reference?.displayColumnId !== undefined
-        ? { displayColumnId: patch.refDisplayColumn ?? current.reference?.displayColumnId }
-        : {}),
-      ...(patch.refColorColumn !== undefined || current.reference?.colorColumnId !== undefined
-        ? { colorColumnId: patch.refColorColumn ?? current.reference?.colorColumnId }
-        : {}),
-      ...(patch.refJunctionTable !== undefined || current.reference?.junctionTableId !== undefined
-        ? { junctionTableId: patch.refJunctionTable ?? current.reference?.junctionTableId }
-        : {}),
+      ...(patch.refDisplayColumn !== undefined ? { displayColumnId: patch.refDisplayColumn } : {}),
+      ...(patch.refColorColumn !== undefined ? { colorColumnId: patch.refColorColumn } : {}),
+      ...(patch.refJunctionTable !== undefined ? { junctionTableId: patch.refJunctionTable } : {}),
     };
   }
-  const numberDisplay: NonNullable<Column["numberDisplay"]> = { ...current.numberDisplay };
-  let hasNumberPatch = false;
-  if (patch.decimals !== undefined) {
-    numberDisplay.decimals = patch.decimals;
-    hasNumberPatch = true;
-  }
-  if (patch.thousands !== undefined) {
-    numberDisplay.thousands = patch.thousands;
-    hasNumberPatch = true;
-  }
-  if (patch.prefix !== undefined) {
-    numberDisplay.prefix = patch.prefix;
-    hasNumberPatch = true;
-  }
-  if (patch.suffix !== undefined) {
-    numberDisplay.suffix = patch.suffix;
-    hasNumberPatch = true;
-  }
-  if (patch.allowNegative !== undefined) {
-    numberDisplay.allowNegative = patch.allowNegative;
-    hasNumberPatch = true;
-  }
-  if (hasNumberPatch) wirePatch.numberDisplay = numberDisplay;
+  const numberDisplay = overlayNumberDisplay(current.numberDisplay, patch);
+  if (numberDisplay !== undefined) wirePatch.numberDisplay = numberDisplay;
   return Object.keys(wirePatch).length > 0 ? wirePatch : null;
 }
 
-export { columnPatchOf, columnSpecOf };
+function columnInverseOf(
+  current: Column,
+  patch: ColumnSettingsPatch,
+  wirePatch: ColumnUpdatePatch,
+  canReset: boolean
+): ColumnSettingsInverse | null {
+  // Replacing an existing object can remove nested keys without clearing the whole attribute.
+  const numberDisplayWasAbsent = current.numberDisplay === undefined;
+  const createdReference = current.reference === undefined ? wirePatch.reference : undefined;
+  if (
+    !canReset &&
+    ((wirePatch.operators !== undefined && current.operators === undefined) ||
+      (wirePatch.numberDisplay !== undefined && numberDisplayWasAbsent) ||
+      createdReference !== undefined)
+  ) {
+    return null;
+  }
+  const previous = columnToGrid(current);
+  const values: ColumnSettingsPatch = {};
+  const absent = new Set<ColumnSettingKey>();
+  const capture = <Key extends ColumnSettingKey>(key: Key) => {
+    if (patch[key] === undefined) return;
+    const value = previous[key];
+    if (value === undefined) absent.add(key);
+    else values[key] = value;
+  };
+  COLUMN_SETTING_KEYS.forEach(capture);
+  return { values, absent, numberDisplayWasAbsent, createdReference };
+}
+
+/** A nested replacement is rebuilt from the fresh column, so only edited keys are removed. */
+function columnUndoPatchOf(current: Column, inverse: ColumnSettingsInverse): ColumnUpdatePatch | null {
+  const { values, absent, numberDisplayWasAbsent, createdReference } = inverse;
+  const patch = columnPatchOf(current, values) ?? {};
+  const clear: ColumnResetKey[] = [];
+  if (absent.has("operators") && current.operators !== undefined) clear.push("operators");
+
+  const absentNumberKeys = NUMBER_KEYS.filter((key) => absent.has(key));
+  const display = patch.numberDisplay ?? current.numberDisplay;
+  if (display !== undefined && absentNumberKeys.some((key) => Object.hasOwn(display, key))) {
+    const remaining = { ...display };
+    for (const key of absentNumberKeys) delete remaining[key];
+    if (numberDisplayWasAbsent && Object.keys(remaining).length === 0) {
+      delete patch.numberDisplay;
+      clear.push("numberDisplay");
+    } else patch.numberDisplay = remaining;
+  }
+
+  const reference = patch.reference ?? current.reference;
+  if (reference !== undefined) {
+    const remaining = { ...reference };
+    let changed = false;
+    for (const [setting, key] of OPTIONAL_REFERENCE_KEYS) {
+      if (!absent.has(setting) || !Object.hasOwn(remaining, key)) continue;
+      delete remaining[key];
+      changed = true;
+    }
+    const { kind, tableId, many, ...siblings } = remaining;
+    // Required reference attributes stay with any peer-owned settings that still need the relation.
+    if (
+      createdReference !== undefined &&
+      Object.keys(siblings).length === 0 &&
+      kind === createdReference.kind &&
+      tableId === createdReference.tableId &&
+      many === createdReference.many
+    ) {
+      delete patch.reference;
+      clear.push("reference");
+    } else if (changed) patch.reference = remaining;
+  }
+  if (clear.length > 0) patch.clear = clear;
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+export { columnInverseOf, columnPatchOf, columnSpecOf, columnUndoPatchOf };
+export type { ColumnSettingsInverse, ColumnSettingsPatch };

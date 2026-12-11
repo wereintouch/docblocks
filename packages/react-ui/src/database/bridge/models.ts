@@ -38,7 +38,7 @@ export type {
   BridgeValueInput,
   CellValueParse,
 } from "./grid-types";
-export type { BatchOp, DatabaseBridge } from "./mutation-types";
+export type { BatchOp, ColumnResetKey, ColumnUpdatePatch, DatabaseBridge } from "./mutation-types";
 export type {
   CellMap,
   Column,

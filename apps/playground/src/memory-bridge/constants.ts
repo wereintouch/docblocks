@@ -36,9 +36,7 @@ const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_FRAME_BYTES = 1_048_576;
 const MAX_SUBSCRIPTIONS = 64;
 
-/** The protocol's declared capabilities (the baseline set + the reference
- *  bridge's supported optional stands: the CAS, the row / column restore,
- *  the server sort, the mixed batch). */
+/** Baseline and optional capabilities supported by the reference bridge. */
 const PROTOCOL_CAPABILITIES: readonly ProtocolCapability[] = [
   "orderedRows",
   "snapshotReplay",
@@ -48,6 +46,7 @@ const PROTOCOL_CAPABILITIES: readonly ProtocolCapability[] = [
   "cas",
   "rowRestore",
   "columnRestore",
+  "columnSettingsReset",
   "serverSort",
   "mixedBatch",
 ];

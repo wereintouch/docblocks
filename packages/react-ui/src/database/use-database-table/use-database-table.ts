@@ -17,7 +17,7 @@ import { toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
 import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
-import type { ColumnOpsContext, DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
+import type { DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
 import { createRowBatchOps } from "./row-batch-ops";
 import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
@@ -189,7 +189,8 @@ function useDatabaseTable(
   });
 
   resetHistoryRef.current = history.reset;
-  const rowCtx: RowOpsContext = {
+  // Capture the history boundary when a write starts, not when the grid renders.
+  const rowContext = (): RowOpsContext => ({
     bridge,
     tableId,
     rowsRef,
@@ -198,32 +199,34 @@ function useDatabaseTable(
     capabilitiesRef,
     setRows,
     setPendingRow,
-    pushUndo: history.pushUndo,
+    pushUndo: history.captureUndoRecorder(),
     refresh,
     noteError,
     casOf,
     captureTail,
-  };
-  const rowWrite = createRowWriteOps(rowCtx);
-  const i18n = useDocblocksI18n();
-  const rowBatch = createRowBatchOps(rowCtx, () => i18n.t("database:state.mixedPasteUnavailable"));
-  const rowStructure = createRowStructureOps({
-    ...rowCtx,
-    rowsRef: projection.visibleRowsRef,
-    pendingRowRef: projection.visiblePendingRef,
-    project: projection.apply,
   });
+  const rowWrite = () => createRowWriteOps(rowContext());
+  const i18n = useDocblocksI18n();
+  const rowBatch = () => createRowBatchOps(rowContext(), () => i18n.t("database:state.mixedPasteUnavailable"));
+  const rowStructure = () =>
+    createRowStructureOps({
+      ...rowContext(),
+      rowsRef: projection.visibleRowsRef,
+      pendingRowRef: projection.visiblePendingRef,
+      project: projection.apply,
+    });
 
-  const columnCtx: ColumnOpsContext = {
-    bridge,
-    tableId,
-    descriptionRef,
-    capabilitiesRef,
-    pushUndo: history.pushUndo,
-    noteError,
-    captureTail,
-  };
-  const column = createColumnOps(columnCtx);
+  const column = () =>
+    createColumnOps({
+      bridge,
+      tableId,
+      descriptionRef,
+      capabilitiesRef,
+      pushUndo: history.captureUndoRecorder(),
+      beginHistoryBoundary: history.beginHistoryBoundary,
+      noteError,
+      captureTail,
+    });
 
   const loadMore = createLoadMore({
     bridge,
@@ -265,18 +268,18 @@ function useDatabaseTable(
     revisionOf,
     nextCursor,
     error,
-    insertRow: rowWrite.insertRow,
-    updateRow: rowWrite.updateRow,
-    updateRows: rowBatch.updateRows,
-    pasteRows: rowBatch.pasteRows,
-    removeRow: rowStructure.removeRow,
-    removeRows: rowStructure.removeRows,
-    moveRow: rowStructure.moveRow,
-    addColumn: column.addColumn,
-    updateColumn: column.updateColumn,
-    deleteColumn: column.deleteColumn,
-    renameColumn: column.renameColumn,
-    renameTable: column.renameTable,
+    insertRow: (...args) => rowWrite().insertRow(...args),
+    updateRow: (...args) => rowWrite().updateRow(...args),
+    updateRows: (...args) => rowBatch().updateRows(...args),
+    pasteRows: (...args) => rowBatch().pasteRows(...args),
+    removeRow: (...args) => rowStructure().removeRow(...args),
+    removeRows: (...args) => rowStructure().removeRows(...args),
+    moveRow: (...args) => rowStructure().moveRow(...args),
+    addColumn: (...args) => column().addColumn(...args),
+    updateColumn: (...args) => column().updateColumn(...args),
+    deleteColumn: (...args) => column().deleteColumn(...args),
+    renameColumn: (...args) => column().renameColumn(...args),
+    renameTable: (...args) => column().renameTable(...args),
     loadMore,
     retry,
     undo: history.undo,

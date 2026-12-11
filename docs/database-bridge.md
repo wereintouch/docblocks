@@ -39,13 +39,13 @@ in-repo reference implementation used by the playground harness.
 ## 2. Protocol negotiation
 
 - `describeProtocol(): Promise<ProtocolDescriptor>` runs BEFORE any other
-  use: `protocolVersion: 2` (literal) plus `capabilities` — a set of 11
+  use: `protocolVersion: 2` (literal) plus `capabilities` — a set of
   capability names. **The baseline set (the capability gate — a mismatch on
   any of them is a `protocol_mismatch`; `BASELINE_CAPABILITIES`) is
   `orderedRows`, `snapshotReplay`, `idempotentWrites`, `structuredErrors`,
   `viewInvalidation`** (all required). The optional capabilities — `cas`,
-  `rowRestore`, `columnRestore`, `serverSort`, `mixedBatch`,
-  `materializedWindow` — gate only the UI paths that need them; their
+  `rowRestore`, `columnRestore`, `columnSettingsReset`, `serverSort`,
+  `mixedBatch`, `materializedWindow` — gate only the UI paths that need them; their
   absence is not a mismatch.
 - `limits` holds finite, enforced ceilings: `maxFilterDepth`,
   `maxFilterTerms`, `maxPageSize`, `maxBatchOps`, `maxRequestBytes`,
@@ -169,67 +169,49 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
 
 ## 6. Catalog and schema
 
-- **Catalog**: `listTables` (visible tables — system tables are EXCLUDED;
-  enum catalogs are reachable by id), `createTable({ name, system? }, ctx)`
-  (created empty — the schema is built with `createColumn`; the name is a
-  label, the id is assigned by the consumer; duplicate names are legal),
-  `renameTable(tableId, { name }, ctx)` (the table's name is SHARED across
-  every referencing block), and `describeTable(tableId)` (`TableDescription`:
-  `table: TableRef` + `columns: Column[]` + `schemaRevision`).
-- **Schema**: `createColumn` (after `afterColumnId` or at the end; for an
-  enum column the consumer passes `enumOptions` and atomically creates the
-  hidden catalog — plus the `many` junction table where it keeps one —
-  returning their ids in the created column's `reference`; the client never
-  creates or names catalog structures itself), `updateColumn` (rename is the
-  `name` key — NOT a separate command), `deleteColumn` (soft-delete
-  posture: the definition and the anchor position are PRESERVED — the
-  `field.deleted` event carries `before`; values in rows are NOT erased),
-  and `restoreDeletedColumn` (capability `columnRestore` — the schema, the
-  position, and the values are restored).
-- **Column (wire)**: `id` / `name` / `type` (a standard PostgreSQL name or
-  a consumer-defined one — the contract is type-AGNOSTIC: the package does
-  not validate the set; the consumer maps type → DDL and type → cell
-  editor) + `position` (0-based seat) + `nullable` (a UI create is always
-  `true`, except `boolean` — there it is always `false`: a boolean cell is
-  never null, guaranteed on the backend — and a system column — also
-  `false`: the role's value always exists) + `revision` + optional
-  `operators?` (an override of the catalog; absent = the package's default
-  per-type catalog) + `reference` (`kind: enum | row`, `tableId` — the
-  catalog / the linked table, `many`, `displayColumnId?` — the label /
-  display, `colorColumnId?` — the enum chip's color, and `junctionTableId?`
-  — the `many` junction table, owned by the consumer; absent = the consumer
-  keeps no junction) + `numberDisplay?` (`decimals` / `thousands` /
-  `prefix` / `suffix` / `allowNegative` — the column's data; the package's
-  number formatter reads them).
-- **System columns** (`system?: "id" | "created" | "updated"`): a
-  consumer's system column reads the ROW's system field (`id` /
-  `createdAt` / `updatedAt`), never a cell. The grid renders it read-only —
-  selection and copying stay enabled (a copy carries the display text in
-  text/plain and the raw wire values in the structured payload: the time
-  roles as instants, the id as the row id); writing, clearing, pasting,
-  renaming, and options editing are cut off. Order / move / hide /
-  "delete" behave like a plain column (the stored `columnOrder` /
-  `frozenColumns` / `hiddenColumns` keep the role's seat; "delete" is a
-  consumer-side hide of the role: the column leaves the wire and the role
-  returns to the add menu; symmetrically, `createColumn` with `system`
-  shows the role without a create form — `name` / `type` are placeholders
-  and the consumer maps the role itself). The label in the UI is the
-  package's i18n label per `system` (`database` namespace, `system.id` /
-  `system.created` / `system.updated`); `name` remains the wire identity
-  and never serves as the label.
-- **Filter UI rules**: no native `select` elements in the database UI — the
-  field and value pickers are package popover pickers. The default per-type
-  operator catalogs for number / date / datetime / time / enum / row-link
-  include `empty` / `not empty`; boolean offers exactly `is` / `is not` (a
-  boolean cell has no empty state — there is no empty boolean option). For
-  a ref column, `in` / `not in` opens the value list's checkboxes with the
-  label chips on the trigger and the id array on the wire; the default ref
-  operator catalog is `is` / `is not` / emptiness — `in` / `not in` arrive
-  through the `operators` override.
-- **Grid view (flat)**: `BridgeColumn` (the display attributes lifted out:
-  `refTableId` / `refKind` / `refMany` / `refDisplayColumn` / `decimals` /
-  ...) + `BridgeTableDescription { name, columns }` — the hook's view of
-  the wire schema.
+- **Catalog**: `listTables` lists visible tables, excluding system tables; enum catalogs are reachable by id.
+  `createTable({ name, system? }, ctx)` creates an empty table with a consumer-assigned id and a non-unique name.
+  `renameTable(tableId, { name }, ctx)` updates the shared name for every referencing block. `describeTable(tableId)`
+  returns a `TableDescription` (`table: TableRef`, `columns: Column[]`, and `schemaRevision`).
+- **Schema**: `createColumn` inserts after `afterColumnId` or at the end. With `enumOptions`, the consumer atomically
+  creates the hidden catalog and any `many` junction table, returning their ids in the column's `reference`; the client
+  does not create or name catalog structures. `updateColumn` renames via the `name` key. `deleteColumn` is a soft delete:
+  the definition, anchor position, and row values are preserved. The `field.deleted` event carries `before`.
+  `restoreDeletedColumn` (capability `columnRestore`) restores the schema, position, and values.
+- **Clearing column settings** (`columnSettingsReset`): a bridge that advertises this optional capability accepts
+  `ColumnUpdatePatch.clear` for `operators`, `reference`, and/or `numberDisplay`. Cleared attributes are removed
+  and omitted from returned columns, not stored as `null` or replaced with defaults. Omission from the patch leaves
+  an attribute unchanged. A supplied `reference` or `numberDisplay` replaces the object; the grid builds replacements
+  from the current schema to preserve nested keys it did not edit.
+  The bridge rejects unsupported clear keys or attempts to set and clear the same attribute with `validation`.
+  Sets and clears share one atomic column update, with CAS when supplied and idempotency over the entire patch.
+  A changed column gets new column and schema revisions and a `field.updated` event. Clearing an absent setting alone is a no-op.
+  Without the capability, the grid never sends `clear`. Undo can remove a nested key from an existing object by
+  replacing it. For an edit that would require `clear` to undo, such as adding the first number display, the grid
+  blocks undo and redo before sending the write, including a CAS retry. A confirmed commit clears both stacks;
+  a rejected write leaves them intact. History stays blocked until all such writes in the grid session settle.
+  In-flight operations started before a committed boundary cannot restore old entries.
+- **Column (wire)**: `id`, `name`, `type`, `position` (zero-based), `nullable`, and `revision`. Type names may be
+  standard PostgreSQL names or consumer-defined names; the consumer maps them to DDL and cell editors. The UI creates
+  nullable columns except for boolean and system columns, whose values must exist. `operators?` overrides the per-type
+  catalog. `reference` holds `kind: enum | row`, `tableId` (catalog or linked table), `many`, `displayColumnId?` (label),
+  `colorColumnId?` (enum chip color), and `junctionTableId?` (consumer-owned junction, when present). `numberDisplay?`
+  supplies the formatter with `decimals`, `thousands`, `prefix`, `suffix`, and `allowNegative`.
+- **System columns** (`system?: "id" | "created" | "updated"`) read the row's `id`, `createdAt`, or `updatedAt`,
+  never a cell. They are read-only: selection and copying remain available, with display text in `text/plain` and raw
+  row ids or instants in the structured payload. Writing, clearing, pasting, renaming, and options editing are disabled.
+  Order, move, hide, and delete use the same controls as other columns; `columnOrder`, `frozenColumns`, and
+  `hiddenColumns` retain the role's position. Delete hides the role on the consumer side, removing it from the wire and
+  returning it to the add menu. `createColumn` with `system` shows the role without a form; the consumer maps the role
+  and ignores placeholder `name` and `type` values. The displayed label comes from `system.id`, `system.created`, or
+  `system.updated` in the `database` i18n namespace, not from the wire `name`.
+- **Filter UI rules**: field and value pickers are package popovers, not native `select` elements. The default catalogs
+  for number, date, datetime, time, enum, and row-link include `empty` and `not empty`; boolean offers only `is` and
+  `is not`. `in` and `not in` are available for references through an `operators` override, not by default. They use
+  checkboxes in the value picker, label chips on the trigger, and an array of ids on the wire. The default reference
+  catalog contains `is`, `is not`, `empty`, and `not empty`.
+- **Grid view (flat)**: `BridgeTableDescription { name, columns }` is the hook's view of the wire schema. Its
+  `BridgeColumn` flattens display attributes such as `refTableId`, `refKind`, `refMany`, `refDisplayColumn`, and `decimals`.
 - **Annotation**: `BridgeColumnAnnotation { operators, valueInput
 (text | number | boolean | date | datetime | enum | row-link | none),
 valueless }` — the filter builder renders from the annotation; the
@@ -307,13 +289,9 @@ error }` parses a typed cell / filter value (`null` for an empty string;
 
 ## 9. Responsibilities
 
-- **The package** (`docblocks-react-ui`): the contract + the grid UI + the
-  controller. The contract is type-agnostic, id-agnostic, and
-  transport-agnostic (the push channel is a callback). The in-memory
-  reference implementation is NOT part of the package.
-- **The consumer**: the database (DDL per table), the server (validation /
-  normalization, session-scoping, authorization — including the
-  `permission_lost` reset signal, operation retention, cursor signing, and
-  canonical query fingerprints), the live transport (WS / SSE / polling
-  with the same event shape), enum migrations, and orphaned resources
-  (tables are never garbage-collected by the package).
+- **The package** (`docblocks-react-ui`) provides the contract, grid UI, and controller. The contract is type-, id-,
+  and transport-agnostic (the push channel is a callback). The in-memory reference bridge is not part of the package.
+- **The consumer** owns the database (per-table DDL), server (validation, normalization, session scoping, authorization,
+  `permission_lost` resets, operation retention, cursor signing, and canonical query fingerprints), live transport
+  (WS, SSE, or polling with the same event shape), enum migrations, and orphaned resources. The package does not
+  garbage-collect tables.

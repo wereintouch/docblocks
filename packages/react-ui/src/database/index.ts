@@ -30,6 +30,8 @@ export type {
   Column,
   ColumnCreateInput,
   ColumnCreateReference,
+  ColumnResetKey,
+  ColumnUpdatePatch,
   ColumnSystem,
   EnumOptionInput,
   DatabaseBridge,

@@ -43,6 +43,7 @@ type ProtocolCapability =
   | "cas"
   | "rowRestore"
   | "columnRestore"
+  | "columnSettingsReset"
   | "serverSort"
   | "mixedBatch"
   | "materializedWindow";

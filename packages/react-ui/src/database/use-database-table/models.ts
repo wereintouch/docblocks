@@ -43,6 +43,9 @@ interface InverseOp {
   inverse: () => Promise<void>;
 }
 
+type UndoRecorder = (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
+type FinishHistoryBoundary = (committed: boolean) => void;
+
 /** The public result of the hook (the grid renderer + the consumer UI read from it). */
 interface UseDatabaseTable {
   phase: DatabaseTablePhase;
@@ -153,7 +156,7 @@ interface RowOpsContext {
   capabilitiesRef: RefCell<readonly ProtocolCapability[]>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
-  pushUndo: (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
+  pushUndo: UndoRecorder;
   refresh: (onApplied?: (snapshot: TableSnapshot) => void) => void;
   noteError: (operationError: unknown) => void;
   casOf: (rowId: string) => { expectedRevision?: string };
@@ -178,7 +181,8 @@ interface ColumnOpsContext {
   tableId: string;
   descriptionRef: RefCell<TableDescription | null>;
   capabilitiesRef: RefCell<readonly ProtocolCapability[]>;
-  pushUndo: (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
+  pushUndo: UndoRecorder;
+  beginHistoryBoundary: () => FinishHistoryBoundary | undefined;
   noteError: (operationError: unknown) => void;
   /** The session's stand over the in-flight write's tail (the same stand
    *  as the row ops': the relink's drop, the death's drop, the retry's
@@ -190,10 +194,12 @@ export type {
   ColumnOpsContext,
   DatabaseTableRow,
   DatabaseTablePhase,
+  FinishHistoryBoundary,
   InverseOp,
   RefCell,
   RowOpsContext,
   RowRevision,
   TailCheck,
+  UndoRecorder,
   UseDatabaseTable,
 };
