@@ -3,14 +3,22 @@ import type { DatabaseBridge } from "docblocks-react-ui";
 import type { BlockId, DatabaseAttrs, Doc } from "docblocks-core";
 
 import { seedDemoTables } from "./database-seed-tables";
+import { createMemoryDatabaseBridge } from "./memory-bridge";
 import { persistentDatabaseBridge } from "./persistent-bridge";
 
-/** The persistent bridge's demo tables' seed (the module's own upsert —
- *  the persisted snapshot stands first). */
-void seedDemoTables(persistentDatabaseBridge);
+declare global {
+  interface Window {
+    __createDatabaseImportBridge?: (bridge: DatabaseBridge) => DatabaseBridge;
+  }
+}
 
-/** The pane's persistent database bridge (the e2e + the dev tools drive it). */
-const databaseBridge: DatabaseBridge = persistentDatabaseBridge;
+// Browser tests inject an import adapter before startup and use only session-local table data.
+const createImportBridge = import.meta.env.DEV ? globalThis.window?.__createDatabaseImportBridge : undefined;
+const databaseCanImport = createImportBridge !== undefined;
+const databaseBridge: DatabaseBridge = createImportBridge
+  ? createImportBridge(createMemoryDatabaseBridge())
+  : persistentDatabaseBridge;
+void seedDemoTables(databaseBridge);
 
 /** The database seed the harness inserts (harness convenience; the user edits it in the block): the v1 inline form's contract (the rows and the columns stand in the document — the current model's types live in the bridge's external form, the catalog's stand over it). */
 const DATABASE_COLUMNS: DatabaseAttrs["columns"] = [
@@ -41,4 +49,4 @@ function seedCatalogDatabase(doc: Doc): BlockId {
   return doc.insertBlock("database", { tableId: CATALOG_TABLE_ID });
 }
 
-export { databaseBridge, seedCatalogDatabase, seedDatabase };
+export { databaseBridge, databaseCanImport, seedCatalogDatabase, seedDatabase };

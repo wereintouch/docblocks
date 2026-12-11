@@ -1,10 +1,5 @@
-/** The slash menu's pick commit paths (the file upload, the database /
- *  frame pickers, the embed form): each one is one transact — the
- *  trigger phrase strip (when it still stands at its anchor) + the block's
- *  insert after the caret block, a trailing empty paragraph when the
- *  block takes the sequence's end (the caret seats there), and the caret
- *  re-seat. A cancelled pick commits nothing. */
-import { useCallback, useRef } from "react";
+/** Applies slash picks in a single document transaction. */
+import { useCallback, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { Doc } from "docblocks-core";
@@ -13,10 +8,11 @@ import { BLOCK_REGISTRY, InvalidAttrsError, InvalidOperationError } from "docblo
 import type { BlobStore } from "../../blob-store";
 import type { EditorStore } from "../../state";
 import { focusCaretIn, segmentRange } from "../block-commands";
-import { blockTextOf, isQueryBoundary } from "../phrase";
+import { blockInnerOf, blockTextOf, isQueryBoundary } from "../phrase";
 import { indentOf } from "./helpers";
 import type { PendingPick } from "./use-slash-pickers";
 import { useUploadSession } from "./use-upload-session";
+import { deriveSlash } from "./utils";
 
 interface UseSlashCommitPaths {
   doc: Doc;
@@ -30,6 +26,18 @@ interface UseSlashCommitPaths {
   pendingFrameRef: RefObject<PendingPick | null>;
   setEmbedForm: (open: boolean) => void;
   pendingEmbedRef: RefObject<PendingPick | null>;
+}
+
+interface PendingDatabasePick extends PendingPick {
+  prefix: string;
+  anchor: HTMLElement;
+}
+
+function databaseQueryEnd(doc: Doc, pick: PendingPick): number | null {
+  if (!("prefix" in pick) || !doc.getChildren(pick.parentId).includes(pick.blockId)) return null;
+  const text = blockTextOf(doc.getBlock(pick.blockId));
+  const { closed, queryEnd } = deriveSlash(text, pick.slashOffset, pick.slashOffset + 1);
+  return !closed && text.slice(0, queryEnd) === pick.prefix ? queryEnd : null;
 }
 
 function useSlashCommitPaths({
@@ -46,6 +54,7 @@ function useSlashCommitPaths({
   pendingEmbedRef,
 }: UseSlashCommitPaths): {
   handleFile: (file: File | null) => void;
+  openDatabase: (pick: PendingPick, prefix: string) => void;
   commitDatabase: (tableId: string) => void;
   commitFrame: (frameId: string) => void;
   commitEmbed: (src: string) => void;
@@ -54,19 +63,7 @@ function useSlashCommitPaths({
   const pendingFileRef = useRef<PendingPick | null>(null);
   const uploadSession = useUploadSession(pendingFileRef);
 
-  /**
-   * The file pick of the slash File command: the upload runs first (the
-   * doc holds only a committed key), then one transact — the trigger
-   * phrase strip (when it still stands at its anchor) + the image / file
-   * insert. A phrase-only block without a derived segment is replaced at
-   * its slot; otherwise the attachment lands after the caret block. A
-   * trailing empty paragraph stands when the attachment takes the
-   * sequence's end (the caret seats there). A cancelled pick stands no
-   * event of its own (the dialog's close's page-focus clears the stand,
-   * the phrase's row returns); a refused upload commits nothing (the
-   * failed stand's error line stands over the skeleton — the stand's
-   * click dismisses it).
-   */
+  /** Uploads before linking, so the document never holds an uncommitted file key. */
   const handleFile = useCallback(
     (file: File | null) => {
       const pending = pendingFileRef.current;
@@ -152,35 +149,43 @@ function useSlashCommitPaths({
     [blobStore, close, doc, rootRef, store, uploadSession]
   );
 
-  /**
-   * The table pick of the slash Database command: one transact — the
-   * trigger phrase strip (when it still stands at its anchor) + the
-   * database insert (the `tableId` reference) after the caret block, a
-   * trailing empty paragraph when the block takes the sequence's end (the
-   * caret seats there), and the caret re-seat. A cancelled pick commits
-   * nothing (the menu stands open on the phrase).
-   */
+  const openDatabase = useCallback(
+    (pick: PendingPick, prefix: string) => {
+      const anchor = blockInnerOf(rootRef, pick.blockId);
+      if (anchor === null) return;
+      const pending: PendingDatabasePick = { ...pick, prefix, anchor };
+      pendingDatabaseRef.current = pending;
+      setDatabasePick(true);
+    },
+    [pendingDatabaseRef, rootRef, setDatabasePick]
+  );
+  // A callback belongs to one pick, not to whichever picker is open when it runs.
+  const expectedDatabasePick = pendingDatabaseRef.current;
+  useLayoutEffect(() => {
+    if (expectedDatabasePick === null) return;
+    return doc.onChange(() => {
+      if (pendingDatabaseRef.current === expectedDatabasePick && databaseQueryEnd(doc, expectedDatabasePick) === null) {
+        close();
+      }
+    });
+  }, [close, doc, expectedDatabasePick, pendingDatabaseRef]);
+
   const commitDatabase = useCallback(
     (tableId: string) => {
-      const pending = pendingDatabaseRef.current;
-      pendingDatabaseRef.current = null;
-      setDatabasePick(false);
-      if (pending === null) return;
+      const pending = expectedDatabasePick;
+      if (pending === null || pending !== pendingDatabaseRef.current) return;
       const { blockId, parentId, slashOffset } = pending;
-      if (doc.getBlock(blockId) === null) return;
-      const scope = rootRef.current ?? document;
+      const queryEnd = databaseQueryEnd(doc, pending);
+      const current = doc.getBlock(blockId);
+      const scope = rootRef.current;
+      close();
+      if (queryEnd === null || current === null || !scope?.isConnected || !("anchor" in pending)) return;
+      if (pending.anchor !== blockInnerOf(rootRef, blockId)) return;
       try {
         doc.transact(() => {
-          const current = doc.getBlock(blockId);
-          if (current === null) return;
           const indent = indentOf(current);
           const ind = indent !== 0 ? { indent } : {};
-          const text = blockTextOf(current);
-          if (text.charAt(slashOffset) === "/") {
-            let queryEnd = slashOffset + 1;
-            while (queryEnd < text.length && !isQueryBoundary(text.charAt(queryEnd))) queryEnd += 1;
-            doc.deleteText(blockId, slashOffset, queryEnd);
-          }
+          doc.deleteText(blockId, slashOffset, queryEnd);
           const databaseId = doc.insertBlock("database", { tableId, ...ind }, { parent: parentId, after: blockId });
           const sequence = doc.getChildren(parentId);
           if (sequence[sequence.length - 1] === databaseId) {
@@ -194,9 +199,8 @@ function useSlashCommitPaths({
         if (error instanceof InvalidAttrsError || error instanceof InvalidOperationError) return;
         throw error;
       }
-      close();
     },
-    [close, doc, rootRef]
+    [close, doc, expectedDatabasePick, pendingDatabaseRef, rootRef]
   );
 
   /**
@@ -289,7 +293,7 @@ function useSlashCommitPaths({
     [close, doc, rootRef]
   );
 
-  return { handleFile, commitDatabase, commitFrame, commitEmbed, pendingFileRef };
+  return { handleFile, openDatabase, commitDatabase, commitFrame, commitEmbed, pendingFileRef };
 }
 
 export { useSlashCommitPaths };

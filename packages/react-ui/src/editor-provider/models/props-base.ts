@@ -81,6 +81,8 @@ interface EditorProviderBaseProps {
    * none inherits the enclosing bridge.
    */
   databaseBridge?: DatabaseBridge;
+  /** Import grant for the effective database bridge. Defaults to false; nested providers inherit it only for the same bridge. */
+  databaseCanImport?: boolean;
   /**
    * Optional per-table section settings: the values the consumer keeps for
    * the table itself instead of a document block, keyed by the bridge's

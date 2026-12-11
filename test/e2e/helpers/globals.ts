@@ -14,6 +14,7 @@ declare global {
     __catalogDoc?: PaneDoc | null;
     /** The playground pane's default database bridge (harness global; the state is per page) — the e2e bridge suite reads/drives it. */
     __bridge?: DatabaseBridge;
+    __createDatabaseImportBridge?: (bridge: DatabaseBridge) => DatabaseBridge;
     /** The page's paste payload's stash (the no-grant engine's stand: the firefox/webkit's clipboard's read takes no permission — the seed's write stands here, the paste's dispatch reads it). */
     __pbSeed?: { html?: string; plain?: string };
     /** The app's clipboard write's capture queue (the no-read engine's copy's assertion stand: the `copy`'s event + the clipboard API's write(s) intercepted). */

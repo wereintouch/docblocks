@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 
 import type { ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { BlockId } from "docblocks-core";
 
@@ -33,11 +33,8 @@ function useSlashMenu(rootRef: RefObject<HTMLElement | null>): {
   close: () => void;
 } {
   const { t } = useTranslation("slash");
-  const { doc, store, blobStore, databaseBridge } = useEditorContext();
-  // The `database` slash command stands only while a bridge is available —
-  // without one the external-form blocks render the disconnected placeholder,
-  // so the command (the table's create / pick over the bridge) is hidden.
-  const databaseAvailable = databaseBridge !== undefined;
+  const { doc, store, blobStore, databaseBridge, viewMode } = useEditorContext();
+  const databaseAvailable = databaseBridge !== undefined && !viewMode;
   const [state, setState] = useState<SlashMenuState | null>(null);
   const stateRef = useRef<SlashMenuState | null>(null);
   stateRef.current = state;
@@ -82,7 +79,11 @@ function useSlashMenu(rootRef: RefObject<HTMLElement | null>): {
     setState(null);
   }, []);
 
-  const { handleFile, commitDatabase, commitFrame, commitEmbed, pendingFileRef } = useSlashCommitPaths({
+  useLayoutEffect(() => {
+    if (pendingDatabaseRef.current !== null) close();
+  }, [close, databaseBridge, doc, pendingDatabaseRef, viewMode]);
+
+  const { handleFile, openDatabase, commitDatabase, commitFrame, commitEmbed, pendingFileRef } = useSlashCommitPaths({
     doc,
     store,
     blobStore,
@@ -115,7 +116,7 @@ function useSlashMenu(rootRef: RefObject<HTMLElement | null>): {
         return { ...s, active: next };
       });
     },
-    [openDerivation, t]
+    [databaseAvailable, openDerivation, t]
   );
 
   const hover = useCallback((index: number) => {
@@ -158,12 +159,8 @@ function useSlashMenu(rootRef: RefObject<HTMLElement | null>): {
         fileClickRef.current?.open();
         return;
       }
-      // The database is a picker insert: the menu stands open (the phrase
-      // stays intact, the derivation stays live) while the picker stands;
-      // the commit (phrase strip + the insert) lands on the table pick.
       if (command.type === "database") {
-        pendingDatabaseRef.current = { blockId: s.blockId, parentId: s.parentId, slashOffset: s.slashOffset };
-        setDatabasePick(true);
+        openDatabase(s, text.slice(0, derivation.queryEnd));
         return;
       }
       // The frame is a picker insert (no gate — unlike the database's
@@ -190,7 +187,7 @@ function useSlashMenu(rootRef: RefObject<HTMLElement | null>): {
       const plan = planSlashApply(command, block, text, s.slashOffset, hasFollowers);
       applySlashPlan(doc, plan, command, s.blockId, s.parentId, indentOf(block), rootRef.current ?? document);
     },
-    [close, doc, openDerivation, rootRef, store, t]
+    [close, databaseAvailable, doc, openDatabase, openDerivation, rootRef, store, t]
   );
 
   const { onKeyDown, onSlashKey } = useSlashMenuKeys({
@@ -224,17 +221,24 @@ function useSlashMenu(rootRef: RefObject<HTMLElement | null>): {
     const onSelectionChange = () => {
       const s = stateRef.current;
       if (s === null) return;
-      // The picker / form is standing (the input's focus is expected — the
-      // menu stays open over the phrase until it commits or cancels).
-      if (databasePickRef.current || framePickRef.current || embedFormRef.current) return;
+      // An inline picker control owns focus while the original anchor is suspended.
+      if (framePickRef.current || embedFormRef.current) return;
+      const picker = document.activeElement?.closest('[data-slot="docblocks/slash-database-picker"]');
+      if (databasePickRef.current && picker?.closest('[data-slot="docblocks/editor"]') === rootRef.current) return;
       const el = blockInnerOf(rootRef, s.blockId);
-      if (el === null) {
-        setState(null);
+      const selection = window.getSelection();
+      if (
+        el === null ||
+        !selectionInside(el) ||
+        selection === null ||
+        selection.rangeCount === 0 ||
+        !selection.isCollapsed
+      ) {
+        close();
         return;
       }
-      const selection = window.getSelection();
-      if (!selectionInside(el) || selection === null || selection.rangeCount === 0 || !selection.isCollapsed) {
-        setState(null);
+      if (databasePickRef.current && openDerivation(s.blockId, s.slashOffset).closed) {
+        close();
         return;
       }
       // A caret move inside the block: re-derive (the live read stands).
@@ -242,7 +246,7 @@ function useSlashMenu(rootRef: RefObject<HTMLElement | null>): {
     };
     document.addEventListener("selectionchange", onSelectionChange);
     return () => document.removeEventListener("selectionchange", onSelectionChange);
-  }, [openFlag, rootRef]);
+  }, [close, openDerivation, openFlag, rootRef]);
 
   // The file stand's cancel: the OS dialog stands no cancel event of its
   // own — its close returns the page's focus. The `picker` phase's stand

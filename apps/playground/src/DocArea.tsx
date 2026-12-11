@@ -19,7 +19,7 @@ import type { Doc } from "docblocks-core";
 
 import { attributeTypePickerDemo, renderAttributeDemo, useDocDescriptionDemo, useDocTagsDemo } from "./attribute-demos";
 import { blobStore, coverPresets } from "./blob-fixtures";
-import { databaseBridge } from "./database-seed";
+import { databaseBridge, databaseCanImport } from "./database-seed";
 import { databaseTableSection } from "./database-table-section";
 import { PresenceShareControl } from "./inspect/PresenceShareControl";
 import { mentionInteractions } from "./mention-card";
@@ -236,6 +236,7 @@ function DocArea({
             blobLoading={blobLoading}
             scrollContainer={scrollContainer}
             databaseBridge={databaseBridge}
+            databaseCanImport={databaseCanImport}
             databaseTableSection={databaseTableSection}
             blockRenderers={BLOCK_RENDERERS}
             syncEmbedResolver={syncEmbedResolver}

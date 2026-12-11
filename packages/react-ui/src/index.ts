@@ -58,6 +58,7 @@ export {
   BASELINE_CAPABILITIES,
   BRIDGE_ERROR_CODES,
   BridgeError,
+  DatabaseImportWizard,
   DatabaseTable,
   TEXT_TYPES,
   cellValueEqual,

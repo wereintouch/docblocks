@@ -7,7 +7,6 @@ import type { Doc } from "docblocks-core";
 
 import { getDefaultBlobStore } from "../blob-store";
 import type { BlobStore } from "../blob-store";
-import type { DatabaseBridge } from "../database";
 import { DocblocksI18nProvider } from "../i18n";
 import { EditorProviderError } from "../shared/errors";
 import { createEditorStore } from "../state";
@@ -39,6 +38,7 @@ function EditorProviderStand({
   blobLoading,
   scrollContainer,
   databaseBridge,
+  databaseCanImport,
   databaseTableSection,
   syncEmbedResolver,
   pdfPreview,
@@ -143,14 +143,11 @@ function EditorProviderStand({
   const effectiveScrollContainer =
     scrollContainer === undefined ? (parentContext?.scrollContainer ?? null) : scrollContainer;
 
-  // The effective database bridge: the explicit bridge wins, else the
-  // enclosing one; without a bridge the external-form database blocks
-  // render the disconnected placeholder (the inline form stands
-  // unchanged — its data is the document's own).
-  const effectiveDatabaseBridge = useMemo<DatabaseBridge | undefined>(
-    () => databaseBridge ?? parentContext?.databaseBridge,
-    [databaseBridge, parentContext]
-  );
+  const effectiveDatabaseBridge = databaseBridge ?? parentContext?.databaseBridge;
+  const effectiveDatabaseCanImport =
+    effectiveDatabaseBridge !== undefined &&
+    (databaseCanImport ??
+      (effectiveDatabaseBridge === parentContext?.databaseBridge && parentContext.databaseCanImport));
 
   // The effective per-table section settings: the explicit stand wins, else
   // the enclosing one; null stands the absent contract.
@@ -171,6 +168,7 @@ function EditorProviderStand({
       blobLoading: effectiveBlobLoading,
       scrollContainer: effectiveScrollContainer,
       databaseBridge: effectiveDatabaseBridge,
+      databaseCanImport: effectiveDatabaseCanImport,
       databaseTableSection: effectiveDatabaseTableSection,
       syncEmbedResolver: syncEmbedResolver ?? parent?.syncEmbedResolver ?? null,
       pdfPreview: pdfPreview ?? parent?.pdfPreview ?? null,
@@ -201,6 +199,7 @@ function EditorProviderStand({
     effectiveBlobLoading,
     effectiveScrollContainer,
     effectiveDatabaseBridge,
+    effectiveDatabaseCanImport,
     effectiveDatabaseTableSection,
     syncEmbedResolver,
     rootId,

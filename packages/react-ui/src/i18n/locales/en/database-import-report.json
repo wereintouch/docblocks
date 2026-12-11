@@ -1,0 +1,60 @@
+{
+  "launch": "Import table",
+  "close": "Close import",
+  "recent": "Recent imports",
+  "recentJob": "{name} · {status}",
+  "back": "Back to imports",
+  "cancel": "Cancel job",
+  "check": "Check job status",
+  "refresh": "Refresh list",
+  "waiting": "Waiting for job status…",
+  "requestFailed": "Import request failed ({code}).",
+  "accessDenied": "Import is no longer available. Close the import to continue.",
+  "title": "Import report",
+  "state": {
+    "queued": "Import queued",
+    "running": "Importing",
+    "succeeded": "Import complete",
+    "failed": "Import failed",
+    "cancelled": "Import cancelled"
+  },
+  "progressLabel": "Import progress",
+  "processed": "{processed} of {total} rows processed",
+  "failedMessage": "The import did not create a table.",
+  "totals": {
+    "createdRows": "Created rows",
+    "skippedRows": "Skipped rows",
+    "skippedCells": "Skipped cells"
+  },
+  "selection": {
+    "select": "Select table",
+    "pending": "Selecting table…",
+    "selected": "Table selected",
+    "error": "Could not select the table. Try again."
+  },
+  "issues": {
+    "title": "Import issues",
+    "view": "View issues",
+    "loading": "Loading import issues…",
+    "page": "Page {page}",
+    "empty": "No issues on this page.",
+    "previous": "Previous page",
+    "next": "Next page",
+    "skipRow": "Row skipped",
+    "skipCell": "Cell skipped",
+    "reason": "Reason: {reason}",
+    "error": {
+      "failed": "Could not load import issues. Try again.",
+      "expired": "This page has expired. View the issues again from the first page.",
+      "denied": "Import issues are no longer available."
+    }
+  },
+  "location": {
+    "row": "Row: {row}",
+    "rowField": "Row: {row}, field: {field}",
+    "sheetRow": "Sheet: {sheet}, row: {row}",
+    "sheetRowField": "Sheet: {sheet}, row: {row}, field: {field}",
+    "jsonIndex": "JSON index: {index}",
+    "jsonKey": "JSON index: {index}, key: {key}"
+  }
+}

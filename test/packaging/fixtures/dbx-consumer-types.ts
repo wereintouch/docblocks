@@ -3,6 +3,7 @@ import {
   type ColumnUpdatePatch,
   type DatabaseBridge,
   type DatabaseBridgeExtensions,
+  DatabaseImportWizard,
   type DatabaseImportWizardProps,
   type Expr,
   type ImportJob,
@@ -24,7 +25,8 @@ function bridgeVariants(
 }
 
 function importWizardProps(bridge: DatabaseBridge, canImport: boolean, onSelect: (table: TableRef) => Promise<void>) {
-  return { bridge, canImport, onSelect } satisfies DatabaseImportWizardProps;
+  const props = { bridge, canImport, onSelect } satisfies DatabaseImportWizardProps;
+  return props satisfies Parameters<typeof DatabaseImportWizard>[0];
 }
 
 async function importTable(bridge: DatabaseBridge, file: File) {

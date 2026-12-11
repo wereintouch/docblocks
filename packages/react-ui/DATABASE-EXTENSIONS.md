@@ -1,6 +1,6 @@
 # Optional database bridge extensions
 
-DBX/1 is an **adapter contract candidate** on top of `DatabaseBridge` protocol 2. This package exposes declarations, a capability descriptor and test vectors. The editor, standalone grid and playground do not implement these features yet. Do not advertise them or return computed columns to this UI. A server withholds computed schemas, rows and events from classic clients (including already open subscriptions); an incompatible read or subscription fails with `protocol_mismatch` before delivery. Even with a compatible client, the server must reject every ordinary write to a computed column.
+DBX/1 extends `DatabaseBridge` protocol 2. The package ships declarations, a capability descriptor, test vectors and an optional import wizard. The grid and playground bridge do not implement the other extensions. Do not return computed columns to the classic grid. A server withholds computed schemas, rows and events from classic clients (including already open subscriptions); an incompatible read or subscription fails with `protocol_mismatch` before delivery. Even with a compatible client, the server must reject every ordinary write to a computed column.
 
 ## Negotiation
 
@@ -25,7 +25,7 @@ In `exact-v1`, ordinary and computed integer/numeric cells and typed operands us
 
 ### Host boundary
 
-`DatabaseTableGrants` describes table access separately from protocol support, document editing and permission to create a table. The server remains authoritative at each call and on event delivery. `DatabaseImportWizardProps` is a **type**, not a component export: `bridge`, the independent pre-table grant `canImport`, and `onSelect(table: TableRef)` are the proposed host seam. A catalog can navigate on success; a block host must recheck the document grant and the original mounted block before linking. Neither preview nor background completion selects an unrelated block. No router, parser, transport or job store belongs to the package.
+`DatabaseTableGrants` describes table access separately from protocol support, document editing and permission to create a table. The server remains authoritative at each call and on event delivery. Render `DatabaseImportWizard` with `bridge`, the independent create grant `canImport`, and `onSelect(table: TableRef)`. It shows an import action only after the projected descriptor confirms import support. Supply a session-scoped bridge (or remount on identity change). Closing the wizard stops polling, not the job. Reopen it to inspect active or recent jobs. Only an explicit selection of a succeeded job calls `onSelect`; the catalog host can then navigate to the table. To offer import in the editor’s `/database` picker, pass `databaseCanImport` on `EditorProvider` (default: false). A block host must also recheck the document grant and the original mounted block before linking. No router, parser, transport or job store belongs to the package.
 
 `Column.formula` and `RowWire.cellErrors` are optional read metadata. `Reversible` contains only `{ reversible: true }`. Fetch credentials with `history.getInverse` in the originating session, even when recovering a receipt from `getOperationStatus`; never put credentials in the shared receipt, status or feed. Private view invalidations have no public payload or sequence number.
 

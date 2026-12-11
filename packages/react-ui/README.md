@@ -619,7 +619,7 @@ interface BlobStore {
 
 ### Database
 
-The optional [database extension declarations](./DATABASE-EXTENSIONS.md) and their packaged JSON fixtures are available for local adapter checks. They do not enable import, formula, named-view, or board controls in the current UI.
+Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and a projected bridge with import support. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. The other optional extensions ship as declarations and conformance fixtures, not grid controls.
 
 The `database` block has two forms. The **inline** form keeps its columns
 and rows in the document. The **external** form keeps only a `tableId`
