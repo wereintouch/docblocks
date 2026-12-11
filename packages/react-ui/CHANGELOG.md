@@ -1,5 +1,37 @@
 # docblocks-react-ui
 
+## 0.39.0
+
+### Minor Changes
+
+- 6e5e127: Rebase column settings on fresh schema after a conflict. Bridges can advertise `columnSettingsReset` to support undoing the first formatting change back to an absent setting. Older bridges receive no reset requests.
+
+### Patch Changes
+
+- c97f6f1: Reject a paste that both changes rows and adds rows before any edits when the database bridge does not support mixed batches.
+- 0b7e509: Use native downloads for attachment links, show only the current file when its ID or store changes, and ignore late presence decryption from a replaced provider.
+- 09413c5: Prevent stale presence and editing actions from crossing session mode changes, and escape cover image URLs in CSS.
+- 332d2a7: Preserve newer grid view edits when a column deletion fails and reset interaction state when switching tables.
+- ba544c3: Keep newer row revisions when a write receipt arrives after a newer snapshot or another receipt, so subsequent edits use the current revision.
+- 42bb7f3: Preserve filters and sort keys on hidden columns when another column is deleted. Discard open cell drafts on entering read-only mode and append overflow paste rows after the pasted range even when the existing rows are unchanged.
+- a87044c: Add a download link beside the sandboxed native PDF viewer in both file and image blocks.
+- b01765d: Keep the PDF download link usable in edit mode when the built-in preview fails.
+- 71b240c: Cancel file rename drafts and clear shared selection when entering read-only mode.
+- 02e9af3: Keep delayed column view updates in their original table session and prevent read-only grids from persisting view repairs or applying range-menu actions.
+- 5c202b5: Double-clicking a resized standalone table header restores automatic height even before the section reflects the resize.
+- 4fdcf51: Cancel unsent table creation and rename requests when the standalone catalog changes bridges or unmounts.
+- Updated dependencies [d5dc24f]
+- Updated dependencies [6a52fab]
+- Updated dependencies [9f1408e]
+- Updated dependencies [ec690ba]
+- Updated dependencies [5ca0e1b]
+- Updated dependencies [cfb4a0a]
+- Updated dependencies [8f4ce65]
+- Updated dependencies [8d87a47]
+- Updated dependencies [6a52fab]
+- Updated dependencies [c36b05b]
+  - docblocks-core@0.18.0
+
 ## 0.38.0
 
 ### Minor Changes

@@ -1,5 +1,23 @@
 # docblocks-core
 
+## 0.18.0
+
+### Minor Changes
+
+- d5dc24f: Preserve incremental text edits based on binary snapshots that require legacy nesting or table span repairs. Use `loadDoc(base, updates)` to replay an archived update log before structural migration. Restore the reading order and indentation of nested text blocks independently of their IDs.
+
+### Patch Changes
+
+- 6a52fab: Keep tables reloadable when a row is inserted concurrently with column removal. Surviving cells keep their identity and content; undoing the removal can restore the hidden cells from binary state.
+- 9f1408e: Reject invalid database sort patches before writing, and reject undeclared prototype-named object fields in strict validation while preserving them in lenient reads.
+- ec690ba: Treat an empty attribute patch on an existing block without an attribute schema as a no-op.
+- 5ca0e1b: Recover valid indent sequences on JSON import and binary reload after concurrent edits while preserving binary document history.
+- cfb4a0a: Preserve opaque run boundaries and extension fields in JSON and binary snapshots while keeping text and marks compatible with existing binary readers.
+- 8f4ce65: Respect projected block ownership when removing page segments and changing canvas z-order.
+- 8d87a47: Fix `WsSyncProvider` replay for late subscribers so it includes only updates received over the connection, not local edits that have not been received back. Offline edits still flush on reconnect.
+- 6a52fab: Validate initial table widths and cell placement before writing. Cross-cell deletions that cannot preserve table structure leave the text and undo history unchanged. Moving a block to its current position no longer sends an update.
+- c36b05b: Address table columns by their visible positions after concurrent reorders, so column operations target the same cells the reader displays.
+
 ## 0.17.0
 
 ### Minor Changes
