@@ -60,6 +60,7 @@ case "$cmd" in
     ;;
   diff)
     if [ "$1" = "--cached" ]; then
+      if [ -n "$STUB_GIT_DIFF_EXIT" ]; then exit "$STUB_GIT_DIFF_EXIT"; fi
       # The staged set: the add's records + the concurrent's pre-write.
       cat "$state/index" 2>/dev/null
       exit 0

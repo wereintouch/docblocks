@@ -128,6 +128,12 @@ console.log("the release commit's composition …");
 }
 {
   const fx = fixture();
+  const res = runPublish(fx, { NPM_TOKEN: "tok-index", STUB_GIT_DIFF_EXIT: "128" });
+  assert(res.code !== 0, "an unreadable staged diff stops the release commit");
+  assert(!existsSync(join(fx.state, "commit.log")), "no commit is attempted with an unverified index");
+}
+{
+  const fx = fixture();
   // A path staged by another process after the preflight: prewritten into
   // the stub index, never added by this run — the guard's sight.
   writeFileSync(join(fx.state, "index"), "concurrent/user-file.ts\n");

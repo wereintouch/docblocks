@@ -143,15 +143,25 @@ done
 printf '%s\n' "$pending_changesets" | while IFS= read -r cs; do
   if [ -n "$cs" ] && [ ! -e "$cs" ]; then add "$cs"; fi
 done
-unexpected=$(git diff --cached --name-only | grep -vxFf "$workdir/staged" || true)
-if [ -n "$unexpected" ]; then
+if ! git diff --cached --name-only > "$workdir/index-paths"; then
+  echo "publish: cannot verify the staged paths — refusing to commit" >&2
+  exit 1
+fi
+# grep returns 1 for an exact match of the entire index against the allowlist.
+prune_status=0
+grep -vxFf "$workdir/staged" "$workdir/index-paths" > "$workdir/unexpected" || prune_status=$?
+if [ "$prune_status" -gt 1 ]; then
+  echo "publish: cannot compare the staged paths — refusing to commit" >&2
+  exit 1
+fi
+if [ -s "$workdir/unexpected" ]; then
   # Unstage only this run's exact paths: an unexpected or concurrently staged
   # path survives the rollback untouched.
   while IFS= read -r p; do
     git reset -q -- "$p"
   done < "$workdir/staged"
   echo "publish: the staged diff carries unexpected paths — this run's paths were unstaged:" >&2
-  printf '%s\n' "$unexpected" >&2
+  cat "$workdir/unexpected" >&2
   echo "publish: commit the version bump manually" >&2
   exit 1
 fi
