@@ -1,7 +1,6 @@
 /**
- * The block structure move command: moveBlock. A command validates first
- * (typed errors, no silent no-ops) and then mutates in one transaction
- * with the local origin.
+ * The block structure move command: moveBlock. A move validates first and
+ * updates the document in one local transaction only if its position changes.
  */
 import * as Y from "yjs";
 
@@ -80,7 +79,9 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
   }
 
   // Same-parent move: pre-move indices, so removal shifts the target left.
-  const insertAt = fromChildren === toChildren && fromIndex < toIndex ? toIndex - 1 : toIndex;
+  const sameParent = fromParent === toParent;
+  const insertAt = sameParent && fromIndex < toIndex ? toIndex - 1 : toIndex;
+  if (sameParent && insertAt === fromIndex) return;
 
   // The flat page model: the landed position must keep the
   // sequence's jump rule (the block's indent does not change on a move).
@@ -143,12 +144,11 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
       // The post-move from-sequence: the head removed, and re-inserted at
       // its landing when the move is within the sequence. The first
       // follower's post-move index is the head's old slot (the removal
-      // shifts it left), shifted right by a same-sequence landing at or
-      // before the slot — at the slot itself the head stands right before
-      // the follower, its old position (the in-place no-op).
+      // shifts it left), shifted right by a same-sequence landing before
+      // the slot.
       const postFrom = fromIds.filter((child) => child !== id);
-      if (fromChildren === toChildren) postFrom.splice(insertAt, 0, id);
-      const followerIndex = fromChildren === toChildren && insertAt <= fromIndex ? fromIndex + 1 : fromIndex;
+      if (sameParent) postFrom.splice(insertAt, 0, id);
+      const followerIndex = sameParent && insertAt < fromIndex ? fromIndex + 1 : fromIndex;
       const follower = postFrom[followerIndex];
       if (follower !== undefined) {
         const violation = indentJumpViolation(ydoc, postFrom, followerIndex, indentOfBlock(ydoc, follower));
@@ -168,14 +168,11 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
   // only within its own table (its cells are bound to that table's column
   // identities).
   if (type === "table-cell") {
-    const samePosition = fromChildren === toChildren && insertAt === fromIndex;
-    if (!samePosition) {
-      const tableId = findParent(ydoc, fromParent);
-      const cols = tableId !== null ? readCols(ydoc, tableId) : null;
-      throw new InvalidOperationError(
-        `Cell "${id}" is bound to its column (position ${fromIndex} of ${cols ?? "?"}) and cannot move: a cell move would desync the row from the table's columnOrder. Column order is managed by moveTableColumn (the cells move with their column).`
-      );
-    }
+    const tableId = findParent(ydoc, fromParent);
+    const cols = tableId !== null ? readCols(ydoc, tableId) : null;
+    throw new InvalidOperationError(
+      `Cell "${id}" is bound to its column (position ${fromIndex} of ${cols ?? "?"}) and cannot move: a cell move would desync the row from the table's columnOrder. Column order is managed by moveTableColumn (the cells move with their column).`
+    );
   }
   if (type === "table-row" && toParent !== fromParent) {
     const rowCells = childrenOf(ydoc, id);

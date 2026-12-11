@@ -26,21 +26,13 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { assertOpenedStateArrived, columnIdsOf, localTransact } from "../layout";
-import { readChildren, readMeta } from "../read";
+import { readMeta } from "../read";
 import { isPlainObject, writeNewBlock } from "./block-write";
 import type { InsertBlockPosition } from "./block-write";
 import { assertValidDatabaseInsert } from "./database";
-import {
-  blockTypeOf,
-  childrenOf,
-  findParent,
-  getBlockMap,
-  getBlocks,
-  indentJumpViolation,
-  indentOfBlock,
-} from "./structure";
+import { insertTableCellPosition } from "./insert-table-cell-position";
+import { blockTypeOf, childrenOf, getBlocks, indentJumpViolation, indentOfBlock } from "./structure";
 import { assertGeneratedId, writeWidthEntry } from "./table/common";
-import { standsInMergedRegion } from "./table/merges";
 import { CANVAS_ZORDER_TYPES, refreshSurfaceZIndex } from "./z-order";
 
 /** Inserts a new block under `at.parent` (default: root) after `at.after` (default: appended). */
@@ -84,6 +76,12 @@ function insertBlock(
   const attrErrors = validateBlockAttrs(type, tableAttrs);
   if (attrErrors.length > 0) {
     throw new InvalidAttrsError(`Invalid attrs for block type "${type}": ${formatValidationErrors(attrErrors)}`);
+  }
+  const callerWidths = type === "table" && isPlainObject(tableAttrs) ? tableAttrs.columnWidths : undefined;
+  if (Array.isArray(callerWidths) && callerWidths.length !== initialCols) {
+    throw new InvalidAttrsError(
+      `Invalid attrs for block type "table": columnWidths must hold exactly ${initialCols} width(s); found ${callerWidths.length}.`
+    );
   }
 
   // The canvas's block-level attrs invariants (the points tuples, the
@@ -178,24 +176,9 @@ function insertBlock(
 
   let cellColumnId: string | undefined;
   if (type === "table-cell") {
-    const tableId = findParent(ydoc, parentId);
-    const order = tableId === null ? undefined : getBlockMap(ydoc, tableId)?.get("columnOrder");
-    if (tableId === null || !(order instanceof Y.Array)) {
-      throw new InvalidOperationError(`Row "${parentId}" is not a child of a table with a valid column order.`);
-    }
-    const columnIds = columnIdsOf(order);
-    const cells = readChildren(ydoc, parentId);
-    if (cells.length >= columnIds.length) {
-      throw new InvalidOperationError(
-        `Row "${parentId}" already has ${cells.length} of ${columnIds.length} cells; the row is full.`
-      );
-    }
-    if (standsInMergedRegion(ydoc, tableId, parentId)) {
-      throw new InvalidOperationError(
-        `Row "${parentId}" stands in a merged region; split the region before inserting a cell.`
-      );
-    }
-    cellColumnId = columnIds[at?.after === undefined ? cells.length : cells.indexOf(at.after) + 1];
+    const position = insertTableCellPosition(ydoc, parentId, childIds, at?.after, index);
+    cellColumnId = position.columnId;
+    index = position.index;
   }
 
   // The database's type-dependent column rules (the options presence, the
@@ -246,25 +229,17 @@ function insertBlock(
       if (columnOrder instanceof Y.Array && columnOrder.length === 0) {
         columnOrder.push(initialColumnIds);
       }
-      // The caller's initial columnWidths (positional) stand per column in
-      // the canonical nested map (keyed by the seeded column ids; the dual
-      // storage of ./table/widths): an explicit entry only for the given
-      // values — an absent entry stands the default width at read time.
-      // Idempotent over the explicit-id race, like the columnOrder seed above.
-      const callerWidths = isPlainObject(attrs) ? (attrs as Record<string, unknown>).columnWidths : undefined;
+      // Store explicit widths by column ID. An absent entry uses the default width.
       if (Array.isArray(callerWidths)) {
-        const order = blockMap.get("columnOrder");
-        if (order instanceof Y.Array) {
-          order.toArray().forEach((columnId, i) => {
-            const value = callerWidths[i];
-            if (typeof value === "number" && Number.isFinite(value)) {
-              writeWidthEntry(ydoc, id, blockMap as Y.Map<unknown>, columnId as string, value);
-            }
-          });
-        }
+        columnIdsOf(columnOrder).forEach((columnId, i) => {
+          const value: unknown = callerWidths[i];
+          if (typeof value === "number" && Number.isFinite(value)) {
+            writeWidthEntry(ydoc, id, blockMap, columnId, value);
+          }
+        });
       }
     }
-    // A new cell binds to the column at its visible row position.
+    // Bind the new cell to the free column selected before the transaction.
     if (cellColumnId !== undefined && blockMap instanceof Y.Map) {
       let attrs = blockMap.get("attrs");
       if (!(attrs instanceof Y.Map)) {

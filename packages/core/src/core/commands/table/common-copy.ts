@@ -12,25 +12,16 @@ import type { Block } from "@docblocks-core/schema";
 import { UnknownBlockError } from "../../errors";
 import { writeBlock } from "../../layout";
 import type { WritableBlock } from "../../layout";
+import { clearColumnRemovals } from "../../layout/column-removals";
+import { collectOwnedSubtree } from "../../layout/owned-children";
 import { readBlock } from "../../read";
-import { childrenOf, findParent, getBlockMap, getBlocks } from "../structure";
+import { clearBlockStand, effectiveAttr } from "../legacy-attrs";
+import { findParent, getBlockMap, getBlocks } from "../structure";
 import { changeBlockType } from "../types";
 
-/** The block's subtree (itself first, descendants in BFS order). */
+/** The raw owned subtree, including residue that must be removed with its owner. */
 function collectSubtree(ydoc: Y.Doc, id: string): string[] {
-  const result = [id];
-  const stack = [id];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === undefined) break;
-    const children = childrenOf(ydoc, current);
-    if (children === null) continue;
-    for (const child of children.toArray()) {
-      result.push(child);
-      stack.push(child);
-    }
-  }
-  return result;
+  return [...collectOwnedSubtree(ydoc, [id], (childId) => findParent(ydoc, childId))];
 }
 
 /** Removes a block's descendants (the block itself stays) inside the caller's transaction. */
@@ -57,6 +48,17 @@ function convertToParagraph(ydoc: Y.Doc, tableId: string): void {
   // column set; the width aux entries of the table's columns die with it
   // (changeBlockType sweeps them alongside the columnOrder removal).
   changeBlockType(ydoc, undefined, tableId, "paragraph", undefined);
+  clearColumnRemovals(ydoc, new Set([tableId]));
+}
+
+/** Keeps the sequence to retain concurrent insertions and let undo restore their order. */
+function convertLastColumnToParagraph(ydoc: Y.Doc, table: Y.Map<unknown>): void {
+  const indent = effectiveAttr(table, "indent");
+  table.set("type", "paragraph");
+  table.set("content", new Y.Text());
+  if (indent === undefined) table.delete("attrs");
+  else table.set("attrs", new Y.Map([["indent", indent]]));
+  clearBlockStand(ydoc, table);
 }
 
 /**
@@ -68,8 +70,16 @@ function snapshotSubtree(
   generateId: () => string,
   rootId: string
 ): { ids: string[]; jsons: (Block | null)[]; newIds: string[]; idMap: Map<string, string> } {
-  const ids = collectSubtree(ydoc, rootId);
-  const jsons = ids.map((id) => readBlock(ydoc, id));
+  const seen = new Set([rootId]);
+  const jsons: (Block | null)[] = [];
+  for (const id of seen) {
+    const block = readBlock(ydoc, id);
+    jsons.push(block);
+    if (block !== null && "children" in block) {
+      for (const childId of block.children ?? []) seen.add(childId);
+    }
+  }
+  const ids = [...seen];
   const newIds = ids.map(() => generateId());
   const idMap = new Map(ids.map((oldId, i) => [oldId, newIds[i]!]));
   return { ids, jsons, newIds, idMap };
@@ -111,4 +121,11 @@ function writeSubtreeCopy(
   return newIds[0]!;
 }
 
-export { clearBlockChildren, collectSubtree, convertToParagraph, snapshotSubtree, writeSubtreeCopy };
+export {
+  clearBlockChildren,
+  collectSubtree,
+  convertLastColumnToParagraph,
+  convertToParagraph,
+  snapshotSubtree,
+  writeSubtreeCopy,
+};

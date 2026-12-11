@@ -10,10 +10,12 @@ import { setOwn } from "@docblocks-core/schema";
 import type { OpaqueBlock, TextRun } from "@docblocks-core/schema";
 
 import { OPAQUE_RUNS_ATTRIBUTE, opaqueContentSignature, opaqueTextRuns } from "../layout/opaque-content";
+import { rawBlockMap } from "../layout/owned-children";
 import type { TextDeltaOp } from "../text-model";
+import { visibleBlockMap } from "./table-projection";
 import { readPlainValue } from "./values";
 
-function readOpaqueBlock(yblock: Y.Map<unknown>, type: unknown): OpaqueBlock {
+function readOpaqueBlock(ydoc: Y.Doc, yblock: Y.Map<unknown>, type: unknown): OpaqueBlock {
   const block: OpaqueBlock = { type: typeof type === "string" ? type : "unknown" };
 
   const attrs = yblock.get("attrs");
@@ -43,7 +45,10 @@ function readOpaqueBlock(yblock: Y.Map<unknown>, type: unknown): OpaqueBlock {
 
   const children = yblock.get("children");
   if (children instanceof Y.Array) {
-    const ids = children.toArray().filter((childId): childId is string => typeof childId === "string");
+    const ids = children.toArray().filter((childId): childId is string => {
+      if (typeof childId !== "string") return false;
+      return rawBlockMap(ydoc, childId) === null || visibleBlockMap(ydoc, childId) !== null;
+    });
     if (ids.length > 0) block.children = ids;
   }
 

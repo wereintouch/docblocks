@@ -4,17 +4,15 @@ import type { Block, BlockId } from "@docblocks-core/schema";
 
 import { findParent } from "./commands";
 import { attachLegacyAttrsAux } from "./events-legacy-attrs";
+import { attachColumnRemovalChanges } from "./events-table-columns";
 import { attachWidthsAux } from "./events-widths";
 import { rootBlockIdOf } from "./layout";
 import { readBlock, readText } from "./read";
 
 /**
  * Fine-grained reactivity: one emission per Yjs transaction (local or
- * remote). This Yjs build has no observeDeep on Y.Doc, so one observer per
- * registered top-level type (meta, blocks, rootOrder, the two aux maps)
- * merges its events into a per-transaction change; the doc's
- * afterTransaction hook — which fires after all type observers ran — emits
- * the merged change once.
+ * remote). The top-level type observers accumulate changes; afterTransaction
+ * emits them once, after all type observers have run.
  *
  * Emission order within a transaction: onChange listeners first, then
  * per-block onBlock / observeText.
@@ -48,10 +46,9 @@ interface Observers {
   meta: DeepObserver;
   blocks: DeepObserver;
   rootOrder: () => void;
-  /** The widths-aux observer's detach (the observer itself lives in events-widths). */
   widthsAux: () => void;
-  /** The legacy-attrs-aux observer's detach (the observer itself lives in events-legacy-attrs). */
   legacyAttrs: () => void;
+  columnRemovals: () => void;
   afterTransaction: (transaction: Y.Transaction) => void;
 }
 
@@ -193,6 +190,7 @@ function attach(ydoc: Y.Doc, hub: Hub): void {
     rootOrder: () => observeRootOrder(ydoc, hub),
     widthsAux: () => {},
     legacyAttrs: () => {},
+    columnRemovals: () => {},
     // The transaction's origin stands the remote feed: the wire's apply
     // (and the escaped `raw` commit) stand no origin, the local commands
     // and the undo manager stand their own symbols.
@@ -202,13 +200,12 @@ function attach(ydoc: Y.Doc, hub: Hub): void {
   ydoc.getMap("meta").observeDeep(observers.meta);
   ydoc.getMap("blocks").observeDeep(observers.blocks);
   ydoc.getArray("rootOrder").observe(observers.rootOrder);
-  // The aux widths map: a legacy mirror entry reaches the consumers even
-  // when the winning canonical map stands unchanged (events-widths).
-  observers.widthsAux = attachWidthsAux(ydoc, (tableId) => pendingOf(hub).blockIds.add(tableId));
-  // The legacy attrs aux map: the same stand over the block attrs (a
-  // stand-only arrival reports the block through the marker's value —
-  // events-legacy-attrs).
-  observers.legacyAttrs = attachLegacyAttrsAux(ydoc, (blockId) => pendingOf(hub).blockIds.add(blockId));
+  const reportBlock = (blockId: string): void => {
+    pendingOf(hub).blockIds.add(blockId);
+  };
+  observers.widthsAux = attachWidthsAux(ydoc, reportBlock);
+  observers.legacyAttrs = attachLegacyAttrsAux(ydoc, reportBlock);
+  observers.columnRemovals = attachColumnRemovalChanges(ydoc, reportBlock);
   ydoc.on("afterTransaction", observers.afterTransaction);
 }
 
@@ -226,6 +223,7 @@ function release(ydoc: Y.Doc, hub: Hub): void {
     ydoc.getArray("rootOrder").unobserve(observers.rootOrder);
     observers.widthsAux();
     observers.legacyAttrs();
+    observers.columnRemovals();
     ydoc.off("afterTransaction", observers.afterTransaction);
     hub.observers = null;
   }

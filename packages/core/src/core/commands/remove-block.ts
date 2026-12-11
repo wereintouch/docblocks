@@ -7,6 +7,8 @@ import * as Y from "yjs";
 
 import { InvalidOperationError, UnknownBlockError } from "../errors";
 import { localTransact } from "../layout";
+import { clearColumnRemovals } from "../layout/column-removals";
+import { collectOwnedSubtree } from "../layout/owned-children";
 import { readChildren } from "../read";
 import { clearBlockStand } from "./legacy-attrs";
 import {
@@ -47,17 +49,7 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
     }
   }
 
-  const subtree = new Set<string>([id, ...segment]);
-  const stack = [id, ...segment];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === undefined) break;
-    for (const child of readChildren(ydoc, current)) {
-      if (subtree.has(child) || findParent(ydoc, child) !== current) continue;
-      subtree.add(child);
-      stack.push(child);
-    }
-  }
+  const subtree = collectOwnedSubtree(ydoc, [id, ...segment], (childId) => findParent(ydoc, childId));
 
   const parentChildren = parentId === null ? null : childrenOf(ydoc, parentId);
 
@@ -98,14 +90,17 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
       const table = getBlockMap(ydoc, id);
       if (table !== null) clearTableAux(ydoc, id, tableColumnIdsOf(table));
     }
+    const tableIds = new Set<string>();
     for (const blockId of subtree) {
-      // The legacy attrs stand's residue dies with the block (a same-id
-      // recreation stands a new identity — a stale entry would otherwise
-      // stand over the recreated block's fallback read).
+      // A same-ID recreation does not inherit layout provenance for the old block.
       const blockMap = blocks.get(blockId);
-      if (blockMap instanceof Y.Map) clearBlockStand(ydoc, blockMap);
+      if (blockMap instanceof Y.Map) {
+        clearBlockStand(ydoc, blockMap);
+        if (blockMap.get("columnOrder") instanceof Y.Array) tableIds.add(blockId);
+      }
       blocks.delete(blockId);
     }
+    clearColumnRemovals(ydoc, tableIds);
   });
 }
 

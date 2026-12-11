@@ -16,10 +16,19 @@ import { isMergeableRect } from "@docblocks-core/schema";
 
 import { InvalidOperationError } from "../../errors";
 import { columnIdsOf, localTransact, writeBlock } from "../../layout";
-import { resolveTableGrid } from "../../read/table-grid";
+import { readChildren, resolveTableGrid } from "../../read";
+import { cellColumnBinding } from "../../read/table-projection";
 import { removeAttrStand, writeAttrStand } from "../legacy-attrs";
 import { getBlockMap, getBlocks } from "../structure";
-import { cellsOf, collectSubtree, columnOrderOf, rowsOf, tableOf } from "./common";
+import {
+  cellsOf,
+  collectSubtree,
+  columnOrderOf,
+  deleteOrderEntries,
+  insertOrderEntry,
+  rowsOf,
+  tableOf,
+} from "./common";
 import { assertGeneratedId } from "./common-values";
 
 /** The grid coordinate of a cell's corner. */
@@ -47,10 +56,7 @@ function dropCell(ydoc: Y.Doc, rowId: string, cellId: string): void {
   if (!(cell instanceof Y.Map)) return;
   const row = blocks.get(rowId);
   const cells = row instanceof Y.Map ? row.get("children") : null;
-  if (cells instanceof Y.Array) {
-    const position = (cells as Y.Array<string>).toArray().indexOf(cellId);
-    if (position !== -1) (cells as Y.Array<string>).delete(position, 1);
-  }
+  if (cells instanceof Y.Array) deleteOrderEntries(cells, cellId);
   for (const id of collectSubtree(ydoc, cellId)) blocks.delete(id);
 }
 
@@ -92,8 +98,8 @@ function mergeTableCells(ydoc: Y.Doc, tableId: string, first: TableGridPoint, se
       );
     }
   }
-  const table = tableOf(ydoc, tableId);
-  const rowIds = rowsOf(table, tableId).toArray();
+  rowsOf(tableOf(ydoc, tableId), tableId);
+  const rowIds = readChildren(ydoc, tableId);
   const rowIdByGridRow = (row: number): string => {
     const rowId = rowIds[row];
     if (rowId === undefined) throw new InvalidOperationError(`The table has no row ${row}.`);
@@ -123,7 +129,8 @@ function splitTableCells(ydoc: Y.Doc, generateId: () => string, tableId: string,
   if (anchor.colspan === 1 && anchor.rowspan === 1) return; // a single cell: nothing to split
   const table = tableOf(ydoc, tableId);
   const columnIds = columnIdsOf(columnOrderOf(table, tableId));
-  const rowIds = rowsOf(table, tableId).toArray();
+  rowsOf(table, tableId);
+  const rowIds = readChildren(ydoc, tableId);
   // The restored cells' ids are generated and checked BEFORE the first
   // write (a reserved id from a custom generator rejects the whole split,
   // the document untouched). The queue covers the full span minus the
@@ -151,12 +158,13 @@ function splitTableCells(ydoc: Y.Doc, generateId: () => string, tableId: string,
         writeBlock(blocks, cellId, { type: "table-cell", attrs: { columnId } });
         const cellMap = blocks.get(cellId);
         if (cellMap instanceof Y.Map) cellMap.set("parent", rowId);
-        // The cells stand in the column order: the fresh cell lands before
-        // the first cell of a later column.
-        const position = cells
-          .toArray()
-          .findIndex((existingId) => columnIndexOf(ydoc, existingId, columnIds) > gridCol);
-        cells.insert(position === -1 ? cells.length : position, [cellId]);
+        // The new cell goes before the first visible cell bound to a later column.
+        const before = readChildren(ydoc, rowId).find((existingId) => {
+          const existingCell = blocks.get(existingId);
+          const binding = existingCell instanceof Y.Map ? cellColumnBinding(existingCell) : null;
+          return binding !== null && columnIds.indexOf(binding) > gridCol;
+        });
+        insertOrderEntry(cells, cellId, before);
       }
     }
   });
@@ -169,28 +177,5 @@ function rowMapOf(ydoc: Y.Doc, rowId: string): Y.Map<unknown> {
   return row;
 }
 
-/** The cell's column position by its binding (the legacy unbound cell falls back to its row position). */
-function columnIndexOf(ydoc: Y.Doc, cellId: string, columnIds: readonly string[]): number {
-  const cell = getBlocks(ydoc).get(cellId);
-  const attrs = cell instanceof Y.Map ? cell.get("attrs") : null;
-  const columnId = attrs instanceof Y.Map ? attrs.get("columnId") : undefined;
-  return typeof columnId === "string" ? columnIds.indexOf(columnId) : -1;
-}
-
-/** True when the row carries a merged region or a region from above reaches into it. */
-function standsInMergedRegion(ydoc: Y.Doc, tableId: string, rowId: string): boolean {
-  const grid = resolveTableGrid(ydoc, tableId);
-  if (grid === null) return false;
-  const table = getBlockMap(ydoc, tableId);
-  const rows = table !== null ? table.get("children") : null;
-  const rowIndex = rows instanceof Y.Array ? (rows as Y.Array<string>).toArray().indexOf(rowId) : -1;
-  if (rowIndex === -1) return false;
-  const own = grid.rows[rowIndex] ?? [];
-  if (own.some((anchor) => anchor.colspan > 1 || anchor.rowspan > 1)) return true;
-  return grid.rows
-    .slice(0, rowIndex)
-    .some((anchors) => anchors.some((anchor) => anchor.row + anchor.rowspan - 1 >= rowIndex));
-}
-
-export { mergeTableCells, splitTableCells, standsInMergedRegion };
+export { mergeTableCells, splitTableCells };
 export type { TableGridPoint };

@@ -38,15 +38,17 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { localTransact, rootBlockIdOf } from "../layout";
-import { readText } from "../read";
+import { readChildren, readText } from "../read";
+import { visibleBlockMap } from "../read/table-projection";
 import { linearize } from "../selection";
 import type { Linearizable, TextPoint } from "../selection";
 import { getBlockMap } from "./blocks";
 import { removeBlock } from "./blocks";
 import { markInputToMark, setMark } from "./marks";
 import type { MarkInput } from "./marks";
-import { blockTypeOf, childrenOf } from "./structure";
+import { blockTypeOf } from "./structure";
 import { contentTextLength, deleteText } from "./text";
+import { assertTextRangeRemovals } from "./text-range-removals";
 
 /** A validated point: the block's text length is the offset boundary. */
 interface ValidPoint {
@@ -55,17 +57,17 @@ interface ValidPoint {
   length: number;
 }
 
-/** The linearization surface over the raw ydoc (the root id + the children walk). */
+/** The same projected reading order used by document selections. */
 function surfaceOf(ydoc: Y.Doc): Linearizable {
   return {
     meta: { id: rootBlockIdOf(ydoc) },
-    getChildren: (id: BlockId) => childrenOf(ydoc, id)?.toArray() ?? [],
+    getChildren: (id: BlockId) => readChildren(ydoc, id),
   };
 }
 
-/** The point's block must exist and carry text; the offset must be in range. */
+/** The point's block must be visible and carry text; the offset must be in range. */
 function requireTextPoint(ydoc: Y.Doc, point: TextPoint, label: string): ValidPoint {
-  const block = getBlockMap(ydoc, point.blockId);
+  const block = visibleBlockMap(ydoc, point.blockId);
   if (block === null) throw new UnknownBlockError(`Unknown block "${point.blockId}".`);
   const type = blockTypeOf(ydoc, point.blockId);
   if (type === null) throw new UnknownBlockError(`Unknown block "${point.blockId}".`);
@@ -87,12 +89,15 @@ function requireTextPoint(ydoc: Y.Doc, point: TextPoint, label: string): ValidPo
  * point must come after the from point in document order (and both must be
  * reachable); otherwise the range is inverted or does not exist.
  */
-function chainSpan(ydoc: Y.Doc, fromId: BlockId, toId: BlockId): { chain: BlockId[]; toIndex: number } {
-  const linearization = linearize(surfaceOf(ydoc));
+function chainSpan(
+  linearization: readonly BlockId[],
+  fromId: BlockId,
+  toId: BlockId
+): { chain: BlockId[]; toIndex: number } {
   const fromIndex = linearization.indexOf(fromId);
   const toIndex = linearization.indexOf(toId);
   if (fromIndex === -1 || toIndex === -1) {
-    throw new InvalidRangeError(`Range endpoint "${toId}" is not reachable from the root.`);
+    throw new InvalidRangeError(`Range endpoint "${fromIndex === -1 ? fromId : toId}" is not reachable from the root.`);
   }
   if (toIndex < fromIndex) {
     throw new InvalidRangeError(`The to point "${toId}" must come after the from point "${fromId}" in document order.`);
@@ -117,9 +122,15 @@ function deleteTextRange(ydoc: Y.Doc, from: TextPoint, to: TextPoint): TextPoint
     deleteText(ydoc, fromPoint.blockId, fromPoint.offset, toPoint.offset);
     return { blockId: fromPoint.blockId, offset: fromPoint.offset };
   }
-  const { chain, toIndex } = chainSpan(ydoc, fromPoint.blockId, toPoint.blockId);
   const linearization = linearize(surfaceOf(ydoc));
+  const { chain, toIndex } = chainSpan(linearization, fromPoint.blockId, toPoint.blockId);
   const toSurvives = toPoint.offset < toPoint.length;
+  const middle = chain.slice(1, -1);
+  const emptied: BlockId[] = [];
+  if (fromPoint.offset === 0) emptied.push(fromPoint.blockId);
+  if (!toSurvives) emptied.push(toPoint.blockId);
+  // Yjs commits mutations even when the transaction callback throws.
+  assertTextRangeRemovals(ydoc, [...middle, ...emptied]);
 
   localTransact(ydoc, () => {
     // The from block's tail: a no-op when the range starts at its end.
@@ -127,7 +138,7 @@ function deleteTextRange(ydoc: Y.Doc, from: TextPoint, to: TextPoint): TextPoint
     // Every middle block in full. A block a previous cascade already
     // removed (the chain is DFS-ordered: a parent precedes its children)
     // is skipped.
-    for (const id of chain.slice(1, -1)) {
+    for (const id of middle) {
       if (getBlockMap(ydoc, id) !== null) removeBlock(ydoc, id);
     }
     // The to block's head: a no-op when the range ends at its start. A to
@@ -136,13 +147,8 @@ function deleteTextRange(ydoc: Y.Doc, from: TextPoint, to: TextPoint): TextPoint
     if (getBlockMap(ydoc, toPoint.blockId) !== null) {
       deleteText(ydoc, toPoint.blockId, 0, toPoint.offset);
     }
-    // The endpoint blocks the trim emptied are removed (offset 0: the whole
-    // from text; offset at the end: the whole to text).
-    if (fromPoint.offset === 0 && getBlockMap(ydoc, fromPoint.blockId) !== null) {
-      removeBlock(ydoc, fromPoint.blockId);
-    }
-    if (toPoint.offset === toPoint.length && getBlockMap(ydoc, toPoint.blockId) !== null) {
-      removeBlock(ydoc, toPoint.blockId);
+    for (const id of emptied) {
+      if (getBlockMap(ydoc, id) !== null) removeBlock(ydoc, id);
     }
   });
 
@@ -188,7 +194,7 @@ function setMarkRange(ydoc: Y.Doc, from: TextPoint, to: TextPoint, mark: MarkInp
     setMark(ydoc, fromPoint.blockId, fromPoint.offset, toPoint.offset, mark);
     return;
   }
-  const { chain } = chainSpan(ydoc, fromPoint.blockId, toPoint.blockId);
+  const { chain } = chainSpan(linearize(surfaceOf(ydoc)), fromPoint.blockId, toPoint.blockId);
   // The per-block posture: marks are rejected in a code block — the whole
   // range is rejected when a covered text block is one (checked before the
   // transaction: the per-block calls inside the batch must not throw).

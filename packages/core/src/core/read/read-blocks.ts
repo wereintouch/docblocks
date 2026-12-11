@@ -18,7 +18,8 @@ import { attrsToMarkSet } from "../text-model";
 import type { TextDeltaOp } from "../text-model";
 import type { BlockDraft } from "./models";
 import { readOpaqueBlock } from "./read-opaque";
-import { getBlockMap, readChildren, readRuns } from "./read-text";
+import { readChildren, readRuns } from "./read-text";
+import { visibleBlockMap } from "./table-projection";
 import { dedupeOrder, isKnownBlockType, readPlainValue } from "./values";
 
 /**
@@ -31,7 +32,7 @@ import { dedupeOrder, isKnownBlockType, readPlainValue } from "./values";
  * empty).
  */
 function readBlock(ydoc: Y.Doc, id: string): Block | null {
-  const yblock = getBlockMap(ydoc, id);
+  const yblock = visibleBlockMap(ydoc, id);
   if (!yblock) return null;
   const type = yblock.get("type");
   // The typed accessor: an unknown type (a future minor's data) is not a
@@ -130,7 +131,13 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
 
   if (spec.children) {
     const children = readChildren(ydoc, id);
-    if (children.length > 0 || blockType === "root") block.children = children;
+    if (
+      children.length > 0 ||
+      blockType === "root" ||
+      (blockType === "table-row" && yblock.get("children") instanceof Y.Array)
+    ) {
+      block.children = children;
+    }
   }
 
   if (spec.rows) {
@@ -220,10 +227,10 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
  * uses `readBlock` (null for the unknown type).
  */
 function readBlockSnapshot(ydoc: Y.Doc, id: string): Block | OpaqueBlock | null {
-  const yblock = getBlockMap(ydoc, id);
+  const yblock = visibleBlockMap(ydoc, id);
   if (!yblock) return null;
   const type = yblock.get("type");
-  if (!isKnownBlockType(type)) return readOpaqueBlock(yblock, type);
+  if (!isKnownBlockType(type)) return readOpaqueBlock(ydoc, yblock, type);
   return readBlock(ydoc, id);
 }
 

@@ -170,11 +170,15 @@ keys — normalized in `fromJSON` / the validator) at the top level, plus a
 are flat: `indent` describes nesting. Structural containers such as tables
 own their children. Text is exported as `content: [{ text, marks }]` runs.
 
-For known types, the JSON format differs from CRDT storage in four places: `updatedAt` and
-the block's internal `parent` are not exported, table column widths are
-exported by position but stored by column ID, and canvas `zIndex` is
-derived from the surface's child order. For an unknown block type, an import
-also preserves run fields and boundaries that the canonical text cannot represent.
+For known types, `updatedAt` and the block's internal `parent` are not exported,
+table column widths are exported by position but stored by column ID, and canvas
+`zIndex` is derived from the surface's child order. Empty block `attrs` maps are
+omitted from JSON. For older binary snapshots without an `attrs` map, the Yjs
+`legacyAttrs` fallback recovers keys lost during concurrent map creation without
+reviving explicitly deleted keys. Binary column-removal markers keep cells made
+concurrently for a deleted column out of JSON without discarding their undo data.
+For an unknown block type, an import also
+preserves run fields and boundaries that the canonical text cannot represent.
 
 The v1 registry covers the page types (`paragraph`, `quote`, `heading`,
 `list-item`, `callout`, `code`, `divider`, `image`, `file`, `embed`,

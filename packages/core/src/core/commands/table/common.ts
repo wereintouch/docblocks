@@ -36,6 +36,7 @@ export {
 export {
   clearBlockChildren,
   collectSubtree,
+  convertLastColumnToParagraph,
   convertToParagraph,
   snapshotSubtree,
   writeSubtreeCopy,

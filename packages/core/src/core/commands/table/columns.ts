@@ -28,6 +28,8 @@ import * as Y from "yjs";
 
 import { InvalidOperationError, InvalidRangeError } from "../../errors";
 import { columnIdsOf, localTransact, writeBlock } from "../../layout";
+import { recordColumnRemoval } from "../../layout/column-removals";
+import { readChildren } from "../../read";
 import { getBlockMap, getBlocks } from "../structure";
 import { columnCellOfRow, rowCellsInColumnOrder } from "./column-cells";
 import {
@@ -36,7 +38,7 @@ import {
   assertInsertIndex,
   collectSubtree,
   columnOrderOf,
-  convertToParagraph,
+  convertLastColumnToParagraph,
   deleteOrderEntries,
   deleteWidthEntry,
   insertOrderEntry,
@@ -62,7 +64,6 @@ import {
  */
 function insertTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: string, at?: number): void {
   const table = tableOf(ydoc, tableId);
-  const rows = rowsOf(table, tableId);
   const columnOrder = columnOrderOf(table, tableId);
   const columnIds = columnIdsOf(columnOrder);
   if (at !== undefined) assertInsertIndex(at, columnIds.length, "Column");
@@ -76,7 +77,7 @@ function insertTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: strin
   // throw would leave a half-inserted column behind).
   const newColumnId = generateId();
   assertGeneratedId(newColumnId, "column");
-  const rowIds = rows.toArray();
+  const rowIds = readChildren(ydoc, tableId);
   const cellIds = rowIds.map(() => {
     const cellId = generateId();
     assertGeneratedId(cellId, "cell");
@@ -96,7 +97,7 @@ function insertTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: strin
       // The owner parent (the single CRDT-resolved ownership stand).
       const cellMap = blocks.get(cellId);
       if (cellMap instanceof Y.Map) cellMap.set("parent", rowId);
-      for (const existingId of cells.toArray()) {
+      for (const existingId of readChildren(ydoc, rowId)) {
         const color = readCellColor(ydoc, existingId, "rowColor");
         if (color !== null) {
           setCellColor(ydoc, cellId, "rowColor", color);
@@ -120,7 +121,7 @@ function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
   const columnIds = columnIdsOf(columnOrder);
   assertIndex(index, columnIds.length, "Column");
   const columnId = columnIds[index]!;
-  const rowIds = rows.toArray();
+  const rowIds = readChildren(ydoc, tableId);
   // A removed column inside a region's span shrinks the span; the region's
   // own column (and any region's cell standing on it) rejects the removal.
   const regions = columnRemovalStand(ydoc, tableId, index);
@@ -132,7 +133,13 @@ function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
   localTransact(ydoc, () => {
     const blocks = getBlocks(ydoc);
     for (const region of regions.shrink) shrinkColumnSpan(ydoc, region);
+    const lastColumn = columnIds.length === 1;
     for (const rowId of rowIds) {
+      if (lastColumn) {
+        for (const id of collectSubtree(ydoc, rowId)) blocks.delete(id);
+        deleteOrderEntries(rows, rowId);
+        continue;
+      }
       const row = getBlockMap(ydoc, rowId);
       const cells = row !== null ? (row.get("children") as Y.Array<string> | undefined) : undefined;
       if (row === null || !(cells instanceof Y.Array)) {
@@ -152,12 +159,8 @@ function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
     // The width entries are per-column (the dual storage of ./widths): they
     // die with their column id in both storages.
     deleteWidthEntry(ydoc, tableId, table, columnId);
-    if (columnIds.length === 1) {
-      // The last column: the rows are gone — convert the table in place.
-      for (const rowId of rowIds) blocks.delete(rowId);
-      rows.delete(0, rows.length);
-      convertToParagraph(ydoc, tableId);
-    }
+    recordColumnRemoval(ydoc, tableId, columnId, lastColumn);
+    if (lastColumn) convertLastColumnToParagraph(ydoc, table);
   });
 }
 
@@ -174,7 +177,6 @@ function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
  */
 function moveTableColumn(ydoc: Y.Doc, tableId: string, fromIndex: number, toIndex: number): void {
   const table = tableOf(ydoc, tableId);
-  const rows = rowsOf(table, tableId);
   const columnOrder = columnOrderOf(table, tableId);
   const columnIds = columnIdsOf(columnOrder);
   const cols = columnIds.length;
@@ -187,7 +189,7 @@ function moveTableColumn(ydoc: Y.Doc, tableId: string, fromIndex: number, toInde
   // columns until it is split.
   assertColumnMoveAllowed(ydoc, tableId, fromIndex, toIndex);
   const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex;
-  const rowIds = rows.toArray();
+  const rowIds = readChildren(ydoc, tableId);
   const columnId = columnIds[fromIndex]!;
   const remainingColumns = columnIds.filter((id) => id !== columnId);
   localTransact(ydoc, () => {

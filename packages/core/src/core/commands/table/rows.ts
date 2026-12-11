@@ -12,6 +12,7 @@ import * as Y from "yjs";
 
 import { DetachedBlockError, InvalidOperationError, InvalidRangeError } from "../../errors";
 import { columnIdsOf, localTransact, writeBlock } from "../../layout";
+import { readChildren } from "../../read";
 import { removeBlock } from "../blocks";
 import { getBlocks } from "../structure";
 import { rowCellsInColumnOrder } from "./column-cells";
@@ -23,6 +24,8 @@ import {
   clearBlockChildren,
   columnOrderOf,
   convertToParagraph,
+  deleteOrderEntries,
+  insertOrderEntry,
   readCellColor,
   rowOf,
   rowsOf,
@@ -52,9 +55,9 @@ function insertTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, 
   const rows = rowsOf(table, tableId);
   const columnIds = columnIdsOf(columnOrderOf(table, tableId));
   const cols = columnIds.length;
-  const rowCount = rows.length;
-  if (at !== undefined) assertInsertIndex(at, rowCount, "Row");
-  const index = at ?? rowCount;
+  const rowIds = readChildren(ydoc, tableId);
+  if (at !== undefined) assertInsertIndex(at, rowIds.length, "Row");
+  const index = at ?? rowIds.length;
   // A row strictly inside a merged region's row span would land its cells on
   // covered coordinates; the region's edges stay insertable.
   assertRowInsertAllowed(ydoc, tableId, index);
@@ -70,7 +73,7 @@ function insertTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, 
   localTransact(ydoc, () => {
     const blocks = getBlocks(ydoc);
     const columnColors = Array<string | null>(cols).fill(null);
-    for (const existingRowId of rows.toArray()) {
+    for (const existingRowId of rowIds) {
       rowCellsInColumnOrder(ydoc, existingRowId, columnIds).forEach((cell, ci) => {
         if (cell !== undefined && columnColors[ci] === null) {
           columnColors[ci] = readCellColor(ydoc, cell, "columnColor");
@@ -88,9 +91,15 @@ function insertTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, 
     writeBlock(blocks, rowId, { type: "table-row", children: cellIds });
     const rowMap = blocks.get(rowId);
     if (rowMap instanceof Y.Map) rowMap.set("parent", tableId);
-    rows.insert(index, [rowId]);
+    insertOrderEntry(rows, rowId, rowIds[index]);
   });
   return rowId;
+}
+
+function rowIndexOf(rowIds: readonly string[], tableId: string, rowId: string): number {
+  const index = rowIds.indexOf(rowId);
+  if (index === -1) throw new DetachedBlockError(`Row "${rowId}" is not a child of table "${tableId}".`);
+  return index;
 }
 
 /**
@@ -100,9 +109,8 @@ function insertTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, 
 function removeTableRow(ydoc: Y.Doc, tableId: string, rowId: string): void {
   const table = tableOf(ydoc, tableId);
   const rows = rowsOf(table, tableId);
-  const rowIds = rows.toArray();
-  const index = rowIds.indexOf(rowId);
-  if (index === -1) throw new DetachedBlockError(`Row "${rowId}" is not a child of table "${tableId}".`);
+  const rowIds = readChildren(ydoc, tableId);
+  const index = rowIndexOf(rowIds, tableId, rowId);
   // A removed row inside a region's row span shrinks the span; the region's
   // own row rejects the removal.
   const regions = rowRemovalStand(ydoc, tableId, index);
@@ -114,7 +122,11 @@ function removeTableRow(ydoc: Y.Doc, tableId: string, rowId: string): void {
   localTransact(ydoc, () => {
     for (const region of regions.shrink) shrinkRowSpan(ydoc, region);
     removeBlock(ydoc, rowId);
-    if (rowsOf(table, tableId).toArray().length === 0) convertToParagraph(ydoc, tableId);
+    if (rowIds.length === 1) {
+      // Conversion requires an empty raw sequence, including any invisible entries left by a race.
+      if (rows.length > 0) rows.delete(0, rows.length);
+      convertToParagraph(ydoc, tableId);
+    }
   });
 }
 
@@ -125,19 +137,18 @@ function removeTableRow(ydoc: Y.Doc, tableId: string, rowId: string): void {
 function moveTableRow(ydoc: Y.Doc, tableId: string, rowId: string, toIndex: number): void {
   const table = tableOf(ydoc, tableId);
   const rows = rowsOf(table, tableId);
-  const ids = rows.toArray();
-  const fromIndex = ids.indexOf(rowId);
-  if (fromIndex === -1) throw new DetachedBlockError(`Row "${rowId}" is not a child of table "${tableId}".`);
-  if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex > ids.length) {
-    throw new InvalidRangeError(`toIndex must be an integer in [0, ${ids.length}] (got ${toIndex}).`);
+  const rowIds = readChildren(ydoc, tableId);
+  const fromIndex = rowIndexOf(rowIds, tableId, rowId);
+  if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex > rowIds.length) {
+    throw new InvalidRangeError(`toIndex must be an integer in [0, ${rowIds.length}] (got ${toIndex}).`);
   }
   // A move through a merged region would shift the region's rectangle.
   assertRowMoveAllowed(ydoc, tableId, fromIndex, toIndex);
+  // The target slot is before its current row, skipping the row being moved.
+  const before = rowIds[toIndex === fromIndex ? toIndex + 1 : toIndex];
   localTransact(ydoc, () => {
-    rows.delete(fromIndex, 1);
-    // Pre-move indices: the removal shifts a later target left by one.
-    const insertAt = fromIndex < toIndex ? toIndex - 1 : toIndex;
-    rows.insert(insertAt, [rowId]);
+    deleteOrderEntries(rows, rowId);
+    insertOrderEntry(rows, rowId, before);
   });
 }
 
@@ -149,35 +160,36 @@ function moveTableRow(ydoc: Y.Doc, tableId: string, rowId: string, toIndex: numb
 function duplicateTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, rowId: string): string {
   const table = tableOf(ydoc, tableId);
   const rows = rowsOf(table, tableId);
-  const rowIds = rows.toArray();
-  const fromIndex = rowIds.indexOf(rowId);
-  if (fromIndex === -1) throw new DetachedBlockError(`Row "${rowId}" is not a child of table "${tableId}".`);
+  const rowIds = readChildren(ydoc, tableId);
+  const fromIndex = rowIndexOf(rowIds, tableId, rowId);
   assertRowDuplicateAllowed(ydoc, tableId, fromIndex);
   const snap = snapshotSubtree(ydoc, generateId, rowId);
   for (const id of snap.newIds) assertGeneratedId(id, "cell");
   let newRowId = "";
   localTransact(ydoc, () => {
     newRowId = writeSubtreeCopy(ydoc, snap);
-    rows.insert(fromIndex + 1, [newRowId]);
+    insertOrderEntry(rows, newRowId, rowIds[fromIndex + 1]);
   });
   return newRowId;
 }
 
-/** Clears the cell content of every cell in a row (the cells stay, empty). */
-function clearTableRow(ydoc: Y.Doc, tableId: string, rowId: string): void {
+function visibleRowCells(ydoc: Y.Doc, tableId: string, rowId: string): string[] {
   const table = tableOf(ydoc, tableId);
-  const row = rowOf(ydoc, tableId, table, rowId);
-  const cellIds = cellsOf(row, tableId, rowId).toArray();
+  cellsOf(rowOf(ydoc, tableId, table, rowId), tableId, rowId);
+  return readChildren(ydoc, rowId);
+}
+
+/** Clears the content of each visible cell in a row. */
+function clearTableRow(ydoc: Y.Doc, tableId: string, rowId: string): void {
+  const cellIds = visibleRowCells(ydoc, tableId, rowId);
   localTransact(ydoc, () => {
     for (const cellId of cellIds) clearBlockChildren(ydoc, cellId);
   });
 }
 
-/** Sets (or removes, `null`) the row color on every cell of a row. */
+/** Sets (or removes, `null`) the row color on each visible cell. */
 function setTableRowColor(ydoc: Y.Doc, tableId: string, rowId: string, color: string | null): void {
-  const table = tableOf(ydoc, tableId);
-  const row = rowOf(ydoc, tableId, table, rowId);
-  const cellIds = cellsOf(row, tableId, rowId).toArray();
+  const cellIds = visibleRowCells(ydoc, tableId, rowId);
   if (color !== null) assertCellColor("rowColor", color, tableId);
   localTransact(ydoc, () => {
     for (const cellId of cellIds) setCellColor(ydoc, cellId, "rowColor", color);

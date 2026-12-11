@@ -16,7 +16,7 @@ import * as Y from "yjs";
 import { InvalidOperationError } from "../../errors";
 import { columnIdsOf, localTransact } from "../../layout";
 import { readChildren } from "../../read";
-import { effectiveAttr } from "../legacy-attrs";
+import { cellColumnBinding } from "../../read/table-projection";
 import { getBlockMap } from "../structure";
 import {
   DEFAULT_TABLE_COLUMN_WIDTH,
@@ -28,7 +28,6 @@ import {
   columnOrderOf,
   insertOrderEntry,
   readWidthEntry,
-  rowsOf,
   setCellColor,
   snapshotSubtree,
   tableOf,
@@ -41,8 +40,7 @@ import { assertColumnDuplicateAllowed } from "./region-guards";
 function readColumnIdOf(ydoc: Y.Doc, cellId: string): string | null {
   const cell = getBlockMap(ydoc, cellId);
   if (cell === null) return null;
-  const value = effectiveAttr(cell, "columnId");
-  return typeof value === "string" ? value : null;
+  return cellColumnBinding(cell);
 }
 
 /**
@@ -63,13 +61,16 @@ function columnCellOfRow(
   if (row === null || !(cells instanceof Y.Array)) {
     throw new InvalidOperationError(`Row "${rowId}" has no cell sequence.`);
   }
-  const cellIds = cells.toArray();
-  const boundIndex = cellIds.findIndex((cellId) => readColumnIdOf(ydoc, cellId) === columnId);
-  const hasBindings = cellIds.some((cellId) => readColumnIdOf(ydoc, cellId) !== null);
-  if (boundIndex !== -1) return { cellId: cellIds[boundIndex]!, position: boundIndex };
-  if (hasBindings) return null;
-  const cellId = readChildren(ydoc, rowId)[positionalIndex];
-  return cellId === undefined ? null : { cellId, position: cellIds.indexOf(cellId) };
+  const cellIds = readChildren(ydoc, rowId);
+  const bindings = cellIds.map((cellId) => readColumnIdOf(ydoc, cellId));
+  const boundIndex = bindings.indexOf(columnId);
+  const cellId =
+    boundIndex !== -1
+      ? cellIds[boundIndex]
+      : bindings.every((binding) => binding === null)
+        ? cellIds[positionalIndex]
+        : undefined;
+  return cellId === undefined ? null : { cellId, position: cells.toArray().indexOf(cellId) };
 }
 
 /** One cell ID or gap per visible column; unbound legacy rows use visible cell positions. */
@@ -91,7 +92,6 @@ function rowCellsInColumnOrder(ydoc: Y.Doc, rowId: string, columnIds: readonly s
  */
 function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: string, index: number): void {
   const table = tableOf(ydoc, tableId);
-  const rows = rowsOf(table, tableId);
   const columnOrder = columnOrderOf(table, tableId);
   const columnIds = columnIdsOf(columnOrder);
   assertIndex(index, columnIds.length, "Column");
@@ -104,7 +104,7 @@ function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: st
   // half-inserted column).
   const newColumnId = generateId();
   assertGeneratedId(newColumnId, "column");
-  const rowIds = rows.toArray();
+  const rowIds = readChildren(ydoc, tableId);
   const snaps: Array<{ snap: ReturnType<typeof snapshotSubtree>; position: number } | undefined> = rowIds.map(
     (rowId) => {
       // The source cell stands by its binding (a positional scan would copy
@@ -159,9 +159,9 @@ function columnIdAt(table: Y.Map<unknown>, tableId: string, index: number): stri
 }
 
 /** The bound cell of the given column in every row; typed error on a corrupt row. */
-function columnCellIds(ydoc: Y.Doc, table: Y.Map<unknown>, tableId: string, columnId: string, index: number): string[] {
+function columnCellIds(ydoc: Y.Doc, tableId: string, columnId: string, index: number): string[] {
   const cellIds: string[] = [];
-  for (const rowId of rowsOf(table, tableId).toArray()) {
+  for (const rowId of readChildren(ydoc, tableId)) {
     // The cell stands by its binding (see columnCellOfRow); a short row may
     // lack the column's cell: skip it (its peers' cells still receive the
     // op).
@@ -175,7 +175,7 @@ function columnCellIds(ydoc: Y.Doc, table: Y.Map<unknown>, tableId: string, colu
 function clearTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
   const table = tableOf(ydoc, tableId);
   const columnId = columnIdAt(table, tableId, index);
-  const cellIds = columnCellIds(ydoc, table, tableId, columnId, index);
+  const cellIds = columnCellIds(ydoc, tableId, columnId, index);
   localTransact(ydoc, () => {
     for (const cellId of cellIds) clearBlockChildren(ydoc, cellId);
   });
@@ -186,7 +186,7 @@ function setTableColumnColor(ydoc: Y.Doc, tableId: string, index: number, color:
   const table = tableOf(ydoc, tableId);
   const columnId = columnIdAt(table, tableId, index);
   if (color !== null) assertCellColor("columnColor", color, tableId);
-  const cellIds = columnCellIds(ydoc, table, tableId, columnId, index);
+  const cellIds = columnCellIds(ydoc, tableId, columnId, index);
   localTransact(ydoc, () => {
     for (const cellId of cellIds) setCellColor(ydoc, cellId, "columnColor", color);
   });
