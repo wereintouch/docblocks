@@ -68,10 +68,10 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
 function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (() => void) | undefined {
   const type = blockTypeOf(ydoc, id);
   if (type === null) throw new UnknownBlockError(`Unknown block "${id}".`);
-  if (BLOCK_REGISTRY[type].attrs === undefined) throw new InvalidAttrsError(`Block type "${type}" has no attributes.`);
 
   const entries = Object.entries(patch).filter(([, value]) => value !== undefined);
   if (entries.length === 0) return; // no-op
+  if (BLOCK_REGISTRY[type].attrs === undefined) throw new InvalidAttrsError(`Block type "${type}" has no attributes.`);
 
   // The merged region's span is a structural change: the generic patch is
   // admitted only over the projected grid that stays valid (below) — the
