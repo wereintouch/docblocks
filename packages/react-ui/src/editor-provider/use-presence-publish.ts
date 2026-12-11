@@ -32,13 +32,22 @@ function usePresencePublish(
 ): void {
   const sessionRef = useRef({ provider, store, presence, viewMode });
   const clearSelectionRef = useRef<(() => void) | null>(null);
+  const refreshSelectionRef = useRef<(() => void) | null>(null);
 
   // Invalidate pending publications on the committed mode change without
   // restarting the subscription or resetting its sequence counter.
   useLayoutEffect(() => {
     const previous = sessionRef.current;
     sessionRef.current = { provider, store, presence, viewMode };
-    if (viewMode && !previous.viewMode && previous.provider === provider && previous.store === store) {
+    if (previous.provider !== provider || previous.store !== store) return;
+    const presenceChanged =
+      previous.presence?.userId !== presence?.userId ||
+      previous.presence?.name !== presence?.name ||
+      previous.presence?.crypto !== presence?.crypto;
+    if (presenceChanged) {
+      clearSelectionRef.current?.();
+      if (!viewMode) refreshSelectionRef.current?.();
+    } else if (viewMode && !previous.viewMode) {
       clearSelectionRef.current?.();
     }
   }, [provider, store, presence, viewMode]);
@@ -64,6 +73,13 @@ function usePresencePublish(
       const token = ++publishToken;
       const { presence, viewMode } = sessionRef.current;
       const sharing = store.getState().sharing;
+      if (selection.kind === "none") {
+        const payload: Record<string, unknown> = { selection: null, seq: ++seq, updatedAt: Date.now() };
+        if (presence?.userId !== undefined) payload.userId = presence.userId;
+        if (presence?.name !== undefined) payload.name = presence.name;
+        provider.setAwareness(payload);
+        return;
+      }
       void (async () => {
         const payload = await buildPresencePayload({
           selection: presenceSelectionOf(selection),
@@ -101,6 +117,7 @@ function usePresencePublish(
     });
     const clearSelection = (): void => publishNow({ kind: "none" });
     clearSelectionRef.current = clearSelection;
+    refreshSelectionRef.current = () => publishNow(store.getState().selection);
     const onFocus = (): void => {
       if (timer !== undefined) return; // a queued publish carries the newest state
       publishNow(store.getState().selection);
@@ -113,6 +130,7 @@ function usePresencePublish(
       unsubscribe();
       disposed = true;
       clearSelectionRef.current = null;
+      refreshSelectionRef.current = null;
       window.removeEventListener("blur", clearSelection);
       window.removeEventListener("beforeunload", clearSelection);
       window.removeEventListener("focus", onFocus);

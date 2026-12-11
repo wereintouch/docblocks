@@ -231,10 +231,14 @@ async function validateCoverUpload(file: Blob, mode: CoverMode, editorWidthPx: n
  * horizontally (the narrow's strip's copies glue left and right to the
  * container's edge; the wide's single copy stands the centered's crop).
  */
+function coverBackgroundUrl(url: string): string {
+  return `url("${url.replace(/["\\\n\r\f]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `)}")`;
+}
+
 function tileBackgroundStyle(url: string): CSSProperties {
   return {
     height: COVER_TILE_STRIP_HEIGHT_PX,
-    backgroundImage: `url("${url}")`,
+    backgroundImage: coverBackgroundUrl(url),
     backgroundSize: `auto ${COVER_TILE_STRIP_HEIGHT_PX}px`,
     backgroundPosition: "center",
     backgroundRepeat: "repeat-x",
@@ -255,7 +259,7 @@ function centerBackgroundStyle(dimensions: ImageDimensions, containerWidthPx: nu
     containerWidthPx > 0 ? dimensions.height * (containerWidthPx / dimensions.width) : COVER_MAX_CENTER_HEIGHT_PX;
   return {
     height: Math.min(COVER_MAX_CENTER_HEIGHT_PX, scaledHeight),
-    backgroundImage: `url("${url}")`,
+    backgroundImage: coverBackgroundUrl(url),
     backgroundSize: "100% auto",
     backgroundPosition: "center",
     backgroundRepeat: "no-repeat",

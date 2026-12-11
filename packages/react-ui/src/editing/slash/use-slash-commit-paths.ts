@@ -16,6 +16,7 @@ import { focusCaretIn, segmentRange } from "../block-commands";
 import { blockTextOf, isQueryBoundary } from "../phrase";
 import { indentOf } from "./helpers";
 import type { PendingPick } from "./use-slash-pickers";
+import { useUploadSession } from "./use-upload-session";
 
 interface UseSlashCommitPaths {
   doc: Doc;
@@ -50,12 +51,8 @@ function useSlashCommitPaths({
   commitEmbed: (src: string) => void;
   pendingFileRef: RefObject<PendingPick | null>;
 } {
-  // The slash File upload: the pending pick context (the caret block and
-  // the slash anchor), committed on the file pick. The stand (the phrase
-  // block's row stands the skeleton over the popover's closed state) is
-  // the store's `fileUpload` slice — the row stands it, the popover stands
-  // closed.
   const pendingFileRef = useRef<PendingPick | null>(null);
+  const uploadSession = useUploadSession(pendingFileRef);
 
   /**
    * The file pick of the slash File command: the upload runs first (the
@@ -74,7 +71,8 @@ function useSlashCommitPaths({
     (file: File | null) => {
       const pending = pendingFileRef.current;
       pendingFileRef.current = null;
-      if (pending === null) return;
+      const token = uploadSession.capture();
+      if (pending === null || !uploadSession.isCurrent(token)) return;
       const { blockId, parentId, slashOffset } = pending;
       if (file === null) {
         // A cleared input (no delivery): the stand clears, the phrase's
@@ -90,6 +88,7 @@ function useSlashCommitPaths({
       void (async () => {
         try {
           const fileId = await blobStore.upload(file);
+          if (!uploadSession.isCurrent(token)) return;
           const scope = rootRef.current ?? document;
           try {
             doc.transact(() => {
@@ -142,6 +141,7 @@ function useSlashCommitPaths({
           close();
           store.getState().setFileUpload(null);
         } catch {
+          if (!uploadSession.isCurrent(token)) return;
           // The upload was refused: nothing commits; the failed stand's
           // error line stands over the phrase block's skeleton (the
           // stand's click dismisses it — the phrase's row returns).
@@ -149,7 +149,7 @@ function useSlashCommitPaths({
         }
       })();
     },
-    [blobStore, close, doc, rootRef, store]
+    [blobStore, close, doc, rootRef, store, uploadSession]
   );
 
   /**
