@@ -58,7 +58,7 @@ function batchRows(
   const ops: BatchOp[] = Array.isArray(input.ops) ? input.ops : [];
   validateBatchLimits(ops);
   const fingerprint = core.fingerprintOf("batchRows", { tableId, ops });
-  return core.idempotent(ctx, fingerprint, () => {
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     const checkpoint = cloneTableCheckpoint(table);
     try {
       let rebalanced = false;
@@ -160,7 +160,7 @@ function batchRows(
         // head advance): the commit sequence stands the table's head.
         return noOpReceipt(ctx, table, result);
       }
-      return core.publish(table, ctx.operationId, result, revisions, events, rebalanced);
+      return stageCommit(table, result, revisions, events, rebalanced);
     } catch (error) {
       restoreTableCheckpoint(table, checkpoint);
       throw toBridgeError(error);
@@ -177,7 +177,7 @@ async function undeleteRows(
   const table = core.tableOf(tableId);
   const rowIds = Array.isArray(input.rowIds) ? input.rowIds : [];
   const fingerprint = core.fingerprintOf("undeleteRows", { tableId, rowIds: [...rowIds].sort() });
-  return core.idempotent(ctx, fingerprint, () => {
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     // Pre-validate every id before the mutation: the restore is one
     // atomic operation (a failed id stands no partial restore).
     const byId = new Map(table.rows.map((row) => [row.id, row]));
@@ -201,7 +201,7 @@ async function undeleteRows(
       events.push({ type: "row.restored", payload: { row: rowWireOf(row) } });
     }
     const result = { rows: toRestore.map(rowWireOf) };
-    return core.publish(table, ctx.operationId, result, revisions, events, false);
+    return stageCommit(table, result, revisions, events, false);
   });
 }
 

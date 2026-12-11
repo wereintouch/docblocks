@@ -1,14 +1,4 @@
-/**
- * The in-memory bridge's core: the instance's shared state (the tables /
- * the live subscribers / the idempotency store, the cursor's key, the
- * retention stands, the protocol descriptor) + the stateful primitives —
- * the table's lookup, the live notify (the outbox was appended first), the
- * commit's publish (one transaction → one envelope over the outbox, the
- * live delivery after), the idempotency's guard (the stored receipt's
- * replay / the conflict / the sticky expiry), the mutation body's
- * fingerprint, and the no-op mutation's receipt. The bridge's methods stand
- * over the core.
- */
+/** Shared bridge state, mutation commits, and post-commit live delivery. */
 import type {
   DomainEvent,
   MutationContext,
@@ -17,7 +7,7 @@ import type {
   SubscriptionObserver,
   TableEvent,
 } from "docblocks-react-ui";
-import { BridgeError } from "docblocks-react-ui";
+import { BridgeError, toBridgeError } from "docblocks-react-ui";
 
 import {
   DEFAULT_OPERATION_RETENTION_SECONDS,
@@ -38,8 +28,15 @@ import type { MemoryBridgeOptions, MemoryIdempotencyEntry, MemoryTable } from ".
 import { newTxId } from "./rows";
 import { clone } from "./utils";
 
-/** The reference bridge's shared state + the stateful primitives (the
- *  bridge's methods' single dependency). */
+type StageCommit = <T>(
+  table: MemoryTable,
+  result: T,
+  revisions: Record<string, string>,
+  events: DomainEvent[],
+  rebalanced?: boolean
+) => MutationReceipt<T>;
+
+/** Shared bridge state and mutation primitives. */
 interface MemoryBridgeCore {
   tables: Map<string, MemoryTable>;
   subscribers: Map<string, Set<SubscriptionObserver>>;
@@ -51,17 +48,11 @@ interface MemoryBridgeCore {
   tombstoneRetentionMs: number;
   descriptor: ProtocolDescriptor;
   tableOf(tableId: string): MemoryTable;
-  notify(tableId: string, envelope: TableEvent): void;
-  publish<T>(
-    table: MemoryTable,
-    operationId: string,
-    result: T,
-    revisions: Record<string, string>,
-    events: DomainEvent[],
-    rebalanced?: boolean
+  idempotent<T>(
+    ctx: MutationContext,
+    fingerprint: string,
+    execute: (stageCommit: StageCommit) => MutationReceipt<T>
   ): MutationReceipt<T>;
-  replay<T>(ctx: MutationContext, fingerprint: string): MutationReceipt<T> | undefined;
-  idempotent<T>(ctx: MutationContext, fingerprint: string, execute: () => MutationReceipt<T>): MutationReceipt<T>;
   fingerprintOf(kind: string, payload: Record<string, unknown>): string;
 }
 
@@ -93,6 +84,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
   const tables = new Map<string, MemoryTable>();
   const subscribers = new Map<string, Set<SubscriptionObserver>>();
   const idempotency = new Map<string, MemoryIdempotencyEntry>();
+  let pendingEnvelopes: TableEvent[] | undefined;
   /** The instance's session id (the envelope's `originSessionId` stand —
    *  the per-connection id the consumer assigns). */
   const originSessionId = `session-${Math.random().toString(36).slice(2, 10)}`;
@@ -119,20 +111,21 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     return table;
   }
 
-  /** The live delivery (the outbox was already appended — the replay
-   *  coverage of a delivered event always holds). */
-  function notify(tableId: string, envelope: TableEvent): void {
-    const set = subscribers.get(tableId);
+  function notify(envelope: TableEvent): void {
+    const set = subscribers.get(envelope.tableId);
     if (set === undefined) return;
-    for (const observer of [...set]) observer.event(clone(envelope));
+    try {
+      for (const observer of [...set]) observer.event(clone(envelope));
+    } catch (error) {
+      throw toBridgeError(error);
+    }
   }
 
-  /** One committed transaction → one outer envelope (the `commit` kind
-   *  with the ordered nested events, or the `invalidate` kind when the
-   *  rebalance rewrote the order keys). The receipt stands in both. */
-  function publish<T>(
-    table: MemoryTable,
+  /** Append to the replay outbox and stage the envelope for post-commit delivery. */
+  function stageEnvelope<T>(
+    envelopes: TableEvent[],
     operationId: string,
+    table: MemoryTable,
     result: T,
     revisions: Record<string, string>,
     events: DomainEvent[],
@@ -154,26 +147,15 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
       seq,
       prevSeq: previous !== undefined ? previous.seq : null,
       txId,
+      originSessionId,
+      operationId,
+      receipt,
     };
     const envelope: TableEvent = rebalanced
-      ? {
-          ...base,
-          kind: "invalidate" as const,
-          originSessionId,
-          operationId,
-          receipt: receipt as MutationReceipt<unknown>,
-          events: [],
-        }
-      : {
-          ...base,
-          kind: "commit" as const,
-          originSessionId,
-          operationId,
-          receipt: receipt as MutationReceipt<unknown>,
-          events: clone(events),
-        };
+      ? { ...base, kind: "invalidate", events: [] }
+      : { ...base, kind: "commit", events: clone(events) };
     table.envelopes.push(envelope);
-    notify(table.id, envelope);
+    envelopes.push(envelope);
     return receipt;
   }
 
@@ -208,16 +190,24 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
   function idempotent<T>(
     ctx: MutationContext,
     fingerprint: string,
-    execute: () => MutationReceipt<T>
+    execute: (stageCommit: StageCommit) => MutationReceipt<T>
   ): MutationReceipt<T> {
     const committed = replay<T>(ctx, fingerprint);
     if (committed !== undefined) return committed;
-    const receipt = execute();
-    idempotency.set(ctx.operationId, {
-      fingerprint,
-      receipt: receipt as MutationReceipt<unknown>,
-      committedAt: Date.now(),
-    });
+    const parent = pendingEnvelopes;
+    const envelopes: TableEvent[] = [];
+    pendingEnvelopes = envelopes;
+    let receipt: MutationReceipt<T>;
+    try {
+      receipt = execute((...args) => stageEnvelope(envelopes, ctx.operationId, ...args));
+      idempotency.set(ctx.operationId, { fingerprint, receipt, committedAt: Date.now() });
+    } finally {
+      pendingEnvelopes = parent;
+    }
+    // Nested commits defer delivery until the outer receipt is stored. The
+    // scope is closed before callbacks run, so a reentrant write starts fresh.
+    if (parent !== undefined) parent.push(...envelopes);
+    else for (const envelope of envelopes) notify(envelope);
     return receipt;
   }
 
@@ -239,9 +229,6 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     tombstoneRetentionMs,
     descriptor,
     tableOf,
-    notify,
-    publish,
-    replay,
     idempotent,
     fingerprintOf,
   };

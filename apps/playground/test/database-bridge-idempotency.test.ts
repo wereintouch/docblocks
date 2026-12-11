@@ -3,7 +3,7 @@ import type { BatchOp } from "docblocks-react-ui";
 import { describe, expect, it } from "vitest";
 
 import { createMemoryDatabaseBridge } from "../src/memory-bridge";
-import { codeOf, ctx, seedTable } from "./database-bridge-helpers";
+import { codeOf, ctx, recordingObserver, seedTable } from "./database-bridge-helpers";
 
 describe("the idempotency — the operation id's stand", () => {
   it("the same operationId + the same body returns the stored receipt (no second effect)", async () => {
@@ -21,6 +21,81 @@ describe("the idempotency — the operation id's stand", () => {
     const status = await bridge.getOperationStatus(operationId);
     expect(status.state).toBe("committed");
     if (status.state === "committed") expect(status.receipt).toEqual(first);
+  });
+
+  it("commits the receipt before live delivery so an identical reentrant create has no second effect", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId, nameColumnId } = await seedTable(bridge);
+    const before = await bridge.snapshotTable(tableId, {});
+    const mutation = ctx();
+    const body: { ops: BatchOp[] } = { ops: [{ op: "create", row: { [nameColumnId]: "Twin" } }] };
+    const observer = recordingObserver();
+    const retryFromObserver = () =>
+      Promise.allSettled([bridge.getOperationStatus(mutation.operationId), bridge.batchRows(tableId, body, mutation)]);
+    let reentry: ReturnType<typeof retryFromObserver> | undefined;
+    const handle = bridge.subscribeTable(
+      tableId,
+      { afterSeq: before.page.asOfSeq },
+      {
+        ...observer,
+        event(envelope) {
+          observer.event(envelope);
+          if (observer.envelopes.length === 1) reentry = retryFromObserver();
+        },
+      }
+    );
+
+    const pending = bridge.batchRows(tableId, body, mutation);
+    expect(reentry).toBeDefined();
+    const [receipt, observed] = await Promise.all([pending, reentry]);
+    handle.unsubscribe();
+
+    expect(observed).toEqual([
+      { status: "fulfilled", value: { state: "committed", receipt } },
+      { status: "fulfilled", value: receipt },
+    ]);
+    const after = await bridge.snapshotTable(tableId, {});
+    expect(after.page.rows).toHaveLength(before.page.rows.length + 1);
+    expect(after.page.asOfSeq).toBe(before.page.asOfSeq + 1);
+    expect(observer.envelopes).toHaveLength(1);
+    expect(observer.envelopes[0]).toMatchObject({ seq: after.page.asOfSeq, receipt });
+  });
+
+  it("keeps the row and its receipt committed when a live observer throws", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const { tableId, nameColumnId } = await seedTable(bridge);
+    const before = await bridge.snapshotTable(tableId, {});
+    const mutation = ctx();
+    const body: { ops: BatchOp[] } = { ops: [{ op: "create", row: { [nameColumnId]: "Committed" } }] };
+    const observer = recordingObserver();
+    const failure = new Error("Observer failed");
+    const handle = bridge.subscribeTable(
+      tableId,
+      { afterSeq: before.page.asOfSeq },
+      {
+        ...observer,
+        event(envelope) {
+          observer.event(envelope);
+          throw failure;
+        },
+      }
+    );
+
+    await expect(bridge.batchRows(tableId, body, mutation)).rejects.toMatchObject({
+      code: "unavailable",
+      message: failure.message,
+    });
+    handle.unsubscribe();
+
+    const status = await bridge.getOperationStatus(mutation.operationId);
+    expect(status.state).toBe("committed");
+    const retry = await bridge.batchRows(tableId, body, mutation);
+    expect(status).toEqual({ state: "committed", receipt: retry });
+    expect(observer.envelopes).toHaveLength(1);
+    expect(observer.envelopes[0]).toMatchObject({ receipt: retry });
+    const after = await bridge.snapshotTable(tableId, {});
+    expect(after.page.asOfSeq).toBe(before.page.asOfSeq + 1);
+    expect(after.page.rows).toHaveLength(before.page.rows.length + 1);
   });
 
   it("the same operationId with a different body rejects with the idempotency_conflict", async () => {

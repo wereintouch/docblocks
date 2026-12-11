@@ -51,7 +51,7 @@ function createTable(
   const name = typeof input.name === "string" ? input.name : "";
   if (name.trim() === "") throw new BridgeError("validation", "The table name must be a non-empty string.");
   const fingerprint = core.fingerprintOf("createTable", { name, system: input.system === true });
-  return core.idempotent(ctx, fingerprint, () => {
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     const id = allocateTableId(core, name);
     const table: MemoryTable = {
       id,
@@ -72,7 +72,7 @@ function createTable(
     table.schemaRevision = nextRevision(table);
     core.tables.set(id, table);
     const ref = tableRefOf(table);
-    return core.publish(table, ctx.operationId, ref, { [id]: ref.revision }, [
+    return stageCommit(table, ref, { [id]: ref.revision }, [
       {
         type: "table.created",
         payload: { table: { table: ref, columns: [], schemaRevision: table.schemaRevision } },
@@ -91,14 +91,12 @@ async function renameTable(
   const name = typeof input.name === "string" ? input.name : "";
   if (name.trim() === "") throw new BridgeError("validation", "The table name must be a non-empty string.");
   const fingerprint = core.fingerprintOf("renameTable", { tableId, name });
-  return core.idempotent(ctx, fingerprint, () => {
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     if (table.name === name) return noOpReceipt(ctx, table, tableRefOf(table));
     table.name = name;
     table.revision = nextRevision(table);
     const ref = tableRefOf(table);
-    return core.publish(table, ctx.operationId, ref, { [tableId]: ref.revision }, [
-      { type: "table.renamed", payload: { table: ref } },
-    ]);
+    return stageCommit(table, ref, { [tableId]: ref.revision }, [{ type: "table.renamed", payload: { table: ref } }]);
   });
 }
 
