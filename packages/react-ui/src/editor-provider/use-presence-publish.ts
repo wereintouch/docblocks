@@ -14,7 +14,7 @@
  *  that re-sends the local awareness state on (re)connect
  *  (WsSyncProvider does) restores the payload automatically after a
  *  reconnect. */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { presenceSelectionOf } from "docblocks-core";
 import type { Selection, SyncProvider } from "docblocks-core";
@@ -30,13 +30,18 @@ function usePresencePublish(
   presence: PresenceConfig | undefined,
   viewMode: boolean
 ): void {
-  // The presence identity + cipher and the read-only stand are read at
-  // publish time (the effect stays keyed on provider / store — a fresh
-  // inline presence prop must not re-subscribe).
-  const presenceRef = useRef(presence);
-  presenceRef.current = presence;
-  const viewModeRef = useRef(viewMode);
-  viewModeRef.current = viewMode;
+  const sessionRef = useRef({ provider, store, presence, viewMode });
+  const clearSelectionRef = useRef<(() => void) | null>(null);
+
+  // Invalidate pending publications on the committed mode change without
+  // restarting the subscription or resetting its sequence counter.
+  useLayoutEffect(() => {
+    const previous = sessionRef.current;
+    sessionRef.current = { provider, store, presence, viewMode };
+    if (viewMode && !previous.viewMode && previous.provider === provider && previous.store === store) {
+      clearSelectionRef.current?.();
+    }
+  }, [provider, store, presence, viewMode]);
 
   useEffect(() => {
     if (provider === undefined) return;
@@ -51,21 +56,25 @@ function usePresencePublish(
     // store swap) drops every in-flight async publish — the awaited cipher
     // must not land over the stale provider afterwards.
     let disposed = false;
+    const isCurrentSession = (): boolean =>
+      !disposed && sessionRef.current.provider === provider && sessionRef.current.store === store;
 
     const publish = (selection: Selection): void => {
+      if (!isCurrentSession()) return;
       const token = ++publishToken;
+      const { presence, viewMode } = sessionRef.current;
       const sharing = store.getState().sharing;
       void (async () => {
         const payload = await buildPresencePayload({
           selection: presenceSelectionOf(selection),
           sharing,
-          viewMode: viewModeRef.current,
-          identity: presenceRef.current ?? {},
-          crypto: presenceRef.current?.crypto ?? null,
+          viewMode,
+          identity: presence ?? {},
+          crypto: presence?.crypto ?? null,
           seq: ++seq,
           updatedAt: Date.now(),
         });
-        if (disposed || token !== publishToken || payload === null) return;
+        if (!isCurrentSession() || token !== publishToken || payload === null) return;
         provider.setAwareness(payload);
       })();
     };
@@ -90,20 +99,22 @@ function usePresencePublish(
       if (state.selection !== prev.selection) queue(state.selection);
       if (state.sharing !== prev.sharing) publish(store.getState().selection);
     });
-    const onBlur = (): void => publishNow({ kind: "none" });
+    const clearSelection = (): void => publishNow({ kind: "none" });
+    clearSelectionRef.current = clearSelection;
     const onFocus = (): void => {
       if (timer !== undefined) return; // a queued publish carries the newest state
       publishNow(store.getState().selection);
     };
-    window.addEventListener("blur", onBlur);
-    window.addEventListener("beforeunload", onBlur);
+    window.addEventListener("blur", clearSelection);
+    window.addEventListener("beforeunload", clearSelection);
     window.addEventListener("focus", onFocus);
 
     return () => {
       unsubscribe();
       disposed = true;
-      window.removeEventListener("blur", onBlur);
-      window.removeEventListener("beforeunload", onBlur);
+      clearSelectionRef.current = null;
+      window.removeEventListener("blur", clearSelection);
+      window.removeEventListener("beforeunload", clearSelection);
       window.removeEventListener("focus", onFocus);
       if (timer !== undefined) clearTimeout(timer);
     };

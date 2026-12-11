@@ -26,12 +26,13 @@ function FileCard({ id, fileId, blockType, url, name, subtype }: FileCardProps) 
   const { t } = useTranslation("blocks");
   const { blobStore, viewMode } = useEditorContext();
   const displayName = name;
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(displayName);
+  const [draft, setDraft] = useState<string | null>(null);
   const [renameFailed, setRenameFailed] = useState(false);
   const cancelledRef = useRef(false);
   const mountedRef = useRef(true);
   const operationRef = useRef(0);
+
+  if (viewMode && draft !== null) setDraft(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -41,23 +42,17 @@ function FileCard({ id, fileId, blockType, url, name, subtype }: FileCardProps) 
   }, []);
 
   const beginRename = (): void => {
+    if (viewMode) return;
     cancelledRef.current = false;
     setDraft(displayName);
     setRenameFailed(false);
-    setEditing(true);
   };
 
   const commitRename = async (): Promise<void> => {
-    if (cancelledRef.current) {
-      cancelledRef.current = false;
-      return;
-    }
+    if (viewMode || draft === null || cancelledRef.current) return;
     const nextName = draft.trim();
-    setEditing(false);
-    if (nextName === "" || nextName === displayName) {
-      setDraft(displayName);
-      return;
-    }
+    setDraft(null);
+    if (nextName === "" || nextName === displayName) return;
 
     const operation = ++operationRef.current;
     try {
@@ -87,8 +82,7 @@ function FileCard({ id, fileId, blockType, url, name, subtype }: FileCardProps) 
     if (event.key === "Escape") {
       event.preventDefault();
       cancelledRef.current = true;
-      setDraft(displayName);
-      setEditing(false);
+      setDraft(null);
     }
   };
 
@@ -112,7 +106,7 @@ function FileCard({ id, fileId, blockType, url, name, subtype }: FileCardProps) 
       <CardContent className="flex items-center gap-3 px-4 py-3">
         <File data-slot="docblocks/file-icon" className="size-5 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
-          {editing ? (
+          {!viewMode && draft !== null ? (
             <Input
               autoFocus
               size="sm"
@@ -135,7 +129,7 @@ function FileCard({ id, fileId, blockType, url, name, subtype }: FileCardProps) 
             </span>
           ) : null}
         </div>
-        {!viewMode && !editing ? (
+        {!viewMode && draft === null ? (
           <Button
             variant="ghost"
             size="icon"

@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { act } from "react";
 
 import { createDoc } from "docblocks-core";
 
@@ -23,14 +21,15 @@ async function renderFileDoc(options?: { mode?: "edit" | "view"; renameFails?: b
   const store: BlobStore = { ...memory, rename };
   const doc = createDoc({ id: "doc-file", createdAt: CREATED_AT });
   const blockId = doc.insertBlock("file", { fileId });
-  render(
-    <EditorProvider doc={doc} blobStore={store} mode={options?.mode ?? "edit"}>
+  const editor = (mode: "edit" | "view") => (
+    <EditorProvider doc={doc} blobStore={store} mode={mode}>
       <Editor />
     </EditorProvider>
   );
+  const { rerender } = render(editor(options?.mode ?? "edit"));
   await act(async () => {});
   await act(async () => {});
-  return { doc, blockId, fileId, rename };
+  return { doc, blockId, fileId, rename, memory, setMode: (mode: "edit" | "view") => rerender(editor(mode)) };
 }
 
 function cardOf(): HTMLElement {
@@ -92,6 +91,31 @@ describe("the file block", () => {
     await renderFileDoc({ mode: "view" });
     expect(cardOf().querySelector('[data-slot="docblocks/file-rename"]')).toBeNull();
     expect(cardOf().querySelector('[data-slot="docblocks/file-download"]')).not.toBeNull();
+  });
+
+  it("discards an active rename when a controlled mode change precedes blur", async () => {
+    const { fileId, memory, rename, setMode } = await renderFileDoc();
+    fireEvent.click(screen.getByRole("button", { name: "Rename the file" }));
+    const input = screen.getByLabelText("File name");
+    fireEvent.change(input, { target: { value: "draft.xlsx" } });
+    expect(document.activeElement).toBe(input);
+
+    setMode("view");
+    await act(async () => {
+      fireEvent.blur(input);
+    });
+
+    expect(rename).not.toHaveBeenCalled();
+    expect((await memory.get(fileId)).meta.name).toBe("original.xlsx");
+    expect(screen.queryByLabelText("File name")).toBeNull();
+    expect(cardOf().querySelector('a[data-slot="docblocks/file-download"]')?.getAttribute("download")).toBe(
+      "original.xlsx"
+    );
+
+    setMode("edit");
+    expect(screen.queryByLabelText("File name")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Rename the file" }));
+    expect(screen.getByDisplayValue("original.xlsx")).toBe(screen.getByLabelText("File name"));
   });
 
   it("stands the loading placeholder (the spinner) over the in-flight get", async () => {

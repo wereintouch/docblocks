@@ -29,7 +29,7 @@ function gatedCipher() {
 }
 
 /** The mounted editor with the grant driver + the caret placed into the block. */
-function mountEditor(provider: SyncProvider, presence: { userId: string; crypto?: PresenceCrypto }) {
+function mountEditor(provider: SyncProvider, presence?: { userId: string; crypto?: PresenceCrypto }) {
   const doc = createDoc({ id: "doc-life", createdAt: CREATED_AT });
   const blockId = doc.insertBlock("paragraph");
   doc.insertText(blockId, 0, "hello");
@@ -40,28 +40,37 @@ function mountEditor(provider: SyncProvider, presence: { userId: string; crypto?
     return null;
   }
 
-  const utils = render(
-    <EditorProvider doc={doc} provider={provider} presence={presence}>
+  const editor = (mode: "edit" | "view") => (
+    <EditorProvider doc={doc} provider={provider} presence={presence} mode={mode}>
       <Editor />
       <GrantDriver />
     </EditorProvider>
   );
+  const utils = render(editor("edit"));
 
-  // The caret inside the block (the inner editable holds the text) → the
-  // store's selection slice updates → the debounced publish queues.
-  const el = document.querySelector<HTMLElement>(`[data-block-id="${blockId}"]:not([data-slot="docblocks/row"])`)!;
-  const inner = el.querySelector<HTMLElement>('[data-slot="docblocks/block-content"]')!;
-  const range = document.createRange();
-  range.setStart(inner.firstChild!, 2);
-  range.collapse(true);
-  const selection = window.getSelection()!;
-  selection.removeAllRanges();
-  selection.addRange(range);
-  act(() => {
-    document.dispatchEvent(new Event("selectionchange"));
-  });
+  const placeCaret = (offset: number): void => {
+    const el = document.querySelector<HTMLElement>(`[data-block-id="${blockId}"]:not([data-slot="docblocks/row"])`)!;
+    const inner = el.querySelector<HTMLElement>('[data-slot="docblocks/block-content"]')!;
+    const range = document.createRange();
+    range.setStart(inner.firstChild!, offset);
+    range.collapse(true);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    act(() => {
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+  };
+  placeCaret(2);
 
-  return { ...utils, doc, blockId, setSharing: () => setSharingStand! };
+  return {
+    ...utils,
+    doc,
+    blockId,
+    placeCaret,
+    setMode: (mode: "edit" | "view") => utils.rerender(editor(mode)),
+    setSharing: () => setSharingStand!,
+  };
 }
 
 /** Flushes the debounce window and the pending microtasks. */
@@ -148,6 +157,62 @@ describe("awareness publish lifetime (the cleanup's races)", () => {
     expect(old.published).toHaveLength(1);
     expect(next.published).toHaveLength(0);
     unmount();
+  });
+
+  it("clears published encrypted selection on entry to view and drops encryption started in edit", async () => {
+    vi.useFakeTimers();
+    const { provider, published } = makePublishingProvider();
+    const { crypto, gates } = gatedCipher();
+    const { doc, placeCaret, setMode, setSharing } = mountEditor(provider, { userId: "u-alice", crypto });
+    const onChange = vi.fn();
+    doc.onChange(onChange);
+
+    expect(published).toHaveLength(0);
+    await flushPublish();
+    expect(published).toHaveLength(1);
+    await act(async () => setSharing()(["u2"]));
+    expect(gates).toHaveLength(1);
+    await act(async () => gates[0]!());
+    expect(published.at(-1)?.selections).toEqual(["enc:u2:u1:gate"]);
+    const lastEditFrame = published.at(-1)!;
+
+    placeCaret(3);
+    await flushPublish();
+    expect(gates).toHaveLength(2);
+    const beforeView = published.length;
+    setMode("view");
+    await act(async () => {});
+
+    const viewFrames = published.slice(beforeView);
+    expect(viewFrames).toHaveLength(1);
+    expect(viewFrames[0]).toMatchObject({ userId: "u-alice", selection: null });
+    expect(viewFrames[0]).not.toHaveProperty("selections");
+    expect(Number(viewFrames[0]?.seq)).toBeGreaterThan(Number(lastEditFrame.seq));
+    await act(async () => gates[1]!());
+    await flushPublish();
+    expect(published.slice(beforeView)).toEqual(viewFrames);
+    expect(gates).toHaveLength(2);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("flushes a null selection in view instead of publishing queued legacy plaintext", async () => {
+    vi.useFakeTimers();
+    const { provider, published } = makePublishingProvider();
+    const { blockId, placeCaret, setMode } = mountEditor(provider);
+    await flushPublish();
+    expect(published.at(-1)?.selection).toEqual({ blockId, offset: 2 });
+
+    placeCaret(3);
+    const beforeView = published.length;
+    setMode("view");
+    await act(async () => {});
+    expect(published.slice(beforeView)).toEqual([
+      { selection: null, seq: expect.any(Number), updatedAt: expect.any(Number) },
+    ]);
+    await flushPublish();
+    expect(published.slice(beforeView)).toEqual([
+      { selection: null, seq: expect.any(Number), updatedAt: expect.any(Number) },
+    ]);
   });
 
   it("a focus after the unmount during the in-flight publish spawns no new publication", async () => {
