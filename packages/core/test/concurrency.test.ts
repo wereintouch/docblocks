@@ -9,13 +9,9 @@ import type { DocJSON } from "../src/schema";
 import { fixture } from "./fixtures";
 
 /**
- * Convergence of independently created documents: two peers that both
- * create the same document from scratch (two createDoc with the same id,
- * or twin fromJSON imports) exchange updates in random order, with losses
- * and duplicates, and must converge to an equal final state — no block
- * lost. Plain createDoc, no relay. The related specs stand the
- * move-vs-remove races, the text marks, the single owner, the canvas
- * z-order, the table columns, and the database rows.
+ * Independent creators retain blocks with distinct IDs. Independent JSON
+ * imports can converge without retaining edits to the same imported block;
+ * collaborative edits to that block require a shared binary base.
  */
 
 const CREATED_AT = "2026-01-01T00:00:00Z";
@@ -102,6 +98,18 @@ describe("independent createDoc peers converge", () => {
     exchange(a, b);
 
     expect(a.toJSON()).toEqual(b.toJSON());
+  });
+
+  it("retains both edits to an imported paragraph when peers share its binary snapshot", () => {
+    const a = fromJSON(fixture);
+    const b = loadDoc(a.encode());
+    const text = a.getText("b02");
+    a.insertText("b02", 0, "[");
+    b.insertText("b02", text.length, "]");
+    exchange(a, b);
+
+    expect(a.getText("b02")).toBe(`[${text}]`);
+    expect(b.getText("b02")).toBe(`[${text}]`);
   });
 
   it("fresh copies in both orders, with the second update duplicated, all equal", () => {

@@ -83,6 +83,10 @@ loadDoc(bytes: Uint8Array, updates?: readonly Uint8Array[]): Doc
 // preserves the identities of existing blocks and their text.
 
 fromJSON(json: DocJSON): Doc
+// Imports content with fresh CRDT identities; it does not restore a replica.
+// Import once, then use loadDoc(imported.encode()) for a local replica,
+// or openDoc + attach to receive the shared state over sync. Independent
+// imports of the same JSON can converge without retaining both peers' edits.
 // Lenient reader boundary: additive v1 unknowns (unknown type/attr/
 // mark) are preserved as opaque data, not rejected. The z-order mirror
 // is re-derived (normalizeZOrder) before validation. The strict

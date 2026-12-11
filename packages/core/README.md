@@ -67,7 +67,7 @@ stand, not document data); the document belongs to that state, so a local
 write before it arrives is rejected with `InvalidOperationError`. The other
 entry points:
 
-- `fromJSON(json)` — build a `Doc` from a JSON snapshot.
+- `fromJSON(json)` — import the content into a new `Doc` with fresh CRDT history. Two imports of the same JSON have matching block IDs but do not share text history; merging them can discard edits to the same block. To start collaboration from JSON, import it **once**. Give other replicas that document's `encode()` snapshot via `loadDoc`, or let them join its sync session with `openDoc({ id })` and `attach`.
 - `loadDoc(bytes, updates?)` — restore a full binary snapshot. For a stored base and its update log, pass the complete log as the second argument. It replays before normalization, including edits to legacy nested child lists. After migration, use `applyUpdate` for ongoing edits to the flat layout.
 - `doc.toJSON()` — the JSON snapshot (`{ v, id, title, avatar?, createdAt, attributes?, attributesOrder?, blocks }`).
 - `doc.encode()` / `doc.encodeUpdate(stateVector?)` — the encoded full
