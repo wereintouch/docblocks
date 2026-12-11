@@ -36,8 +36,10 @@ function usePresenceReceive(
     // The resolution's generation: the last-started resolution owns the
     // slice (an earlier one finishing late stands dropped).
     let generation = 0;
+    let active = true;
 
     const unsubscribeAwareness = provider.onAwareness((rawPeers) => {
+      if (!active) return;
       const serialized = JSON.stringify(rawPeers);
       if (serialized === lastPeers) return;
       lastPeers = serialized;
@@ -56,11 +58,14 @@ function usePresenceReceive(
         for (const peer of input) {
           resolved.push(await resolvePeerSelection({ peer, crypto }));
         }
-        if (gen !== generation) return;
+        if (!active || gen !== generation) return;
         store.getState().setPresence(resolved);
       })();
     });
-    return () => unsubscribeAwareness();
+    return () => {
+      active = false;
+      unsubscribeAwareness();
+    };
   }, [provider, store]);
 }
 
