@@ -1,19 +1,16 @@
 #!/usr/bin/env node
 // The packaging gate: verifies the published tarball composition and that a
-// clean project installs both packages and uses the main entry, the CSS, and
-// the subpath modules (the required peers' wiring) — with no dependency on
-// monorepo files (a package that referenced monorepo paths would not resolve
-// outside the repo).
-//
-// Runs against the built dist; execute `npm run build` first. This is a
-// standalone node script (it spans both workspaces and does a clean install),
-// so it is wired into the gate as `npm run test:packaging` rather than a
-// per-workspace vitest suite.
+// clean project uses the runtime entries, CSS, and strict TypeScript declarations
+// without relying on the monorepo. Run `npm run build` first.
+// For an offline audit, run this script directly with DOCBLOCKS_AUDIT_OFFLINE=1
+// and a scratch HOME with a populated .npm cache.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { verifyConsumerTypes } from "./consumer-types.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const repoRoot = resolve(here, "..", "..");
@@ -36,12 +33,40 @@ function sh(cmd, args, opts = {}) {
   });
 }
 
+function auditNpmEnv(env, userconfig, globalconfig) {
+  const home = realpathSync(homedir());
+  if (home === realpathSync(userInfo().homedir)) throw new Error("An offline audit requires a scratch HOME");
+  const cache = join(home, ".npm");
+  mkdirSync(cache, { recursive: true });
+  if (realpathSync(cache) !== cache) throw new Error("The offline npm cache must be inside the scratch HOME");
+  return {
+    ...env,
+    HOME: home,
+    npm_config_cache: cache,
+    npm_config_offline: "true",
+    npm_config_audit: "false",
+    npm_config_fund: "false",
+    npm_config_update_notifier: "false",
+    npm_config_userconfig: userconfig,
+    npm_config_globalconfig: globalconfig,
+  };
+}
+
 const tmp = mkdtempSync(join(tmpdir(), "docblocks-pack-"));
 try {
+  const offline = process.env.DOCBLOCKS_AUDIT_OFFLINE === "1";
+  // Ignore user lifecycle policies during install. Audit settings must also
+  // reach the npm commands invoked by prepack.
+  const userconfig = join(tmp, "userconfig");
+  writeFileSync(userconfig, "");
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key)));
+  const npmEnv = offline ? auditNpmEnv(cleanEnv, userconfig, join(tmp, "globalconfig")) : cleanEnv;
+
   // --- Pack both packages into a scratch dir -------------------------------
   console.log("packing the published tarballs …");
-  sh("npm", ["pack", "--workspace=docblocks-core", `--pack-destination=${tmp}`]);
-  sh("npm", ["pack", "--workspace=docblocks-react-ui", `--pack-destination=${tmp}`]);
+  for (const workspace of ["docblocks-core", "docblocks-react-ui"]) {
+    sh("npm", ["pack", `--workspace=${workspace}`, `--pack-destination=${tmp}`], offline ? { env: npmEnv } : {});
+  }
   const tarballs = readdirSync(tmp).filter((f) => f.endsWith(".tgz"));
   const coreTgz = tarballs.find((f) => f.startsWith("docblocks-core-"));
   const uiTgz = tarballs.find((f) => f.startsWith("docblocks-react-ui-"));
@@ -128,6 +153,15 @@ try {
   console.log("installing both tarballs into a clean project …");
   const consumerDir = join(tmp, "consumer");
   mkdirSync(consumerDir, { recursive: true });
+  const { packages } = JSON.parse(readFileSync(join(repoRoot, "package-lock.json"), "utf8"));
+  const locked = (names) => Object.fromEntries(names.map((name) => [name, packages[`node_modules/${name}`].version]));
+  const peers = {
+    react: "^19.0.0",
+    "react-dom": "^19.0.0",
+    "framer-motion": "^12.0.0",
+    mermaid: "^12.0.0",
+    "pdfjs-dist": "^6.0.0",
+  };
   writeFileSync(
     join(consumerDir, "package.json"),
     JSON.stringify(
@@ -139,41 +173,29 @@ try {
         dependencies: {
           "docblocks-core": `file:${join(tmp, coreTgz)}`,
           "docblocks-react-ui": `file:${join(tmp, uiTgz)}`,
-          react: "^19.0.0",
-          "react-dom": "^19.0.0",
-          // The required peers: the base entry's page view stands the
-          // framer's module evaluation, and the subpath imports stand the
-          // rest (a parse error / a missing peer must fail the gate).
-          "framer-motion": "^12.0.0",
-          mermaid: "^12.0.0",
-          "pdfjs-dist": "^6.0.0",
+          // Audit peer versions match the workspace lockfile used to seed the cache.
+          ...(offline ? locked(Object.keys(peers)) : peers),
         },
+        devDependencies: locked(["typescript", "@types/react", "@types/react-dom"]),
       },
       null,
       2
     )
   );
-  // The consumer install runs over an isolated npm environment, not the
-  // user's: a user-level `allow-scripts` policy (npm 12) would otherwise
-  // fail the install with EALLOWSCRIPTS — a false negative, since the
-  // published packages carry no lifecycle scripts. The clean userconfig
-  // drops the user's `~/.npmrc`, the scrubbed env drops any `npm_config_*`
-  // policy vars, and `--ignore-scripts` skips scripts outright.
-  const userconfigPath = join(tmp, "userconfig");
-  writeFileSync(userconfigPath, "# isolated consumer install: no user-level npm policy\n");
-  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("npm_config_")));
   sh(
     "npm",
     [
       "install",
-      `--userconfig=${userconfigPath}`,
+      `--userconfig=${userconfig}`,
+      "--workspaces=false",
+      "--include=dev",
       "--ignore-scripts",
-      "--prefer-offline",
+      offline ? "--offline" : "--prefer-offline",
       "--no-audit",
       "--no-fund",
       "--loglevel=error",
     ],
-    { cwd: consumerDir, env: cleanEnv }
+    { cwd: consumerDir, env: npmEnv }
   );
 
   // The minimal consumer: exercise the core entry, import the react-ui
@@ -226,6 +248,8 @@ console.log("CONSUMER_OK");
     consumerOut.includes("CONSUMER_OK"),
     "the clean consumer imports the core entry + the react-ui entry / subpaths and resolves the CSS over the installed copy"
   );
+  verifyConsumerTypes(consumerDir);
+  console.log("  ✓ strict bundler and nodenext consumers check declarations from their own install");
 } catch (err) {
   failures += 1;
   console.error(`  ✗ ${err.message}`);

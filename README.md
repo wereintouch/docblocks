@@ -115,6 +115,10 @@ a single file), `make e2e-file F=<spec>` (a single e2e spec).
 local results directory for each run, with a log and a Playwright output directory per
 shard. A later run does not overwrite failed-attempt diagnostics.
 
+`make audit-local` runs the [local contract audit](docs/AUDIT.md#isolated-local-verification)
+against a committed revision, without opening any host ports. This is separate
+from the full test suite and does not publish packages.
+
 The E2E suite spawns its own dev server on `:5173` (strict port): a run
 with the port already occupied fails rather than silently testing a stale
 build. To reuse an already-running dev server locally, set
