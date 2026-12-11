@@ -994,9 +994,10 @@ import { PdfFirstPage } from "docblocks-react-ui/pdf";
 The renderer receives `{ id, blockType, url, name }`: the block id, `file` for
 new PDF blocks or `image` for legacy ones, the library-owned object URL, and
 the store's authoritative name. It stamps `data-block-id={id}` and
-`data-block-type={blockType}` on its root. Without the prop a PDF block stands
-the native iframe viewer; a failed preview render falls back to it, so the
-document always stays viewable.
+`data-block-type={blockType}` on its root. Without `pdfPreview`, the block renders
+an embedded native viewer and a download link to the same file. The built-in
+preview offers the same fallback on failure. The link works independently of
+whether the browser permits PDF embedding.
 
 ### Mentions
 

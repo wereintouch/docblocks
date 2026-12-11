@@ -5,11 +5,12 @@ import type { ReactNode } from "react";
 import type { BlockId, FileBlock as FileBlockType } from "docblocks-core";
 
 import { useEditorContext } from "../editor-provider";
-import { PDF_VIEWER_SANDBOX, isEmbeddablePdfUrl } from "../pdf/constants";
+import { isEmbeddablePdfUrl } from "../pdf/constants";
 import { Card, CardContent } from "../shared/ui/Card";
 import { cn } from "../shared/ui/cn";
 import { File as FileIcon, LoaderCircle } from "../shared/ui/icons";
 import { FileCard } from "./FileCard";
+import { NativePdf } from "./NativePdf";
 import { BLOB_PLACEHOLDER_CLASS, BLOB_PLACEHOLDER_CONTENT_CLASS, BLOB_PLACEHOLDER_SPACING } from "./blob-styles";
 import { useBlobFile } from "./use-blob-file";
 
@@ -67,21 +68,7 @@ function FileBlock({ id, block }: { id: BlockId; block: FileBlockType }) {
       const Preview = pdfPreview;
       content = <Preview id={id} blockType="file" url={url} name={meta.name} />;
     } else if (meta.mimeType === "application/pdf" && isEmbeddablePdfUrl(url)) {
-      content = (
-        <iframe
-          data-slot="docblocks/file-pdf"
-          data-block-type="file"
-          data-block-id={id}
-          data-mime-type="application/pdf"
-          sandbox={PDF_VIEWER_SANDBOX}
-          src={url}
-          title={meta.name}
-          className="
-            my-(--docblocks-block-spacing) block aspect-video w-full rounded-(--docblocks-image-radius)
-            border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) outline-none
-          "
-        />
-      );
+      content = <NativePdf id={id} blockType="file" url={url} name={meta.name} />;
     } else {
       content = (
         <FileCard

@@ -5,12 +5,13 @@ import type { ReactNode } from "react";
 import type { BlockId, ImageBlock as ImageBlockType } from "docblocks-core";
 
 import { useEditorContext } from "../editor-provider";
-import { PDF_VIEWER_SANDBOX, isEmbeddablePdfUrl } from "../pdf/constants";
+import { isEmbeddablePdfUrl } from "../pdf/constants";
 import { Card, CardContent } from "../shared/ui/Card";
 import { cn } from "../shared/ui/cn";
 import { Image as ImageIcon, LoaderCircle } from "../shared/ui/icons";
 import { FileCard } from "./FileCard";
 import { ImageFigure } from "./ImageFigure";
+import { NativePdf } from "./NativePdf";
 import { BLOB_PLACEHOLDER_CLASS, BLOB_PLACEHOLDER_CONTENT_CLASS, blobPlaceholderAspect } from "./blob-styles";
 import { useBlobFile } from "./use-blob-file";
 
@@ -115,21 +116,8 @@ function ImageBlock({ id, block }: { id: BlockId; block: ImageBlockType }) {
         // object URL; other schemes stand the download card.
         content = <FileCard id={id} fileId={src} blockType="image" url={url} name={name} subtype="pdf" />;
       } else {
-        content = (
-          <iframe
-            data-slot="docblocks/image-pdf"
-            data-block-type="image"
-            data-block-id={id}
-            data-subtype="pdf"
-            sandbox={PDF_VIEWER_SANDBOX}
-            src={url}
-            title={name ?? t("image.document")}
-            className="
-              my-(--docblocks-block-spacing) block aspect-video w-full rounded-(--docblocks-image-radius)
-              border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) outline-none
-            "
-          />
-        );
+        const title = name ?? t("image.document");
+        content = <NativePdf id={id} blockType="image" url={url} name={name} title={title} />;
       }
     } else if (!meta.mimeType.startsWith("image/")) {
       content = <FileCard id={id} fileId={src} blockType="image" url={url} name={name} subtype="file" />;
