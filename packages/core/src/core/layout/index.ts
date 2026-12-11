@@ -1,4 +1,5 @@
 // The layout's cross-unit surface.
+export { columnIdsOf } from "./column-order";
 export {
   assertOpenedStateArrived,
   docIdStandOf,

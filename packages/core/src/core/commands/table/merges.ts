@@ -15,7 +15,7 @@ import * as Y from "yjs";
 import { isMergeableRect } from "@docblocks-core/schema";
 
 import { InvalidOperationError } from "../../errors";
-import { localTransact, writeBlock } from "../../layout";
+import { columnIdsOf, localTransact, writeBlock } from "../../layout";
 import { resolveTableGrid } from "../../read/table-grid";
 import { removeAttrStand, writeAttrStand } from "../legacy-attrs";
 import { getBlockMap, getBlocks } from "../structure";
@@ -122,7 +122,7 @@ function splitTableCells(ydoc: Y.Doc, generateId: () => string, tableId: string,
   }
   if (anchor.colspan === 1 && anchor.rowspan === 1) return; // a single cell: nothing to split
   const table = tableOf(ydoc, tableId);
-  const columnIds = columnOrderOf(table, tableId).toArray();
+  const columnIds = columnIdsOf(columnOrderOf(table, tableId));
   const rowIds = rowsOf(table, tableId).toArray();
   // The restored cells' ids are generated and checked BEFORE the first
   // write (a reserved id from a custom generator rejects the whole split,

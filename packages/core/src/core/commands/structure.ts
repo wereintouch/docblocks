@@ -9,7 +9,7 @@ import { BLOCK_REGISTRY, isRegisteredBlockType } from "@docblocks-core/schema";
 import type { BlockId, BlockType } from "@docblocks-core/schema";
 
 import { DocBlocksError, InvalidOperationError } from "../errors";
-import { rootBlockIdOf, rootOrderOf } from "../layout";
+import { columnIdsOf, rootBlockIdOf, rootOrderOf } from "../layout";
 import { effectiveAttr } from "./legacy-attrs";
 
 /** The blocks map of the document (throws on a broken layout). */
@@ -51,13 +51,13 @@ function childrenOf(ydoc: Y.Doc, id: string): Y.Array<string> | null {
   return children instanceof Y.Array ? (children as Y.Array<string>) : null;
 }
 
-/** The table's column count: the `columnOrder` length (the single source of the column set); null when the block or the order is missing/corrupt. */
+/** The visible column count; null when the block or order is missing. */
 function readCols(ydoc: Y.Doc, id: string): number | null {
   const block = getBlockMap(ydoc, id);
   if (!block) return null;
   const columnOrder = block.get("columnOrder");
   if (!(columnOrder instanceof Y.Array)) return null;
-  return columnOrder.length;
+  return columnIdsOf(columnOrder).length;
 }
 
 /** The block's effective `indent` (absent or corrupt is 0). */

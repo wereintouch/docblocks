@@ -12,7 +12,7 @@ import type { Block, OpaqueBlock, TextRun } from "@docblocks-core/schema";
 import { derivedZIndex } from "../commands";
 import { readAttrStand } from "../commands/legacy-attrs";
 import { readWidthEntry } from "../commands/table/widths";
-import { LAYOUT_BLOCK_KEYS } from "../layout";
+import { LAYOUT_BLOCK_KEYS, columnIdsOf } from "../layout";
 import { normalizeRuns } from "../normalize";
 import { attrsToMarkSet } from "../text-model";
 import type { TextDeltaOp } from "../text-model";
@@ -42,9 +42,7 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
   const spec = BLOCK_REGISTRY[blockType];
   const block: BlockDraft = { type: blockType };
 
-  const order = spec.columnOrder ? yblock.get("columnOrder") : null;
-  const columnIds =
-    order instanceof Y.Array ? dedupeOrder(order.toArray().filter((id): id is string => typeof id === "string")) : [];
+  const columnIds = spec.columnOrder ? columnIdsOf(yblock.get("columnOrder")) : [];
   if (spec.attrs) {
     const attrs = yblock.get("attrs");
     const entries: Array<[string, unknown]> = [];

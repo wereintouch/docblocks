@@ -25,8 +25,8 @@ import {
   UnknownBlockTypeError,
   formatValidationErrors,
 } from "../errors";
-import { assertOpenedStateArrived, localTransact } from "../layout";
-import { readMeta } from "../read";
+import { assertOpenedStateArrived, columnIdsOf, localTransact } from "../layout";
+import { readChildren, readMeta } from "../read";
 import { isPlainObject, writeNewBlock } from "./block-write";
 import type { InsertBlockPosition } from "./block-write";
 import { assertValidDatabaseInsert } from "./database";
@@ -38,7 +38,6 @@ import {
   getBlocks,
   indentJumpViolation,
   indentOfBlock,
-  readCols,
 } from "./structure";
 import { assertGeneratedId, writeWidthEntry } from "./table/common";
 import { standsInMergedRegion } from "./table/merges";
@@ -177,26 +176,26 @@ function insertBlock(
     }
   }
 
-  // A row stays full: a new cell is allowed only while the row holds fewer
-  // cells than the table's `cols` (completing a row under construction).
+  let cellColumnId: string | undefined;
   if (type === "table-cell") {
-    const cellCount = childIds.length;
     const tableId = findParent(ydoc, parentId);
-    const cols = tableId !== null ? readCols(ydoc, tableId) : null;
-    if (cols === null) {
-      throw new InvalidOperationError(`Row "${parentId}" is not a child of a table with a valid "cols" attribute.`);
+    const order = tableId === null ? undefined : getBlockMap(ydoc, tableId)?.get("columnOrder");
+    if (tableId === null || !(order instanceof Y.Array)) {
+      throw new InvalidOperationError(`Row "${parentId}" is not a child of a table with a valid column order.`);
     }
-    if (cellCount >= cols) {
-      throw new InvalidOperationError(`Row "${parentId}" already has ${cellCount} of ${cols} cells; the row is full.`);
+    const columnIds = columnIdsOf(order);
+    const cells = readChildren(ydoc, parentId);
+    if (cells.length >= columnIds.length) {
+      throw new InvalidOperationError(
+        `Row "${parentId}" already has ${cells.length} of ${columnIds.length} cells; the row is full.`
+      );
     }
-    // A merged region owns its rows' cells: the positional binding would
-    // land the new cell on a covered column (the region's cells come from
-    // splitTableCells, not the generic insert).
-    if (tableId !== null && standsInMergedRegion(ydoc, tableId, parentId)) {
+    if (standsInMergedRegion(ydoc, tableId, parentId)) {
       throw new InvalidOperationError(
         `Row "${parentId}" stands in a merged region; split the region before inserting a cell.`
       );
     }
+    cellColumnId = columnIds[at?.after === undefined ? cells.length : cells.indexOf(at.after) + 1];
   }
 
   // The database's type-dependent column rules (the options presence, the
@@ -265,24 +264,14 @@ function insertBlock(
         }
       }
     }
-    // The table cell's column binding: the cell's columnId stands the column
-    // at its position in the row (the table's columnOrder entry). Set
-    // automatically (the caller doesn't know the column context).
-    if (type === "table-cell" && blockMap instanceof Y.Map) {
-      const tableId = findParent(ydoc, parentId);
-      const tableMap = tableId !== null ? getBlockMap(ydoc, tableId) : null;
-      const columnOrder = tableMap !== null ? tableMap.get("columnOrder") : null;
-      if (columnOrder instanceof Y.Array) {
-        const columnId = columnOrder.toArray()[index];
-        if (typeof columnId === "string") {
-          let attrs = blockMap.get("attrs");
-          if (!(attrs instanceof Y.Map)) {
-            attrs = new Y.Map<unknown>();
-            blockMap.set("attrs", attrs);
-          }
-          attrs.set("columnId", columnId);
-        }
+    // A new cell binds to the column at its visible row position.
+    if (cellColumnId !== undefined && blockMap instanceof Y.Map) {
+      let attrs = blockMap.get("attrs");
+      if (!(attrs instanceof Y.Map)) {
+        attrs = new Y.Map<unknown>();
+        blockMap.set("attrs", attrs);
       }
+      attrs.set("columnId", cellColumnId);
     }
     // The canvas element's explicit z-order index (dense 1..N, the order's
     // mirror): a new surface canvas element takes its position among the

@@ -13,6 +13,8 @@ export {
   assertValidCellColumnBinding,
   cellsOf,
   columnOrderOf,
+  deleteOrderEntries,
+  insertOrderEntry,
   rowOf,
   rowsOf,
   tableOf,

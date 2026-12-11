@@ -14,7 +14,8 @@
 import * as Y from "yjs";
 
 import { InvalidOperationError } from "../../errors";
-import { localTransact } from "../../layout";
+import { columnIdsOf, localTransact } from "../../layout";
+import { readChildren } from "../../read";
 import { effectiveAttr } from "../legacy-attrs";
 import { getBlockMap } from "../structure";
 import {
@@ -25,6 +26,7 @@ import {
   assertWidth,
   clearBlockChildren,
   columnOrderOf,
+  insertOrderEntry,
   readWidthEntry,
   rowsOf,
   setCellColor,
@@ -64,10 +66,21 @@ function columnCellOfRow(
   const cellIds = cells.toArray();
   const boundIndex = cellIds.findIndex((cellId) => readColumnIdOf(ydoc, cellId) === columnId);
   const hasBindings = cellIds.some((cellId) => readColumnIdOf(ydoc, cellId) !== null);
-  const position =
-    boundIndex !== -1 ? boundIndex : !hasBindings && positionalIndex < cellIds.length ? positionalIndex : -1;
-  if (position === -1) return null;
-  return { cellId: cellIds[position]!, position };
+  if (boundIndex !== -1) return { cellId: cellIds[boundIndex]!, position: boundIndex };
+  if (hasBindings) return null;
+  const cellId = readChildren(ydoc, rowId)[positionalIndex];
+  return cellId === undefined ? null : { cellId, position: cellIds.indexOf(cellId) };
+}
+
+/** One cell ID or gap per visible column; unbound legacy rows use visible cell positions. */
+function rowCellsInColumnOrder(ydoc: Y.Doc, rowId: string, columnIds: readonly string[]): (string | undefined)[] {
+  const cellIds = readChildren(ydoc, rowId);
+  const byColumn = new Map<string, string>();
+  for (const cellId of cellIds) {
+    const columnId = readColumnIdOf(ydoc, cellId);
+    if (columnId !== null && !byColumn.has(columnId)) byColumn.set(columnId, cellId);
+  }
+  return columnIds.map((columnId, index) => (byColumn.size === 0 ? cellIds[index] : byColumn.get(columnId)));
 }
 
 /**
@@ -80,12 +93,12 @@ function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: st
   const table = tableOf(ydoc, tableId);
   const rows = rowsOf(table, tableId);
   const columnOrder = columnOrderOf(table, tableId);
-  const cols = columnOrder.length;
-  assertIndex(index, cols, "Column");
+  const columnIds = columnIdsOf(columnOrder);
+  assertIndex(index, columnIds.length, "Column");
   // The copy lands right of the source in every row: a region the pair cuts
   // would take a cell on a covered coordinate.
   assertColumnDuplicateAllowed(ydoc, tableId, index);
-  const sourceColumnId = columnOrder.toArray()[index]!;
+  const sourceColumnId = columnIds[index]!;
   // The fresh ids are generated and checked BEFORE the first write (a
   // reserved id from a custom generator rejects the whole duplicate, not a
   // half-inserted column).
@@ -110,7 +123,7 @@ function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: st
   }
   localTransact(ydoc, () => {
     // The fresh column identity (the single source of the column set).
-    columnOrder.insert(index + 1, [newColumnId]);
+    insertOrderEntry(columnOrder, newColumnId, columnIds[index + 1]);
     rowIds.forEach((rowId, i) => {
       const row = getBlockMap(ydoc, rowId);
       const cells = row !== null ? (row.get("children") as Y.Array<string> | undefined) : undefined;
@@ -139,10 +152,15 @@ function duplicateTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: st
   });
 }
 
-/** The cell id of the column at `index` in every row (by the columnId binding — see columnCellOfRow); typed error on a corrupt row. */
-function columnCellIds(ydoc: Y.Doc, table: Y.Map<unknown>, tableId: string, index: number): string[] {
+function columnIdAt(table: Y.Map<unknown>, tableId: string, index: number): string {
+  const columnIds = columnIdsOf(columnOrderOf(table, tableId));
+  assertIndex(index, columnIds.length, "Column");
+  return columnIds[index]!;
+}
+
+/** The bound cell of the given column in every row; typed error on a corrupt row. */
+function columnCellIds(ydoc: Y.Doc, table: Y.Map<unknown>, tableId: string, columnId: string, index: number): string[] {
   const cellIds: string[] = [];
-  const columnId = columnOrderOf(table, tableId).toArray()[index]!;
   for (const rowId of rowsOf(table, tableId).toArray()) {
     // The cell stands by its binding (see columnCellOfRow); a short row may
     // lack the column's cell: skip it (its peers' cells still receive the
@@ -156,9 +174,8 @@ function columnCellIds(ydoc: Y.Doc, table: Y.Map<unknown>, tableId: string, inde
 /** Clears the cell content of every cell in a column (the cells stay, empty). */
 function clearTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
   const table = tableOf(ydoc, tableId);
-  const cols = columnOrderOf(table, tableId).length;
-  assertIndex(index, cols, "Column");
-  const cellIds = columnCellIds(ydoc, table, tableId, index);
+  const columnId = columnIdAt(table, tableId, index);
+  const cellIds = columnCellIds(ydoc, table, tableId, columnId, index);
   localTransact(ydoc, () => {
     for (const cellId of cellIds) clearBlockChildren(ydoc, cellId);
   });
@@ -167,10 +184,9 @@ function clearTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
 /** Sets (or removes, `null`) the column color on every cell of a column. */
 function setTableColumnColor(ydoc: Y.Doc, tableId: string, index: number, color: string | null): void {
   const table = tableOf(ydoc, tableId);
-  const cols = columnOrderOf(table, tableId).length;
-  assertIndex(index, cols, "Column");
+  const columnId = columnIdAt(table, tableId, index);
   if (color !== null) assertCellColor("columnColor", color, tableId);
-  const cellIds = columnCellIds(ydoc, table, tableId, index);
+  const cellIds = columnCellIds(ydoc, table, tableId, columnId, index);
   localTransact(ydoc, () => {
     for (const cellId of cellIds) setCellColor(ydoc, cellId, "columnColor", color);
   });
@@ -188,11 +204,8 @@ function setTableColumnColor(ydoc: Y.Doc, tableId: string, index: number, color:
  */
 function setTableColumnWidth(ydoc: Y.Doc, tableId: string, index: number, width: number): void {
   const table = tableOf(ydoc, tableId);
-  const columnOrder = columnOrderOf(table, tableId);
-  const cols = columnOrder.length;
-  assertIndex(index, cols, "Column");
+  const columnId = columnIdAt(table, tableId, index);
   assertWidth(width, tableId);
-  const columnId = columnOrder.toArray()[index]!;
   const stored = readWidthEntry(ydoc, tableId, table, columnId);
   const current = stored !== null ? stored : DEFAULT_TABLE_COLUMN_WIDTH;
   if (current === width) return;
@@ -205,7 +218,7 @@ export {
   clearTableColumn,
   columnCellOfRow,
   duplicateTableColumn,
-  readColumnIdOf,
+  rowCellsInColumnOrder,
   setTableColumnColor,
   setTableColumnWidth,
 };

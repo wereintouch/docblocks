@@ -7,6 +7,7 @@ import * as Y from "yjs";
 
 import { InvalidOperationError, UnknownBlockError } from "../errors";
 import { localTransact } from "../layout";
+import { readChildren } from "../read";
 import { clearBlockStand } from "./legacy-attrs";
 import {
   blockTypeOf,
@@ -70,9 +71,9 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
 
   // A full row cannot drop a cell (it would leave a valid doc invalid); an
   // incomplete row may be repaired.
-  if (type === "table-cell" && parentChildren !== null) {
-    const cellCount = parentChildren.toArray().length;
-    const tableId = parentId !== null ? findParent(ydoc, parentId) : null;
+  if (type === "table-cell" && parentId !== null && parentChildren !== null) {
+    const cellCount = readChildren(ydoc, parentId).length;
+    const tableId = findParent(ydoc, parentId);
     const cols = tableId !== null ? readCols(ydoc, tableId) : null;
     if (cols !== null && cellCount === cols) {
       throw new InvalidOperationError(

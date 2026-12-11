@@ -11,9 +11,10 @@
 import * as Y from "yjs";
 
 import { DetachedBlockError, InvalidOperationError, InvalidRangeError } from "../../errors";
-import { localTransact, writeBlock } from "../../layout";
+import { columnIdsOf, localTransact, writeBlock } from "../../layout";
 import { removeBlock } from "../blocks";
-import { getBlockMap, getBlocks } from "../structure";
+import { getBlocks } from "../structure";
+import { rowCellsInColumnOrder } from "./column-cells";
 import {
   assertCellColor,
   assertGeneratedId,
@@ -49,7 +50,7 @@ import {
 function insertTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, at?: number): string {
   const table = tableOf(ydoc, tableId);
   const rows = rowsOf(table, tableId);
-  const columnIds = columnOrderOf(table, tableId).toArray();
+  const columnIds = columnIdsOf(columnOrderOf(table, tableId));
   const cols = columnIds.length;
   const rowCount = rows.length;
   if (at !== undefined) assertInsertIndex(at, rowCount, "Row");
@@ -68,19 +69,13 @@ function insertTableRow(ydoc: Y.Doc, generateId: () => string, tableId: string, 
   });
   localTransact(ydoc, () => {
     const blocks = getBlocks(ydoc);
-    const existingRows = rows.toArray();
-    const columnColors: (string | null)[] = [];
-    for (let ci = 0; ci < cols; ci++) {
-      let color: string | null = null;
-      for (const rowId of existingRows) {
-        const row = getBlockMap(ydoc, rowId);
-        const cells = row !== null ? (row.get("children") as Y.Array<string> | undefined) : undefined;
-        const cellId = cells instanceof Y.Array ? cells.get(ci) : undefined;
-        if (cellId === undefined) continue;
-        color = readCellColor(ydoc, cellId, "columnColor");
-        if (color !== null) break;
-      }
-      columnColors.push(color);
+    const columnColors = Array<string | null>(cols).fill(null);
+    for (const existingRowId of rows.toArray()) {
+      rowCellsInColumnOrder(ydoc, existingRowId, columnIds).forEach((cell, ci) => {
+        if (cell !== undefined && columnColors[ci] === null) {
+          columnColors[ci] = readCellColor(ydoc, cell, "columnColor");
+        }
+      });
     }
     cellIds.forEach((cellId, ci) => {
       writeBlock(blocks, cellId, { type: "table-cell", attrs: { columnId: columnIds[ci]! } });

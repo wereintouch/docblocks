@@ -15,7 +15,7 @@ import {
 import type { BlockAttrsPatch, BlockType } from "@docblocks-core/schema";
 
 import { InvalidAttrsError, UnknownBlockError, formatValidationErrors } from "../errors";
-import { localTransact } from "../layout";
+import { columnIdsOf, localTransact } from "../layout";
 import { readBlock } from "../read";
 import { assertValidDatabasePatch } from "./database";
 import { attrStandHas, removeAttrStand, writeAttrStand } from "./legacy-attrs";
@@ -117,9 +117,7 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
   if (type === "table" && patch.columnWidths !== undefined) {
     const table = getBlockMap(ydoc, id);
     if (table === null) throw new UnknownBlockError(`Unknown block "${id}".`);
-    const columnIds = columnOrderOf(table, id)
-      .toArray()
-      .filter((value): value is string => typeof value === "string");
+    const columnIds = columnIdsOf(columnOrderOf(table, id));
     if (patch.columnWidths.length !== columnIds.length) {
       throw new InvalidAttrsError(
         `Invalid attrs for block "${id}": the table's columnWidths must hold exactly ${columnIds.length} width(s); found ${patch.columnWidths.length}.`
