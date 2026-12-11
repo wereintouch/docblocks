@@ -85,6 +85,8 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
   const subscribers = new Map<string, Set<SubscriptionObserver>>();
   const idempotency = new Map<string, MemoryIdempotencyEntry>();
   let pendingEnvelopes: TableEvent[] | undefined;
+  const deliveryQueue: { envelope: TableEvent; recipients: SubscriptionObserver[] }[] = [];
+  let delivering = false;
   /** The instance's session id (the envelope's `originSessionId` stand —
    *  the per-connection id the consumer assigns). */
   const originSessionId = `session-${Math.random().toString(36).slice(2, 10)}`;
@@ -111,14 +113,49 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     return table;
   }
 
-  function notify(envelope: TableEvent): void {
+  function notify(envelope: TableEvent, recipients: SubscriptionObserver[]): void {
     const set = subscribers.get(envelope.tableId);
     if (set === undefined) return;
-    try {
-      for (const observer of [...set]) observer.event(clone(envelope));
-    } catch (error) {
-      throw toBridgeError(error);
+    let failure: unknown;
+    let failed = false;
+    for (const observer of recipients) {
+      if (!set.has(observer)) continue;
+      try {
+        observer.event(clone(envelope));
+      } catch (error) {
+        if (!failed) failure = toBridgeError(error);
+        failed = true;
+      }
     }
+    if (failed) throw failure;
+  }
+
+  function deliver(envelopes: TableEvent[], operationId: string): void {
+    // A listener joining after commit gets the queued event through subscription replay.
+    for (const envelope of envelopes) {
+      deliveryQueue.push({ envelope, recipients: [...(subscribers.get(envelope.tableId) ?? [])] });
+    }
+    if (delivering) return;
+    delivering = true;
+    let failure: unknown;
+    let failed = false;
+    try {
+      while (deliveryQueue.length > 0) {
+        const { envelope, recipients } = deliveryQueue.shift()!;
+        try {
+          notify(envelope, recipients);
+        } catch (error) {
+          // A deferred operation has already returned; its observer errors cannot reject this caller.
+          if (envelope.operationId === operationId) {
+            if (!failed) failure = error;
+            failed = true;
+          }
+        }
+      }
+    } finally {
+      delivering = false;
+    }
+    if (failed) throw failure;
   }
 
   /** Append to the replay outbox and stage the envelope for post-commit delivery. */
@@ -207,7 +244,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     // Nested commits defer delivery until the outer receipt is stored. The
     // scope is closed before callbacks run, so a reentrant write starts fresh.
     if (parent !== undefined) parent.push(...envelopes);
-    else for (const envelope of envelopes) notify(envelope);
+    else deliver(envelopes, ctx.operationId);
     return receipt;
   }
 
