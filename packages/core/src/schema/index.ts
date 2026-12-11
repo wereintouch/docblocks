@@ -15,6 +15,7 @@ export {
 export type { AttrSpec, BlockSpec, MarkFieldSpec, MarkSpec } from "./registry";
 export { ATTRIBUTE_TYPES, RESERVED_DOC_ATTRIBUTE_KEYS } from "./constants";
 export { flattenDoc } from "./flatten";
+export { ownsIndent } from "./utils";
 export { isReservedId, RESERVED_ID_KEYS } from "./id-safety";
 export { setOwn } from "./object-safety";
 export { attributeOrderNormalized } from "./attribute-order";

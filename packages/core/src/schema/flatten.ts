@@ -26,7 +26,7 @@
 import type { Block } from "./block-union";
 import { BLOCK_REGISTRY, isRegisteredBlockType } from "./registry";
 import type { BlockId, DocJSON } from "./types";
-import { indentOf, isPlainObject } from "./utils";
+import { indentOf, isPlainObject, ownsIndent } from "./utils";
 
 type BlockMap = Record<string, unknown>;
 
@@ -84,7 +84,8 @@ function expand(
     // A top-level entry is clamped against the preceding entry (a jump
     // violation — the lenient reader clamps); an inlined legacy child
     // derives its indent from the depth (the parent's final indent + 1).
-    const final = parentFinal === null ? Math.min(stored, state.prev + 1) : parentFinal + 1;
+    const depth = parentFinal === null ? Math.min(stored, state.prev + 1) : parentFinal + 1;
+    const final = ownsIndent(block.type) ? depth : 0;
     if (final !== stored) state.assigned.set(id, final);
     out.push(id);
     state.prev = final;
@@ -106,30 +107,28 @@ function withIndent(block: Record<string, unknown>, id: BlockId, state: FlattenS
 }
 
 /** The output form of one block: the structural order rewritten, the legacy form dropped. */
-function projectBlock(block: unknown, id: BlockId, input: BlockMap, state: FlattenState): Block {
+function projectBlock(block: unknown, input: BlockMap, state: FlattenState): Block {
   if (!isPlainObject(block)) return block as unknown as Block; // the validator reports it
   const ordered = block.children;
   if (!Array.isArray(ordered)) {
-    // No order array on the entry: only the clamped indent can change.
-    return withIndent(block, id, state) as unknown as Block;
+    return block as unknown as Block;
   }
   const type = block.type;
   const spec = isRegisteredBlockType(type) ? BLOCK_REGISTRY[type] : undefined;
   if (spec === undefined) {
-    return withIndent(block, id, state) as unknown as Block; // an unknown type (the validator reports it)
+    return block as unknown as Block;
   }
   if (!spec.children) {
     // The legacy form: the children are inlined into the PARENT's sequence
     // (by the parent's expand); the field is dropped from the writer form.
     const withoutChildren = { ...block };
     delete withoutChildren.children;
-    return withIndent(withoutChildren, id, state) as unknown as Block;
+    return withoutChildren as unknown as Block;
   }
   // A structural container: its own order array is rewritten, inlining the
   // legacy subtrees of its entries into it.
   const next: FlattenState = { assigned: state.assigned, prev: -1 };
-  const result = withIndent({ ...block, children: expand(ordered, input, next, null, new Set()) }, id, state);
-  return result as unknown as Block;
+  return { ...block, children: expand(ordered, input, next, null, new Set()) } as unknown as Block;
 }
 
 /**
@@ -142,7 +141,12 @@ function flattenDoc(json: DocJSON): DocJSON {
   const state: FlattenState = { assigned: new Map(), prev: -1 };
   const blocks: Record<string, Block> = {};
   for (const [id, block] of Object.entries(input)) {
-    blocks[id] = projectBlock(block, id, input, state);
+    blocks[id] = projectBlock(block, input, state);
+  }
+  // Container traversal assigns depths independently of block-map enumeration order.
+  for (const id of state.assigned.keys()) {
+    const block = blocks[id];
+    if (isPlainObject(block)) blocks[id] = withIndent(block, id, state) as unknown as Block;
   }
   return { ...json, blocks };
 }

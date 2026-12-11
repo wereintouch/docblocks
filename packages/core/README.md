@@ -68,8 +68,7 @@ write before it arrives is rejected with `InvalidOperationError`. The other
 entry points:
 
 - `fromJSON(json)` — build a `Doc` from a JSON snapshot.
-- `loadDoc(bytes)` — build a `Doc` from an encoded full state (a base
-  snapshot; apply diffs with `applyUpdate`).
+- `loadDoc(bytes, updates?)` — restore a full binary snapshot. For a stored base and its update log, pass the complete log as the second argument. It replays before normalization, including edits to legacy nested child lists. After migration, use `applyUpdate` for ongoing edits to the flat layout.
 - `doc.toJSON()` — the JSON snapshot (`{ v, id, title, avatar?, createdAt, attributes?, attributesOrder?, blocks }`).
 - `doc.encode()` / `doc.encodeUpdate(stateVector?)` — the encoded full
   state / the incremental update.

@@ -5,7 +5,7 @@
  */
 import * as Y from "yjs";
 
-import { BLOCK_REGISTRY, isRegisteredBlockType } from "@docblocks-core/schema";
+import { BLOCK_REGISTRY, isRegisteredBlockType, ownsIndent } from "@docblocks-core/schema";
 import type { BlockId, BlockType } from "@docblocks-core/schema";
 
 import { DocBlocksError, InvalidOperationError } from "../errors";
@@ -63,7 +63,7 @@ function readCols(ydoc: Y.Doc, id: string): number | null {
 /** The block's effective `indent` (absent or corrupt is 0). */
 function indentOfBlock(ydoc: Y.Doc, id: string): number {
   const block = getBlockMap(ydoc, id);
-  if (!block) return 0;
+  if (!block || !ownsIndent(block.get("type"))) return 0;
   const indent = effectiveAttr(block, "indent");
   return typeof indent === "number" && Number.isInteger(indent) ? indent : 0;
 }

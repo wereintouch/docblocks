@@ -69,12 +69,18 @@ openDoc(options: OpenDocOptions): Doc
 // (as in createDoc) — if the server brings a different meta.id, the
 // CRDT wins (a consumer-side bug).
 
-loadDoc(bytes: Uint8Array): Doc
-// FULL snapshot ONLY: a diff = loadDoc(base) + applyUpdate(diff).
+loadDoc(bytes: Uint8Array, updates?: readonly Uint8Array[]): Doc
+// The first argument is a FULL snapshot, never a diff. For an archived
+// base plus its complete update log, pass loadDoc(base, updates) to
+// replay the log before structural normalization. In particular, legacy
+// writers could insert into child sequences that no longer exist in
+// the flat layout. A log with missing dependencies is rejected.
+// Once migrated, use applyUpdate for ongoing edits to the flat layout.
 // An unknown/missing major (meta.v) is checked on the raw binary
 // BEFORE interpretation → InvalidSnapshotError.
 // The legacy nested shape is normalized to flat (flattenDoc) at load;
-// a flat snapshot loads byte-identically.
+// an already normalized snapshot needs no repair. Binary normalization
+// preserves the identities of existing blocks and their text.
 
 fromJSON(json: DocJSON): Doc
 // Lenient reader boundary: additive v1 unknowns (unknown type/attr/

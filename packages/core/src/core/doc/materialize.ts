@@ -22,7 +22,8 @@ import { InvalidOperationError, InvalidSnapshotError, formatValidationErrors } f
 import { layoutDoc, loadOriginOf, setDocIdStand, writeDocument } from "../layout";
 import { toDocJSON } from "../read";
 import type { CreateDocOptions, OpenDocOptions } from "./models";
-import { applySequenceIndents, normalizeSequenceIndents } from "./normalize-indent";
+import { normalizeSequenceIndents } from "./normalize-indent";
+import { includeLegacyChildren, repairSnapshot } from "./repair-snapshot";
 
 const randomId = (): string => crypto.randomUUID();
 
@@ -90,14 +91,7 @@ function materializeOpen(options: OpenDocOptions): DocInit {
   return { ydoc, generateId: options.generateId ?? randomId };
 }
 
-/**
- * The CRDT snapshot restore's state (the `loadDoc` entry): the schema
- * major's check over the RAW binary, the full-snapshot validation (the
- * lenient cross-minor posture), and the legacy nesting's eager
- * normalization (a flat snapshot loads as-is).
- */
-function materializeLoad(bytes: Uint8Array): DocInit {
-  const ydoc = new Y.Doc();
+function applyStoredUpdate(ydoc: Y.Doc, bytes: Uint8Array): void {
   try {
     Y.applyUpdate(ydoc, bytes, loadOriginOf(ydoc));
   } catch (error) {
@@ -105,6 +99,9 @@ function materializeLoad(bytes: Uint8Array): DocInit {
       `loadDoc: malformed update bytes: ${error instanceof Error ? error.message : String(error)}`
     );
   }
+}
+
+function validatedSnapshot(ydoc: Y.Doc): { json: DocJSON; normalized: DocJSON } {
   // The schema major (meta.v) stands checked on the RAW binary before any
   // conversion: the snapshot read stands the reader's own major, so a
   // stored v: 2 would pass the validator unseen and be read silently as
@@ -128,28 +125,33 @@ function materializeLoad(bytes: Uint8Array): DocInit {
   // stand. The strict validator is the writer's stand (the public
   // validateDoc, the command paths).
   const json = toDocJSON(ydoc);
+  includeLegacyChildren(ydoc, json);
   // The table spans are a derived stand like the canvas z-order: a racing
   // merge can leave a span past the table's edge, and the read-path
   // normalization re-derives what fits BEFORE the snapshot is validated.
   const merged = normalizeMerges(json);
-  const { json: normalized, patches } = normalizeSequenceIndents(merged);
+  const normalized = normalizeSequenceIndents(merged);
   const errors = validateDoc(normalized, true);
   if (errors.length > 0) {
     throw new InvalidSnapshotError(
       `loadDoc expects a full document snapshot; got an incomplete or invalid state: ${formatValidationErrors(errors)}`
     );
   }
-  // Eager normalization of the legacy nesting form: the live document is
-  // always flat, so a legacy snapshot is rewritten (depth -> indent) as a
-  // fresh load step; a flat snapshot loads as-is (byte-identical state). The
-  // table spans re-derive the same way (a concurrent merge's stale span).
-  const flat = flattenDoc(normalized);
-  if (JSON.stringify(flat) !== JSON.stringify(normalized) || JSON.stringify(merged) !== JSON.stringify(json)) {
-    const normalized = new Y.Doc();
-    writeDocument(normalized, flat);
-    return { ydoc: normalized, generateId: randomId };
+  return { json, normalized };
+}
+
+function materializeLoad(bytes: Uint8Array, updates: readonly Uint8Array[] = []): DocInit {
+  const ydoc = new Y.Doc();
+  applyStoredUpdate(ydoc, bytes);
+  let snapshot = validatedSnapshot(ydoc);
+  if (updates.length) {
+    // Legacy structural edits refer to child sequences that flattening retires.
+    for (const update of updates) applyStoredUpdate(ydoc, update);
+    if (ydoc.store.pendingStructs || ydoc.store.pendingDs)
+      throw new InvalidSnapshotError("loadDoc: incomplete update history");
+    snapshot = validatedSnapshot(ydoc);
   }
-  applySequenceIndents(ydoc, patches);
+  repairSnapshot(ydoc, snapshot.json, flattenDoc(snapshot.normalized));
   return { ydoc, generateId: randomId };
 }
 
@@ -162,9 +164,7 @@ function materializeFromJSON(json: DocJSON): DocInit {
   // The z-order mirror (the canvas elements' dense `zIndex`) can be stale
   // in a saved snapshot after a concurrent merge; re-derive it from the
   // children order before validation (the single source of the z-order).
-  const { json: normalized } = normalizeSequenceIndents(
-    normalizeMerges(attributeOrderNormalized(normalizeZOrder(json)))
-  );
+  const normalized = normalizeSequenceIndents(normalizeMerges(attributeOrderNormalized(normalizeZOrder(json))));
   // The JSON import is a reader boundary like the snapshot load: the
   // cross-minor (lenient) posture tolerates the additive unknowns (the
   // structural invariants and the known-data checks stand).

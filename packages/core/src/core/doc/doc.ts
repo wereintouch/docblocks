@@ -68,8 +68,8 @@ class Doc {
     return new Doc(ydoc, generateId);
   }
   /** Factory for a document restored from a CRDT snapshot (see loadDoc). */
-  static load(bytes: Uint8Array): Doc {
-    const { ydoc, generateId } = materializeLoad(bytes);
+  static load(bytes: Uint8Array, updates?: readonly Uint8Array[]): Doc {
+    const { ydoc, generateId } = materializeLoad(bytes, updates);
     return new Doc(ydoc, generateId);
   }
   /** Factory for a document built from schema JSON (see fromJSON). */
