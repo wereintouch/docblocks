@@ -8,6 +8,7 @@ import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 import type { BridgeColumn } from "../bridge";
 import { frozenColumnIds, visibleColumns } from "./column-order";
 import { useColumnView } from "./use-column-view";
+import type { GridViewAttrs } from "./view-state";
 
 interface GridColumnsContext {
   /** The loaded schema (undefined until the first snapshot). */
@@ -21,6 +22,9 @@ interface GridColumnsContext {
   /** The row sort (the block's view attr). */
   sort?: DatabaseSortKey[];
   onViewChange: (patch: Record<string, unknown>) => void;
+  readView: () => GridViewAttrs | undefined;
+  readOnly: boolean;
+  viewSession: object;
   /** The bridge column's removal (the delete's prune's roll-back target). */
   removeColumn: (columnId: string) => Promise<void>;
   /** The bootstrap's normalized view (a column deleted outside the grid):
@@ -51,6 +55,9 @@ function useGridColumns({
   filter,
   sort,
   onViewChange,
+  readView,
+  readOnly,
+  viewSession,
   removeColumn,
   normalizedView,
 }: GridColumnsContext): GridColumns {
@@ -70,6 +77,9 @@ function useGridColumns({
     columns,
     schemaColumns,
     onViewChange,
+    readView,
+    readOnly,
+    viewSession,
     deleteColumn: removeColumn,
     normalizedView,
   });

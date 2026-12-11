@@ -6,7 +6,7 @@
  * client over the doc sync) never sends the unknown column. A failed
  * delete rolls the prune back.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
@@ -20,6 +20,9 @@ interface UseColumnViewOptions extends GridViewAttrs {
   /** The loaded schema (undefined until the first snapshot). */
   schemaColumns: BridgeColumn[] | undefined;
   onViewChange: (patch: Record<string, unknown>) => void;
+  readView: () => GridViewAttrs | undefined;
+  readOnly: boolean;
+  viewSession: object;
   deleteColumn: (columnId: string) => Promise<void>;
   /** The bootstrap's normalized view (a column deleted outside the grid):
    *  the block's attrs heal over it. */
@@ -45,9 +48,31 @@ function useColumnView({
   columns,
   schemaColumns,
   onViewChange,
+  readView,
+  readOnly,
+  viewSession,
   deleteColumn,
   normalizedView,
 }: UseColumnViewOptions): ColumnView {
+  const active = useRef<object | null>(null);
+  const pending = useRef<(() => void)[]>([]);
+  const latest = useRef({ readOnly, readView, onViewChange });
+  useLayoutEffect(() => {
+    latest.current = { readOnly, readView, onViewChange };
+  });
+  useLayoutEffect(() => {
+    active.current = viewSession;
+    return () => {
+      active.current = null;
+      pending.current = [];
+    };
+  }, [viewSession]);
+  useLayoutEffect(() => {
+    if (readOnly) return;
+    const retries = pending.current.splice(0);
+    for (const retry of retries) retry();
+  }, [readOnly]);
+
   // The schema stands unknown on the first render — the raw attrs stand.
   const effectiveFilter = useMemo(
     () => (schemaColumns === undefined ? filter : filterOverColumns(filter, schemaColumns)),
@@ -81,11 +106,43 @@ function useColumnView({
     if (changed) onViewChange(patch as Record<string, unknown>);
     // The deletion reports its error; this handler restores the view patch.
     void deleteColumn(columnId).catch(() => {
-      if (changed) onViewChange(previous);
+      if (active.current !== viewSession) return;
+      const rollback = () => {
+        const current = latest.current.readView();
+        if (!changed || current === undefined) return;
+        const restored: Record<string, unknown> = {};
+        for (const key of Object.keys(patch) as (keyof GridViewAttrs)[]) {
+          if (structurallyEqual(current[key], patch[key])) restored[key] = previous[key];
+        }
+        if (patch.columnWidths !== undefined) {
+          const layoutKeys = ["columnOrder", "hiddenColumns", "frozenColumns", "columnWidths"] as const;
+          if (layoutKeys.some((key) => !structurallyEqual(current[key], patch[key] ?? attrs[key]))) {
+            delete restored.columnWidths;
+            delete restored.columnOrder;
+            delete restored.hiddenColumns;
+            delete restored.frozenColumns;
+          }
+        }
+        if (Object.keys(restored).length > 0) latest.current.onViewChange(restored);
+      };
+      if (latest.current.readOnly) pending.current.push(rollback);
+      else rollback();
     });
   };
 
   return { effectiveFilter, effectiveSort, deleteColumn: removeColumn };
+}
+
+function structurallyEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  const a = left as Record<string, unknown>;
+  const b = right as Record<string, unknown>;
+  return leftKeys.every((key) => Object.hasOwn(b, key) && structurallyEqual(a[key], b[key]));
 }
 
 export { useColumnView };

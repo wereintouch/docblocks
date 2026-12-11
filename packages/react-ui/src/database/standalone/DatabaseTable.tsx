@@ -4,6 +4,7 @@ import { DocblocksI18nProvider } from "../../i18n";
 import { cn } from "../../shared/ui/cn";
 import type { DatabaseBridge } from "../bridge";
 import { GridBody } from "../grid/GridBody";
+import { gridSessionKey } from "../grid/grid-session-key";
 import type { DatabaseTableSection } from "../table-section";
 import type { DatabaseTableView } from "./models";
 
@@ -47,7 +48,11 @@ interface DatabaseTableProps {
  * stands the grid's inner scroll; the unconstrained's stand is the
  * content's height).
  */
-function DatabaseTable({
+function DatabaseTable(props: DatabaseTableProps) {
+  return <DatabaseTableSession key={gridSessionKey(props.bridge, props.tableId)} {...props} />;
+}
+
+function DatabaseTableSession({
   bridge,
   tableId,
   readOnly = false,
@@ -94,7 +99,8 @@ function DatabaseTable({
   const handleViewChange = useCallback(
     (patch: Record<string, unknown>) => {
       const typed = patch as Partial<DatabaseTableView>;
-      setViewState((current) => ({ ...current, ...typed }));
+      viewRef.current = { ...viewRef.current, ...typed };
+      setViewState(viewRef.current);
       if (onViewChange !== undefined) onViewChange(typed);
     },
     [onViewChange]
@@ -135,6 +141,7 @@ function DatabaseTable({
           onHeaderHeightReset={tableSection === undefined ? undefined : commitHeaderHeightReset}
           onViewChange={handleViewChange}
           readColumnOrder={() => viewRef.current.columnOrder}
+          readView={() => viewRef.current}
           readOnly={readOnly}
         />
       </div>

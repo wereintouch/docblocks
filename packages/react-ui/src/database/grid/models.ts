@@ -243,6 +243,7 @@ interface GridBodyProps {
    *  — the render-time `columnOrder` prop stands stale over the await).
    *  The absent order stands the bridge's schema order (the attr's no-op). */
   readColumnOrder: () => string[] | undefined;
+  readView: () => import("./view-state").GridViewAttrs | undefined;
   /** The read-only stand (the view / published's modes): the grid's data stands rendered, every editing's path (the cells' selection / edit, the rows / columns' operations, the view's attrs, the bridge's writes) stands off. */
   readOnly?: boolean;
 }

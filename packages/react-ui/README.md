@@ -779,9 +779,12 @@ linked row, a failed reference load) keeps the lenient raw-id display.
 Deleting a column drops it from the block's view before the bridge call: the
 filter's conditions over it (and the nested groups left empty), the sort keys,
 the `columnOrder` / `hiddenColumns` entries and the positional width all leave
-the view in the same action (one doc write; a failed delete rolls the prune
-back), so the delete's refetch — and every client over the doc sync — never
-sends the deleted column to the consumer. The rendered filter / sort also
+the view in the same action (one doc write), so the delete's refetch — and every
+client over the doc sync — never sends the deleted column to the consumer. If
+deletion fails, unchanged pruned fields are restored and newer values are kept.
+Related layout fields are restored together only while their layout remains
+unchanged. In read-only mode restoration waits until the same mounted grid is
+editable; unmounting or relinking discards it. The rendered filter / sort also
 derive over the live schema, so a stale view's residue (a column deleted
 outside the grid) is never displayed or sent.
 

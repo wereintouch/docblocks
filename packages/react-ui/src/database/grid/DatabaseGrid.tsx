@@ -31,6 +31,7 @@ import { useEditorContext } from "../../editor-provider";
 import { Badge } from "../../shared/ui/Badge";
 import { Card, CardContent } from "../../shared/ui/Card";
 import { GridBody } from "./GridBody";
+import { gridSessionKey } from "./grid-session-key";
 
 /** The no-bridge stand: the consumer supplied no `databaseBridge` — the
  *  block's data lives in the consumer's own stand, and the grid renders
@@ -82,6 +83,7 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
   };
   return (
     <GridBody
+      key={gridSessionKey(databaseBridge, tableId)}
       blockId={id}
       bridge={databaseBridge}
       tableId={tableId}
@@ -123,6 +125,7 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       onViewChange={updateView}
       // Read the linked view's current order when an async column write settles.
       readColumnOrder={() => readLinkedBlock()?.attrs.columnOrder}
+      readView={() => readLinkedBlock()?.attrs}
       // The read-only stand (view / published): the grid's data stands
       // rendered, the editing's paths stand off.
       readOnly={viewMode}

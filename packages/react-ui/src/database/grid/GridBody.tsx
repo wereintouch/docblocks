@@ -11,7 +11,7 @@
  */
 import { useTranslation } from "react-i18next";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
@@ -55,6 +55,7 @@ function GridBody({
   onHeaderHeightReset,
   onViewChange,
   readColumnOrder,
+  readView,
   readOnly = false,
 }: GridBodyProps) {
   const { i18n } = useTranslation("database");
@@ -69,6 +70,7 @@ function GridBody({
     data.phase === "ready" ? data.table?.columns : undefined
   );
 
+  const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
   const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange });
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange: updateView });
 
@@ -81,6 +83,9 @@ function GridBody({
     filter,
     sort,
     onViewChange: updateView,
+    readView,
+    readOnly,
+    viewSession,
     removeColumn: (columnId) => data.deleteColumn(columnId),
     normalizedView: data.table === null ? undefined : data.normalizedView,
   });
