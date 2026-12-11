@@ -22,6 +22,7 @@ import { InvalidOperationError, InvalidSnapshotError, formatValidationErrors } f
 import { layoutDoc, loadOriginOf, setDocIdStand, writeDocument } from "../layout";
 import { toDocJSON } from "../read";
 import type { CreateDocOptions, OpenDocOptions } from "./models";
+import { applySequenceIndents, normalizeSequenceIndents } from "./normalize-indent";
 
 const randomId = (): string => crypto.randomUUID();
 
@@ -130,7 +131,8 @@ function materializeLoad(bytes: Uint8Array): DocInit {
   // The table spans are a derived stand like the canvas z-order: a racing
   // merge can leave a span past the table's edge, and the read-path
   // normalization re-derives what fits BEFORE the snapshot is validated.
-  const normalized = normalizeMerges(json);
+  const merged = normalizeMerges(json);
+  const { json: normalized, patches } = normalizeSequenceIndents(merged);
   const errors = validateDoc(normalized, true);
   if (errors.length > 0) {
     throw new InvalidSnapshotError(
@@ -142,11 +144,12 @@ function materializeLoad(bytes: Uint8Array): DocInit {
   // fresh load step; a flat snapshot loads as-is (byte-identical state). The
   // table spans re-derive the same way (a concurrent merge's stale span).
   const flat = flattenDoc(normalized);
-  if (JSON.stringify(flat) !== JSON.stringify(json)) {
+  if (JSON.stringify(flat) !== JSON.stringify(normalized) || JSON.stringify(merged) !== JSON.stringify(json)) {
     const normalized = new Y.Doc();
     writeDocument(normalized, flat);
     return { ydoc: normalized, generateId: randomId };
   }
+  applySequenceIndents(ydoc, patches);
   return { ydoc, generateId: randomId };
 }
 
@@ -159,7 +162,9 @@ function materializeFromJSON(json: DocJSON): DocInit {
   // The z-order mirror (the canvas elements' dense `zIndex`) can be stale
   // in a saved snapshot after a concurrent merge; re-derive it from the
   // children order before validation (the single source of the z-order).
-  const normalized = normalizeMerges(attributeOrderNormalized(normalizeZOrder(json)));
+  const { json: normalized } = normalizeSequenceIndents(
+    normalizeMerges(attributeOrderNormalized(normalizeZOrder(json)))
+  );
   // The JSON import is a reader boundary like the snapshot load: the
   // cross-minor (lenient) posture tolerates the additive unknowns (the
   // structural invariants and the known-data checks stand).
