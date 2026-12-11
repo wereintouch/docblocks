@@ -156,6 +156,34 @@ describe("the standalone table's header-row height (the section stand)", () => {
     expect(headerTrack()).toBe("auto");
   });
 
+  it("clears a locally resized header before the section reflects the drag", async () => {
+    const bridge = createMemoryDatabaseBridge();
+    const tableId = await seedTable(bridge);
+    const setHeaderHeight = vi.fn();
+    render(
+      <DatabaseTable
+        bridge={bridge}
+        tableId={tableId}
+        tableSection={{ getHeaderHeight: () => undefined, setHeaderHeight }}
+      />
+    );
+    await settleGrid();
+    expect(headerTrack()).toBe("auto");
+    const handle = headerHandle()!;
+    fireEvent.pointerDown(handle, { clientY: 100 });
+    fireEvent.pointerMove(handle, { clientY: 140 });
+    fireEvent.pointerUp(handle, { clientY: 140 });
+    expect(headerTrack()).toBe("68px");
+    const cell = document.querySelector<HTMLElement>("[data-slot='docblocks/database-header-cell']")!;
+    fireEvent.dblClick(cell);
+    expect(headerTrack()).toBe("auto");
+    fireEvent.dblClick(cell);
+    expect(setHeaderHeight.mock.calls).toEqual([
+      [tableId, 68],
+      [tableId, undefined],
+    ]);
+  });
+
   it("the double click over the auto's stand stands no write (the section's value's absence)", async () => {
     const bridge = createMemoryDatabaseBridge();
     const tableId = await seedTable(bridge);

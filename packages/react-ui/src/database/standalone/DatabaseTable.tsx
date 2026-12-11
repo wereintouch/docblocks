@@ -91,7 +91,7 @@ function DatabaseTableSession({
   // value's clear (the `undefined`'s stand) + the local echo — the
   // auto's stand (the value's absence) stands no reset.
   const commitHeaderHeightReset = () => {
-    if (sectionHeight === undefined) return;
+    if (sectionHeaderHeight === undefined) return;
     setHeaderEcho({ tableId, base: sectionHeight, height: undefined });
     tableSection?.setHeaderHeight?.(tableId, undefined);
   };
