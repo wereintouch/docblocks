@@ -7,7 +7,7 @@ const VECTOR_DIR = new URL("../../packages/react-ui/conformance/dbx-v1/", import
 const VECTOR_FILES = ["X01.json", "X02.json", "X03.json", "X04.json", "X05.json", "X06.json", "X07.json", "X08.json"];
 const MANIFEST_FILE = "manifest.json";
 const REVISION = "DBX/1";
-const FIXTURE_REVISION = "candidate.2";
+const FIXTURE_REVISION = "candidate.3";
 
 function isNonEmptyRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length > 0;

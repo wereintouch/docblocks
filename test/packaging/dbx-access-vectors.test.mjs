@@ -61,6 +61,54 @@ test("an exact offer takes effect on an isolated bridge, not on the classic brid
   assert.deepEqual(then.classicFormulaError, { error: { code: "invalid_operator" }, rowsDelivered: false });
 });
 
+test("a formula-free table keeps the exact boundary string and withholds only incompatible classic payloads", () => {
+  const scenario = findCase("X01", "An ordinary numeric outside the finite classic range");
+  const { given, then } = scenario;
+  const link = new URL(given.amountFrom, new URL("X01.json", VECTOR_DIR));
+  const pointer = link.hash.slice(2).split("/");
+  link.hash = "";
+  assert.equal(link.href, new URL("X04.json", VECTOR_DIR).href);
+  assert.deepEqual(pointer.slice(-2), ["precisionAt", "1"]);
+  const value = pointer.reduce((node, key) => node[key], JSON.parse(readFileSync(link, "utf8")));
+  assert.equal(typeof value, "string");
+  assert.equal(Number.isFinite(Number(value)), false);
+  assert.deepEqual(given.columns, [{ id: "amount", type: "numeric" }]);
+  const write = namedStep(scenario, "write");
+  assert.equal(write.bridgeFrom, "exact");
+  assert.equal(write.input.ops[0].op, "create");
+  assert.equal(write.input.ops[0].row.amount.valueFrom, "given.amountFrom");
+  assert.equal(then.finiteSnapshot.amount, Number(given.rows[0].cells.amount));
+  for (const result of [then.exactSnapshot, then.exactLive, then.exactReplay]) {
+    assert.equal(result.amountMatches, "given.amountFrom");
+    assert.equal(result.rowIdFrom, "write.result.rows[0].id");
+  }
+  for (const result of [then.classicSnapshot, then.classicStatus, then.classicLive, then.classicReplay]) {
+    assert.deepEqual(result.error, { code: "protocol_mismatch" });
+    assert.equal(result.dataDelivered, false);
+  }
+  assert.equal(then.classicLive.closed, true);
+  const actions = scenario.when.steps.map(({ action }) => action);
+  assert.deepEqual(
+    actions.filter((action) =>
+      ["holdBeforeDeliveryAuthorization", "batchRows", "revokeTableRead", "resumeDelivery"].includes(action)
+    ),
+    ["holdBeforeDeliveryAuthorization", "batchRows", "revokeTableRead", "resumeDelivery"]
+  );
+  const step = (action) => scenario.when.steps.find((entry) => entry.action === action);
+  assert.equal(step("holdBeforeDeliveryAuthorization").subscription, "revokedLive");
+  assert.equal(step("revokeTableRead").sessionId, namedStep(scenario, "revokedLive").sessionId);
+  assert.equal(step("resumeDelivery").subscription, "revokedLive");
+  assert.equal(step("resumeDelivery").seqFrom, "write.committedSeq");
+  assert.deepEqual(then.revokedLive, {
+    reset: { code: "permission_lost" },
+    dataDelivered: false,
+    events: [],
+    closed: true,
+    protocolMismatchReported: false,
+  });
+  assert.deepEqual(then.hiddenSnapshot.error, { code: "not_found" });
+});
+
 test("formula predicates use the public filter IDs and distinguish errors from ordinary emptiness", () => {
   const formula = findCase("X04", "Division errors trail values and null");
   const filter = (name) => namedStep(formula, name).query.filter.conditions[0];

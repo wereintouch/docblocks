@@ -131,6 +131,141 @@
       }
     },
     {
+      "name": "An ordinary numeric outside the finite classic range remains readable and replayable in the exact projection",
+      "given": {
+        "tableId": "t",
+        "asOfSeq": 20,
+        "defaultBridge": "classic-v2",
+        "columns": [{ "id": "amount", "type": "numeric" }],
+        "rows": [{ "id": "finite", "revision": "v1", "orderKey": 10, "cells": { "amount": "2.5" } }],
+        "amountFrom": "X04.json#/cases/5/given/inputs/precisionAt/1",
+        "grantsBySession": {
+          "writer": { "read": true, "editData": true },
+          "reader": { "read": true },
+          "revokedReader": { "read": true },
+          "hidden": { "read": false }
+        }
+      },
+      "when": {
+        "steps": [
+          {
+            "action": "openProjection",
+            "as": "exact",
+            "sessionId": "writer",
+            "input": { "revision": "DBX/1", "scalarProfile": "exact-v1" }
+          },
+          { "action": "snapshotTable", "as": "finiteSnapshot", "sessionId": "reader", "tableId": "t", "query": {} },
+          {
+            "action": "subscribeTable",
+            "as": "classicLive",
+            "sessionId": "reader",
+            "tableId": "t",
+            "input": { "afterSeq": 20 }
+          },
+          {
+            "action": "subscribeTable",
+            "as": "exactLive",
+            "bridgeFrom": "exact",
+            "tableId": "t",
+            "input": { "afterSeq": 20 }
+          },
+          {
+            "action": "subscribeTable",
+            "as": "revokedLive",
+            "sessionId": "revokedReader",
+            "tableId": "t",
+            "input": { "afterSeq": 20 }
+          },
+          { "action": "awaitSubscriptionReady", "subscriptions": ["classicLive", "exactLive", "revokedLive"] },
+          { "action": "holdBeforeDeliveryAuthorization", "subscription": "revokedLive" },
+          {
+            "action": "batchRows",
+            "as": "write",
+            "bridgeFrom": "exact",
+            "tableId": "t",
+            "input": { "ops": [{ "op": "create", "row": { "amount": { "valueFrom": "given.amountFrom" } } }] },
+            "ctx": { "operationId": "00000000-0000-4000-8000-000000000103", "issuedAt": "2030-01-01T00:00:00Z" }
+          },
+          { "action": "revokeTableRead", "sessionId": "revokedReader", "tableId": "t" },
+          { "action": "resumeDelivery", "subscription": "revokedLive", "seqFrom": "write.committedSeq" },
+          {
+            "action": "snapshotTable",
+            "as": "exactSnapshot",
+            "bridgeFrom": "exact",
+            "tableId": "t",
+            "query": { "limit": 2 }
+          },
+          {
+            "action": "subscribeTable",
+            "as": "exactReplay",
+            "bridgeFrom": "exact",
+            "tableId": "t",
+            "input": { "afterSeq": 20 }
+          },
+          {
+            "action": "snapshotTable",
+            "as": "classicSnapshot",
+            "sessionId": "reader",
+            "tableId": "t",
+            "query": { "limit": 2 }
+          },
+          {
+            "action": "subscribeTable",
+            "as": "classicReplay",
+            "sessionId": "reader",
+            "tableId": "t",
+            "input": { "afterSeq": 20 }
+          },
+          {
+            "action": "getOperationStatus",
+            "as": "classicStatus",
+            "sessionId": "writer",
+            "operationIdFrom": "write.operationId"
+          },
+          { "action": "snapshotTable", "as": "hiddenSnapshot", "sessionId": "hidden", "tableId": "t", "query": {} }
+        ]
+      },
+      "then": {
+        "finiteSnapshot": { "rowId": "finite", "amount": 2.5 },
+        "write": { "createdRows": 1, "committedEnvelopeCount": 1 },
+        "exactSnapshot": { "rowIdFrom": "write.result.rows[0].id", "amountMatches": "given.amountFrom" },
+        "exactLive": {
+          "type": "row.created",
+          "seqFrom": "write.committedSeq",
+          "rowIdFrom": "write.result.rows[0].id",
+          "amountMatches": "given.amountFrom"
+        },
+        "exactReplay": {
+          "type": "row.created",
+          "seqFrom": "write.committedSeq",
+          "rowIdFrom": "write.result.rows[0].id",
+          "amountMatches": "given.amountFrom"
+        },
+        "classicSnapshot": { "error": { "code": "protocol_mismatch" }, "dataDelivered": false },
+        "classicStatus": { "error": { "code": "protocol_mismatch" }, "dataDelivered": false },
+        "classicLive": {
+          "error": { "code": "protocol_mismatch" },
+          "dataDelivered": false,
+          "events": [],
+          "closed": true
+        },
+        "classicReplay": {
+          "error": { "code": "protocol_mismatch" },
+          "dataDelivered": false,
+          "events": [],
+          "closed": true
+        },
+        "revokedLive": {
+          "reset": { "code": "permission_lost" },
+          "dataDelivered": false,
+          "events": [],
+          "closed": true,
+          "protocolMismatchReported": false
+        },
+        "hiddenSnapshot": { "error": { "code": "not_found" }, "dataDelivered": false }
+      }
+    },
+    {
       "name": "A server requiring a compatible client withholds computed schemas and rejects a direct baseline write",
       "given": {
         "tableId": "t",
