@@ -8,7 +8,9 @@
  * guard, and the display value's text.
  */
 import type { BridgeErrorCode, RowWire, TableRef } from "docblocks-react-ui";
+import { BridgeError } from "docblocks-react-ui";
 
+import { computedCellStands } from "./formulas";
 import type { MemoryRow, MemoryTable } from "./models";
 import { clone, physicalCompare } from "./utils";
 
@@ -21,12 +23,20 @@ function tableRefOf(table: MemoryTable): TableRef {
   };
 }
 
-function rowWireOf(row: MemoryRow): RowWire {
+/** The wire's row: the stored cells + the computed columns' evaluated
+ *  stands (the `formulaV1`'s derivation — the value or the null + the
+ *  cell's error over `cellErrors`; the ordinary null's stand stands no
+ *  error). */
+function rowWireOf(table: MemoryTable, row: MemoryRow): RowWire {
+  const cells = clone(row.cells);
+  const stands = computedCellStands(table, row);
+  for (const [columnId, value] of Object.entries(stands.cells)) cells[columnId] = value;
   return {
     id: row.id,
     orderKey: row.orderKey,
     revision: row.revision,
-    cells: clone(row.cells),
+    cells,
+    ...(Object.keys(stands.errors).length > 0 ? { cellErrors: stands.errors } : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -160,6 +170,15 @@ function validateCells(
     // created / the updated instant) — a stored cell write is rejected.
     if (column.system !== undefined)
       fail("validation", `The column "${column.name}" is a system column and takes no cell write.`);
+    // The computed column's cell stands the server's evaluated expression
+    // — every stored write rejects (the `formulaV1`'s read-only stand).
+    if (column.formula !== undefined) {
+      throw new BridgeError(
+        "validation",
+        `The column "${column.name}" is a computed column and takes no cell write.`,
+        { details: { reason: "computed_column_read_only" } }
+      );
+    }
     if (value === null && !column.nullable) fail("validation", `The column "${column.name}" is not nullable.`);
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {
       fail("validation", `The column "${column.name}" holds scalar values (or an id array for a many reference).`);

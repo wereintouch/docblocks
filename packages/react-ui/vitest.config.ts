@@ -23,7 +23,10 @@ export default defineConfig({
       "@playground/memory-bridge": path.resolve(dir, "../../apps/playground/src/memory-bridge/index.ts"),
       // The reference bridge is a consumer: it imports the package's public
       // API by its bare name. The package tests resolve that self-import to
-      // src (no dist build required for the unit gate).
+      // src (no dist build required for the unit gate). The `formula`
+      // subpath stands the reference evaluator's source entry (the alias's
+      // prefix match would bend it over the base entry's file path).
+      "docblocks-react-ui/formula": path.resolve(dir, "src/formula/index.ts"),
       "docblocks-react-ui": path.resolve(dir, "src/index.ts"),
     },
   },

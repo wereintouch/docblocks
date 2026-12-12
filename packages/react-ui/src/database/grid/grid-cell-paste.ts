@@ -56,8 +56,10 @@ async function handleGridCellPaste(
       const column = columns[c0 + j];
       const raw = line[j];
       if (column === undefined || raw === undefined) continue;
-      // A system column takes no paste (the bridge owns the value).
-      if (column.system !== undefined) continue;
+      // A system column takes no paste (the bridge owns the value); a
+      // computed column stands the server's expression (read-only over
+      // every input, including the paste's stand).
+      if (column.system !== undefined || column.computed !== undefined) continue;
       const resolved =
         structured !== null
           ? resolveStructuredGridCell(column, raw)

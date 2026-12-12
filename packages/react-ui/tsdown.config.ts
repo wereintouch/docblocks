@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/mermaid/index.ts", "src/pdf/index.ts"],
+  entry: ["src/index.ts", "src/mermaid/index.ts", "src/pdf/index.ts", "src/formula/index.ts"],
   format: ["esm"],
   dts: true,
   clean: true,

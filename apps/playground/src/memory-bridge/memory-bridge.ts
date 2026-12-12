@@ -53,6 +53,7 @@ import { queryNextPage, resolveRowDisplay, snapshotTable } from "./bridge-snapsh
 import { gcTable, getOperationStatus, subscribeTable } from "./bridge-subscribe";
 import { createTable, describeProtocol, describeTable, listTables, renameTable } from "./bridge-tables";
 import { buildCore } from "./core";
+import { createFormulasExtension } from "./formulas";
 import type { MemoryBridgeOptions } from "./models";
 import { captureSnapshot } from "./persistence";
 import { liveRows } from "./rows";
@@ -92,6 +93,10 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
     undeleteRows: (tableId, input, ctx) => undeleteRows(core, tableId, input, ctx),
     subscribeTable: (tableId, input, observer) => subscribeTable(core, tableId, input, observer),
     getOperationStatus: (operationId) => getOperationStatus(core, operationId),
+    // The formulas extension's stand (the registry-1's reference
+    // implementation, the `formulaV1` capability): the registry's surface,
+    // the preview over the live rows, the saveFormula's create / replace.
+    extensions: { formulas: createFormulasExtension(core) },
     getRowCount: (tableId) => {
       const table = core.tables.get(tableId);
       return table === undefined ? undefined : liveRows(table).length;

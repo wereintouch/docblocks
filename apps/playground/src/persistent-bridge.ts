@@ -70,6 +70,11 @@ const persistentDatabaseBridge: PersistentDatabaseBridge = {
   subscribeTable: (tableId, input, observer) => bridge().subscribeTable(tableId, input, observer),
   getRowCount: (tableId) => bridge().getRowCount(tableId),
   getOperationStatus: async (operationId) => bridge().getOperationStatus(operationId),
+  // The extension's sections forward over the lazy bridge (the formulas'
+  // reference stand — the capability stands the protocol descriptor).
+  get extensions() {
+    return bridge().extensions;
+  },
 };
 
 export { newMutationContext, persistentDatabaseBridge };

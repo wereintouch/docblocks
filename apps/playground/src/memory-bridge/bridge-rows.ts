@@ -97,7 +97,7 @@ function batchRows(
             table.rows.push(row);
             touch(row);
             createdRows.push(row);
-            events.push({ type: "row.created", payload: { row: rowWireOf(row) } });
+            events.push({ type: "row.created", payload: { row: rowWireOf(table, row) } });
             break;
           }
           case "update": {
@@ -115,7 +115,7 @@ function batchRows(
             row.revision = nextRevision(table);
             row.updatedAt = nowInstant();
             touch(row);
-            events.push({ type: "row.updated", payload: { row: rowWireOf(row) } });
+            events.push({ type: "row.updated", payload: { row: rowWireOf(table, row) } });
             break;
           }
           case "delete": {
@@ -123,7 +123,7 @@ function batchRows(
             if (row === undefined) fail("not_found", `The row "${op.rowId}" is unknown or deleted.`);
             assertCas(row.revision, op.expectedRevision, fail, `the row "${op.rowId}"`);
             assertNoLiveEnumOptionReference(core.tables, table, op.rowId, fail);
-            const before = rowWireOf(row);
+            const before = rowWireOf(table, row);
             row.deletedAt = Date.now();
             row.deletedRevision = row.revision;
             touch(row);
@@ -142,7 +142,7 @@ function batchRows(
             rebalanced = rebalanced || allocated.rebalanced;
             row.orderKey = allocated.key;
             touch(row);
-            events.push({ type: "row.moved", payload: { row: rowWireOf(row) } });
+            events.push({ type: "row.moved", payload: { row: rowWireOf(table, row) } });
             break;
           }
         }
@@ -154,7 +154,7 @@ function batchRows(
       // contract's `rows[0]` pin). The updated / the moved rows stand
       // the envelope's events + the revisions (a no-op contribution
       // touches no row, so the set is exact).
-      const result: { rows: RowWire[] } = { rows: createdRows.map(rowWireOf) };
+      const result: { rows: RowWire[] } = { rows: createdRows.map((row) => rowWireOf(table, row)) };
       if (events.length === 0) {
         // The all-no-op batch stands the no-op receipt (no envelope, no
         // head advance): the commit sequence stands the table's head.
@@ -198,9 +198,9 @@ async function undeleteRows(
       row.revision = nextRevision(table);
       row.updatedAt = nowInstant();
       revisions[row.id] = row.revision;
-      events.push({ type: "row.restored", payload: { row: rowWireOf(row) } });
+      events.push({ type: "row.restored", payload: { row: rowWireOf(table, row) } });
     }
-    const result = { rows: toRestore.map(rowWireOf) };
+    const result = { rows: toRestore.map((row) => rowWireOf(table, row)) };
     return stageCommit(table, result, revisions, events, false);
   });
 }

@@ -1,6 +1,6 @@
 import { isSnapshotTable } from "../bridge-snapshot";
 import type { Snapshot, SnapshotInput } from "../bridge-snapshot";
-import type { MemoryTable } from "./models";
+import type { MemoryRow, MemoryTable } from "./models";
 import { liveRows, nowInstant, rowWireOf } from "./rows";
 import { clone } from "./utils";
 
@@ -10,9 +10,17 @@ function captureSnapshot(tables: ReadonlyMap<string, MemoryTable>): Snapshot {
     tables: Array.from(tables.values(), (table) => {
       const columns = clone(table.columns);
       const liveIds = new Set(columns.map((column) => column.id));
+      // The computed column's stand is derived (never stored): the
+      // snapshot keeps only the stored cells, no computed value / error.
+      const computedIds = new Set(
+        columns.filter((column) => column.formula !== undefined).map((column) => column.id)
+      );
       const rows = liveRows(table).map((row) => {
-        const wire = rowWireOf(row);
-        for (const id of Object.keys(wire.cells)) if (!liveIds.has(id)) delete wire.cells[id];
+        const wire = rowWireOf(table, row);
+        for (const id of Object.keys(wire.cells)) {
+          if (!liveIds.has(id) || computedIds.has(id)) delete wire.cells[id];
+        }
+        if (wire.cellErrors !== undefined) delete wire.cellErrors;
         return wire;
       });
       return {
@@ -53,20 +61,29 @@ function restoreTable(saved: unknown): MemoryTable {
     if (column.revision !== "") revisionCounter = Math.max(revisionCounter, sequenceOf(column.revision, "rev-"));
   }
   const columnIds = new Set(ids);
+  // The computed column's stand is derived (never stored): a legacy
+  // snapshot's computed cell (or error) is dropped on the restore.
+  const computedIds = new Set(
+    columns.filter((column) => column.formula !== undefined).map((column) => column.id)
+  );
   const now = nowInstant();
   const rows = saved.rows.map((row) => {
     if (ids.has(row.id)) throw new Error("Duplicate saved row.");
     ids.add(row.id);
     nextRowSeq = Math.max(nextRowSeq, sequenceOf(row.id, `r-${saved.id}-`));
     if (row.revision !== "") revisionCounter = Math.max(revisionCounter, sequenceOf(row.revision, "rev-"));
-    return {
+    const restored: MemoryRow = {
       ...row,
-      cells: Object.fromEntries(Object.entries(clone(row.cells)).filter(([id]) => columnIds.has(id))),
+      cells: Object.fromEntries(
+        Object.entries(clone(row.cells)).filter(([id]) => columnIds.has(id) && !computedIds.has(id))
+      ),
       createdAt: row.createdAt ?? now,
       updatedAt: row.updatedAt ?? now,
       deletedAt: null,
       deletedRevision: null,
     };
+    delete (restored as { cellErrors?: unknown }).cellErrors;
+    return restored;
   });
   for (const value of [saved.revision, saved.schemaRevision]) {
     if (value !== undefined) revisionCounter = Math.max(revisionCounter, sequenceOf(value, "rev-"));

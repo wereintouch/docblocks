@@ -16,6 +16,7 @@ import type {
   BridgeTableDescription,
   DatabaseBridge,
   EnumOptionInput,
+  FormulasExtension,
   ProtocolCapability,
   Revision,
   TableDescription,
@@ -28,6 +29,9 @@ import type {
 interface DatabaseTableRow {
   rowId: string;
   cells: Record<string, unknown>;
+  /** The computed column's errored cells (the `formulaV1`'s stand — the
+   *  cell's value stands null, the error distinguishes it from the empty). */
+  cellErrors?: Partial<Record<string, { code: string }>>;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -70,6 +74,13 @@ interface UseDatabaseTable {
   /** The negotiated protocol capabilities (the optional paths' gate — the
    *  row / column restore, the CAS, the server sort stands). */
   capabilities: readonly ProtocolCapability[];
+  /** The schema's live revision (the column / formula write's CAS pin —
+   *  the envelope's field event advances it). */
+  schemaRevision: string | null;
+  /** The `formulaV1` extension's section (the formulas' surface — the
+   *  registry / the preview / the saveFormula; null over the absent
+   *  stand). */
+  formulas: FormulasExtension | null;
   /** Creates an empty row. `options.beforeRowId` seats the row before the
    *  given row id (null = the table's tail); the default (absent) is the
    *  tail — the "+ Add row" button's stand. */

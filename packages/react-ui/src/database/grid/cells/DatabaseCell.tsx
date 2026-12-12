@@ -1,8 +1,11 @@
 /** The grid's cell (the column annotation's editor): the interaction stand
  *  (the selection / the edit) over the column's value input. */
+import { useTranslation } from "react-i18next";
+
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { cn } from "../../../shared/ui/cn";
+import { TriangleAlert } from "../../../shared/ui/icons";
 import { columnAnnotation } from "../../bridge";
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
 import { parseCellDateTime } from "../cell-datetime";
@@ -25,6 +28,9 @@ interface DatabaseCellProps {
   rowId: string;
   column: BridgeColumn;
   value: unknown;
+  /** The computed column's errored stand (the `formulaV1`'s cell error:
+   *  the value stands null, the cell renders the error's note). */
+  cellError?: { code: string };
   /** The row's live revision (the draft's open stand — the deferred
    *  commit's CAS pins the open-time one). */
   revision: string | undefined;
@@ -74,6 +80,7 @@ function DatabaseCell({
   rowId,
   column,
   value,
+  cellError,
   revision,
   rowIndex,
   colIndex,
@@ -101,6 +108,14 @@ function DatabaseCell({
   // value comes from the row's own system field and every write stands
   // off — the selection and the copy keep working.
   const system = column.system !== undefined;
+  // The computed column's stand (the `formulaV1`): the cell stands the
+  // server's evaluated expression — read-only over every input.
+  const computed = column.computed !== undefined;
+  const { t } = useTranslation("database");
+  // The errored cell's stand (the error's note over the empty's stand —
+  // the `cellErrors`' entry distinguishes the error from the empty).
+  const errorText =
+    cellError !== undefined ? t(`formula.errors.${cellError.code}`, { defaultValue: cellError.code }) : null;
   const empty = value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
   const isDate = annotation.valueInput === "date";
   const isDateTime = annotation.valueInput === "datetime";
@@ -169,6 +184,26 @@ function DatabaseCell({
     />
   );
 
+  // The errored cell's stand: the error's note over the value's stand
+  // (the computed column's `cellErrors` entry — the error is not an
+  // empty, and the cell renders the note, not the typed editor).
+  const display =
+    errorText !== null ? (
+      <span
+        data-slot="docblocks/database-cell-error"
+        title={errorText}
+        className="
+          flex h-full w-full items-center gap-1 overflow-hidden px-2 py-1 text-xs whitespace-nowrap
+          text-muted-foreground
+        "
+      >
+        <TriangleAlert aria-hidden className="size-3 shrink-0" />
+        {errorText}
+      </span>
+    ) : (
+      content
+    );
+
   // The enum's overflow's stand (the value's display clipped — the
   // ellipsis / the fade's mask): the press stands the picker's popover
   // (the value's full's stand) over the selection's stand (the
@@ -188,8 +223,9 @@ function DatabaseCell({
     }
   };
   const onCellDoubleClick = () => {
-    // The system column stands no edit session (the read-only's stand).
-    if (system) return;
+    // The system / the computed column stands no edit session (the
+    // read-only's stand).
+    if (system || computed) return;
     if (annotation.valueInput === "boolean") {
       // The interactive click's toggle already stands over the double
       // press (over the browser's double-click window) — the dblclick
@@ -224,7 +260,9 @@ function DatabaseCell({
       data-column-id={column.id}
       data-kind={annotation.valueInput}
       data-system={column.system}
-      data-readonly={system ? "true" : undefined}
+      data-computed={computed ? "true" : undefined}
+      data-cell-error={cellError !== undefined ? cellError.code : undefined}
+      data-readonly={system || computed ? "true" : undefined}
       data-empty={empty ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       data-editing={editing ? "true" : undefined}
@@ -245,7 +283,7 @@ function DatabaseCell({
       onClick={onCellClick}
       onDoubleClick={onCellDoubleClick}
     >
-      {content}
+      {display}
       {pasteHighlighted && <span aria-hidden data-slot="docblocks/database-paste-range" className={CELL_PASTE_RANGE} />}
     </div>
   );

@@ -20,7 +20,9 @@ import { cn } from "../../shared/ui/cn";
 import type { BridgeTableDescription } from "../bridge";
 import { FilterBuilder, emptyFilter, filterIsComplete } from "../filter-builder";
 import { useDatabaseTable } from "../use-database-table";
+import type { FormulaParserField } from "../formula";
 import { ColumnManager } from "./ColumnManager";
+import { FormulaEditor, exprToText } from "./FormulaEditor";
 import { GridHistoryButtons } from "./GridHistoryButtons";
 import { GridRowCount } from "./GridRowCount";
 import { GridRowHeightMenu } from "./GridRowHeightMenu";
@@ -57,6 +59,10 @@ interface GridToolbarProps {
   readOnly?: boolean;
 }
 
+// The formula editor's field's candidates (the plain scalar columns — the
+// reference / the system's / the computed's columns take no field's ref).
+const FORMULA_FIELD_TYPES: ReadonlySet<string> = new Set(["text", "integer", "numeric", "boolean", "date", "timestamptz"]);
+
 function GridToolbar({
   tableId,
   table,
@@ -79,6 +85,7 @@ function GridToolbar({
   const [nameEditing, setNameEditing] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterDraft, setFilterDraft] = useState<DatabaseFilterPayload | null>(filter ?? null);
+  const [formulaOpen, setFormulaOpen] = useState(false);
 
   // --- The display name: the bridge's table name (the name is the
   //     table's attribute — every block over the tableId stands it live;
@@ -90,6 +97,26 @@ function GridToolbar({
   // page's table): the table's name stands off — the standalone's grid is
   // the consumer's own visual element (the consumer's heading stands the
   // name), so the toolbar keeps no name display or rename over it.
+
+  // The formula editor's stands (the field's candidates + the formula
+  // columns' text's seeds — the replace's mode's initial stand).
+  const formulaFields: FormulaParserField[] = table.columns
+    .filter(
+      (column) =>
+        column.formula === undefined &&
+        column.system === undefined &&
+        column.refKind === undefined &&
+        FORMULA_FIELD_TYPES.has(column.type)
+    )
+    .map((column) => ({ name: column.name, columnId: column.id }));
+  const formulaFieldNames = new Map(formulaFields.map((field) => [field.columnId, field.name]));
+  const formulaColumnTexts = table.columns
+    .filter((column) => column.computed !== undefined && column.formula !== undefined)
+    .map((column) => ({
+      columnId: column.id,
+      name: column.name,
+      text: exprToText(column.formula!.expr, formulaFieldNames),
+    }));
 
   const commitName = (draft: string) => {
     setNameEditing(false);
@@ -184,6 +211,25 @@ function GridToolbar({
           <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
         )}
         {readOnly ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
+        {readOnly || data.formulas === null || formulaFields.length === 0 ? null : (
+          <Popover open={formulaOpen} onOpenChange={setFormulaOpen}>
+            <PopoverTrigger asChild>
+              <Button data-slot="docblocks/database-formula" variant="outline" size="sm">
+                {t("toolbar.formula")}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-96">
+              <FormulaEditor
+                tableId={tableId}
+                formulas={data.formulas}
+                fields={formulaFields}
+                formulaColumns={formulaColumnTexts}
+                schemaRevision={data.schemaRevision}
+                onClose={() => setFormulaOpen(false)}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
         {readOnly ? null : (
           <Popover open={filterOpen} onOpenChange={onFilterOpenChange}>
             <PopoverTrigger asChild>

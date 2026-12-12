@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
@@ -13,7 +13,7 @@ import type {
   TableDescription,
   TableSnapshot,
 } from "../bridge";
-import { toBridgeError } from "../bridge";
+import { getDatabaseExtension, toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
 import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
@@ -54,6 +54,12 @@ function useDatabaseTable(
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
   const descriptionRef = useRef<TableDescription | null>(null);
+  // The `formulaV1` extension's section (the bridge's formulas surface
+  // over the negotiated capability; null = the stand is absent).
+  const formulas = useMemo(
+    () => getDatabaseExtension(bridge.extensions, new Set(capabilities), "formulas") ?? null,
+    [bridge, capabilities]
+  );
   const revisionsRef = useRef<Map<string, RowRevision>>(new Map());
   // The page's snapshot boundary (the `queryNextPage`'s `asOfSeq` + the
   // query fingerprint the continuation is bound to).
@@ -288,6 +294,10 @@ function useDatabaseTable(
     canRedo: history.canRedo,
     errorCode,
     capabilities,
+    formulas,
+    // The schema's live revision (read over the ref at the render — the
+    // schema change stands the `table` state's re-render behind it).
+    schemaRevision: descriptionRef.current?.schemaRevision ?? null,
     normalizedView,
   };
 }

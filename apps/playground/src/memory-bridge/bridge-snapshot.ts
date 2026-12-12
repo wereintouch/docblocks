@@ -31,7 +31,7 @@ async function snapshotTable(core: MemoryBridgeCore, tableId: string, query: Pag
     columns: clone(table.columns),
     schemaRevision: table.schemaRevision,
     page: {
-      rows: pageRows.map(rowWireOf),
+      rows: pageRows.map((row) => rowWireOf(table, row)),
       nextCursor:
         pageRows.length > 0 && pageRows.length < rows.length
           ? buildCursor(core.cursorKey, table, R, query.filter, query.sort, limit, pageRows[pageRows.length - 1]!)
@@ -84,7 +84,7 @@ async function queryNextPage(
   }
   const pageRows = rows.slice(start, start + cursor.limit);
   return {
-    rows: pageRows.map(rowWireOf),
+    rows: pageRows.map((row) => rowWireOf(table, row)),
     nextCursor:
       pageRows.length > 0 && start + pageRows.length < rows.length
         ? buildCursor(

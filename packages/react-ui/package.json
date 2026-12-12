@@ -18,11 +18,13 @@
     "conformance/dbx-v1/X06.json",
     "conformance/dbx-v1/X07.json",
     "conformance/dbx-v1/X08.json",
+    "conformance/dbx-v1/X09.json",
     "conformance/dbx-v1/manifest.json"
   ],
   "sideEffects": [
     "**/*.css",
     "dist/*.mjs",
+    "dist/formula/index.mjs",
     "dist/mermaid/index.mjs",
     "dist/pdf/index.mjs"
   ],
@@ -30,6 +32,10 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./formula": {
+      "types": "./dist/formula/index.d.mts",
+      "import": "./dist/formula/index.mjs"
     },
     "./mermaid": {
       "types": "./dist/mermaid/index.d.mts",

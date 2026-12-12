@@ -8,8 +8,9 @@
  */
 import type { BridgeColumn, BridgeColumnAnnotation, BridgeValueInput } from "./models";
 
-/** The operators that take no value (the emptiness checks). */
-const VALUELESS_OPERATORS = new Set(["empty", "not empty"]);
+/** The operators that take no value (the emptiness checks + the
+ *  computed column's error check). */
+const VALUELESS_OPERATORS = new Set(["empty", "not empty", "formula_error"]);
 
 /** The string operators (the text-like columns). */
 const TEXT_OPERATORS = ["is", "is not", "contains", "not contains", "starts with", "ends with", "empty", "not empty"];
@@ -116,6 +117,12 @@ function columnAnnotation(column: BridgeColumn): BridgeColumnAnnotation {
     // The emptiness's checks stand the single / the many alike (the null's
     // cell / the absent's link).
     operators = ["is", "is not", "empty", "not empty"];
+  } else if (column.computed !== undefined) {
+    // The computed column's catalog: the result type's operators + the
+    // valueless `formula_error` (the errored cell's match; `empty` never
+    // matches an error).
+    const base = operatorCatalog(column.type) ?? ["is", "is not"];
+    operators = base.includes("formula_error") ? [...base] : [...base, "formula_error"];
   } else {
     operators = operatorCatalog(column.type) ?? ["is", "is not"];
   }

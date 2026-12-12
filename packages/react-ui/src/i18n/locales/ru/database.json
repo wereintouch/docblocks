@@ -19,7 +19,8 @@
     "redo": "Повторить",
     "filter": "Фильтр",
     "columns": "Колонки",
-    "apply": "Применить"
+    "apply": "Применить",
+    "formula": "Формула"
   },
   "rowHeight": {
     "button": "Высота строк",
@@ -135,7 +136,8 @@
       "before": "ранее",
       "after": "позднее",
       "in": "в списке",
-      "not in": "не в списке"
+      "not in": "не в списке",
+      "formula_error": "с ошибкой"
     },
     "boolean": {
       "true": "да",
@@ -158,5 +160,44 @@
     "desc": "По убыванию",
     "remove": "Удалить ключ сортировки",
     "move": "Переместить {name}"
+  },
+  "formula": {
+    "menuNew": "Столбец-формула…",
+    "menuEdit": "Изменить формулу…",
+    "title": "Формула",
+    "newTitle": "Столбец-формула",
+    "nameLabel": "Имя столбца",
+    "namePlaceholder": "напр. Итого",
+    "expressionLabel": "Выражение",
+    "expressionPlaceholder": "напр. add(mul(units, price), round(discount, 2))",
+    "expressionEmpty": "Введите выражение, напр. add(a, b).",
+    "functionsLabel": "Функции",
+    "previewLabel": "Предпросмотр",
+    "previewEmpty": "Строк для предпросмотра нет.",
+    "resultLabel": "Тип результата",
+    "save": "Сохранить",
+    "cancel": "Отмена",
+    "errors": {
+      "division_by_zero": "Деление на ноль",
+      "numeric_overflow": "Переполнение числа",
+      "round_scale_out_of_range": "Масштаб округления вне диапазона",
+      "invalid_scalar": "Некорректное скалярное значение",
+      "invalid_expression": "Некорректное выражение"
+    },
+    "diagnostics": {
+      "unknown_function": "Неизвестная функция",
+      "unsupported_registry_version": "Неподдерживаемая версия реестра",
+      "invalid_arity": "Неверное число аргументов",
+      "invalid_argument_type": "Аргумент неверного типа",
+      "incompatible_argument_types": "Аргументы несовместимых типов",
+      "incompatible_branch_types": "Ветки несовместимых типов",
+      "invalid_field_ref": "Неизвестное поле",
+      "invalid_scalar": "Некорректное скалярное значение",
+      "numeric_overflow": "Переполнение числа",
+      "limit_exceeded": "Выражение превышает лимит размера",
+      "round_scale_out_of_range": "Масштаб округления вне диапазона"
+    },
+    "column": "Столбец",
+    "newColumn": "Новый столбец-формула"
   }
 }

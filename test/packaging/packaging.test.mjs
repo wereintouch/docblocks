@@ -23,6 +23,7 @@ const DBX_FILES = [
   "X06.json",
   "X07.json",
   "X08.json",
+  "X09.json",
   "manifest.json",
 ].map((file) => `conformance/dbx-v1/${file}`);
 
@@ -126,6 +127,8 @@ try {
     "dist/pdf/index.d.mts",
     "dist/mermaid/index.mjs",
     "dist/mermaid/index.d.mts",
+    "dist/formula/index.mjs",
+    "dist/formula/index.d.mts",
     ...DBX_FILES,
   ]) {
     assert(uiFiles.includes(f), `the react-ui archive carries ${f}`);
@@ -139,6 +142,8 @@ try {
     "dist/pdf/index.d.mts",
     "dist/mermaid/index.mjs",
     "dist/mermaid/index.d.mts",
+    "dist/formula/index.mjs",
+    "dist/formula/index.d.mts",
   ];
   // The dist's root level stands the entry + the build's hashed chunks
   // (the code-split .mjs / the d.ts chunks — the names are content-hashed,

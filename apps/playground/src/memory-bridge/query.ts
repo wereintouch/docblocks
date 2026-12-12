@@ -16,6 +16,7 @@ import type {
   SortInput,
 } from "docblocks-react-ui";
 import { BridgeError, columnAnnotation, conditionMatches } from "docblocks-react-ui";
+import { compareScalars } from "docblocks-react-ui/formula";
 
 import {
   MAX_FILTER_DEPTH,
@@ -27,6 +28,7 @@ import {
   SEMANTICS_VERSION,
 } from "./constants";
 import { queryFingerprintOf, signCursor } from "./cursor";
+import { computedCellStands } from "./formulas";
 import type { MemoryRow, MemoryTable } from "./models";
 import { liveRows } from "./rows";
 import { physicalCompare } from "./utils";
@@ -50,6 +52,7 @@ function columnAsBridge(column: Column): BridgeColumn {
             : {}),
         }
       : {}),
+    ...(column.formula !== undefined ? { computed: true as const } : {}),
   };
   return bridge;
 }
@@ -116,8 +119,8 @@ function validateQuery(table: MemoryTable, query: PageQuery): void {
   }
 }
 
-/** The row's value for a column id: the system column's stands the row's
- *  own field (the id / the created / the updated instant), a plain
+/** The row's stored stand for a column id: the system column's stands the
+ *  row's own field (the id / the created / the updated instant), a plain
  *  column's the stored cell. */
 function columnValue(row: MemoryRow, table: MemoryTable, columnId: string): unknown {
   const column = table.columns.find((entry) => entry.id === columnId);
@@ -133,10 +136,29 @@ function columnValue(row: MemoryRow, table: MemoryTable, columnId: string): unkn
   }
 }
 
+/** The row's value for a column id: the system column's stands the row's
+ *  own field (the id / the created / the updated instant), a plain
+ *  column's the stored cell. The computed column's stand stands the
+ *  derived value + the cell's error (the `formula_error`'s match, the
+ *  `empty`'s non-match over an error). */
+function computedStand(row: MemoryRow, table: MemoryTable, columnId: string): { value: unknown; error?: { code: string } } {
+  const column = table.columns.find((entry) => entry.id === columnId);
+  if (column?.formula === undefined) return { value: columnValue(row, table, columnId) };
+  const stands = computedCellStands(table, row);
+  return {
+    value: stands.cells[columnId] ?? null,
+    ...(stands.errors[columnId] !== undefined ? { error: stands.errors[columnId] } : {}),
+  };
+}
+
 function filterMatches(filter: FilterInput, row: MemoryRow, table: MemoryTable): boolean {
-  const conditionResults = filter.conditions.map((condition) =>
-    conditionMatches(condition.op, columnValue(row, table, condition.columnId), condition.value)
-  );
+  const conditionResults = filter.conditions.map((condition) => {
+    const stand = computedStand(row, table, condition.columnId);
+    // The errored cell's stand: only the `formula_error` matches (the
+    // `empty`'s non-match, the value's operator's non-match).
+    if (stand.error !== undefined) return condition.op === "formula_error";
+    return conditionMatches(condition.op, stand.value, condition.value);
+  });
   const groupResults = (filter.groups ?? []).map((group) => filterMatches(group, row, table));
   const all = [...conditionResults, ...groupResults];
   return filter.logic === "and" ? all.every(Boolean) : all.some(Boolean);
@@ -148,8 +170,16 @@ function compareSortKey(
   b: MemoryRow,
   table: MemoryTable
 ): number {
-  const va = columnValue(a, table, key.fieldId);
-  const vb = columnValue(b, table, key.fieldId);
+  const standA = computedStand(a, table, key.fieldId);
+  const standB = computedStand(b, table, key.fieldId);
+  // The errored stand trails every value and the null in both directions
+  // (the `nulls`'s ordering stands the ordinary nulls only).
+  if (standA.error !== undefined || standB.error !== undefined) {
+    if ((standA.error !== undefined) === (standB.error !== undefined)) return 0;
+    return standA.error !== undefined ? 1 : -1;
+  }
+  const va = standA.value;
+  const vb = standB.value;
   const aNull = va === undefined || va === null;
   const bNull = vb === undefined || vb === null;
   if (aNull || bNull) {
@@ -161,9 +191,16 @@ function compareSortKey(
   if (typeof va === "number" && typeof vb === "number") result = va - vb;
   else if (typeof va === "boolean" && typeof vb === "boolean") result = Number(va) - Number(vb);
   else {
-    const sa = String(va);
-    const sb = String(vb);
-    result = sa < sb ? -1 : sa > sb ? 1 : 0;
+    // The computed column's stand is the canonical string — the numeric /
+    // the integer type stands the scalar's comparison, not the text's.
+    const column = table.columns.find((entry) => entry.id === key.fieldId);
+    if (column?.formula !== undefined && (column.type === "numeric" || column.type === "integer")) {
+      result = compareScalars(String(va), String(vb));
+    } else {
+      const sa = String(va);
+      const sb = String(vb);
+      result = sa < sb ? -1 : sa > sb ? 1 : 0;
+    }
   }
   return key.direction === "desc" ? -result : result;
 }
@@ -222,10 +259,17 @@ function semanticsOf(table: MemoryTable): QuerySemantics {
     if (column === undefined) continue;
     const bridge = columnAsBridge(column);
     const annotation = columnAnnotation(bridge);
-    operatorsByColumnType[type] = annotation.operators.map((op) => ({
+    const operators: QueryOperator[] = annotation.operators.map((op) => ({
       id: op,
       valueKind: annotation.valueless.has(op) ? "none" : bridge.refMany ? "list" : "scalar",
     }));
+    // A type's computed column declares the `formula_error` operator over
+    // the type's entry (the valueless error's check).
+    const hasComputed = table.columns.some((entry) => entry.type === type && entry.formula !== undefined);
+    if (hasComputed && !operators.some((op) => op.id === "formula_error")) {
+      operators.push({ id: "formula_error", valueKind: "none" });
+    }
+    operatorsByColumnType[type] = operators;
   }
   return {
     semanticsVersion: SEMANTICS_VERSION,

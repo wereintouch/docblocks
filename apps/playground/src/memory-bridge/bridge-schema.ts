@@ -78,6 +78,11 @@ function createColumn(
   ctx: MutationContext
 ): MutationReceipt<Column> {
   const table = core.tableOf(tableId);
+  // The formula's stand belongs to the saveFormula (the create's input's
+  // `formula` is a misuse — the type level stands the `never` already).
+  if ((input.column as { formula?: unknown }).formula !== undefined) {
+    throw new BridgeError("validation", "The create's input takes no formula (the saveFormula's stand owns it).");
+  }
   // Replay uses the request, not the schema or the catalog IDs it created.
   const fingerprint = core.fingerprintOf("createColumn", {
     tableId,
@@ -147,6 +152,21 @@ async function updateColumn(
       ([key, value]) => value !== undefined && key !== "id" && key !== "revision"
     );
     const spec = { ...column, ...Object.fromEntries(entries) };
+    if (entries.some(([key]) => key === "formula")) {
+      throw new BridgeError("validation", "The update's input takes no formula (the saveFormula's stand owns it).");
+    }
+    // The computed column's type / reference / the system's role stand the
+    // saveFormula's stand (the expression's inference owns the type).
+    if (column.formula !== undefined) {
+      for (const [key] of entries) {
+        if (key === "type" || key === "reference" || key === "system") {
+          throw new BridgeError(
+            "validation",
+            `The computed column "${column.name}" takes no ${key}'s change (the saveFormula's stand owns it).`
+          );
+        }
+      }
+    }
     for (const key of requested as readonly unknown[]) {
       if (key !== "operators" && key !== "reference" && key !== "numberDisplay") {
         throw new BridgeError("validation", "Column clear contains an unsupported setting.");

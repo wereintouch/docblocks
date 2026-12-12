@@ -23,7 +23,7 @@ import { cellKeyOf } from "./cell-text";
 import { DatabaseCell, RowMenuCell } from "./cells";
 import { GRID_CHROME_FRAME } from "./constants";
 import type { DatabaseRowHeight } from "./row-height";
-import { cellValueOf, isSystemColumn } from "./system-columns";
+import { cellValueOf, isComputedColumn, isSystemColumn } from "./system-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
 
@@ -93,8 +93,9 @@ function GridRows({
   const cellChange = (row: DatabaseTableRow, column: BridgeColumn) => (value: unknown, expectedRevision?: string) => {
     // Every cell commit crosses this gate, including immediate boolean toggles.
     // A system column's cell stands read-only (the value is the row's own
-    // system field — the bridge owns it).
-    if (readOnly || isSystemColumn(column)) return;
+    // system field — the bridge owns it); a computed column's stands the
+    // server's evaluated expression (the `formulaV1`'s read-only gate).
+    if (readOnly || isSystemColumn(column) || isComputedColumn(column)) return;
     // The rejection's stand: the error stands the hook's state (the
     // rollback + the refetch apply over it) — the rethrow is the caller's
     // contract, not the grid's (the cell's commit has no caller to
@@ -102,10 +103,10 @@ function GridRows({
     void data.updateRow(row.rowId, { [column.id]: value }, expectedRevision).catch(() => undefined);
   };
   const cellEditStart = (cellKey: string, column: BridgeColumn) => () => {
-    // The read-only stand (view / published) and the system column's
-    // stand: the edit's session's entry is off (the double press stands no
-    // stand).
-    if (readOnly || isSystemColumn(column)) return;
+    // The read-only stand (view / published) and the system / the computed
+    // column's stand: the edit's session's entry is off (the double press
+    // stands no stand).
+    if (readOnly || isSystemColumn(column) || isComputedColumn(column)) return;
     setEditingCell(cellKey);
   };
   const cellEditEnd = () => setEditingCell(null);
@@ -136,6 +137,7 @@ function GridRows({
                 rowId={row.rowId}
                 column={column}
                 value={cellValueOf(row, column)}
+                cellError={row.cellErrors?.[column.id]}
                 revision={data.revisionOf(row.rowId)}
                 rowIndex={rowIndex}
                 colIndex={index}

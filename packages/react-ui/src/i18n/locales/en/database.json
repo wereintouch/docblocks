@@ -19,7 +19,8 @@
     "redo": "Redo",
     "filter": "Filter",
     "columns": "Columns",
-    "apply": "Apply"
+    "apply": "Apply",
+    "formula": "Formula"
   },
   "rowHeight": {
     "button": "Row height",
@@ -135,7 +136,8 @@
       "before": "before",
       "after": "after",
       "in": "in",
-      "not in": "not in"
+      "not in": "not in",
+      "formula_error": "has error"
     },
     "boolean": {
       "true": "true",
@@ -158,5 +160,44 @@
     "desc": "Descending",
     "remove": "Remove sort key",
     "move": "Move {name}"
+  },
+  "formula": {
+    "menuNew": "Formula column…",
+    "menuEdit": "Edit formula…",
+    "title": "Formula",
+    "newTitle": "Formula column",
+    "nameLabel": "Column name",
+    "namePlaceholder": "e.g. Total",
+    "expressionLabel": "Expression",
+    "expressionPlaceholder": "e.g. add(mul(units, price), round(discount, 2))",
+    "expressionEmpty": "Write an expression, e.g. add(a, b).",
+    "functionsLabel": "Functions",
+    "previewLabel": "Preview",
+    "previewEmpty": "No rows to preview.",
+    "resultLabel": "Result type",
+    "save": "Save",
+    "cancel": "Cancel",
+    "errors": {
+      "division_by_zero": "Division by zero",
+      "numeric_overflow": "Numeric overflow",
+      "round_scale_out_of_range": "Round scale out of range",
+      "invalid_scalar": "Invalid scalar value",
+      "invalid_expression": "Invalid expression"
+    },
+    "diagnostics": {
+      "unknown_function": "Unknown function",
+      "unsupported_registry_version": "Unsupported registry version",
+      "invalid_arity": "Wrong number of arguments",
+      "invalid_argument_type": "Argument of the wrong type",
+      "incompatible_argument_types": "Arguments of incompatible types",
+      "incompatible_branch_types": "Branches of incompatible types",
+      "invalid_field_ref": "Unknown field reference",
+      "invalid_scalar": "Invalid scalar value",
+      "numeric_overflow": "Numeric overflow",
+      "limit_exceeded": "Expression exceeds the size limit",
+      "round_scale_out_of_range": "Round scale out of range"
+    },
+    "column": "Column",
+    "newColumn": "New formula column"
   }
 }

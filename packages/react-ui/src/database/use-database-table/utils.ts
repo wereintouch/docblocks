@@ -27,11 +27,13 @@ function cellValueEqual(current: unknown, next: unknown): boolean {
 }
 
 /** The wire row over the grid's row stand (the cells + the row's system
- *  instants; an absent instant stands the empty system column). */
+ *  instants; an absent instant stands the empty system column; the
+ *  computed column's error's stand stands the `cellErrors`' entries). */
 function rowOfWire(row: RowWire): DatabaseTableRow {
   return {
     rowId: row.id,
     cells: { ...row.cells },
+    ...(row.cellErrors !== undefined ? { cellErrors: { ...row.cellErrors } } : {}),
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
     ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
   };
@@ -61,6 +63,12 @@ function columnToGrid(column: Column): BridgeColumn {
         }
       : {}),
     ...(column.system !== undefined ? { system: column.system } : {}),
+    ...(column.formula !== undefined
+      ? {
+          computed: true as const,
+          formula: { expr: column.formula.expr, registryVersion: column.formula.registryVersion },
+        }
+      : {}),
     ...(column.numberDisplay !== undefined
       ? {
           ...(column.numberDisplay.decimals !== undefined ? { decimals: column.numberDisplay.decimals } : {}),
