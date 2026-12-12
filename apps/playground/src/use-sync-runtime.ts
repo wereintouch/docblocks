@@ -47,6 +47,8 @@ interface Runtime {
   mountedAt: number;
 }
 
+type ConnectionStatus = { connected: boolean; reason?: string };
+
 interface SyncRuntimeParams {
   client: "a" | "b";
   syncUrl: string;
@@ -81,39 +83,31 @@ function useSyncRuntime({
   masterDocId,
 }: SyncRuntimeParams) {
   const docRef = useRef<Doc | null>(null);
-  const providerRef = useRef<WsSyncProvider | null>(null);
+  const reconnectRef = useRef<(() => void) | null>(null);
   /** The wire log's per-pane event counter (capped list, unique key). */
   const wireSeq = useRef(0);
   const [runtime, setRuntime] = useState<Runtime | null>(null);
-  const [connected, setConnected] = useState(false);
+  const [connection, setConnection] = useState<ConnectionStatus>({ connected: false });
   const [blocks, setBlocks] = useState<PaneBlock[]>([]);
   const [presence, setPresence] = useState<PresenceState[]>([]);
   const [wire, setWire] = useState<WireEvent[]>([]);
 
   useEffect(() => {
-    // The viewer's stand (the security stand — the reader's browser never
-    // holds the live document): no doc, no relay, no master — the pane
-    // stands the published snapshot stand (the `publishedDoc`'s state, the
-    // publish.ts's shared stand) read-only. The live stand is never
-    // mounted (the fixture pins the absent stand over
-    // window.__paneDocs).
+    // Readers get only the published snapshot, never a live doc or relay.
     if (role === "viewer") {
       window.__paneDocs = {
         a: client === "a" ? null : (window.__paneDocs?.a ?? null),
         b: client === "b" ? null : (window.__paneDocs?.b ?? null),
       };
-      // The bridge stands over the viewer too (the snapshot's database's
-      // blocks stand the grid over the bridge's read path).
+      // Published database blocks still read through the bridge.
       window.__bridge = databaseBridge;
-      // The stand is ready (no relay — the snapshot's stand, the consumer's
-      // persistence).
-      setConnected(true);
+      setConnection({ connected: true });
       return () => {
         window.__paneDocs = {
           a: client === "a" ? null : (window.__paneDocs?.a ?? null),
           b: client === "b" ? null : (window.__paneDocs?.b ?? null),
         };
-        setConnected(false);
+        setConnection({ connected: false });
       };
     }
     // One seeder per room (the pane doc convention): client a seeds the
@@ -126,7 +120,25 @@ function useSyncRuntime({
           : canvas
             ? createCanvasDoc(client === "a")
             : seedPaneDoc(catalog);
-    const provider = new WsSyncProvider(syncUrl);
+    let active = true;
+    let connectAttempt = 0;
+    let seedStarter = client === "a" && !catalog && !canvas && !heavy && longdoc === 0;
+    const provider = new WsSyncProvider(syncUrl, {
+      onInitialSync: () => {
+        if (!active || !seedStarter) return;
+        seedStarter = false;
+        if (doc.getChildren(DOC_ID).length === 0) doc.insertBlock("paragraph");
+      },
+      onFrameTooLarge: ({ frameBytes, maxFrameBytes }) => {
+        if (!active) return;
+        // A pending connect completion must not overwrite the rejection.
+        connectAttempt += 1;
+        setConnection({
+          connected: false,
+          reason: `sync frame too large (${frameBytes} bytes; limit ${maxFrameBytes} bytes)`,
+        });
+      },
+    });
     const mountedAt = Date.now();
     // The pane's master (the sync-embed target): pane a seeds it, pane b
     // joins it empty — both share the `<room>-master` room.
@@ -154,33 +166,7 @@ function useSyncRuntime({
 
     const session = attach(doc, provider);
     docRef.current = doc;
-    providerRef.current = provider;
-
     const unsubscribeWire = provider.onUpdate((bytes) => addWire("in", bytes.length));
-
-    // The plain room's starter paragraph: pane "a" is the designated
-    // seeder (pane "b" never seeds, so a fresh room gets exactly one
-    // starter). The seed waits for the sync to settle — the first
-    // incoming update (the room's state, or the peer's skeleton) or a
-    // settle timeout — and inserts the starter only while the root still
-    // has no children (a room with surviving content resyncs against it
-    // on a reload and is never re-seeded).
-    let starterSettled = false;
-    let settleTimer = 0;
-    const finishStarter = (): void => {
-      if (starterSettled) return;
-      starterSettled = true;
-      window.clearTimeout(settleTimer);
-      unsubscribeSettle?.();
-      if (doc.getChildren(DOC_ID).length === 0) {
-        doc.insertBlock("paragraph");
-      }
-    };
-    let unsubscribeSettle: (() => void) | null = null;
-    if (client === "a" && !catalog && !canvas && !heavy && longdoc === 0) {
-      unsubscribeSettle = provider.onUpdate(finishStarter);
-      settleTimer = window.setTimeout(finishStarter, 1000);
-    }
 
     const refresh = () => setBlocks(readBlocks(doc));
     const unsubscribeDoc = doc.onChange(refresh);
@@ -214,19 +200,27 @@ function useSyncRuntime({
       b: client === "b" ? master.doc : (window.__masterDocs?.b ?? null),
     };
 
-    void (async () => {
+    const connect = async () => {
+      const attempt = ++connectAttempt;
+      setConnection({ connected: false });
       try {
         await provider.connect();
-        setConnected(true);
       } catch {
-        setConnected(false);
+        // A failed attempt leaves the pane disconnected.
+        return;
       }
-    })();
+      if (active && attempt === connectAttempt) setConnection({ connected: true });
+    };
+    reconnectRef.current = () => {
+      provider.disconnect();
+      void connect();
+    };
+    void connect();
     setRuntime({ doc, provider, master, mountedAt });
 
     return () => {
-      window.clearTimeout(settleTimer);
-      if (unsubscribeSettle !== null) unsubscribeSettle();
+      active = false;
+      reconnectRef.current = null;
       unsubscribeDoc();
       unsubscribePresence();
       unsubscribeWire();
@@ -234,7 +228,6 @@ function useSyncRuntime({
       provider.destroy();
       destroyMasterRuntime(master);
       docRef.current = null;
-      providerRef.current = null;
       window.__catalogDoc = null;
       window.__paneDocs = {
         a: client === "a" ? null : (window.__paneDocs?.a ?? null),
@@ -244,7 +237,7 @@ function useSyncRuntime({
         a: client === "a" ? null : (window.__masterDocs?.a ?? null),
         b: client === "b" ? null : (window.__masterDocs?.b ?? null),
       };
-      setConnected(false);
+      setConnection({ connected: false });
       setBlocks([]);
       setPresence([]);
       setWire([]);
@@ -268,23 +261,9 @@ function useSyncRuntime({
     };
   }, [client, runtime, masterDocId]);
 
-  const onReconnect = () => {
-    const provider = providerRef.current;
-    if (provider === null) return;
-    setConnected(false);
-    provider.disconnect();
-    void (async () => {
-      try {
-        await provider.connect();
-        setConnected(true);
-      } catch {
-        setConnected(false);
-      }
-    })();
-  };
-
-  return { blocks, connected, onReconnect, presence, runtime, wire };
+  const onReconnect = () => reconnectRef.current?.();
+  return { blocks, connection, onReconnect, presence, runtime, wire };
 }
 
 export { useSyncRuntime };
-export type { Runtime };
+export type { ConnectionStatus, Runtime };

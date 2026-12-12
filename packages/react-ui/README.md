@@ -421,15 +421,20 @@ function App() {
   arriving, not a local seed pushed into the room, so an unchanged document
   gains no version. The opened doc's reads are empty and its writes throw
   until that state lands.
-- `WsSyncProvider` speaks standard y-protocols over WebSocket (the
-  y-websocket wire, wire-compatible with a standard y-websocket server);
-  `options: { token?, webSocketImpl?, maxPendingBytes?, maxFrameBytes? }`
-  (the client-side backpressure ceilings — the buffered local updates
-  over the not-open socket, the one incoming frame; the defaults are
-  4 MiB each, and the overflow flag is reported through `getPendingStats`). Any object
-  implementing the core `SyncProvider` interface (connect / disconnect /
-  sendUpdate / onUpdate / getLocalStateVector / setAwareness / onAwareness)
-  works in its place.
+- `WsSyncProvider` uses the standard y-websocket wire and accepts
+  `options: { token?, webSocketImpl?, maxPendingBytes?, maxFrameBytes?, onInitialSync?, onFrameTooLarge? }`.
+  `connect()` signals socket open and sync step1 sent, not initial sync completion.
+  `onInitialSync` runs after the first step2 reply is applied on each connection.
+  The incoming `maxFrameBytes` limit defaults to 16 MiB. An oversized message
+  is not applied, even in part: the provider closes the connection before
+  calling the optional `onFrameTooLarge({ frameBytes, maxFrameBytes })`.
+  Reconnect explicitly; if the snapshot exceeds the limit, attach and connect
+  a new provider with a higher `maxFrameBytes`.
+- `maxPendingBytes` defaults to 4 MiB. Exceeding it sets the offline
+  overflow flag reported by `getPendingStats`. Any object implementing
+  the core `SyncProvider` interface (connect / disconnect / sendUpdate /
+  onUpdate / getLocalStateVector / setAwareness / onAwareness) works in place
+  of `WsSyncProvider`.
 - Presence rides the provider's awareness channel: the editor publishes its
   own selection automatically (debounced) and renders the remote peers'
   carets. `usePresence()` reads the per-peer state (peer id, selection,

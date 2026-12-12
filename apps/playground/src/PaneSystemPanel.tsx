@@ -8,7 +8,7 @@ import { ChaosBar } from "./ChaosBar";
 import { PaneInspectors } from "./PaneInspectors";
 import type { WireEvent } from "./inspect/WireLog";
 import { paneHref } from "./playground-views";
-import type { Runtime } from "./use-sync-runtime";
+import type { ConnectionStatus, Runtime } from "./use-sync-runtime";
 
 const TOGGLE_BTN = "h-auto gap-0 rounded-md px-2.5 py-0.5 text-[13px] font-normal shadow-none";
 
@@ -60,7 +60,7 @@ function PaneSystemPanel({
   client,
   role,
   syncUrl,
-  connected,
+  connection,
   onReconnect,
   dark,
   onDarkChange,
@@ -76,7 +76,7 @@ function PaneSystemPanel({
   client: "a" | "b";
   role: "editor" | "viewer";
   syncUrl: string;
-  connected: boolean;
+  connection: ConnectionStatus;
   onReconnect: () => void;
   dark: boolean;
   onDarkChange: (dark: boolean) => void;
@@ -89,6 +89,9 @@ function PaneSystemPanel({
   presence: PresenceState[];
   peerLetter: "a" | "b";
 }) {
+  const { connected, reason } = connection;
+  const status = connected ? "connected" : "disconnected";
+  const statusText = reason === undefined ? status : `${status}: ${reason}`;
   return (
     <aside className="playground-side-panel" aria-label="Document controls and diagnostics">
       <header className="playground-panel-header">
@@ -128,8 +131,8 @@ function PaneSystemPanel({
       <section className="playground-panel-card" aria-label="Connection and relay">
         <h3 className="playground-label">Connection & relay</h3>
         <div className="playground-setting">
-          <span className="playground-status" data-connected={connected} data-testid={`status-${client}`}>
-            {connected ? "connected" : "disconnected"}
+          <span role="status" className="playground-status" data-connected={connected} data-testid={`status-${client}`}>
+            {statusText}
           </span>
           <Button
             type="button"

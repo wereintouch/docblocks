@@ -83,9 +83,14 @@ string[] | MentionRef | TypedAttributeValue` — `InvalidAttributeError`), `last
   threw. A separate document accumulates only accepted incoming updates for late
   `onUpdate` subscribers. Local updates buffered offline remain available for the
   next handshake but do not enter that replay unless received from the wire.
-  `maxPendingBytes` caps the reported byte count and flags overflow; it does not truncate
-  the coalesced state sent on open. `maxFrameBytes` is a receive limit: the provider drops
-  an oversized incoming message before decoding it. Reconnection is explicit. `attach(doc, provider)` is the glue: it routes doc ↔
+  `maxPendingBytes` (4 MiB by default) flags offline byte-count overflow
+  without truncating the coalesced state sent on open. `maxFrameBytes`
+  (16 MiB by default) caps each incoming message. An oversized message is
+  discarded before decode or apply; the provider closes the connection, then
+  invokes the optional `onFrameTooLarge({ frameBytes, maxFrameBytes })`.
+  Reconnection is explicit; a larger snapshot requires a new provider with a
+  higher receive limit. `connect()` signals socket open and step1 sent, not
+  sync completion. `attach(doc, provider)` is the glue: it routes doc ↔
   provider with the origin-based suppression (the local origin symbol + the
   undo-manager origin are the local client; remote applies commit without
   an origin), registers the remote subscription BEFORE the bootstrap send

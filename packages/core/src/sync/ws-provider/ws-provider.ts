@@ -35,14 +35,9 @@ import { PendingBuffer } from "./pending-buffer";
  * auto-reconnect: after an unexpected close the application calls
  * `connect()` again and the step1/step2 exchange resyncs.
  *
- * Backpressure and budgets (client-side, not a security boundary — the
- * server stands the ACL and the quotas): the offline buffer holds a byte
- * count, not a copy of each update (the updates live in the internal doc
- * and are coalesced into ONE state update on the open — an offline edit
- * storm stands one flush frame); `maxPendingBytes` caps the count and sets
- * the overflow flag (getPendingStats) — the flush still sends the full
- * coalesced state. One incoming message over `maxFrameBytes` is dropped
- * whole (not decoded or applied).
+ * Offline edits are coalesced into one update on open. The pending-byte
+ * threshold flags overflow without truncating that update. An incoming
+ * message over the receive limit ends the connection before decoding.
  *
  * Safe attach order: `attach` registers its remote subscription before the
  * bootstrap send, so it stands correct pre-connect, mid-handshake, and
@@ -50,12 +45,11 @@ import { PendingBuffer } from "./pending-buffer";
  * `onUpdate` accumulated-state delivery).
  *
  * v1 scope cuts: no reconnect backoff, no periodic resync, no socket
- * watchdog, no sync-status reporting.
+ * watchdog, or per-edit acknowledgment.
  */
 
-/** The default ceilings (4 MiB) for the offline buffer and an incoming frame. */
 const DEFAULT_MAX_PENDING_BYTES = 4 * 1024 * 1024;
-const DEFAULT_MAX_FRAME_BYTES = 4 * 1024 * 1024;
+const DEFAULT_MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 class WsSyncProvider implements SyncProvider {
   #url: string;
@@ -66,9 +60,10 @@ class WsSyncProvider implements SyncProvider {
   #awareness: Awareness;
   #socket: WsLike | null = null;
   #open = false;
-  /** The offline buffer's bookkeeping (see pending-buffer). */
   #pending: PendingBuffer;
   #maxFrameBytes: number;
+  #onFrameTooLarge: WsSyncOptions["onFrameTooLarge"];
+  #onInitialSync: WsSyncOptions["onInitialSync"];
   /**
    * The provider has received document state from the wire (a step2 or an
    * update). Gates the onUpdate accumulated-state delivery (a pre-connect
@@ -76,12 +71,7 @@ class WsSyncProvider implements SyncProvider {
    * "incoming" state).
    */
   #receivedSync = false;
-  /**
-   * The current connection attempt (a shared Promise + its reject, while
-   * the socket stands CONNECTING): concurrent connect() calls await the
-   * same attempt, and a cancel/close before open settles it (reject) so
-   * no caller stands pending past the attempt's end.
-   */
+  /** Concurrent callers share the pending connection attempt until open, cancel, or close. */
   #connectPromise: Promise<void> | null = null;
   #connectReject: ((reason?: unknown) => void) | null = null;
   #updateListeners = new Set<(bytes: Uint8Array) => void>();
@@ -93,6 +83,8 @@ class WsSyncProvider implements SyncProvider {
     this.#webSocketImpl = opts.webSocketImpl ?? defaultWebSocketImpl;
     this.#pending = new PendingBuffer(opts.maxPendingBytes ?? DEFAULT_MAX_PENDING_BYTES);
     this.#maxFrameBytes = opts.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
+    this.#onFrameTooLarge = opts.onFrameTooLarge;
+    this.#onInitialSync = opts.onInitialSync;
     this.#awareness = new Awareness(this.#aggregateDoc);
     this.#awareness.on("update", this.#onAwarenessUpdate);
   }
@@ -110,6 +102,7 @@ class WsSyncProvider implements SyncProvider {
     const socket = this.#webSocketImpl(this.#socketUrl());
     this.#socket = socket;
     let opened = false;
+    let receivedStep2 = false;
     const attempt = new Promise<void>((resolve, reject) => {
       socket.onopen = () => {
         if (this.#socket !== socket) return;
@@ -132,7 +125,16 @@ class WsSyncProvider implements SyncProvider {
       };
       socket.onmessage = (ev) => {
         if (this.#socket !== socket) return; // stale event from a superseded socket
-        this.#onMessage(ev.data);
+        const frameBytes = ev.data.byteLength;
+        if (frameBytes > this.#maxFrameBytes) {
+          this.disconnect();
+          this.#onFrameTooLarge?.({ frameBytes, maxFrameBytes: this.#maxFrameBytes });
+          return;
+        }
+        if (this.#onMessage(ev.data, socket) && !receivedStep2 && this.#socket === socket) {
+          receivedStep2 = true;
+          this.#onInitialSync?.();
+        }
       };
       socket.onclose = () => {
         if (this.#socket !== socket) return; // stale event from a superseded socket
@@ -270,11 +272,10 @@ class WsSyncProvider implements SyncProvider {
     teardownAwareness(this.#awareness); // a connection ending ⇒ all remote peers left
   }
 
-  #onMessage(frame: Uint8Array): void {
-    handleIncomingMessage(
+  #onMessage(frame: Uint8Array, socket: WsLike): boolean {
+    return handleIncomingMessage(
       frame,
-      this.#socket,
-      this.#maxFrameBytes,
+      socket,
       this.#aggregateDoc,
       this.#remoteDoc,
       this.#awareness,

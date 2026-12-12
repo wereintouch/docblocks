@@ -145,6 +145,20 @@ const session = attach(doc, provider);
 session.detach();
 ```
 
+`connect()` resolves when the socket opens and sends sync step1, not when
+initial sync completes. To act on the room's initial state, attach before
+connecting and pass `onInitialSync`: it runs after the first sync step2
+reply is applied on each connection. `maxFrameBytes` defaults to 16 MiB per incoming
+message. If a message exceeds the limit, the provider discards it without
+decoding or applying any part, closes the connection, then invokes
+`WsSyncOptions.onFrameTooLarge({ frameBytes, maxFrameBytes })` if supplied.
+There is no automatic reconnect. Call `connect()` explicitly to retry; for
+snapshots that exceed the limit, create and connect a new provider with a
+higher `maxFrameBytes`. The wire format is unchanged.
+
+`maxPendingBytes` defaults to 4 MiB. Crossing this threshold sets the
+offline overflow flag but does not truncate the state sent on open.
+
 Reactivity: `doc.onChange(handler)` fires for every transaction;
 `doc.onRemoteChange(handler)` fires for non-local-origin transactions only
 (the feed a sync consumer's write-back guards hook into).
