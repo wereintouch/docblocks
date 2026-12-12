@@ -15,6 +15,7 @@ import { GridErrorNote } from "./GridErrorNote";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
 import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
+import { useGridConversion } from "./conversion";
 import { resolveDatabaseHeaderHeight } from "./header-height";
 import type { GridBodyProps } from "./models";
 import { resolveDatabaseRowHeight } from "./row-height";
@@ -65,14 +66,9 @@ function GridSession({
   readOnly = false,
 }: GridBodyProps & { expected?: DatabaseProjection }) {
   const { i18n } = useTranslation("database");
-  const { data, captureTail, bridge, reversible } = useDatabaseTableSession(
-    source,
-    tableId,
-    filter,
-    sort,
-    expected,
-    !readOnly && grants?.editData === true
-  );
+  const canEdit = !readOnly && grants?.editData === true;
+  const session = useDatabaseTableSession(source, tableId, filter, sort, expected, canEdit);
+  const { data, captureTail, bridge, reversible } = session;
   const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -142,6 +138,7 @@ function GridSession({
   const rows = pendingRow === null ? data.rows : [...data.rows, pendingRow];
 
   const {
+    selectCell,
     editingCell,
     setEditingCell,
     pasteRange,
@@ -153,6 +150,7 @@ function GridSession({
     rangeMenu,
   } = useGridCellInteraction({ tableId, refTableData, rows, columns, locale: i18n.language, data, tableRef, readOnly });
 
+  const conversion = useGridConversion({ session, tableId, readView, tableRef, selectCell, beginTypeChange });
   const { pendingRowId, onTableBlur } = useGridPendingRow({ pendingRow, data, columns, tableRef, setEditingCell });
 
   if (data.phase === "loading") {
@@ -185,11 +183,7 @@ function GridSession({
       data-block-type="database"
       data-block-id={blockId}
       data-state="ready"
-      // The island's boundary (the span model): the grid's cell editables
-      // sit behind this non-editable wrapper (the browser focuses the
-      // cell's own inner, the cell's keys stand their own handlers) and
-      // the chrome (the toolbar, the headers) stands no native selection
-      // gesture over the shared editable.
+      // The grid owns focus, selection and keyboard handling inside the editor.
       contentEditable={false}
       style={blockHeight.style}
       className="
@@ -265,13 +259,12 @@ function GridSession({
               form={form}
               OptionsEditor={OptionsEditor}
               onDeleteColumn={deleteColumn}
+              convertColumn={conversion.openFor}
             />
           </ScrollArea>
         )}
       </CardContent>
-      {/* The transient failures' surface (the write / the read's refusal):
-          an overlay, so the grid's layout stands untouched. The retry's
-          stand re-reads the page (the re-mutation's stand is absent). */}
+      {conversion.dialog}
       <GridErrorNote error={data.error} code={data.errorCode} onRetry={reversible.busy ? undefined : data.retry} />
       <DatabaseRangeMenu
         anchor={rangeMenu.anchor}

@@ -41,6 +41,7 @@ interface HeaderCellProps {
   /** The enum's options' edit (the form's edit mode's open — the enum's
    *  columns only; the absent stand stands no menu entry). */
   onEditOptions?: () => void;
+  onConvert?: () => void;
   /** The pin / unpin's commit (the header's menu — the same write as the
    *  columns popover's). */
   onPinToggle: () => void;
@@ -83,6 +84,7 @@ function HeaderCell({
   onMenuChange,
   onRename,
   onEditOptions,
+  onConvert,
   onPinToggle,
   onHide,
   onShow,
@@ -236,6 +238,11 @@ function HeaderCell({
                 </span>
               </div>
               <Separator />
+              {onConvert && (
+                <DropdownMenuItem data-slot="docblocks/database-column-convert" onClick={onConvert}>
+                  {t("conversion.open")}
+                </DropdownMenuItem>
+              )}
               {onEditOptions !== undefined && !isSystem && (
                 <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
                   {t("header.editOptions")}

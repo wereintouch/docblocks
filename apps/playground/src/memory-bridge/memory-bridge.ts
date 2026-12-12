@@ -44,7 +44,7 @@
  * table helpers, the column-schema helpers, and the bridge's operations
  * (the tables, the read path, the schema, the rows, the subscription).
  */
-import type { DatabaseBridge } from "docblocks-react-ui";
+import type { ConversionsExtension, DatabaseBridge } from "docblocks-react-ui";
 
 import type { Snapshot } from "../bridge-snapshot";
 import { batchRows, undeleteRows } from "./bridge-rows";
@@ -52,6 +52,7 @@ import { createColumn, deleteColumn, restoreDeletedColumn, updateColumn } from "
 import { queryNextPage, resolveRowDisplay, snapshotTable } from "./bridge-snapshot";
 import { gcTable, getOperationStatus, subscribeTable } from "./bridge-subscribe";
 import { createTable, describeProtocol, describeTable, listTables, renameTable } from "./bridge-tables";
+import { buildConversions } from "./conversion-engine";
 import { buildCore } from "./core";
 import { createFormulasExtension } from "./formulas";
 import type { MemoryBridgeOptions } from "./models";
@@ -68,6 +69,13 @@ interface MemoryDatabaseBridge extends DatabaseBridge {
   gcTable(tableId: string): void;
   /** A detached snapshot of all live data, independent of the current event stream. */
   captureSnapshot(): Snapshot;
+}
+
+/** Exact writes belong only to the isolated projection fixture, not the classic persistent bridge. */
+const demoConversions = new WeakMap<MemoryDatabaseBridge, ConversionsExtension>();
+
+function conversionsForDemo(bridge: MemoryDatabaseBridge) {
+  return demoConversions.get(bridge);
 }
 
 function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDatabaseBridge {
@@ -93,7 +101,10 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
     undeleteRows: (tableId, input, ctx) => undeleteRows(core, tableId, input, ctx),
     subscribeTable: (tableId, input, observer) => subscribeTable(core, tableId, input, observer),
     getOperationStatus: (operationId) => getOperationStatus(core, operationId),
-    extensions: { formulas: createFormulasExtension(core), history: core.history.extension },
+    extensions: {
+      formulas: createFormulasExtension(core),
+      history: core.history.extension,
+    },
     getRowCount: (tableId) => {
       const table = core.tables.get(tableId);
       return table === undefined ? undefined : liveRows(table).length;
@@ -102,8 +113,9 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
     captureSnapshot: () => captureSnapshot(core.tables),
   };
 
+  demoConversions.set(bridge, buildConversions(core));
   return bridge;
 }
 
-export { createMemoryDatabaseBridge };
+export { createMemoryDatabaseBridge, conversionsForDemo };
 export type { MemoryDatabaseBridge };

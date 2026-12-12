@@ -168,6 +168,16 @@ it("restores both disjunctions when pruning makes them identical and the view ha
   expect(h.read().filter).toEqual(original);
 });
 
+it("restores unchanged sibling groups even after an unrelated edit at the root", () => {
+  const groups = [group([OLD, KEEP]), group([KEEP])];
+  const h = setup(group([], groups));
+  const finish = h.begin();
+  finish(true);
+  h.edit(group([EXTRA], [group([KEEP]), group([KEEP])]));
+  finish.beginReverse()!(true);
+  expect(h.read().filter).toEqual(group([EXTRA], groups));
+});
+
 it("does not guess between indistinguishable surviving groups or overwrite a target edit", () => {
   const h = setup(group([OLD], [group([OLD, KEEP]), group([OLD, KEEP]), group([OLD, EXTRA], undefined, "or")]));
   const finish = h.begin();

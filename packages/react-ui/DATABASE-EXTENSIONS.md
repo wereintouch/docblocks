@@ -61,6 +61,14 @@ A confirmed local save adds one step to the initiating grid’s Undo stack, alon
 
 The bridge owns atomic restoration of data and saved view predicates. In the initiating grid, a type change also removes obsolete local predicates. Undo restores those predicates without replacing unrelated edits; ambiguous or conflicting groups are not overwritten. Use a matching `docblocks-core` build with linked-table filter maintenance for embedded grids: automatic filter repairs synchronize without a separate document Undo step.
 
+## Column conversions
+
+In either grid, **Change type** in the column menu requires `exact-v1`, an explicit data edit grant, `columnConversionV1`, `reversibleEditsV1` and both complete extensions. System, computed, JSON and row-reference columns are not eligible. The dialog offers only supported targets from `getConversionOptions`. Date ↔ timestamp requires an explicit time zone.
+
+`previewConversion` checks the whole column, not just the current page or filter. The dialog shows samples, the total number of invalid rows and visible dependencies. Selecting a sample or issue finds its row in the current query, loading further pages if necessary. A filtered-out or unavailable row is reported without changing the filter. Invalid values or incompatible formulas prevent Apply.
+
+`applyConversion` sends the preview ID, not converted cells. The bridge must validate both the preview’s column revision and table head before committing atomically. A rejection requires a new preview. Preserve exact values in private history, including original text such as `"001"` and restorable deleted rows. The bridge removes only the target column’s predicates across saved views, preserves sorting, and restores affected state on Undo. It must not expose other users’ private dependencies. The initiating grid handles its local filter separately.
+
 ## Formula editor
 
 The editor loads the bridge's function registry when opened. It sends `previewFormula` the parsed expression and registry version, plus the column ID for replacements. Save requires a result type and no diagnostics for the current expression. Errors in individual sample rows do not prevent saving. A registry mismatch blocks editing the affected formula. If the schema changes, reopen the editor to review the new schema before saving.

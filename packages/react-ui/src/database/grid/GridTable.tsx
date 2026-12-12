@@ -58,6 +58,7 @@ function GridTable({
   form,
   OptionsEditor,
   onDeleteColumn,
+  convertColumn,
   scrollerRef,
 }: GridTableProps) {
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel } =
@@ -208,6 +209,7 @@ function GridTable({
             onMenuChange={readOnly ? () => undefined : columnMenuChange(column)}
             onRename={columnRename(column)}
             onEditOptions={columnEditOptions(column)}
+            onConvert={convertColumn?.(column)}
             onPinToggle={columnPinToggle(column)}
             onHide={columnHide(column)}
             onShow={columnShow(column)}

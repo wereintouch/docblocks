@@ -2,6 +2,7 @@ import type { Column, DomainEvent, FormulasExtension } from "docblocks-react-ui"
 import { BridgeError } from "docblocks-react-ui";
 import { FORMULA_REGISTRY_1, validateFormula } from "docblocks-react-ui/formula";
 
+import { columnLogicalRevision, forgetColumnLogicalRevision, rememberColumnLogicalRevision } from "./column-lineage";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
 import {
@@ -10,11 +11,6 @@ import {
   coerceDefinition,
   formulaFieldSpecs,
 } from "./formula-fields";
-import {
-  forgetFormulaLogicalRevision,
-  formulaLogicalRevision,
-  rememberFormulaLogicalRevision,
-} from "./formula-lineage";
 import { REVERSIBLE } from "./history";
 import type { MemoryReversal } from "./history";
 import type { MemoryTable } from "./models";
@@ -28,7 +24,7 @@ interface FormulaPreimage {
 }
 
 function captureFormulaPreimage(table: MemoryTable, column: Column): FormulaPreimage {
-  return { column: clone(column), logicalRevision: formulaLogicalRevision(table, column) };
+  return { column: clone(column), logicalRevision: columnLogicalRevision(table, column) };
 }
 
 function reverseFormula(
@@ -39,7 +35,7 @@ function reverseFormula(
   const reverse: MemoryReversal = (table) => {
     const index = table.columns.findIndex((column) => column.id === columnId);
     const current = table.columns[index];
-    const currentLogicalRevision = current && formulaLogicalRevision(table, current);
+    const currentLogicalRevision = current && columnLogicalRevision(table, current);
     if (
       currentLogicalRevision !== expectedLogicalRevision ||
       table.detachedColumns.some((column) => column.id === columnId)
@@ -61,13 +57,13 @@ function reverseFormula(
       } else {
         table.columns[index] = replacement;
       }
-      rememberFormulaLogicalRevision(table, replacement, target.logicalRevision);
+      rememberColumnLogicalRevision(table, replacement, target.logicalRevision);
       events.push({
         type: current === undefined ? "field.restored" : "field.updated",
         payload: { column: replacement, schemaRevision },
       });
     } else {
-      forgetFormulaLogicalRevision(table, columnId);
+      forgetColumnLogicalRevision(table, columnId);
       table.columns.splice(index, 1);
     }
     reindexColumns(table);
@@ -170,7 +166,7 @@ function buildSaveFormula(core: MemoryBridgeCore): FormulasExtension["saveFormul
             };
       if (current === undefined) table.columns.push(column);
       else table.columns[index] = column;
-      forgetFormulaLogicalRevision(table, column.id);
+      forgetColumnLogicalRevision(table, column.id);
       table.schemaRevision = nextRevision(table);
       const receipt = stageCommit(table, REVERSIBLE, { [column.id]: revision }, [
         {

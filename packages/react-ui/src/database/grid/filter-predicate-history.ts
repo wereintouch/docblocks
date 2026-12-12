@@ -247,7 +247,18 @@ function restorePredicateDelta(current: Filter, columnId: string, removal: Predi
 
 function restorePredicates(current: Filter, columnId: string, removal: PredicateRemoval): Filter {
   // An unchanged tree can be restored exactly even when pruning erased the evidence distinguishing siblings.
-  return deepEqual(current, removal.after) ? removal.before : restorePredicateDelta(current, columnId, removal.delta);
+  if (deepEqual(current, removal.after)) return removal.before;
+  const merged = restorePredicateDelta(current, columnId, removal.delta);
+  // A change to another root condition need not invalidate an unchanged set of child groups.
+  if (
+    current.logic === removal.after.logic &&
+    removal.before.groups &&
+    deepEqual(current.groups, removal.after.groups) &&
+    deepEqual(targetKeys(current, columnId), removal.delta.remainingKeys)
+  ) {
+    return { ...merged, groups: removal.before.groups };
+  }
+  return merged;
 }
 
 export { observePredicates, prunePredicates, restorePredicates };

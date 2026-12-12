@@ -170,6 +170,77 @@
     "remove": "Remove sort key",
     "move": "Move {name}"
   },
+  "conversion": {
+    "open": "Change type…",
+    "outsideView": "This row is not available in the current view. The filter has not changed.",
+    "title": "Change type: {name}",
+    "description": "The preview checks all rows, including those hidden by filters. Changing the type removes filter conditions on this column but preserves sorting.",
+    "loading": "Loading conversion options…",
+    "noTargets": "No conversion targets are available for this column.",
+    "optionsFailed": "Could not load conversion options.",
+    "target": "Target type",
+    "selectTarget": "Select a type",
+    "unsupported": " — {reason}",
+    "unavailableTarget": "Not supported",
+    "timezone": "Time zone",
+    "timezoneHint": "Enter an explicit time zone, such as UTC or Europe/Paris. Only unambiguous local midnight can be converted without loss.",
+    "formats": {
+      "integer": "Use whole numbers within the signed 64-bit range, without grouping separators.",
+      "numeric": "Use decimal numbers with a dot as the decimal separator and no grouping separators.",
+      "boolean": "Use true or false.",
+      "date": "Use an ISO date (YYYY-MM-DD).",
+      "timestamptz": "Use an ISO timestamp with an offset, such as 2025-01-31T12:00:00Z.",
+      "enum": "Text must match option labels exactly. Each distinct label becomes an option."
+    },
+    "preview": "Preview conversion",
+    "checking": "Checking all rows…",
+    "previewFailed": "Could not preview the conversion.",
+    "previewTitle": "Full-table preview",
+    "invalidCount": "Invalid rows: {count}",
+    "samples": "Examples (before → after)",
+    "noSamples": "No examples returned.",
+    "sampleRow": "Go to row {rowId}: {before} → {after}",
+    "emptyValue": "Empty",
+    "issues": "Problem rows",
+    "issueRow": "Go to row {rowId}: {reason}",
+    "truncatedIssues": "Not all problem rows are listed.",
+    "reasons": {
+      "invalid_integer": "Invalid integer",
+      "invalid_numeric": "Invalid decimal number",
+      "invalid_scalar": "Invalid source value",
+      "invalid_boolean": "Expected true or false",
+      "invalid_date": "Invalid date",
+      "invalid_timestamptz": "Invalid timestamp",
+      "invalid_enum_label": "Invalid option label",
+      "invalid_enum_option": "Unknown option",
+      "multiple_enum_options": "More than one option selected",
+      "ambiguous_midnight": "Local midnight is ambiguous",
+      "nonexistent_midnight": "Local midnight does not exist",
+      "not_local_midnight": "Not midnight in the selected time zone",
+      "negative_not_allowed": "Negative values are not allowed",
+      "null_not_allowed": "A value is required",
+      "numeric_overflow": "Number out of range"
+    },
+    "impactTitle": "Dependencies",
+    "noImpacts": "No dependencies reported in views you can see.",
+    "impacts": {
+      "formula": "Formula in column {columnId} depends on this column.",
+      "formulaBlocking": "Formula in column {columnId} blocks conversion.",
+      "filter": {
+        "common": "The common view will lose its filter conditions on this column.",
+        "personal": "Your personal views will lose filter conditions on this column."
+      },
+      "board": {
+        "common": "The common view will lose its board grouping on this column. Its grouping settings will be kept for reconfiguration.",
+        "personal": "Your personal views will lose board grouping on this column. Their grouping settings will be kept for reconfiguration."
+      }
+    },
+    "cancel": "Cancel",
+    "apply": "Apply conversion",
+    "applying": "Applying conversion…",
+    "applyFailed": "Could not apply the conversion. Preview again before applying.",
+    "conflict": "The conversion preview is no longer current. Preview again before applying."
+  },
   "formula": {
     "menuNew": "Formula column…",
     "menuEdit": "Edit formula…",

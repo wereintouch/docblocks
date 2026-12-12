@@ -190,6 +190,7 @@ interface GridTableProps {
   /** The column's removal (the caller fixes the view's params before the
    *  bridge call — the view's prune stands in `GridBody`). */
   onDeleteColumn: (columnId: string) => void;
+  convertColumn?: (column: BridgeColumn) => (() => void) | undefined;
   OptionsEditor: ComponentType<{
     options: EnumOptionDraft[];
     onChange: (next: EnumOptionDraft[]) => void;

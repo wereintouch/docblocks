@@ -260,7 +260,16 @@ function useGridCellInteraction({
 
   const rangeMenu = useGridRangeMenu({ selectedCells, data, columns, readOnly, onAction: clearPasteRange });
 
+  function selectCell(rowId: string, columnId: string) {
+    const r = rows.findIndex((row) => row.rowId === rowId);
+    const c = columns.findIndex((column) => column.id === columnId);
+    if (readOnly || r < 0 || c < 0) return;
+    setEditingCell(null);
+    updateSelectionFrame({ anchorR: r, anchorC: c, cursorR: r, cursorC: c });
+  }
+
   return {
+    selectCell,
     editingCell,
     setEditingCell: updateEditingCell,
     pasteRange,

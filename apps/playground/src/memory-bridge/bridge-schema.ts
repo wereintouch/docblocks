@@ -17,10 +17,10 @@ import type {
 import { BridgeError } from "docblocks-react-ui";
 
 import { createEnumCatalog, preValidateEnumCreate } from "./bridge-enum-catalog";
+import { reissueColumnRevision } from "./column-lineage";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
 import { assertFormulaColumnRestorable, assertFormulaFieldUnreferenced } from "./formula-fields";
-import { reissueColumnRevision } from "./formula-lineage";
 import type { MemoryTable } from "./models";
 import { assertCas, nextRevision } from "./rows";
 import { columnIdAt, reindexColumns, validateColumnSpec } from "./schema";

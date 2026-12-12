@@ -109,6 +109,9 @@ function batchRows(
             for (const [fieldId, value] of Object.entries(op.cells)) {
               if (deepEqual(row.cells[fieldId], value)) continue;
               row.cells[fieldId] = value === null ? null : clone(value);
+              // An edit followed by its old value is still an edit to this conversion's precondition.
+              const writes = (row.cellWrites ??= {});
+              writes[fieldId] = (writes[fieldId] ?? 0) + 1;
               changed = true;
             }
             if (!changed) break;

@@ -18,6 +18,8 @@ interface MemoryRow {
   revision: string;
   /** columnId → the raw value (the absent key = an unset cell). */
   cells: Record<string, unknown>;
+  /** Private ordinary-write counters survive rollback but never enter snapshots or events. */
+  cellWrites?: Record<string, number>;
   /** The tombstone: the delete commit's timestamp (null = live). */
   deletedAt: number | null;
   /** The revision the row stood at when it was deleted (null = live). */
