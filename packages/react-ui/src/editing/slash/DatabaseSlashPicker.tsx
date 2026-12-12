@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { DatabaseBridge, TableRef } from "../../database";
-import { newMutationContext, validateProtocolDescriptor } from "../../database";
+import type { DatabaseBridge, DatabaseProjection, TableRef } from "../../database";
+import { gridSessionKey, newMutationContext, validateProtocolDescriptor } from "../../database";
 import { useEditorContext } from "../../editor-provider";
 import { Button } from "../../shared/ui/Button";
 import { Input } from "../../shared/ui/Input";
@@ -14,12 +14,16 @@ import { ImportPickerAction } from "./ImportPickerAction";
 
 /** The table picker panel (the slash menu's database state). */
 function DatabaseSlashPicker({ onCommit, onCancel }: { onCommit: (tableId: string) => void; onCancel: () => void }) {
-  const { databaseBridge, databaseCanImport, viewMode } = useEditorContext();
+  const { databaseBridge, databaseProjection, databaseCanImport, viewMode } = useEditorContext();
+  const keepSearchFocus = useRef(false);
   if (databaseBridge === undefined || viewMode) return null;
   return (
     <DatabaseSlashPickerPanel
+      key={gridSessionKey(databaseBridge, "picker", databaseProjection)}
       bridge={databaseBridge}
-      canImport={databaseCanImport}
+      keepSearchFocus={keepSearchFocus}
+      projection={databaseProjection}
+      canImport={databaseCanImport && databaseProjection === undefined}
       onCommit={onCommit}
       onCancel={onCancel}
     />
@@ -29,11 +33,15 @@ function DatabaseSlashPicker({ onCommit, onCancel }: { onCommit: (tableId: strin
 /** The picker's body: all hooks run unconditionally (the gate lives in the wrapper). */
 function DatabaseSlashPickerPanel({
   bridge: databaseBridge,
+  keepSearchFocus,
+  projection,
   canImport,
   onCommit,
   onCancel,
 }: {
   bridge: DatabaseBridge;
+  keepSearchFocus: { current: boolean };
+  projection?: DatabaseProjection;
   canImport: boolean;
   onCommit: (tableId: string) => void;
   onCancel: () => void;
@@ -53,10 +61,13 @@ function DatabaseSlashPickerPanel({
   const mountedRef = useRef(true);
   useLayoutEffect(() => {
     mountedRef.current = true;
+    const search = searchRef.current;
+    if (keepSearchFocus.current) search?.focus();
     return () => {
+      keepSearchFocus.current = search !== null && document.activeElement === search;
       mountedRef.current = false;
     };
-  }, []);
+  }, [keepSearchFocus]);
 
   useLayoutEffect(() => {
     const search = searchRef.current;
@@ -92,7 +103,8 @@ function DatabaseSlashPickerPanel({
         // the protocol_mismatch — the list/create stand only over a
         // validated protocol (the silent downgrade is not a stand).
         const descriptor = await databaseBridge.describeProtocol();
-        validateProtocolDescriptor(descriptor);
+        if (cancelled) return;
+        validateProtocolDescriptor(descriptor, projection);
         const refs = await databaseBridge.listTables();
         if (!cancelled) setTables(refs);
       } catch (listError) {
@@ -102,7 +114,8 @@ function DatabaseSlashPickerPanel({
     return () => {
       cancelled = true;
     };
-  }, [databaseBridge]);
+    // The panel key binds its lifetime to the bridge and offer values.
+  }, []);
 
   const create = () => {
     const trimmed = name.trim();

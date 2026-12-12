@@ -40,7 +40,7 @@ import { useGridRefTables } from "./use-grid-ref-tables";
 import { useGridViewChange } from "./use-grid-view-change";
 
 function GridBody(props: GridBodyProps) {
-  const { result, retry, expected } = useGridProjection(props.bridge);
+  const { result, retry, expected } = useGridProjection(props.bridge, props.projection);
   if (!result) return <GridLoadingCard blockId={props.blockId} />;
   if (result instanceof BridgeError) {
     return <GridBrokenCard blockId={props.blockId} tableId={props.tableId} error={result.message} onRetry={retry} />;

@@ -61,7 +61,7 @@ function DatabaseDisconnected({ name }: { name?: string }) {
 }
 
 function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) {
-  const { doc, databaseBridge, databaseTableSection, viewMode } = useEditorContext();
+  const { doc, databaseBridge, databaseProjection, databaseTableSection, viewMode } = useEditorContext();
   const tableId = block.attrs.tableId;
   if (tableId === undefined) {
     // The inline form: the built-in placeholder card stands (the caller
@@ -83,7 +83,8 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
   };
   return (
     <GridBody
-      key={gridSessionKey(databaseBridge, tableId)}
+      key={gridSessionKey(databaseBridge, tableId, databaseProjection)}
+      projection={databaseProjection}
       blockId={id}
       bridge={databaseBridge}
       tableId={tableId}

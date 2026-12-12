@@ -322,7 +322,9 @@ The harness passes it explicitly via the `databaseBridge` prop (shared
 across the page's panes, over the `persistent-bridge` localStorage wrapper).
 
 The embedded and standalone grids share a table session in `packages/react-ui/src/database/use-database-table/`.
-When `openProjection` is available, `GridBody` opens an isolated `exact-v1` handle per bridge and table.
+When the host supplies a projected handle with its original offer, `GridBody` uses that handle directly.
+Otherwise, if `openProjection` is available, it opens an isolated `exact-v1` handle per bridge and table.
+The session key includes the explicit offer values, so changing profiles discards the old subscription and history.
 The session validates the profile in both `describeProtocol` and subscription `ready` before exposing data.
 Changing a view replaces the subscription but keeps the handle; a disconnect invalidates outstanding edits and
 requires a fresh confirmation. Reference catalogs also gate their own reads and edits. The public

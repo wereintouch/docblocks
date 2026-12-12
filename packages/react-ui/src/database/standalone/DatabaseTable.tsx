@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { DocblocksI18nProvider } from "../../i18n";
 import { cn } from "../../shared/ui/cn";
-import type { DatabaseBridge } from "../bridge";
+import type { DatabaseBridge, DatabaseProjection } from "../bridge";
 import { GridBody } from "../grid/GridBody";
 import { gridSessionKey } from "../grid/grid-session-key";
 import type { DatabaseTableSection } from "../table-section";
@@ -14,6 +14,8 @@ const EMPTY_VIEW: Partial<DatabaseTableView> = {};
 interface DatabaseTableProps {
   /** The consumer's bridge (the table's truth). */
   bridge: DatabaseBridge;
+  /** Original offer when `bridge` is an already opened projected handle. */
+  projection?: DatabaseProjection;
   /** The bridge's table id (the `TableRef.id` over the `listTables`'s catalog). */
   tableId: string;
   /** The read-only's stand: the grid's data stands rendered, the editing's paths stand off (the block's read-only's parity). */
@@ -54,6 +56,7 @@ function DatabaseTable(props: DatabaseTableProps) {
 
 function DatabaseTableSession({
   bridge,
+  projection,
   tableId,
   readOnly = false,
   view,
@@ -124,7 +127,9 @@ function DatabaseTableSession({
         className={cn("flex flex-col", className)}
       >
         <GridBody
+          key={gridSessionKey(bridge, tableId, projection)}
           bridge={bridge}
+          projection={projection}
           tableId={tableId}
           filter={viewState.filter}
           sort={viewState.sort}

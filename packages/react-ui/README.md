@@ -129,6 +129,7 @@ mention catalog). The full props list:
 | `blobLoading?`               | The blob loading policy: `lazy` (default) resolves a block's bytes only when it enters the viewport's preload band; `eager` resolves every block at mount. The metadata lookup always runs at mount (see Blobs below).                                                                                                                                                                              |
 | `scrollContainer?`           | The element that scrolls the document when the editor renders inside the consumer's own `overflow` box instead of the page — the lazy preload band and the first screen measure against it. `null` (default) stands the window. Read per render: pass a stable reference.                                                                                                                           |
 | `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                                              |
+| `databaseProjection?`        | Original offer for an already opened database handle. Omit for an original bridge.                                                                                                                                                                                                                                                                                                                  |
 | `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                                              |
 | `databaseTableSection?`      | The per-table section settings: `getHeaderHeight(tableId)` + `setHeaderHeight(tableId, height)` + optional `getRowCount(tableId)` (see Database below). The grid reads the header-row height and authoritative total row count per table; a block's own header-height attr wins over the section value.                                                                                             |
 | `syncEmbedResolver?`         | `(ref) => Doc \| null` — resolves a `sync-embed` block's ref to the master doc (see below).                                                                                                                                                                                                                                                                                                         |
@@ -624,7 +625,7 @@ interface BlobStore {
 
 ### Database
 
-Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and a projected bridge with import support. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. With a confirmed `exact-v1` projection, `formulaV1` and the `formulas` extension, editable grids also offer a [formula editor](./DATABASE-EXTENSIONS.md#formula-editor). Computed cells display the bridge’s results and remain read-only.
+Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and an original bridge that can open a projection with import support. Supplying `databaseProjection` enables listing and creation on the existing handle, but not inline import. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. With a confirmed `exact-v1` projection, `formulaV1` and the `formulas` extension, editable grids also offer a [formula editor](./DATABASE-EXTENSIONS.md#formula-editor). Computed cells display the bridge’s results and remain read-only.
 
 The `database` block has two forms. The **inline** form keeps its columns
 and rows in the document. The **external** form keeps only a `tableId`
@@ -640,8 +641,9 @@ retries:
   baseline-capability mismatch stands the `protocol_mismatch`, not a
   silent downgrade. When the original bridge implements `openProjection`,
   the standalone and embedded grids negotiate a separate [exact-v1 handle](DATABASE-EXTENSIONS.md#selecting-the-scalar-profile)
-  per mount. Supply the original bridge, not an already projected handle.
-  Without this method the grid remains on classic protocol 2.
+  per mount. For an already opened handle, pass the original offer as
+  `DatabaseTable.projection` or `EditorProvider.databaseProjection`.
+  Without this method or an explicit offer the grid requires classic protocol 2.
 - catalog: `listTables`, `createTable`, `renameTable`, `describeTable`.
   The table name is a display label, never the identity: the consumer
   assigns the id and duplicate names are legal — the package derives
@@ -898,7 +900,7 @@ function TablesSection({ bridge }: { bridge: DatabaseBridge }) {
 }
 ```
 
-- `DatabaseTable({ bridge, tableId, readOnly?, view?, onViewChange?,
+- `DatabaseTable({ bridge, projection?, tableId, readOnly?, view?, onViewChange?,
 className?, tableSection? })` —
   the live grid over the bridge's table id (the same data stand as the
   document block: the schema, the rows, the live events, the optimistic

@@ -17,11 +17,27 @@ DBX/1 extends `DatabaseBridge` protocol 2. The package ships declarations, a cap
 
 ### Selecting the scalar profile
 
-Pass the original bridge to `DatabaseTable` or `EditorProvider`. Both grids offer `exact-v1` when `openProjection` is present. Each mounted table keeps its own handle across filter and sort changes. The grid waits for a matching descriptor and subscription `ready` before showing rows or enabling writes. It checks every registration, including reconnects, and suspends dependent reference catalogs until their own registrations are confirmed. A failed offer or mismatched echo does not trigger a classic read. The separate `useDatabaseTable` hook for custom renderers remains a classic protocol 2 client.
+By default, pass the original bridge to `DatabaseTable` or `EditorProvider`. Both grids offer `exact-v1` when `openProjection` is present. Each mounted table keeps its own handle across filter and sort changes. The grid waits for a matching descriptor and subscription `ready` before showing rows or enabling writes. It checks every registration, including reconnects, and suspends dependent reference catalogs until their own registrations are confirmed. A failed offer or mismatched echo does not trigger a classic read. The separate `useDatabaseTable` hook for custom renderers remains a classic protocol 2 client.
+
+If the host already opened a handle, pass that handle **and the original offer**. The grids use the handle directly without negotiating a second time. Each embedded block still has an independent snapshot, subscription and undo history. Nested providers inherit the offer only for the same bridge. The editor’s table picker uses the same profile to list and create tables; use the original bridge for the import wizard and `useTableList`.
+
+```tsx
+const offer = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
+const handle = await bridge.openProjection!(offer);
+
+const standalone = <DatabaseTable tableId={tableId} bridge={handle} projection={offer} />;
+const embedded = (
+  <EditorProvider doc={doc} databaseBridge={handle} databaseProjection={offer}>
+    <Editor />
+  </EditorProvider>
+);
+```
+
+A handle without `openProjection` and without an explicit offer is treated as classic. An unexpected projection fails validation. Never use the response descriptor as the expected offer.
 
 Exact integer and numeric edits, clipboard values and filter operands retain canonical strings. Display precision rounds only the rendered value, with ties away from zero. A saved classic numeric predicate is encoded from the number already present in the view, using the column schema. This does not rewrite the saved view or recover precision already lost in classic mode. When the adapter rejects a saved filter, editors can explicitly clear the filter and reload. The grid never clears an incompatible operand automatically.
 
-Call the optional `openProjection({ revision: "DBX/1", scalarProfile: "exact-v1" })` on the original bridge **before** using extensions. It returns a separate `ProjectedDatabaseBridge`, not a new socket or a change to an existing mount. The adapter agrees on the profile with its server. Check `validateProtocolDescriptor(descriptor, offer)` on the returned bridge's `describeProtocol()` and on every subscription `ready`, including reconnect. The descriptors must echo the offer. Absence, an unsupported offer or a mismatch never silently selects another codec. Without `openProjection`, use classic protocol 2 with no DBX operations. `validateProtocolDescriptor(descriptor)` expects the classic, unprojected descriptor.
+Call the optional `openProjection({ revision: "DBX/1", scalarProfile: "exact-v1" })` on the original bridge **before** using extensions. It returns a separate `ProjectedDatabaseBridge`, not a new socket or a change to an existing mount. The adapter agrees on the profile with its server. Check `validateProtocolDescriptor(descriptor, offer)` on the returned bridge's `describeProtocol()` and on every subscription `ready`, including reconnect. The descriptors must echo the offer. Absence, an unsupported offer or a mismatch never silently selects another codec. An original bridge without `openProjection` supports only classic protocol 2. `validateProtocolDescriptor(descriptor)` expects the classic, unprojected descriptor.
 
 In `exact-v1`, ordinary and computed integer/numeric cells and typed operands use canonical base-10 JSON **strings** on writes, in formula literals and previews, filter operands, page and lane reads, receipts, status and live/replayed deltas. Integer is signed 64-bit. Decimal allows at most 1,000 digits, including the integer zero before a fraction, and 128 fractional places. No exponent, leading plus, leading integer zeros, negative zero, trailing fractional zeros or whitespace. Compare and calculate without binary floating point. Division rounds half away from zero to at most 18 fractional places. Wire `null` is not a numeric zero. JSON within a JSON column, raw source files, structural numbers (counts, sequence and order keys) and classic v2 values do not change. Cursors and decoded event buffers cannot cross profiles. Row display results remain strings or null. Use the advertised filter operators (`is`, `>=`, `empty`); formula function IDs are not filter operator aliases. Only an errored computed cell matches `formula_error`.
 

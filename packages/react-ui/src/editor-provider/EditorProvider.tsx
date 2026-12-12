@@ -38,6 +38,7 @@ function EditorProviderStand({
   blobLoading,
   scrollContainer,
   databaseBridge,
+  databaseProjection,
   databaseCanImport,
   databaseTableSection,
   syncEmbedResolver,
@@ -144,6 +145,12 @@ function EditorProviderStand({
     scrollContainer === undefined ? (parentContext?.scrollContainer ?? null) : scrollContainer;
 
   const effectiveDatabaseBridge = databaseBridge ?? parentContext?.databaseBridge;
+  const effectiveDatabaseProjection =
+    databaseProjection !== undefined
+      ? databaseProjection
+      : effectiveDatabaseBridge && effectiveDatabaseBridge === parentContext?.databaseBridge
+        ? parentContext.databaseProjection
+        : undefined;
   const effectiveDatabaseCanImport =
     effectiveDatabaseBridge !== undefined &&
     (databaseCanImport ??
@@ -168,6 +175,7 @@ function EditorProviderStand({
       blobLoading: effectiveBlobLoading,
       scrollContainer: effectiveScrollContainer,
       databaseBridge: effectiveDatabaseBridge,
+      databaseProjection: effectiveDatabaseProjection,
       databaseCanImport: effectiveDatabaseCanImport,
       databaseTableSection: effectiveDatabaseTableSection,
       syncEmbedResolver: syncEmbedResolver ?? parent?.syncEmbedResolver ?? null,
@@ -199,6 +207,7 @@ function EditorProviderStand({
     effectiveBlobLoading,
     effectiveScrollContainer,
     effectiveDatabaseBridge,
+    effectiveDatabaseProjection,
     effectiveDatabaseCanImport,
     effectiveDatabaseTableSection,
     syncEmbedResolver,

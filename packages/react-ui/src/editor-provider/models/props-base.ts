@@ -7,7 +7,7 @@ import type { BlockId, Doc, SyncProvider } from "docblocks-core";
 
 import type { BlobStore } from "../../blob-store";
 import type { BlockRendererMap } from "../../blocks";
-import type { DatabaseBridge, DatabaseTableSection } from "../../database";
+import type { DatabaseBridge, DatabaseProjection, DatabaseTableSection } from "../../database";
 import type { PdfPreview } from "./pdf";
 
 /** The blob loading policy: the viewport-gated lazy stand (the default) or
@@ -81,6 +81,8 @@ interface EditorProviderBaseProps {
    * none inherits the enclosing bridge.
    */
   databaseBridge?: DatabaseBridge;
+  /** Original offer for an already opened `databaseBridge` handle. Inherited only with the same bridge. */
+  databaseProjection?: DatabaseProjection;
   /** Import grant for the effective database bridge. Defaults to false; nested providers inherit it only for the same bridge. */
   databaseCanImport?: boolean;
   /**

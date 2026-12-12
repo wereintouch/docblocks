@@ -4,7 +4,7 @@ import type { BlockId, Doc } from "docblocks-core";
 
 import type { BlobStore } from "../../blob-store";
 import type { BlockRendererMap } from "../../blocks";
-import type { DatabaseBridge, DatabaseTableSection } from "../../database";
+import type { DatabaseBridge, DatabaseProjection, DatabaseTableSection } from "../../database";
 import type { EditorStore } from "../../state";
 import type { AttributeTypePicker, RenderAttribute } from "./attributes";
 import type { MentionInteractions, MentionProvider } from "./mentions";
@@ -36,6 +36,7 @@ interface EditorContextValue {
    *  undefined when none was supplied — the external-form database blocks
    *  render the disconnected placeholder. */
   databaseBridge: DatabaseBridge | undefined;
+  databaseProjection?: DatabaseProjection;
   /** The effective host grant to offer database imports. */
   databaseCanImport: boolean;
   /** The consumer's per-table section settings (the `databaseTableSection`

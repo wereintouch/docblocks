@@ -13,7 +13,7 @@ import type {
 
 import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import type { BridgeColumn, DatabaseBridge } from "../bridge";
+import type { BridgeColumn, DatabaseBridge, DatabaseProjection } from "../bridge";
 import type { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import type { DatabaseRowHeight } from "./row-height";
@@ -204,6 +204,7 @@ interface GridBodyProps {
    *  standalone's stand is absent, the data attribute stands off). */
   blockId?: BlockId;
   bridge: DatabaseBridge;
+  projection?: DatabaseProjection;
   tableId: string;
   filter?: DatabaseFilterPayload;
   /** The row sort (the block's view attr). */

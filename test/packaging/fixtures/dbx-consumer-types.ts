@@ -5,6 +5,8 @@ import {
   type DatabaseBridgeExtensions,
   DatabaseImportWizard,
   type DatabaseImportWizardProps,
+  type DatabaseTableProps,
+  type EditorProviderProps,
   type Expr,
   type ImportJob,
   type MutationReceipt,
@@ -95,10 +97,13 @@ async function writeClassicCells(bridge: DatabaseBridge, tableId: string, rowId:
 }
 
 async function writeProjectedColumns(bridge: DatabaseBridge, tableId: string, columnId: string) {
-  const projected = (await bridge.openProjection!({
-    revision: "DBX/1",
-    scalarProfile: "exact-v1",
-  })) satisfies ProjectedDatabaseBridge;
+  const offer = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
+  const projected = (await bridge.openProjection!(offer)) satisfies ProjectedDatabaseBridge;
+  const standalone = { bridge: projected, tableId, projection: offer } satisfies DatabaseTableProps;
+  const embedded = { databaseBridge: projected, databaseProjection: offer } satisfies Pick<
+    EditorProviderProps,
+    "databaseBridge" | "databaseProjection"
+  >;
   const descriptor = await projected.describeProtocol();
   const profile: { revision: "DBX/1"; scalarProfile: "exact-v1" } = descriptor.projection;
   const capabilities = validateProtocolDescriptor(descriptor, { revision: "DBX/1", scalarProfile: "exact-v1" });
@@ -110,7 +115,7 @@ async function writeProjectedColumns(bridge: DatabaseBridge, tableId: string, co
   await projected.updateColumn(tableId, columnId, patch, newMutationContext());
   await projected.createColumn(tableId, input, newMutationContext());
 
-  return { profile, capabilities };
+  return { profile, capabilities, standalone, embedded };
 }
 
 async function createPersonalView(bridge: DatabaseBridge, tableId: string) {

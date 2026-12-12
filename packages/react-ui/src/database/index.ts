@@ -151,7 +151,7 @@ export {
 export { emptyFilter, filterIsComplete, FilterBuilder } from "./filter-builder";
 export { cellValueEqual, newMutationContext, useDatabaseTable } from "./use-database-table";
 export type { DatabaseTablePhase, DatabaseTableRow, UseDatabaseTable } from "./use-database-table";
-export { DatabaseGrid, EnumOptionsMotionSlot } from "./grid";
+export { DatabaseGrid, EnumOptionsMotionSlot, gridSessionKey } from "./grid";
 export type { EnumOptionDraft } from "./grid";
 export { DatabaseImportWizard } from "./import-wizard/DatabaseImportWizard";
 export { DatabaseTable, useTableList } from "./standalone";
