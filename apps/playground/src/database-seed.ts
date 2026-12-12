@@ -3,7 +3,7 @@ import type { DatabaseBridge } from "docblocks-react-ui";
 import type { BlockId, DatabaseAttrs, Doc } from "docblocks-core";
 
 import { seedDemoTables } from "./database-seed-tables";
-import { createMemoryDatabaseBridge } from "./memory-bridge";
+import { createMemoryDatabaseBridge, withFormulaProjection } from "./memory-bridge";
 import { persistentDatabaseBridge } from "./persistent-bridge";
 
 declare global {
@@ -15,10 +15,16 @@ declare global {
 // Browser tests inject an import adapter before startup and use only session-local table data.
 const createImportBridge = import.meta.env.DEV ? globalThis.window?.__createDatabaseImportBridge : undefined;
 const databaseCanImport = createImportBridge !== undefined;
-const databaseBridge: DatabaseBridge = createImportBridge
+const formulaDemo =
+  import.meta.env.DEV &&
+  !createImportBridge &&
+  new URLSearchParams(globalThis.window?.location.search).get("formulas") === "1";
+const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number | undefined } = createImportBridge
   ? createImportBridge(createMemoryDatabaseBridge())
-  : persistentDatabaseBridge;
-void seedDemoTables(databaseBridge);
+  : formulaDemo
+    ? withFormulaProjection(createMemoryDatabaseBridge())
+    : persistentDatabaseBridge;
+void seedDemoTables(databaseBridge, formulaDemo);
 
 /** The database seed the harness inserts (harness convenience; the user edits it in the block): the v1 inline form's contract (the rows and the columns stand in the document — the current model's types live in the bridge's external form, the catalog's stand over it). */
 const DATABASE_COLUMNS: DatabaseAttrs["columns"] = [

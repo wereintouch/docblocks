@@ -6,11 +6,16 @@ import type { ColumnSettingsInverse, ColumnSettingsPatch } from "./column-spec";
 import type { ColumnOpsContext, FinishHistoryBoundary, TailCheck } from "./models";
 import { createAttemptContext, newMutationContext } from "./utils";
 
+interface CatalogApproval {
+  signal: AbortSignal;
+  tableId: string;
+}
+
 interface ColumnOps {
   addColumn: (column: BridgeColumn, enumOptions?: EnumOptionInput[], afterColumnId?: string) => Promise<string>;
   updateColumn: (columnId: string, patch: ColumnSettingsPatch) => Promise<void>;
   deleteColumn: (columnId: string) => Promise<void>;
-  renameColumn: (columnId: string, name: string) => Promise<void>;
+  renameColumn: (columnId: string, name: string, approval?: CatalogApproval) => Promise<void>;
   renameTable: (name: string) => Promise<void>;
 }
 
@@ -207,13 +212,19 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     }
   };
 
-  const renameColumn = async (columnId: string, name: string): Promise<void> => {
+  const renameColumn: ColumnOps["renameColumn"] = async (columnId, name, approval) => {
     const tail = captureTail();
     const current = columnOf(columnId);
     if (current === undefined || current.name === name) return;
     try {
-      await updateColumnWithCas(columnId, () => ({ name }));
-      if (tail())
+      await updateColumnWithCas(columnId, (column) => {
+        if (approval?.signal.aborted) return null;
+        if (approval && (column.reference?.kind !== "enum" || column.reference.tableId !== approval.tableId)) {
+          throw new BridgeError("conflict", "The column no longer uses this catalog.");
+        }
+        return { name };
+      });
+      if (tail() && !approval?.signal.aborted)
         pushUndo(
           {
             label: `rename column ${columnId}`,
@@ -261,4 +272,4 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
 }
 
 export { createColumnOps };
-export type { ColumnOps };
+export type { CatalogApproval, ColumnOps };

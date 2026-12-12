@@ -11,11 +11,13 @@ import type { Dispatch, SetStateAction } from "react";
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
+  DatabaseProjection,
   ProtocolCapability,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
 import type { DatabaseTablePhase, DatabaseTableRow, RefCell, RowRevision } from "./models";
+import type { TableReadiness } from "./use-table-scope";
 import { descriptionToGrid, rowOfWire } from "./utils";
 import type { BlockView } from "./view-over-schema";
 
@@ -25,6 +27,8 @@ interface GridSchemaSnapshot {
 }
 
 interface TableStreamState {
+  expectedProjection?: DatabaseProjection;
+  readiness: TableReadiness;
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   descriptionRef: RefCell<TableDescription | null>;
   revisionsRef: RefCell<Map<string, RowRevision>>;
@@ -88,7 +92,10 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
     }
   }
   revisionsRef.current = revisions;
-  setTable({ table: descriptionToGrid(snapshot), schemaRevision: snapshot.schemaRevision });
+  setTable({
+    table: descriptionToGrid(snapshot, state.expectedProjection ? snapshot.page.semantics : undefined),
+    schemaRevision: snapshot.schemaRevision,
+  });
   setRows(rows.map((row) => rowOfWire(row)));
   state.rebaseRowStructure(asOfSeq);
   setPendingRow((current) => (current !== null && rows.some((row) => row.id === current.rowId) ? null : current));

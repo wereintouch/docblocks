@@ -624,7 +624,7 @@ interface BlobStore {
 
 ### Database
 
-Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and a projected bridge with import support. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. With `formulaV1` and the `formulas` extension, editable grids also offer a [formula editor](./DATABASE-EXTENSIONS.md#formula-editor). Computed cells display the bridge’s results and remain read-only.
+Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and a projected bridge with import support. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. With a confirmed `exact-v1` projection, `formulaV1` and the `formulas` extension, editable grids also offer a [formula editor](./DATABASE-EXTENSIONS.md#formula-editor). Computed cells display the bridge’s results and remain read-only.
 
 The `database` block has two forms. The **inline** form keeps its columns
 and rows in the document. The **external** form keeps only a `tableId`
@@ -638,7 +638,10 @@ retries:
 - protocol: `describeProtocol` (the version + the capabilities + the
   limits) — the client negotiates it before any use; a version /
   baseline-capability mismatch stands the `protocol_mismatch`, not a
-  silent downgrade
+  silent downgrade. When the original bridge implements `openProjection`,
+  the standalone and embedded grids negotiate a separate [exact-v1 handle](DATABASE-EXTENSIONS.md#selecting-the-scalar-profile)
+  per mount. Supply the original bridge, not an already projected handle.
+  Without this method the grid remains on classic protocol 2.
 - catalog: `listTables`, `createTable`, `renameTable`, `describeTable`.
   The table name is a display label, never the identity: the consumer
   assigns the id and duplicate names are legal — the package derives
@@ -694,7 +697,8 @@ package root: `BridgeError` (the structured error type) with
 (the client-issued `operationId` per op), `PROTOCOL_VERSION` /
 `BASELINE_CAPABILITIES` / `validateProtocolDescriptor` (the negotiation),
 `isDatabaseBridge`, and `useDatabaseTable(bridge, tableId, filter?, sort?)` —
-the grid controller for a consumer-owned grid over the bridge. The filter's
+the classic protocol 2 controller for a consumer-owned grid. This hook does not
+open a projection or accept a projected handle. The filter's
 utilities are exported as well: `emptyFilter`, `filterIsComplete`,
 `conditionMatches` (the filter's evaluation over a row), `parseCellValue` /
 `cellValueEqual` (the cell's typed comparison), and `columnAnnotation`

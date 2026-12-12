@@ -6,6 +6,7 @@ import { useDocblocksI18n } from "../../i18n";
 import type {
   BridgeErrorCode,
   DatabaseBridge,
+  DatabaseProjection,
   FilterInput,
   ProtocolCapability,
   SortInput,
@@ -14,6 +15,7 @@ import type {
 } from "../bridge";
 import { getDatabaseExtension, toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
+import type { CatalogApproval } from "./column-ops";
 import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
 import type { DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
@@ -24,6 +26,7 @@ import { createRowWriteOps } from "./row-write-ops";
 import type { GridSchemaSnapshot } from "./table-stream-state";
 import { useRowState } from "./use-row-state";
 import { useTableRefresh } from "./use-table-refresh";
+import { useTableScope } from "./use-table-scope";
 import { useTableStream } from "./use-table-stream";
 import { errorCodeOf } from "./utils";
 import type { BlockView } from "./view-over-schema";
@@ -38,7 +41,18 @@ function useDatabaseTable(
   return useDatabaseTableSession(bridge, tableId, filter, sort).data;
 }
 
-function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<typeof useDatabaseTable>) {
+function useDatabaseTableSession(
+  source: DatabaseBridge,
+  tableId: string,
+  filter?: DatabaseFilterPayload,
+  sort?: DatabaseSortKey[],
+  expectedProjection?: DatabaseProjection
+) {
+  const { bridge, identity, sameIdentity, captureTail, sessionGenRef, streamAliveRef, readiness } = useTableScope(
+    source,
+    tableId,
+    expectedProjection
+  );
   const [phase, setPhase] = useState<DatabaseTablePhase>("loading");
   const [schema, setTable] = useState<GridSchemaSnapshot | null>(null);
   const { rows, rowsRef, setRows, pendingRow, pendingRowRef, setPendingRow } = useRowState();
@@ -59,8 +73,9 @@ function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<
 
   const descriptionRef = useRef<TableDescription | null>(null);
   const formulas = useMemo(
-    () => getDatabaseExtension(bridge.extensions, new Set(capabilities), "formulas") ?? null,
-    [bridge, capabilities]
+    () =>
+      expectedProjection ? (getDatabaseExtension(bridge.extensions, new Set(capabilities), "formulas") ?? null) : null,
+    [bridge, capabilities, expectedProjection]
   );
   const revisionsRef = useRef<Map<string, RowRevision>>(new Map());
   // Continuation cursors belong to one snapshot and query.
@@ -71,21 +86,6 @@ function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<
   const loadTokenRef = useRef(0);
   // A new subscription invalidates the previous one’s deliveries.
   const subGenRef = useRef(0);
-  // A fatal stream error invalidates pending writes synchronously, even if a retry revives the stream.
-  const streamAliveRef = useRef(true);
-  const sessionGenRef = useRef(0);
-  // Returning to the same table after a relink starts a new grid session.
-  // Late writes belong to the session that sent them, not just its table ID.
-  const identityRef = useRef({ bridge, tableId });
-  if (identityRef.current.bridge !== bridge || identityRef.current.tableId !== tableId) {
-    identityRef.current = { bridge, tableId };
-  }
-  const identity = identityRef.current;
-  const sameIdentity = (): boolean => identityRef.current === identity;
-  const captureTail = () => {
-    const generation = sessionGenRef.current;
-    return () => sameIdentity() && streamAliveRef.current && sessionGenRef.current === generation;
-  };
   const projection = useRowProjection(identity, pageRef, rows, pendingRow);
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
@@ -117,6 +117,8 @@ function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<
   };
 
   const streamState = {
+    expectedProjection,
+    readiness,
     pageRef,
     descriptionRef,
     revisionsRef,
@@ -142,7 +144,7 @@ function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<
   };
 
   const hasCurrentTable = useTableStream({
-    bridge,
+    bridge: source,
     tableId,
     filter,
     sort,
@@ -156,7 +158,7 @@ function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<
   });
 
   const refresh = useTableRefresh({
-    bridge,
+    bridge: source,
     tableId,
     filter,
     sort,
@@ -277,7 +279,7 @@ function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<
     addColumn: (...args) => column().addColumn(...args),
     updateColumn: (...args) => column().updateColumn(...args),
     deleteColumn: (...args) => column().deleteColumn(...args),
-    renameColumn: (...args) => column().renameColumn(...args),
+    renameColumn: (id, name, approval?: CatalogApproval) => column().renameColumn(id, name, approval),
     renameTable: (...args) => column().renameTable(...args),
     loadMore,
     retry,
@@ -291,7 +293,7 @@ function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<
     schemaRevision: hasCurrentTable ? (schema?.schemaRevision ?? null) : null,
     normalizedView,
   };
-  return { data, captureTail };
+  return { data, captureTail, bridge };
 }
 
 export { useDatabaseTable, useDatabaseTableSession };

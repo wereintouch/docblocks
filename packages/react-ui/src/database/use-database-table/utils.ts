@@ -9,6 +9,7 @@ import type {
   BridgeTableDescription,
   Column,
   MutationContext,
+  QuerySemantics,
   RowWire,
   TableDescription,
 } from "../bridge";
@@ -42,11 +43,19 @@ function rowOfWire(row: RowWire): DatabaseTableRow {
 /** The wire column's grid stand: the reference relation maps to the
  *  `refKind` / `refTableId` / `refMany` / `refDisplayColumn`, the number
  *  display's nested object stands the flat fields. */
-function columnToGrid(column: Column): BridgeColumn {
+function columnToGrid(column: Column, semantics?: QuerySemantics): BridgeColumn {
   const bridge: BridgeColumn = {
     id: column.id,
     name: column.name,
     type: column.type,
+    ...(semantics && !column.reference && !column.system && (column.type === "integer" || column.type === "numeric")
+      ? {
+          exactNumber: column.type,
+          exactOperators: semantics.operatorsByColumnType[column.type]?.filter(
+            ({ id }) => id !== "formula_error" || !!column.formula
+          ),
+        }
+      : {}),
     ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
     ...(column.reference !== undefined
       ? {
@@ -86,10 +95,10 @@ function columnToGrid(column: Column): BridgeColumn {
 
 /** The wire table description's grid stand (the grid reads the `name`
  *  flat over the wire's `TableDescription`). */
-function descriptionToGrid(description: TableDescription): BridgeTableDescription {
+function descriptionToGrid(description: TableDescription, semantics?: QuerySemantics): BridgeTableDescription {
   return {
     name: description.table.name,
-    columns: description.columns.map(columnToGrid),
+    columns: description.columns.map((column) => columnToGrid(column, semantics)),
   };
 }
 
@@ -137,7 +146,7 @@ function errorCodeOf(error: unknown): BridgeErrorCode | null {
  *  the failed op stands retryable). */
 function isFatalTableError(error: unknown): boolean {
   const code = errorCodeOf(error);
-  return code === "not_found" || code === "forbidden";
+  return code === "not_found" || code === "forbidden" || code === "protocol_mismatch";
 }
 
 /** The row's effective read (the write's pre-operation state source):

@@ -3,8 +3,8 @@
  * description's view over the wire's schema — the display attributes
  * flattened, the cell annotation + the value's parse contract).
  */
-import type { ColumnSystem } from "./wire-types";
 import type { Expr } from "./extensions/formulas";
+import type { ColumnSystem, QueryOperator } from "./wire-types";
 
 /**
  * A bridge column (the grid's view over the wire's `Column` — the display
@@ -31,6 +31,10 @@ interface BridgeColumn {
   id: string;
   name: string;
   type: string;
+  /** Set only on projected integer and decimal columns. Values and filter operands use canonical strings. */
+  exactNumber?: "integer" | "numeric";
+  /** Operator IDs and operand shapes for exact-number filters, subject to the column's `operators` restriction. */
+  exactOperators?: readonly QueryOperator[];
   operators?: string[];
   /** The reference table (the dict table for the enum options / the
    *  linked table for the row links). */

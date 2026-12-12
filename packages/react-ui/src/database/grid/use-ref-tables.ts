@@ -13,14 +13,14 @@
  * the snapshot's R — an envelope stands the refresh; a reset signal stands
  * the re-snapshot + the re-subscription) — per-entry coalesced: an event
  * over a running load stands the pending re-run, not a parallel load. A
- * broken ref table (the unknown id) stands the empty data (the lenient
- * read).
+ * broken classic ref table falls back to empty data. A projected catalog
+ * remains unavailable until its own subscription confirms the projection.
  */
 import { useEffect, useMemo, useState } from "react";
 
 import { ENUM_OPTION_COLOR_COLUMN, isBridgeError } from "../bridge";
-import type { BridgeColumn } from "../bridge";
-import type { Column, DatabaseBridge, RowWire, SubscriptionHandle } from "../bridge";
+import type { BridgeColumn, Column, DatabaseBridge, DatabaseProjection, RowWire } from "../bridge";
+import { subscribeRefTable } from "./ref-subscription";
 
 /** Bounds full catalog reads under repeated cursor expiry. */
 const REF_LOAD_ATTEMPTS = 3;
@@ -34,9 +34,11 @@ interface FullPages {
 }
 
 /** Reads the complete catalog or rejects; an incomplete set cannot drive a catalog diff. */
-async function loadFullPages(bridge: DatabaseBridge, tableId: string): Promise<FullPages> {
+async function loadFullPages(bridge: DatabaseBridge, tableId: string, signal?: AbortSignal): Promise<FullPages> {
   for (let retries = REF_LOAD_ATTEMPTS - 1; ; retries -= 1) {
+    signal?.throwIfAborted();
     const snapshot = await bridge.snapshotTable(tableId, {});
+    signal?.throwIfAborted();
     const rows = [...snapshot.page.rows];
     const columns = snapshot.columns;
     let cursor = snapshot.page.nextCursor;
@@ -49,6 +51,7 @@ async function loadFullPages(bridge: DatabaseBridge, tableId: string): Promise<F
           asOfSeq,
           queryFingerprint,
         });
+        signal?.throwIfAborted();
         for (const row of page.rows) rows.push(row);
         cursor = page.nextCursor;
         asOfSeq = page.asOfSeq;
@@ -63,22 +66,21 @@ async function loadFullPages(bridge: DatabaseBridge, tableId: string): Promise<F
   }
 }
 
-/** The loaded ref-table data: the row ids in the row order + the row
- *  displays (rowId → the display text) + the option colors (rowId → the
- *  `color` column's hex — the absent value stands none). `loading` marks
- *  the entry's first load (the cell shows a skeleton instead of the raw
- *  row id); a failed load stands the empty data without the mark (the
- *  lenient raw stand). */
+/** Ordered reference rows, display labels and option colors. `loading`
+ *  marks catalogs whose choices must not be used, including unconfirmed
+ *  projected catalogs. Classic read failures retain the raw ID fallback. */
 interface RefTableData {
   rowIds: string[];
   displays: Record<string, string>;
   colors: Record<string, string>;
   loading?: boolean;
+  /** Revoked synchronously when the projected catalog can no longer authorize edits. */
+  approval?: AbortSignal;
 }
 
-/** The first load's placeholder (the entry seeded before its data lands):
- *  no rows, no displays, the loading mark. */
-const LOADING_REF_TABLE: RefTableData = { rowIds: [], displays: {}, colors: {}, loading: true };
+const EMPTY_REF_TABLE: RefTableData = { rowIds: [], displays: {}, colors: {} };
+/** Unavailable catalogs use the picker placeholder, not the editable empty catalog. */
+const LOADING_REF_TABLE: RefTableData = { ...EMPTY_REF_TABLE, loading: true };
 /** The ref entry (the table + the column's declared display / color
  *  columns — the reference's `displayColumnId` / `colorColumnId`; an
  *  absent display stands the bridge's default resolution, an absent color
@@ -109,145 +111,90 @@ function refEntryKey(entry: RefTableEntry): string {
   return `${entry.tableId}\u0000${entry.displayColumn ?? ""}\u0000${entry.colorColumn ?? ""}`;
 }
 
-/**
- * Loads the ref tables' data (the rows + the displays + the colors) and
- * keeps it live over the tables' own events. `entries` — the distinct ref
- * entries (the caller dedups — the serialized key stands the fetch + the
- * subscription set); the displays resolve over each entry's declared
- * display column, the colors over the declared color column.
- */
-function useRefTables(bridge: DatabaseBridge, entries: RefTableEntry[]): RefTableDataMap {
-  // The outer join stands a delimiter distinct from the entry key's own
-  // (`refEntryKey` uses `\u0000`), so the split recovers each entry key
-  // intact.
+async function readRefCatalog(
+  bridge: DatabaseBridge,
+  entry: RefTableEntry,
+  signal: AbortSignal
+): Promise<RefTableData> {
+  const { tableId, displayColumn, colorColumn } = entry;
+  const { rows, columns } = await loadFullPages(bridge, tableId, signal);
+  signal.throwIfAborted();
+  const rowIds = rows.map((row) => row.id);
+  const rawDisplays = await bridge.resolveRowDisplay(tableId, {
+    rowIds,
+    ...(displayColumn ? { displayColumn } : {}),
+  });
+  signal.throwIfAborted();
+  // Row IDs are consumer data, including keys such as `__proto__`.
+  const displays: Record<string, string> = Object.create(null);
+  for (const [rowId, display] of Object.entries(rawDisplays)) {
+    if (display !== null) displays[rowId] = display;
+  }
+  const colorColumnId = colorColumn || columns.find((column) => column.name === ENUM_OPTION_COLOR_COLUMN)?.id;
+  const colors: Record<string, string> = Object.create(null);
+  for (const row of rows) {
+    const color = colorColumnId !== undefined ? row.cells[colorColumnId] : undefined;
+    if (typeof color === "string" && color !== "") colors[row.id] = color;
+  }
+  return { rowIds, displays, colors };
+}
+
+/** Loads distinct reference catalogs and keeps each current over its own subscription. */
+function useRefTables(
+  bridge: DatabaseBridge,
+  entries: RefTableEntry[],
+  expectedProjection?: DatabaseProjection
+): RefTableDataMap {
+  // The entry set uses a different delimiter from the fields of each entry.
   const key = entries.map(refEntryKey).sort().join("\u0001");
-  const [data, setData] = useState<RefTableDataMap>({});
+  const projected = expectedProjection !== undefined;
+  const revision = expectedProjection?.revision;
+  const scalarProfile = expectedProjection?.scalarProfile;
+  const source = useMemo(
+    () => ({ bridge, key, projection: projected ? { revision: revision!, scalarProfile: scalarProfile! } : undefined }),
+    [bridge, key, projected, revision, scalarProfile]
+  );
+  const [data, setData] = useState<{ source: typeof source; values: RefTableDataMap }>();
 
   useEffect(() => {
-    if (key === "") {
-      setData({});
+    if (source.key === "") {
+      setData(undefined);
       return;
     }
-    let live = true;
-    const entryKeys = key.split("\u0001");
     const loaded = new Map<string, RefTableData>();
-    // The per-entry in-flight coalescing: a bridge event that arrives over
-    // the running load marks the entry pending instead of firing a second
-    // full load (a burst coalesces into the running load plus one trailing
-    // load), and the pending's re-run stands over the running load's
-    // write, so overlapping loads never interleave their states.
-    const inFlight = new Set<string>();
-    const pending = new Set<string>();
-    const runEntry = async (entryKey: string): Promise<void> => {
+    const stops = source.key.split("\u0001").map((entryKey) => {
       const [tableId, displayColumn, colorColumn] = entryKey.split("\u0000");
-      try {
-        // The full page set (the cursor's continuation to the tail — the
-        // catalog stands complete) + the schema stand the entry's data;
-        // the color stands the consumer-declared column's id (the legacy
-        // `color` name's fallback over a catalog without the declaration).
-        const pageSet = await loadFullPages(bridge, tableId!);
-        const rows = pageSet.rows;
-        const rowIds = rows.map((row) => row.id);
-        const rawDisplays = await bridge.resolveRowDisplay(tableId!, {
-          rowIds,
-          ...(displayColumn === "" || displayColumn === undefined ? {} : { displayColumn }),
-        });
-        // The row's ids stand the bridge's data (the `__proto__`'s id
-        // stands the inert own entry, not the prototype's write):
-        // the null-prototype's map.
-        const displays: Record<string, string> = Object.create(null);
-        for (const [rowId, display] of Object.entries(rawDisplays)) {
-          if (display !== null) displays[rowId] = display;
-        }
-        const colorColumnId =
-          colorColumn !== undefined && colorColumn !== ""
-            ? colorColumn
-            : pageSet.columns.find((column) => column.name === ENUM_OPTION_COLOR_COLUMN)?.id;
-        const colors: Record<string, string> = Object.create(null);
-        for (const row of rows) {
-          const color = colorColumnId !== undefined ? row.cells[colorColumnId] : undefined;
-          if (typeof color === "string" && color !== "") colors[row.id] = color;
-        }
-        const value: RefTableData = { rowIds, displays, colors };
-        loaded.set(entryKey, value);
-        if (live) setData(Object.fromEntries(loaded));
-      } catch {
-        // The broken ref table (the unknown id / the transport error):
-        // the empty stand (the lenient read — the cell keeps its raw
-        // value display).
-        loaded.set(entryKey, { rowIds: [], displays: {}, colors: {} });
-        if (live) setData(Object.fromEntries(loaded));
-      }
-    };
-    const refreshEntry = (entryKey: string): void => {
-      if (inFlight.has(entryKey)) {
-        pending.add(entryKey);
-        return;
-      }
-      inFlight.add(entryKey);
-      void runEntry(entryKey).finally(() => {
-        inFlight.delete(entryKey);
-        if (pending.delete(entryKey)) refreshEntry(entryKey);
+      const entry = { tableId: tableId!, displayColumn, colorColumn };
+      const publish = () => setData({ source, values: Object.fromEntries(loaded) });
+      return subscribeRefTable(source.bridge, entry.tableId, source.projection, {
+        read: async (signal, approval) => {
+          const catalog = await readRefCatalog(source.bridge, entry, signal);
+          if (signal.aborted) return;
+          loaded.set(entryKey, approval === undefined ? catalog : { ...catalog, approval });
+          publish();
+        },
+        unavailable: (blocking) => {
+          const unavailable = blocking ? LOADING_REF_TABLE : EMPTY_REF_TABLE;
+          if (loaded.get(entryKey) === unavailable) return;
+          loaded.set(entryKey, unavailable);
+          publish();
+        },
       });
-    };
-    const refreshAll = (): void => {
-      for (const entryKey of entryKeys) refreshEntry(entryKey);
-    };
-    refreshAll();
-    // The live channel per entry: the snapshot's R stands the replay
-    // cursor, any envelope stands the refresh, and a reset signal stands
-    // the re-snapshot + the re-subscription.
-    const handles: SubscriptionHandle[] = [];
-    const open = async (entryKey: string): Promise<void> => {
-      const tableId = entryKey.split("\u0000")[0]!;
-      try {
-        // The snapshot's `R` stands the replay cursor (the snapshot's
-        // first page — the full page set's continuation stands no
-        // subscription's cursor).
-        const snapshot = await bridge.snapshotTable(tableId, {});
-        if (!live) return;
-        let handle: SubscriptionHandle | null = null;
-        handle = bridge.subscribeTable(
-          tableId,
-          { afterSeq: snapshot.page.asOfSeq },
-          {
-            ready: () => undefined,
-            event: () => refreshEntry(entryKey),
-            status: () => undefined,
-            error: () => undefined,
-            reset: () => {
-              if (!live) return;
-              if (handle !== null) {
-                handles.splice(handles.indexOf(handle), 1);
-                handle.unsubscribe();
-              }
-              void open(entryKey);
-            },
-          }
-        );
-        handles.push(handle);
-      } catch {
-        // The broken table stands the empty data (the lenient read) —
-        // the subscription stands none.
-      }
-    };
-    for (const entryKey of entryKeys) void open(entryKey);
+    });
     return () => {
-      live = false;
-      for (const handle of handles) handle.unsubscribe();
+      for (const stop of stops) stop();
     };
-    // The key (the serialized entry set) stands the effect's identity.
-  }, [bridge, key]);
+  }, [source]);
 
-  // The current entries stand complete: an entry without its data stands
-  // the loading placeholder (the first render and every live refresh keep
-  // the loaded data — only the first load stands the mark).
   return useMemo(() => {
     if (key === "") return {};
+    // Never render another projected session's catalogs while effects are switching scopes.
+    const classic = !projected && data?.source.projection === undefined;
+    const values = classic || data?.source === source ? data?.values : undefined;
     const view: RefTableDataMap = {};
-    for (const entryKey of key.split("\u0001")) view[entryKey] = data[entryKey] ?? LOADING_REF_TABLE;
+    for (const entryKey of key.split("\u0001")) view[entryKey] = values?.[entryKey] ?? LOADING_REF_TABLE;
     return view;
-  }, [data, key]);
+  }, [data, key, projected, source]);
 }
 
 export { loadFullPages, refEntryKey, refEntryOf, useRefTables };

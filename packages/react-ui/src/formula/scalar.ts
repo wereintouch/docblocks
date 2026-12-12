@@ -23,8 +23,8 @@ const DIVISION_SCALE = 18;
 const ROUND_SCALE_MIN = -1_000;
 const ROUND_SCALE_MAX = 128;
 
-const INTEGER_GRAMMAR = /^-?(0|[1-9][0-9]*)$/;
-const NUMERIC_GRAMMAR = /^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/;
+const INTEGER_GRAMMAR = /^(0|-?[1-9][0-9]*)$/;
+const NUMERIC_GRAMMAR = /^(?!-0$)-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/;
 
 /** An exact decimal: value = unscaled * 10^-scale (scale >= 0, no trailing
  * fractional zeros). */
@@ -76,7 +76,7 @@ function parseDecimal(value: string): Decimal | undefined {
 
 /** A canonical integer string's check: the grammar + the BIGINT's bounds. */
 function isCanonicalInteger(value: string): boolean {
-  if (!INTEGER_GRAMMAR.test(value)) return false;
+  if (value.length > 20 || !INTEGER_GRAMMAR.test(value)) return false;
   const magnitude = BigInt(value);
   return magnitude >= INTEGER_MIN && magnitude <= INTEGER_MAX;
 }
@@ -168,7 +168,7 @@ function decimalDivision(numerator: Decimal, denominator: Decimal): ScalarOutcom
   const numeratorScaled = numerator.unscaled * pow10(denominator.scale);
   const denominatorScaled = abs(denominator.unscaled) * pow10(numerator.scale);
   const quotient = roundHalfAway(numeratorScaled * pow10(DIVISION_SCALE), denominatorScaled);
-  const negative = (numerator.unscaled < 0n) !== (denominator.unscaled < 0n);
+  const negative = numerator.unscaled < 0n !== denominator.unscaled < 0n;
   const result = normalize({ unscaled: negative ? -abs(quotient) : quotient, scale: DIVISION_SCALE });
   return inNumericDomain(result) ? { ok: true, value: toCanonical(result) } : { ok: false, overflow: true };
 }

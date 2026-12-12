@@ -52,7 +52,11 @@ function GridBrokenCard({
   tableId,
   error,
   onRetry,
+  invalidFilter,
+  onClearFilter,
 }: {
+  invalidFilter?: boolean;
+  onClearFilter?: () => void;
   blockId?: BlockId;
   tableId: string;
   error: string | null;
@@ -77,12 +81,17 @@ function GridBrokenCard({
             data-slot="docblocks/database-broken"
             className="text-(length:--docblocks-font-size) font-(--docblocks-heading-font-weight)"
           >
-            {t("state.notFound")}
+            {invalidFilter ? t("state.invalidFilter") : t("state.notFound")}
           </span>
           <span className="text-(length:--docblocks-font-size) text-(--docblocks-placeholder-color)">
             {error ?? t("state.unknownTable", { tableId })}
           </span>
         </div>
+        {onClearFilter && (
+          <Button data-slot="docblocks/database-clear-filter" variant="outline" size="sm" onClick={onClearFilter}>
+            {t("state.clearFilter")}
+          </Button>
+        )}
         <Button
           data-slot="docblocks/database-retry"
           variant="outline"

@@ -78,6 +78,7 @@ Query flags (combined freely):
 | `?client=a\|b` | The pane's letter (the A/B clients of one room)                                                                                                |
 | `?syncUrl=…`   | The relay room url (default `ws://localhost:5199/doc-1`)                                                                                       |
 | `?catalog=1`   | Seed the deterministic v1 catalog document (the visual-regression fixture)                                                                     |
+| `?formulas=1`  | Run the formula editor demo with exact numeric strings and session-local tables (dev server only; no persistent reads or writes)               |
 | `?canvas=1`    | Seed the canvas demo (a page + a surface with shapes, a canvas text, a connector) in its own room (`canvas-demo`) and start in the canvas view |
 | `?heavy=1`     | Seed the heavy canvas (the synthetic grid — 5000 figures + 1500 connectors) in its own room (`heavy-demo`) and start in the canvas view        |
 | `?cycle=1`     | Seed the pane's master doc with a sync-embed referencing the outer doc                                                                         |

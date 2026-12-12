@@ -90,6 +90,16 @@ async function installDatabaseImportFixture(page: Page): Promise<void> {
                 const descriptor = await bridge.describeProtocol();
                 return { ...descriptor, projection, capabilities: [...descriptor.capabilities, "importJobsV1"] };
               },
+              subscribeTable(id, input, observer) {
+                return bridge.subscribeTable(id, input, {
+                  ...observer,
+                  ready: ({ protocol, ...info }) =>
+                    observer.ready({
+                      ...info,
+                      protocol: { ...protocol, projection, capabilities: [...protocol.capabilities, "importJobsV1"] },
+                    }),
+                });
+              },
             };
           },
         };

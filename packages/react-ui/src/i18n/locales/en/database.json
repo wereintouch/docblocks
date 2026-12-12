@@ -4,6 +4,8 @@
     "notFound": "Table not found",
     "mixedPasteUnavailable": "This table cannot update existing rows and add new rows in the same paste.",
     "unknownTable": "The table \"{tableId}\" is unknown to the bridge.",
+    "invalidFilter": "The saved filter is incompatible with this table",
+    "clearFilter": "Clear filter and reload",
     "retry": "Retry"
   },
   "rowCount_one": "row",

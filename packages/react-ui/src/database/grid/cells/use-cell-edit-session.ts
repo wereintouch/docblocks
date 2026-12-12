@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { parseCellValue } from "../../bridge";
 import type { BridgeColumn } from "../../bridge";
+import { parseExactNumberValue } from "../../number-format";
 import { dateOnly, formatCellDateTime, hasTime } from "../cell-datetime";
 
 /** The session's inputs (the cell's props' stand over the draft's state). */
@@ -77,13 +78,17 @@ function useCellEditSession({
    * open-time stand (the mid-session's peer's commit stands no clobber). */
   const commitTextDraft = () => {
     const draft = textDraft;
-    if (draft === null) return;
+    if (draft === null || draft === openValueRef.current) return;
+    if (column.exactNumber !== undefined) {
+      const result = parseExactNumberValue(draft === "" ? null : draft, column.exactNumber, column.allowNegative);
+      if (result.ok) onChange(result.value, openRevisionRef.current);
+      return;
+    }
     const result = parseCellValue(isNumber ? "number" : "text", draft);
     if (result.ok === false) return;
     const parsed = result.value;
     const rejected = isNumber && column.allowNegative === false && parsed !== null && Number(parsed) < 0;
     if (rejected) return;
-    if (draft === openValueRef.current) return;
     onChange(parsed, openRevisionRef.current);
   };
 

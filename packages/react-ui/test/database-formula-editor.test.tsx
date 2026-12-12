@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
+import { createMemoryDatabaseBridge, withFormulaProjection } from "@playground/memory-bridge";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
@@ -34,7 +34,7 @@ function edit(text: string) {
 }
 
 async function setup() {
-  const bridge = createMemoryDatabaseBridge();
+  const bridge = withFormulaProjection(createMemoryDatabaseBridge());
   const { tableId, nameColumnId } = await seed(bridge);
   const formulas = bridge.extensions!.formulas!;
   const { schemaRevision } = await bridge.describeTable(tableId);

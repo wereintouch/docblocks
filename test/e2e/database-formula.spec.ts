@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, editorContext, expectStays, openPane } from "./helpers";
+import { RELAY, SETTLE, editorContext, expectStays, openPane } from "./helpers";
 
 /**
  * The pane's default-bridge demo table (the playground seeds it per page at
@@ -31,12 +31,21 @@ test("creates and edits a read-only formula and removes its error filter only on
   const context = await editorContext(browser);
   const a = await context.newPage();
   try {
-    await openPane(a, "a", `db-formula-${Math.random().toString(36).slice(2, 8)}`);
+    await a.addInitScript(() => {
+      const get = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        if (key === "docblocks-playground-bridge-v2") document.documentElement.dataset.persistentRead = "true";
+        return get.call(this, key);
+      };
+    });
+    const room = `db-formula-${crypto.randomUUID()}`;
+    await openPane(a, "a", room, { url: `/?client=a&syncUrl=${RELAY}/${room}&formulas=1` });
     const demo = await bridgeDemoTable(a);
     const blockId = await a.evaluate((tableId) => window.__paneDocs!.a!.insertBlock("database", { tableId }), demo.id);
     const readFilter = () => a.evaluate((id) => window.__paneDocs!.a!.getBlock(id)?.attrs?.filter, blockId);
     const grid = a.locator("[data-slot='docblocks/database-grid']").first();
     await grid.waitFor({ timeout: 30_000 });
+    expect(await a.evaluate(() => document.documentElement.dataset.persistentRead)).toBeUndefined();
 
     // The toolbar's formula's entry stands over the formulaV1's
     // capability (the reference bridge's advertised stand).

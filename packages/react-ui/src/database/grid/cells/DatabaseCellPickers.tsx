@@ -12,7 +12,7 @@ import { Separator } from "../../../shared/ui/Separator";
 import { TimeSegments } from "../../../shared/ui/TimeSegments";
 import { cn } from "../../../shared/ui/cn";
 import type { BridgeColumn } from "../../bridge";
-import { formatNumberValue } from "../../number-format";
+import { formatExactNumberValue, formatNumberValue } from "../../number-format";
 import { dateCellLabel, dateTimeCellLabel } from "../cell-datetime";
 import { PICKER_SIDE_OFFSET_PX } from "../constants";
 import { numberDisplayAttrs } from "../number-display";
@@ -32,15 +32,18 @@ interface NumberCellProps {
   onCancel: () => void;
 }
 
+function numberCellDisplay(column: BridgeColumn, raw: string): string {
+  if (column.exactNumber !== undefined) return formatExactNumberValue(raw, column.exactNumber, column);
+  const numeric = raw === "" ? null : Number(raw);
+  return numeric !== null && Number.isFinite(numeric) ? formatNumberValue(numeric, numberDisplayAttrs(column)) : raw;
+}
+
 function NumberCell({ column, empty, editing, rawValue, textDraft, setTextDraft, onEnd, onCancel }: NumberCellProps) {
-  // The display stands the column's format (the prefix / the
-  // thousands / the suffix frame the value — the raw number stays
-  // the data; a non-numeric stand (the consumer's odd value) keeps
-  // the raw string).
-  const numeric = rawValue === "" ? null : Number(rawValue);
-  const display =
-    numeric !== null && Number.isFinite(numeric) ? formatNumberValue(numeric, numberDisplayAttrs(column)) : rawValue;
-  return editing ? (
+  if (!editing) {
+    const display = empty ? "" : numberCellDisplay(column, rawValue);
+    return <CellDisplay text={display} alignRight />;
+  }
+  return (
     <CellEditInput
       draft={textDraft ?? ""}
       rules={numberInputRulesOf(column)}
@@ -49,8 +52,6 @@ function NumberCell({ column, empty, editing, rawValue, textDraft, setTextDraft,
       onCancel={onCancel}
       alignRight
     />
-  ) : (
-    <CellDisplay text={empty ? "" : display} alignRight />
   );
 }
 

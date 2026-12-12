@@ -15,7 +15,9 @@ import { useMemo, useRef } from "react";
 
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
-import { useDatabaseTableSession } from "../use-database-table";
+import { BridgeError } from "../bridge";
+import type { DatabaseProjection } from "../bridge";
+import { projectedFilter, useDatabaseTableSession } from "../use-database-table";
 import { DatabaseRangeMenu } from "./DatabaseRangeMenu";
 import { DatabaseResizeHandle } from "./DatabaseResizeHandle";
 import { GridEmptyState } from "./GridEmptyState";
@@ -33,12 +35,23 @@ import { useFormulaFilters } from "./use-formula-filters";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
 import { useGridColumns } from "./use-grid-columns";
 import { useGridPendingRow } from "./use-grid-pending-row";
+import { useGridProjection } from "./use-grid-projection";
 import { useGridRefTables } from "./use-grid-ref-tables";
 import { useGridViewChange } from "./use-grid-view-change";
 
-function GridBody({
+function GridBody(props: GridBodyProps) {
+  const { result, retry, expected } = useGridProjection(props.bridge);
+  if (!result) return <GridLoadingCard blockId={props.blockId} />;
+  if (result instanceof BridgeError) {
+    return <GridBrokenCard blockId={props.blockId} tableId={props.tableId} error={result.message} onRetry={retry} />;
+  }
+  return <GridSession {...props} bridge={result} expected={expected} />;
+}
+
+function GridSession({
   blockId,
-  bridge,
+  bridge: source,
+  expected,
   tableId,
   filter,
   sort,
@@ -58,9 +71,9 @@ function GridBody({
   readColumnOrder,
   readView,
   readOnly = false,
-}: GridBodyProps) {
+}: GridBodyProps & { expected?: DatabaseProjection }) {
   const { i18n } = useTranslation("database");
-  const { data, captureTail } = useDatabaseTableSession(bridge, tableId, filter, sort);
+  const { data, captureTail, bridge } = useDatabaseTableSession(source, tableId, filter, sort, expected);
   const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -68,13 +81,14 @@ function GridBody({
 
   const { refTableData, OptionsEditor } = useGridRefTables(
     bridge,
-    data.phase === "ready" ? data.table?.columns : undefined
+    data.phase === "ready" ? data.table?.columns : undefined,
+    expected
   );
 
   const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
   const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange });
   const beginTypeChange = useFormulaFilters({
-    schemaRevision: data.phase === "ready" ? data.schemaRevision : null,
+    schemaRevision: data.schemaRevision,
     captureTail,
     readOnly,
     readView,
@@ -82,7 +96,13 @@ function GridBody({
   });
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange: updateView });
 
-  const { columns, frozenCount, effectiveFilter, effectiveSort, deleteColumn } = useGridColumns({
+  const {
+    columns,
+    frozenCount,
+    effectiveFilter: storedFilter,
+    effectiveSort,
+    deleteColumn,
+  } = useGridColumns({
     schemaColumns: data.table?.columns,
     columnOrder,
     hiddenColumns,
@@ -98,6 +118,10 @@ function GridBody({
     normalizedView: data.table === null ? undefined : data.normalizedView,
   });
 
+  const effectiveFilter = useMemo(
+    () => (expected && storedFilter && data.table ? projectedFilter(storedFilter, data.table.columns) : storedFilter),
+    [expected, storedFilter, data.table]
+  );
   const resolvedHeaderHeight = resolveDatabaseHeaderHeight(headerHeight, sectionHeaderHeight);
   const resolvedRowHeight = resolveDatabaseRowHeight(rowHeight);
   const blockHeight = useDatabaseBlockHeight({
@@ -136,7 +160,20 @@ function GridBody({
   }
 
   if (data.phase === "broken" || data.table === null) {
-    return <GridBrokenCard blockId={blockId} tableId={tableId} error={data.error} onRetry={() => data.retry()} />;
+    const invalidFilter =
+      !!expected && !!filter && (data.errorCode === "invalid_filter" || data.errorCode === "invalid_operator");
+    return (
+      <GridBrokenCard
+        blockId={blockId}
+        tableId={tableId}
+        error={data.error}
+        onRetry={data.retry}
+        invalidFilter={invalidFilter}
+        onClearFilter={
+          invalidFilter && !readOnly ? () => updateView({ filter: { logic: "and", conditions: [] } }) : undefined
+        }
+      />
+    );
   }
 
   return (

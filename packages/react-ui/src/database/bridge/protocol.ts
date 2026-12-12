@@ -46,6 +46,9 @@ function validateProtocolDescriptor(
   descriptor: ProtocolDescriptor,
   expectedProjection?: DatabaseProjection
 ): Set<ProtocolCapability> {
+  if (!descriptor || !Array.isArray(descriptor.capabilities)) {
+    throw new BridgeError("protocol_mismatch", "The bridge did not provide a valid protocol descriptor.");
+  }
   if (descriptor.protocolVersion !== PROTOCOL_VERSION) {
     throw new BridgeError(
       "protocol_mismatch",

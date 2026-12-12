@@ -11,6 +11,8 @@ import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 import type { DatabaseBridge, FilterInput, SortInput, TableDescription, TableSnapshot } from "../bridge";
 import { isBridgeError } from "../bridge";
 import type { RefCell } from "./models";
+import { snapshotForView } from "./projected-filter";
+import type { TableStreamState } from "./table-stream-state";
 import type { BlockView } from "./view-over-schema";
 
 /** The stale view's rejection codes (a deleted column / a changed operator
@@ -18,6 +20,7 @@ import type { BlockView } from "./view-over-schema";
 const STALE_VIEW_CODES = new Set(["invalid_filter", "invalid_operator", "invalid_column"]);
 
 interface BootstrapSnapshotContext {
+  expectedProjection?: TableStreamState["expectedProjection"];
   bridge: DatabaseBridge;
   tableId: string;
   filter?: DatabaseFilterPayload;
@@ -34,12 +37,13 @@ interface BootstrapSnapshotContext {
 /** The bootstrap's snapshot, repaired over a stale view. */
 async function bootstrapSnapshotOf(context: BootstrapSnapshotContext): Promise<TableSnapshot> {
   const { bridge, tableId, filter, sort, wireQuery, currentView, descriptionRef, setNormalizedView } = context;
+  const initialQuery = wireQuery(currentView());
   try {
-    return await bridge.snapshotTable(tableId, wireQuery(currentView()));
+    return await snapshotForView(bridge, tableId, initialQuery, context, context.isCurrent);
   } catch (viewError) {
     const staleView =
       isBridgeError(viewError) && STALE_VIEW_CODES.has(viewError.code) && (filter !== undefined || sort !== undefined);
-    if (!staleView) throw viewError;
+    if (!staleView || !context.isCurrent()) throw viewError;
     const description = await bridge.describeTable(tableId);
     if (!context.isCurrent()) throw viewError;
     descriptionRef.current = description;
@@ -47,8 +51,16 @@ async function bootstrapSnapshotOf(context: BootstrapSnapshotContext): Promise<T
     const changed =
       JSON.stringify(normalized.filter ?? null) !== JSON.stringify(filter ?? null) ||
       JSON.stringify(normalized.sort ?? null) !== JSON.stringify(sort ?? null);
+    const repairedQuery = wireQuery(normalized);
+    if (
+      context.expectedProjection &&
+      (viewError.code === "invalid_filter" || viewError.code === "invalid_operator") &&
+      JSON.stringify(initialQuery) === JSON.stringify(repairedQuery)
+    ) {
+      throw viewError;
+    }
     if (changed) setNormalizedView(normalized);
-    return bridge.snapshotTable(tableId, wireQuery(normalized));
+    return snapshotForView(bridge, tableId, repairedQuery, context, context.isCurrent);
   }
 }
 

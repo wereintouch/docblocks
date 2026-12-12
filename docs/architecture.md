@@ -321,17 +321,22 @@ delete; NO cross-tab sync — the consumer's backend is the real authority).
 The harness passes it explicitly via the `databaseBridge` prop (shared
 across the page's panes, over the `persistent-bridge` localStorage wrapper).
 
-`useDatabaseTable` (`packages/react-ui/src/database/use-database-table/`)
-— the external-form data provider per `tableId`:
+The embedded and standalone grids share a table session in `packages/react-ui/src/database/use-database-table/`.
+When `openProjection` is available, `GridBody` opens an isolated `exact-v1` handle per bridge and table.
+The session validates the profile in both `describeProtocol` and subscription `ready` before exposing data.
+Changing a view replaces the subscription but keeps the handle; a disconnect invalidates outstanding edits and
+requires a fresh confirmation. Reference catalogs also gate their own reads and edits. The public
+`useDatabaseTable` hook retains the classic protocol 2 contract for custom grids.
+
+The external-form provider manages the following state per `tableId`:
 
 - the bootstrap stands the normative order — `describeProtocol` →
   `validateProtocolDescriptor` → `snapshotTable` (the `R`) →
   `subscribeTable(afterSeq: R)`; a `commit` and an `invalidate` envelope
   both stand the page REFETCH (the fresh snapshot over the fresh `R` — the
   in-place refill is not a stand; the live subscription stays alive over
-  the refetch); the stream's chain is the loss detector — a duplicate /
-  out-of-order / gapped `seq` stands the full rebaseline (the fresh
-  snapshot + the re-subscription over the fresh `R`);
+  the refetch). The stream ignores sequence numbers at or below its head.
+  A broken `prevSeq` chain triggers a fresh snapshot and subscription;
 - the optimistic layer (the local apply before the bridge call, the
   rollback to the pre-operation snapshot + the refetch on a reject);
 - the inserted row's transient stand over the active filter: the hook

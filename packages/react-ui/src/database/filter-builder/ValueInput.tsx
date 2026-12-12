@@ -16,8 +16,10 @@ import { allowsNumberCharAt, hasInsertableNumber, isNumberDraft, sanitizeNumberF
 import type { NumberInputRules } from "../grid/cells";
 import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
+import { ExactNumberInput } from "./ExactNumberInput";
 import { FilterRefMultiValue } from "./FilterRefMultiValue";
 import { FilterValuePicker } from "./FilterValuePicker";
+import { exactFilterValueKind } from "./utils";
 
 /** The filter's number value's draft's rules (the query's stand — the
  * column's `decimals` cap does not gate the filter: a value more precise
@@ -128,6 +130,22 @@ interface ValueInputProps {
  *  content width, the value fills the rest — the single line's stand). */
 function ValueInput({ column, operator, value, onChange, refTableData }: ValueInputProps) {
   const { t } = useTranslation("database");
+  if (column.exactNumber !== undefined) {
+    const valueKind = exactFilterValueKind(column, operator);
+    if (valueKind === "none") return null;
+    const inputKey = JSON.stringify([column.id, column.exactNumber, operator, valueKind]);
+    return (
+      <ExactNumberInput
+        key={inputKey}
+        kind={column.exactNumber}
+        label={column.name}
+        operator={operator}
+        valueKind={valueKind}
+        value={value}
+        onChange={onChange}
+      />
+    );
+  }
   const multiValue = operator === "in" || operator === "not in";
   const annotation = columnAnnotation(column);
   const onMultiChange = (event: React.ChangeEvent<HTMLInputElement>) => {

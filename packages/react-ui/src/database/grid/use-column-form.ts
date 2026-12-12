@@ -77,6 +77,14 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   const bridgeTables = useBridgeTables(bridge, catalogRefresh, ready);
   const bumpCatalogRefresh = useCallback(() => setCatalogRefresh((key) => key + 1), []);
 
+  const editableCatalog = (column: BridgeColumn) => {
+    const entry = refEntryOf(column);
+    if (entry === undefined) return;
+    const ref = refTableData[refEntryKey(entry)];
+    if (ref === undefined || ref.loading || ref.approval?.aborted) return;
+    return ref;
+  };
+
   const close = useCallback(() => {
     formEpochRef.current += 1;
     setColumnFormOpen(false);
@@ -106,6 +114,14 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   const commitColumnForm = () => {
     const draft = columnForm;
     if (!ready || draft === null || draft.name.trim() === "" || saving()) return;
+    let refApproval: AbortSignal | undefined;
+    if (draft.editColumnId !== undefined) {
+      const column = data.table?.columns.find((item) => item.id === draft.editColumnId);
+      if (column?.refKind !== "enum" || column.refTableId !== draft.refPick) return;
+      const ref = editableCatalog(column);
+      if (ref === undefined) return;
+      refApproval = ref.approval;
+    }
     setColumnFormError(null);
     const save = { identity, epoch: formEpochRef.current };
     saveRef.current = save;
@@ -128,6 +144,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
         ? commitColumnFormEdit(
             {
               ...session,
+              refApproval,
               onCreatedOption: (uid, rowId) => {
                 if (isCurrent()) bindCreatedEnumOption(uid, rowId);
               },
@@ -156,14 +173,13 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
    *  (the row order's stand, the `name`'s display, the `color`'s hex). */
   const openColumnFormEdit = (column: BridgeColumn) => {
     if (column.refKind !== "enum" || column.refTableId === undefined) return;
-    const refEntry = refEntryOf(column);
-    if (refEntry === undefined) return;
+    const refData = editableCatalog(column);
+    if (refData === undefined) return;
     formEpochRef.current += 1;
-    const refData = refTableData[refEntryKey(refEntry)];
-    const options = (refData?.rowIds ?? []).map((rowId) => ({
+    const options = refData.rowIds.map((rowId) => ({
       rowId,
-      name: refData?.displays[rowId] ?? rowId,
-      color: refData?.colors[rowId] ?? null,
+      name: refData.displays[rowId] ?? rowId,
+      color: refData.colors[rowId] ?? null,
     }));
     setColumnForm({
       key: column.id,
