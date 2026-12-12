@@ -19,6 +19,11 @@ import type { DatabaseTablePhase, DatabaseTableRow, RefCell, RowRevision } from 
 import { descriptionToGrid, rowOfWire } from "./utils";
 import type { BlockView } from "./view-over-schema";
 
+interface GridSchemaSnapshot {
+  table: BridgeTableDescription;
+  schemaRevision: string;
+}
+
 interface TableStreamState {
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   descriptionRef: RefCell<TableDescription | null>;
@@ -39,7 +44,7 @@ interface TableStreamState {
    *  failure's note, never the write's. */
   errorRef: RefCell<number>;
   readFailureRef: RefCell<{ version: number; cursor: string | null } | null>;
-  setTable: (table: BridgeTableDescription | null) => void;
+  setTable: (schema: GridSchemaSnapshot | null) => void;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
   setNextCursor: (cursor: string | null) => void;
@@ -83,7 +88,7 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
     }
   }
   revisionsRef.current = revisions;
-  setTable(descriptionToGrid(snapshot));
+  setTable({ table: descriptionToGrid(snapshot), schemaRevision: snapshot.schemaRevision });
   setRows(rows.map((row) => rowOfWire(row)));
   state.rebaseRowStructure(asOfSeq);
   setPendingRow((current) => (current !== null && rows.some((row) => row.id === current.rowId) ? null : current));
@@ -97,4 +102,4 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
 }
 
 export { applySnapshotState };
-export type { TableStreamState };
+export type { GridSchemaSnapshot, TableStreamState };

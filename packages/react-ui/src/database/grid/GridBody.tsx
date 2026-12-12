@@ -15,7 +15,7 @@ import { useMemo, useRef } from "react";
 
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
-import { useDatabaseTable } from "../use-database-table";
+import { useDatabaseTableSession } from "../use-database-table";
 import { DatabaseRangeMenu } from "./DatabaseRangeMenu";
 import { DatabaseResizeHandle } from "./DatabaseResizeHandle";
 import { GridEmptyState } from "./GridEmptyState";
@@ -29,6 +29,7 @@ import { resolveDatabaseRowHeight } from "./row-height";
 import { absentSystemRoles } from "./system-columns";
 import { useColumnForm } from "./use-column-form";
 import { useDatabaseBlockHeight } from "./use-database-block-height";
+import { useFormulaFilters } from "./use-formula-filters";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
 import { useGridColumns } from "./use-grid-columns";
 import { useGridPendingRow } from "./use-grid-pending-row";
@@ -59,7 +60,7 @@ function GridBody({
   readOnly = false,
 }: GridBodyProps) {
   const { i18n } = useTranslation("database");
-  const data = useDatabaseTable(bridge, tableId, filter, sort);
+  const { data, captureTail } = useDatabaseTableSession(bridge, tableId, filter, sort);
   const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -72,6 +73,13 @@ function GridBody({
 
   const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
   const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange });
+  const beginTypeChange = useFormulaFilters({
+    schemaRevision: data.phase === "ready" ? data.schemaRevision : null,
+    captureTail,
+    readOnly,
+    readView,
+    onViewChange: updateView,
+  });
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange: updateView });
 
   const { columns, frozenCount, effectiveFilter, effectiveSort, deleteColumn } = useGridColumns({
@@ -168,6 +176,8 @@ function GridBody({
           frozenColumns={frozenColumns}
           rowHeight={resolvedRowHeight}
           onViewChange={updateView}
+          readView={readView}
+          beginTypeChange={beginTypeChange}
           refTableData={refTableData}
           showName={blockId !== undefined}
           readOnly={readOnly}

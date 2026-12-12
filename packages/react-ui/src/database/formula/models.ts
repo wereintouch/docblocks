@@ -14,6 +14,7 @@ interface FormulaParseDiagnostic {
   position?: number;
 }
 
+/** `fieldsUsed` reports distinct labels in appearance order, including for fields referenced by ID. */
 type FormulaParseResult =
   { ok: true; expr: Expr; fieldsUsed: string[] } | { ok: false; diagnostics: FormulaParseDiagnostic[] };
 

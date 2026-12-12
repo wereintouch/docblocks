@@ -1,12 +1,6 @@
-// The formula column's stand (the `formulaV1` extension over the
-// reference bridge): the editor's popover (the create's commit over the
-// bridge's saveFormula), the computed cell's display (the value's stand
-// over the grid, the error's note over the errored cell), the computed
-// cell's read-only gate, the wire's cellErrors' stand, and the
-// formula_error's filter's match.
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, editorContext, openPane } from "./helpers";
+import { SETTLE, editorContext, expectStays, openPane } from "./helpers";
 
 /**
  * The pane's default-bridge demo table (the playground seeds it per page at
@@ -31,7 +25,7 @@ async function bridgeDemoTable(page: Page): Promise<{ id: string; name: string }
   return result!;
 }
 
-test("the formula column stands the editor's create, the computed cell's display + read-only gate, and the formula_error's filter", async ({
+test("creates and edits a read-only formula and removes its error filter only on a result type change", async ({
   browser,
 }) => {
   const context = await editorContext(browser);
@@ -39,7 +33,8 @@ test("the formula column stands the editor's create, the computed cell's display
   try {
     await openPane(a, "a", `db-formula-${Math.random().toString(36).slice(2, 8)}`);
     const demo = await bridgeDemoTable(a);
-    await a.evaluate((tableId) => window.__paneDocs!.a!.insertBlock("database", { tableId }), demo.id);
+    const blockId = await a.evaluate((tableId) => window.__paneDocs!.a!.insertBlock("database", { tableId }), demo.id);
+    const readFilter = () => a.evaluate((id) => window.__paneDocs!.a!.getBlock(id)?.attrs?.filter, blockId);
     const grid = a.locator("[data-slot='docblocks/database-grid']").first();
     await grid.waitFor({ timeout: 30_000 });
 
@@ -60,10 +55,7 @@ test("the formula column stands the editor's create, the computed cell's display
       .locator("[data-slot='docblocks/database-formula-expression']")
       .fill("if(eq(Count, 2), div(Count, 0), mul(Count, 2))");
     // The preview's settle: the result's type's note + the sample's stand.
-    await expect(editor.locator("[data-slot='docblocks/database-formula-preview']")).toContainText(
-      "numeric",
-      SETTLE
-    );
+    await expect(editor.locator("[data-slot='docblocks/database-formula-preview']")).toContainText("numeric", SETTLE);
     await editor.locator("button", { hasText: /Save|Сохранить/ }).click();
     await expect(editor).toBeHidden(SETTLE);
 
@@ -83,8 +75,7 @@ test("the formula column stands the editor's create, the computed cell's display
     // The read-only gate: the double press stands no edit's session (the
     // cell's input never stands over the computed column).
     await computedCells.nth(0).dblclick();
-    await a.waitForTimeout(200);
-    await expect(grid.locator("[data-slot='docblocks/database-cell-input']")).toHaveCount(0);
+    await expectStays(async () => expect(grid.locator("[data-slot='docblocks/database-cell-input']")).toHaveCount(0));
 
     // The bridge's stand: the wire's cell (the value or the null) + the
     // cellErrors' entry distinguishes the error from the empty.
@@ -93,6 +84,7 @@ test("the formula column stands the editor's create, the computed cell's display
       const column = snapshot.columns.find((entry) => entry.name === "Twice");
       if (column === undefined) return null;
       return {
+        rowIds: snapshot.page.rows.map((row) => row.id),
         type: column.type,
         formula: column.formula !== undefined,
         cells: snapshot.page.rows.map((row) => row.cells[column.id] ?? null),
@@ -119,16 +111,44 @@ test("the formula column stands the editor's create, the computed cell's display
     const columnOptions = a.locator("[data-slot='docblocks/filter-column-option']");
     await columnOptions.filter({ hasText: "Twice" }).last().click();
     await row.locator("[data-slot='docblocks/filter-operator']").click();
-    await a
-      .locator("[data-slot='docblocks/filter-operator-option'][data-operator='formula_error']")
-      .click();
+    await a.locator("[data-slot='docblocks/filter-operator-option'][data-operator='formula_error']").click();
     await a.locator("[data-slot='docblocks/filter-apply']").click();
     // The filtered page stands the errored row only (the other's rows
     // stand filtered out).
-    const rowCount = await grid.locator("[data-slot='docblocks/database-row-menu']").count();
-    expect(rowCount).toBe(1);
-    const remaining = grid.locator("[data-slot='docblocks/database-cell'][data-computed='true']");
-    await expect(remaining.first()).toHaveAttribute("data-cell-error", "division_by_zero");
+    await expect(grid.locator("[data-slot='docblocks/database-row-menu']")).toHaveCount(1);
+    const appliedFilter = await readFilter();
+    expect(appliedFilter).toMatchObject({ conditions: [{ op: "formula_error" }] });
+    await expect(computedCells.first()).toHaveAttribute("data-row-id", wire!.rowIds[1]!);
+    await expect(computedCells.first()).toHaveAttribute("data-cell-error", "division_by_zero");
+
+    // Replacing a formula of the same type keeps the filter and the original column.
+    const expression = editor.locator("[data-slot='docblocks/database-formula-expression']");
+    const save = editor.locator("button", { hasText: /Save|Сохранить/ });
+    await formulaButton.click();
+    await expect(expression).toHaveValue("if(eq(`Count`, 2), div(`Count`, 0), mul(`Count`, 2))");
+    await expression.fill("div(1, sub(Count, 3))");
+    await save.click();
+    await expect(editor).toBeHidden(SETTLE);
+    await expect(computedCells).toHaveCount(1);
+    await expect(computedCells.first()).toHaveAttribute("data-row-id", wire!.rowIds[2]!);
+    await expect(computedCells.first()).toHaveAttribute("data-cell-error", "division_by_zero");
+    expect(await readFilter()).toEqual(appliedFilter);
+
+    // A type change warns before commit and removes the obsolete condition from this view.
+    await formulaButton.click();
+    await expression.fill("eq(Count, 1)");
+    await expect(editor.locator("[data-slot='docblocks/database-formula-type-warning']")).toBeVisible();
+    await save.click();
+    await expect(editor).toBeHidden(SETTLE);
+    await expect(computedCells).toHaveCount(3, SETTLE);
+    expect(await readFilter()).toEqual({ logic: "and", conditions: [] });
+    const columns = await a.evaluate(
+      async (tableId) => (await window.__bridge!.describeTable(tableId)).columns,
+      demo.id
+    );
+    expect(columns.filter((column) => column.formula !== undefined)).toMatchObject([
+      { name: "Twice", type: "boolean" },
+    ]);
   } finally {
     await context.close();
   }

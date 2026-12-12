@@ -37,6 +37,52 @@ function normalizeFilter(filter: DatabaseFilterPayload, known: Set<string>): Dat
   return { logic: filter.logic, conditions, ...(groups.length > 0 ? { groups } : {}) };
 }
 
+/** Conditions have no IDs. Track multiplicity within each group so a new root condition
+ * cannot be mistaken for an identical condition in a nested disjunction. */
+function columnConditions(filter: DatabaseFilterPayload | undefined, columnId: string) {
+  const counts = new Map<string, number>();
+  const collect = (group: DatabaseFilterPayload, path: string) => {
+    for (const { columnId: id, op, value } of group.conditions) {
+      if (id !== columnId) continue;
+      const key = JSON.stringify([path, op, value]);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    group.groups?.forEach((child, index) => collect(child, `${path}/${index}`));
+  };
+  if (filter) collect(filter, "");
+  return counts;
+}
+
+/** Preserve unrelated edits and conditions created against the new type while awaiting a receipt. */
+function withoutColumnConditions(
+  current: DatabaseFilterPayload,
+  columnId: string,
+  obsolete: ReadonlyMap<string, number>
+): DatabaseFilterPayload {
+  const remaining = new Map(obsolete);
+  const prune = (filter: DatabaseFilterPayload, path: string): DatabaseFilterPayload => {
+    const conditions = filter.conditions.filter(({ columnId: id, op, value }) => {
+      if (id !== columnId) return true;
+      const key = JSON.stringify([path, op, value]);
+      const count = remaining.get(key) ?? 0;
+      if (!count) return true;
+      remaining.set(key, count - 1);
+      return false;
+    });
+    let changed = conditions.length !== filter.conditions.length;
+    const groups = filter.groups?.flatMap((group, index) => {
+      const next = prune(group, `${path}/${index}`);
+      if (next === group) return [group];
+      changed = true;
+      return next.conditions.length || next.groups?.length ? [next] : [];
+    });
+    if (!changed) return filter;
+    if (!conditions.length && !groups?.length) return { logic: "and", conditions: [] };
+    return { logic: filter.logic, conditions, ...(groups?.length ? { groups } : {}) };
+  };
+  return prune(current, "");
+}
+
 /** The filter attr's normalized stand (undefined = no filter). */
 function filterOverColumns(
   filter: DatabaseFilterPayload | undefined,
@@ -109,5 +155,12 @@ function pruneColumnFromView(
   return patch;
 }
 
-export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns };
+export {
+  columnConditions,
+  filterOverColumns,
+  normalizeFilter,
+  pruneColumnFromView,
+  sortOverColumns,
+  withoutColumnConditions,
+};
 export type { ColumnId, GridViewAttrs };

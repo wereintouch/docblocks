@@ -624,7 +624,7 @@ interface BlobStore {
 
 ### Database
 
-Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and a projected bridge with import support. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. The other optional extensions ship as declarations and conformance fixtures, not grid controls.
+Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and a projected bridge with import support. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. With `formulaV1` and the `formulas` extension, editable grids also offer a [formula editor](./DATABASE-EXTENSIONS.md#formula-editor). Computed cells display the bridge’s results and remain read-only.
 
 The `database` block has two forms. The **inline** form keeps its columns
 and rows in the document. The **external** form keeps only a `tableId`

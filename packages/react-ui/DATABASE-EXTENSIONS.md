@@ -1,6 +1,6 @@
 # Optional database bridge extensions
 
-DBX/1 extends `DatabaseBridge` protocol 2. The package ships declarations, a capability descriptor, test vectors, an optional import wizard and the reference formula evaluator (the `docblocks-react-ui/formula` subpath). The package grid stands the `formulaV1` controls (the computed column's read-only cell, the error's note, the `formula_error`'s filter operator, the formula editor); the playground's in-memory bridge implements the `formulas` section as the reference stand. Do not return computed columns to the classic grid. A server withholds computed schemas, rows and events from classic clients (including already open subscriptions); an incompatible read or subscription fails with `protocol_mismatch` before delivery. Even with a compatible client, the server must reject every ordinary write to a computed column.
+DBX/1 extends `DatabaseBridge` protocol 2. The package ships declarations, a capability descriptor, test vectors, an optional import wizard and the reference formula evaluator (the `docblocks-react-ui/formula` subpath). The playground’s in-memory bridge implements `formulas` for testing the editor. Do not return computed columns to the classic grid. A server withholds computed schemas, rows and events from classic clients (including already open subscriptions); an incompatible read or subscription fails with `protocol_mismatch` before delivery. Even with a compatible client, the server must reject every ordinary write to a computed column.
 
 ## Negotiation
 
@@ -33,9 +33,17 @@ Preview column nullability is the effective published constraint. An invalid req
 
 An inaccessible private ID or hidden table is indistinguishable from missing (`not_found`, no reason). Denied writes to visible resources use `forbidden/permission_denied`. Translate only allowlisted safe error fields into the public error. `originSessionId` is a client-instance correlation ID, not authority to fetch inverse data. Unrepresentable events, missing origins and missing receipts become `invalidate` frames with the original transaction chain. An expired receipt becomes null, even on duplicate delivery; deduplicate by sequence, not by comparing payloads. Complete public frames and separate private responses are included in the live/recovery vectors.
 
+## Formula editor
+
+The editor loads the bridge's function registry when opened. It sends `previewFormula` the parsed expression and registry version, plus the column ID for replacements. Save requires a result type and no diagnostics for the current expression. Errors in individual sample rows do not prevent saving. A registry mismatch blocks editing the affected formula. If the schema changes, reopen the editor to review the new schema before saving.
+
+For example, ``mul(`Unit price`, 2)`` references a column by name and multiplies it by an integer. The bridge receives an AST with column IDs, not this text. The editor doubles backticks within names and uses `@"column-id"` for ambiguous names. `2:numeric` distinguishes a whole decimal from an integer. `null:date` denotes a typed null. Ordinary single and double quotes preserve backslashes; `e"line one\nline two"` uses JSON escapes.
+
+A replacement keeps the column ID and name. The editor warns before a change of result type. After a successful type change it removes obsolete conditions for that column from the current view, preserving sort keys and edits made against the new type. Conditions have no persistent IDs: the editor compares the group path, operator and value across observed view updates. The bridge is responsible for other saved views. Replacing an expression without changing its type leaves filters intact.
+
 ## Reference formula evaluator
 
-The `docblocks-react-ui/formula` subpath ships the reference stand for the `formulaV1` section: the `FORMULA_REGISTRY_1` descriptor table (the 15 registry-1 functions over the exact-v1 scalar and temporal domains), `validateFormula({ expr, registry, fields })` (the static check: the arity, the argument's types and compatibility, the field's references, the literal's grammar and domain, the `32 / 256 / 4096` limits — the diagnostics' codes over the null's result type) and `evaluateFormula({ expr, registry, fields, row, resultKind })` (the row's stand over the exact integer (signed 64-bit) and decimal domains, the division's half-away-from-zero over the 18 fractional places, the temporal's UTC canonicalization). It is a reference surface for the playground bridge and the tests — the consumer's server evaluation stands authoritative, and it is never a browser fallback. The field's values stand the canonical scalar strings (the exact-v1's wire form); a malformed stored cell stands the `invalid_scalar`'s code over the row's result.
+`docblocks-react-ui/formula` exports `FORMULA_REGISTRY_1`, `validateFormula` and `evaluateFormula` for the playground and tests. The validator checks function signatures, field references, literal domains and expression limits. The evaluator computes one row using exact arithmetic and UTC timestamp normalization. The grid never substitutes these functions for the bridge’s preview or computed cell values.
 
 ## Local adapter check
 

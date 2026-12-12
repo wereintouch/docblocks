@@ -5,7 +5,6 @@ import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 import { useDocblocksI18n } from "../../i18n";
 import type {
   BridgeErrorCode,
-  BridgeTableDescription,
   DatabaseBridge,
   FilterInput,
   ProtocolCapability,
@@ -22,6 +21,7 @@ import { createRowBatchOps } from "./row-batch-ops";
 import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
+import type { GridSchemaSnapshot } from "./table-stream-state";
 import { useRowState } from "./use-row-state";
 import { useTableRefresh } from "./use-table-refresh";
 import { useTableStream } from "./use-table-stream";
@@ -35,8 +35,12 @@ function useDatabaseTable(
   filter?: DatabaseFilterPayload,
   sort?: DatabaseSortKey[]
 ): UseDatabaseTable {
+  return useDatabaseTableSession(bridge, tableId, filter, sort).data;
+}
+
+function useDatabaseTableSession(...[bridge, tableId, filter, sort]: Parameters<typeof useDatabaseTable>) {
   const [phase, setPhase] = useState<DatabaseTablePhase>("loading");
-  const [table, setTable] = useState<BridgeTableDescription | null>(null);
+  const [schema, setTable] = useState<GridSchemaSnapshot | null>(null);
   const { rows, rowsRef, setRows, pendingRow, pendingRowRef, setPendingRow } = useRowState();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,32 +58,21 @@ function useDatabaseTable(
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
   const descriptionRef = useRef<TableDescription | null>(null);
-  // The `formulaV1` extension's section (the bridge's formulas surface
-  // over the negotiated capability; null = the stand is absent).
   const formulas = useMemo(
     () => getDatabaseExtension(bridge.extensions, new Set(capabilities), "formulas") ?? null,
     [bridge, capabilities]
   );
   const revisionsRef = useRef<Map<string, RowRevision>>(new Map());
-  // The page's snapshot boundary (the `queryNextPage`'s `asOfSeq` + the
-  // query fingerprint the continuation is bound to).
+  // Continuation cursors belong to one snapshot and query.
   const pageRef = useRef<{ asOfSeq: number; fingerprint: string }>({ asOfSeq: 0, fingerprint: "" });
   const capabilitiesRef = useRef<readonly ProtocolCapability[]>([]);
   capabilitiesRef.current = capabilities;
-  // The load token: a snapshot read superseded by a newer one (the event
-  // refetch, the retry, the identity change) drops its stale result
-  // instead of standing it over the fresh state.
+  // Only the most recent snapshot request can replace the grid.
   const loadTokenRef = useRef(0);
-  // The subscription's generation: a re-subscription (the rebaseline, the
-  // identity change) invalidates the previous subscription's deliveries.
+  // A new subscription invalidates the previous one’s deliveries.
   const subGenRef = useRef(0);
-  // The stream session's liveness: the fatal table's death stops the
-  // session — a late write tail's refetch stands no cache resurrection
-  // over the broken grid; the retry's fresh session revives it.
+  // A fatal stream error invalidates pending writes synchronously, even if a retry revives the stream.
   const streamAliveRef = useRef(true);
-  // The write session's generation: the death bumps it, so the dead
-  // session's in-flight write tails stand dropped even after the retry's
-  // revival (the liveness flag alone would admit their late receipts).
   const sessionGenRef = useRef(0);
   // Returning to the same table after a relink starts a new grid session.
   // Late writes belong to the session that sent them, not just its table ID.
@@ -264,10 +257,10 @@ function useDatabaseTable(
     [setPendingRow]
   );
 
-  return {
+  const data: UseDatabaseTable = {
     phase: phase === "ready" && !hasCurrentTable ? "loading" : phase,
     // Never use a previous bridge's schema for catalog or reference reads.
-    table: hasCurrentTable ? table : null,
+    table: hasCurrentTable ? (schema?.table ?? null) : null,
     rows: projection.visibleRows,
     pendingRow: projection.visiblePending,
     dismissPendingRow,
@@ -295,11 +288,10 @@ function useDatabaseTable(
     errorCode,
     capabilities,
     formulas,
-    // The schema's live revision (read over the ref at the render — the
-    // schema change stands the `table` state's re-render behind it).
-    schemaRevision: descriptionRef.current?.schemaRevision ?? null,
+    schemaRevision: hasCurrentTable ? (schema?.schemaRevision ?? null) : null,
     normalizedView,
   };
+  return { data, captureTail };
 }
 
-export { useDatabaseTable };
+export { useDatabaseTable, useDatabaseTableSession };

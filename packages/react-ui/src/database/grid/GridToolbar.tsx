@@ -20,15 +20,16 @@ import { cn } from "../../shared/ui/cn";
 import type { BridgeTableDescription } from "../bridge";
 import { FilterBuilder, emptyFilter, filterIsComplete } from "../filter-builder";
 import { useDatabaseTable } from "../use-database-table";
-import type { FormulaParserField } from "../formula";
 import { ColumnManager } from "./ColumnManager";
-import { FormulaEditor, exprToText } from "./FormulaEditor";
+import { FormulaEditor } from "./FormulaEditor";
 import { GridHistoryButtons } from "./GridHistoryButtons";
 import { GridRowCount } from "./GridRowCount";
 import { GridRowHeightMenu } from "./GridRowHeightMenu";
 import { GridSortMenu } from "./GridSortMenu";
 import { GRID_CHROME_FRAME } from "./constants";
+import type { GridBodyProps } from "./models";
 import type { DatabaseRowHeight } from "./row-height";
+import type { useFormulaFilters } from "./use-formula-filters";
 import type { RefTableDataMap } from "./use-ref-tables";
 
 interface GridToolbarProps {
@@ -51,6 +52,8 @@ interface GridToolbarProps {
    *  normal fallback). */
   rowHeight?: DatabaseRowHeight;
   onViewChange: (patch: Record<string, unknown>) => void;
+  readView: GridBodyProps["readView"];
+  beginTypeChange: ReturnType<typeof useFormulaFilters>;
   refTableData: RefTableDataMap;
   /** The name's display stand (the standalone's stand is off — the
    *  consumer's heading stands the name). */
@@ -58,10 +61,6 @@ interface GridToolbarProps {
   /** The read-only stand (the view / published's modes). */
   readOnly?: boolean;
 }
-
-// The formula editor's field's candidates (the plain scalar columns — the
-// reference / the system's / the computed's columns take no field's ref).
-const FORMULA_FIELD_TYPES: ReadonlySet<string> = new Set(["text", "integer", "numeric", "boolean", "date", "timestamptz"]);
 
 function GridToolbar({
   tableId,
@@ -77,6 +76,8 @@ function GridToolbar({
   frozenColumns,
   rowHeight = "normal",
   onViewChange,
+  readView,
+  beginTypeChange,
   refTableData,
   showName,
   readOnly = false,
@@ -98,25 +99,7 @@ function GridToolbar({
   // the consumer's own visual element (the consumer's heading stands the
   // name), so the toolbar keeps no name display or rename over it.
 
-  // The formula editor's stands (the field's candidates + the formula
-  // columns' text's seeds — the replace's mode's initial stand).
-  const formulaFields: FormulaParserField[] = table.columns
-    .filter(
-      (column) =>
-        column.formula === undefined &&
-        column.system === undefined &&
-        column.refKind === undefined &&
-        FORMULA_FIELD_TYPES.has(column.type)
-    )
-    .map((column) => ({ name: column.name, columnId: column.id }));
-  const formulaFieldNames = new Map(formulaFields.map((field) => [field.columnId, field.name]));
-  const formulaColumnTexts = table.columns
-    .filter((column) => column.computed !== undefined && column.formula !== undefined)
-    .map((column) => ({
-      columnId: column.id,
-      name: column.name,
-      text: exprToText(column.formula!.expr, formulaFieldNames),
-    }));
+  const closeFormula = () => setFormulaOpen(false);
 
   const commitName = (draft: string) => {
     setNameEditing(false);
@@ -211,22 +194,28 @@ function GridToolbar({
           <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
         )}
         {readOnly ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
-        {readOnly || data.formulas === null || formulaFields.length === 0 ? null : (
+        {readOnly || data.formulas === null || data.schemaRevision === null ? null : (
           <Popover open={formulaOpen} onOpenChange={setFormulaOpen}>
             <PopoverTrigger asChild>
               <Button data-slot="docblocks/database-formula" variant="outline" size="sm">
                 {t("toolbar.formula")}
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-96">
-              <FormulaEditor
-                tableId={tableId}
-                formulas={data.formulas}
-                fields={formulaFields}
-                formulaColumns={formulaColumnTexts}
-                schemaRevision={data.schemaRevision}
-                onClose={() => setFormulaOpen(false)}
-              />
+            <PopoverContent
+              align="end"
+              className="max-h-(--radix-popover-content-available-height) w-96 overflow-y-auto"
+            >
+              {formulaOpen && (
+                <FormulaEditor
+                  tableId={tableId}
+                  formulas={data.formulas}
+                  columns={table.columns}
+                  schemaRevision={data.schemaRevision}
+                  readView={readView}
+                  beginTypeChange={beginTypeChange}
+                  onClose={closeFormula}
+                />
+              )}
             </PopoverContent>
           </Popover>
         )}

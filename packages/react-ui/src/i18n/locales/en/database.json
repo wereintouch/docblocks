@@ -172,6 +172,12 @@
     "expressionPlaceholder": "e.g. add(mul(units, price), round(discount, 2))",
     "expressionEmpty": "Write an expression, e.g. add(a, b).",
     "functionsLabel": "Functions",
+    "fieldsLabel": "Fields",
+    "registryLoading": "Loading functions…",
+    "checking": "Checking expression…",
+    "schemaChanged": "The table schema changed. Reopen the editor before saving.",
+    "typeWarning": "Changing the result type removes this column’s old filter conditions from the current view.",
+    "missingType": "The expression has no result type.",
     "previewLabel": "Preview",
     "previewEmpty": "No rows to preview.",
     "resultLabel": "Result type",
@@ -185,6 +191,9 @@
       "invalid_expression": "Invalid expression"
     },
     "diagnostics": {
+      "syntax": "Invalid expression syntax",
+      "invalid_literal": "Invalid literal",
+      "unknown_field": "Unknown field",
       "unknown_function": "Unknown function",
       "unsupported_registry_version": "Unsupported registry version",
       "invalid_arity": "Wrong number of arguments",

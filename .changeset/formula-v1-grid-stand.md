@@ -2,4 +2,6 @@
 "docblocks-react-ui": minor
 ---
 
-Add the formulaV1 grid stand: computed (formula) columns render read-only with the server-evaluated value, the cell error stands a note distinguished from the empty, and the filter builder offers the valueless `formula_error` operator. The toolbar's formula editor creates and replaces formula columns over the bridge's `saveFormula` with a live preview (the result type, the per-row samples, the diagnostics) and the registry-1 function reference. New public subpath `docblocks-react-ui/formula` ships the registry-1 descriptors, the static formula validation and the reference evaluator for the playground and tests (not a browser fallback). `RowWire.cellErrors` surfaces per-cell formula errors, and the DBX/1 conformance set gains the formula review vector set X09 (fixture `candidate.4`).
+Add read-only computed columns and a formula editor for bridges that support `formulaV1`. The editor preserves typed literals and field references, requires a successful preview of the current expression, and warns before a result type change removes obsolete conditions for that column from the current view. Use `formula_error` to find cells with errors separately from empty cells.
+
+The `docblocks-react-ui/formula` subpath provides the `registry-1` descriptors, validator and reference evaluator for tests. The DBX/1 fixtures now include X09 (`candidate.4`).

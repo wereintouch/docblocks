@@ -1,3 +1,4 @@
+export { formatFormulaText } from "./format-formula-text";
 export type {
   FormulaParseDiagnostic,
   FormulaParseResult,
@@ -5,4 +6,4 @@ export type {
   FormulaParserField,
   ParseFormulaTextOptions,
 } from "./models";
-export { parseFormulaText } from "./parse-formula-text";
+export { isFormulaScalarType, parseFormulaText } from "./parse-formula-text";

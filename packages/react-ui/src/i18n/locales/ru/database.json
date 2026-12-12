@@ -172,6 +172,12 @@
     "expressionPlaceholder": "напр. add(mul(units, price), round(discount, 2))",
     "expressionEmpty": "Введите выражение, напр. add(a, b).",
     "functionsLabel": "Функции",
+    "fieldsLabel": "Поля",
+    "registryLoading": "Загрузка функций…",
+    "checking": "Проверка выражения…",
+    "schemaChanged": "Схема таблицы изменилась. Откройте редактор заново перед сохранением.",
+    "typeWarning": "При смене типа результата из текущего представления будут удалены старые условия фильтра по этому столбцу.",
+    "missingType": "Не удалось определить тип результата.",
     "previewLabel": "Предпросмотр",
     "previewEmpty": "Строк для предпросмотра нет.",
     "resultLabel": "Тип результата",
@@ -185,6 +191,9 @@
       "invalid_expression": "Некорректное выражение"
     },
     "diagnostics": {
+      "syntax": "Ошибка в синтаксисе выражения",
+      "invalid_literal": "Некорректный литерал",
+      "unknown_field": "Неизвестное поле",
       "unknown_function": "Неизвестная функция",
       "unsupported_registry_version": "Неподдерживаемая версия реестра",
       "invalid_arity": "Неверное число аргументов",
