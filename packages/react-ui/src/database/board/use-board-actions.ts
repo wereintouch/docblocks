@@ -1,0 +1,117 @@
+import { useTranslation } from "react-i18next";
+
+import { useLayoutEffect, useRef, useState } from "react";
+
+import { toBridgeError } from "../bridge";
+import type { BoardCardPlacement, BoardExtension, BoardLaneKey, BoardQuery, BoardSnapshot, RowWire } from "../bridge";
+import type { useDatabaseTableSession } from "../use-database-table";
+import type { useBoardLanes } from "./use-board-lanes";
+
+interface ActionsProps {
+  extension: BoardExtension;
+  query: BoardQuery;
+  tableId: string;
+  result: ReturnType<typeof useBoardLanes>;
+  session: ReturnType<typeof useDatabaseTableSession>;
+  readOnly: boolean;
+}
+
+function useBoardActions({ extension, query, tableId, result, session, readOnly }: ActionsProps) {
+  const { snapshot, refresh } = result;
+  const [target, setTarget] = useState<{ snapshot: BoardSnapshot; row: RowWire; key: BoardLaneKey }>();
+  const active = useRef(false);
+  const [hiddenAt, setHiddenAt] = useState<number>();
+  const { t } = useTranslation("databaseBoard");
+  const { run, busy } = session.reversible;
+  const [notice, setNotice] = useState("");
+  const [expected, setExpected] = useState<{ head: number; total: number }>();
+  const current = useRef<BoardSnapshot | undefined>(undefined);
+  const live = useRef(false);
+  const latestRefresh = useRef(refresh);
+  useLayoutEffect(() => {
+    live.current = !readOnly;
+    current.current = busy || readOnly ? undefined : snapshot;
+    latestRefresh.current = refresh;
+    return () => {
+      live.current = false;
+      current.current = undefined;
+    };
+  }, [snapshot, busy, readOnly, refresh]);
+  const total = snapshot?.lanes.reduce((sum, lane) => sum + lane.count, 0) ?? 0;
+  useLayoutEffect(() => {
+    if (snapshot && expected && snapshot.asOfSeq > expected.head) {
+      if (total < expected.total && snapshot.asOfSeq === expected.head + 1) setHiddenAt(snapshot.asOfSeq);
+      setExpected(undefined);
+    }
+  }, [expected, snapshot, total]);
+  const context = JSON.stringify([snapshot?.asOfSeq, snapshot?.queryFingerprint]);
+  async function act(write: () => Promise<unknown>, delta: number) {
+    if (!snapshot || current.current !== snapshot || active.current) return;
+    active.current = true;
+    setTarget(undefined);
+    setNotice("");
+    setHiddenAt(undefined);
+    const valid = session.captureTail();
+    try {
+      await write();
+      if (live.current && valid() && query.filter) setExpected({ head: snapshot.asOfSeq, total: total + delta });
+    } catch (error) {
+      if (!live.current || !valid()) return;
+      const failure = toBridgeError(error);
+      if (failure.code === "conflict" || failure.code === "not_found") {
+        setNotice(t("stale"));
+        latestRefresh.current();
+      } else setNotice(failure.message || t("failed"));
+    } finally {
+      active.current = false;
+    }
+  }
+  function move(row: RowWire, toLane: BoardLaneKey, placement: BoardCardPlacement) {
+    if (!snapshot || !run || busy || readOnly) return;
+    const { asOfSeq, queryFingerprint } = snapshot;
+    const input = {
+      rowId: row.id,
+      expectedRowRevision: row.revision,
+      query,
+      asOfSeq,
+      queryFingerprint,
+      toLane,
+      placement,
+    };
+    void act(() => run("moveCard", (ctx) => extension.moveCard(tableId, input, ctx)), 0);
+  }
+  function add(key: BoardLaneKey) {
+    if (readOnly || busy) return;
+    void act(() => session.data.insertRow({ [query.groupColumnId]: key }), 1);
+  }
+  function reveal(row: RowWire, key: BoardLaneKey) {
+    if (snapshot && current.current === snapshot) setTarget({ snapshot, row, key });
+  }
+  // An off-screen destination has no anchor yet. Reveal it first and use
+  // the last loaded card from that same snapshot, never the global tail.
+  useLayoutEffect(() => {
+    if (!target) return;
+    const lane = result.lanes.get(target.key);
+    if (target.snapshot !== snapshot || readOnly || busy || lane?.error) {
+      setTarget(undefined);
+      return;
+    }
+    const anchorRowId = lane?.rows.at(-1)?.id;
+    if (!anchorRowId) return;
+    setTarget(undefined);
+    move(target.row, target.key, { mode: "after", anchorRowId });
+  });
+  const filtered = hiddenAt !== undefined && snapshot?.asOfSeq === hiddenAt && !readOnly;
+  return {
+    context,
+    move,
+    add,
+    reveal,
+    notice: filtered ? t("filtered") : notice,
+    undo: filtered && session.data.canUndo ? session.data.undo : undefined,
+    canMove: !readOnly && !!run && !busy,
+    canAdd: !readOnly && !busy,
+  };
+}
+
+export { useBoardActions };

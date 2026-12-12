@@ -106,6 +106,10 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
     session,
     bar,
     viewId: draft?.id,
+    layout:
+      config && session.board
+        ? { config, extension: session.board, onChange: patch, disabled: controller.busy }
+        : undefined,
     props: {
       ...props,
       ...attrs,

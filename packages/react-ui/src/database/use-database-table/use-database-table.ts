@@ -18,10 +18,13 @@ import { useTableHistory } from "./history";
 import { createLoadMore } from "./load-more";
 import type { DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
 import { createRowBatchOps } from "./row-batch-ops";
+import { rowCas } from "./row-cas";
 import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
 import type { GridSchemaSnapshot } from "./table-stream-state";
+import { useBoardSession } from "./use-board-session";
+import { useDismissPendingRow } from "./use-dismiss-pending-row";
 import { useReversibleEdits } from "./use-reversible-edits";
 import { useRowState } from "./use-row-state";
 import { useTableRefresh } from "./use-table-refresh";
@@ -68,6 +71,13 @@ function useDatabaseTableSession(
   } | null>(null);
   const resetHistoryRef = useRef<() => void>(() => undefined);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
+  const { board, boardVersion, bumpBoardVersion, noteBoardHead, revokeBoard } = useBoardSession(
+    bridge,
+    identity,
+    !!expectedProjection && readiness.confirmed,
+    capabilities,
+    controls
+  );
   const [viewVersion, setViewVersion] = useState(0);
   const [loadVersion, setLoadVersion] = useState(0);
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
@@ -128,6 +138,8 @@ function useDatabaseTableSession(
     setNextCursor,
     setCapabilities,
     bumpViewVersion: () => setViewVersion((version) => version + 1),
+    bumpBoardVersion,
+    noteBoardHead,
     setError,
     setErrorCode,
     setPhase,
@@ -166,13 +178,7 @@ function useDatabaseTableSession(
     noteError,
   });
 
-  const revisionOf = (rowId: string) => revisionsRef.current.get(rowId)?.revision;
-  // Without a negotiated CAS capability or a known revision, use LWW.
-  const casOf = (rowId: string): { expectedRevision?: string } => {
-    if (!capabilitiesRef.current.includes("cas")) return {};
-    const revision = revisionOf(rowId);
-    return revision === undefined ? {} : { expectedRevision: revision };
-  };
+  const { revisionOf, casOf } = rowCas(revisionsRef, capabilitiesRef);
 
   const history = useTableHistory({
     enabled: !!extension,
@@ -246,15 +252,7 @@ function useDatabaseTableSession(
   });
 
   const retry = useCallback(() => setLoadVersion((version) => version + 1), []);
-  const dismissPendingRow = useCallback(
-    (rowId?: string) => {
-      setPendingRow((current) => {
-        if (current === null || (rowId !== undefined && current.rowId !== rowId)) return current;
-        return null;
-      });
-    },
-    [setPendingRow]
-  );
+  const dismissPendingRow = useDismissPendingRow(setPendingRow);
 
   const data: UseDatabaseTable = {
     phase: phase === "ready" && !hasCurrentTable ? "loading" : phase,
@@ -293,7 +291,7 @@ function useDatabaseTableSession(
     schemaRevision: hasCurrentTable ? (schema?.schemaRevision ?? null) : null,
     normalizedView,
   };
-  return { data, captureTail, bridge, reversible, views, viewVersion };
+  return { data, captureTail, bridge, reversible, views, viewVersion, board, boardVersion, revokeBoard };
 }
 
 export { useDatabaseTable, useDatabaseTableSession };

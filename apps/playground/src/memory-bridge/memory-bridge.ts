@@ -44,9 +44,11 @@
  * table helpers, the column-schema helpers, and the bridge's operations
  * (the tables, the read path, the schema, the rows, the subscription).
  */
-import type { ConversionsExtension, DatabaseBridge, ViewsExtension } from "docblocks-react-ui";
+import type { BoardExtension, ConversionsExtension, DatabaseBridge, ViewsExtension } from "docblocks-react-ui";
 
 import type { Snapshot } from "../bridge-snapshot";
+import { buildMoveCard } from "./board/move";
+import { buildBoardReads } from "./board/read";
 import { batchRows, undeleteRows } from "./bridge-rows";
 import { createColumn, deleteColumn, restoreDeletedColumn, updateColumn } from "./bridge-schema";
 import { queryNextPage, resolveRowDisplay, snapshotTable } from "./bridge-snapshot";
@@ -75,7 +77,13 @@ interface MemoryDatabaseBridge extends DatabaseBridge {
 /** Exact writes belong only to the isolated projection fixture, not the classic persistent bridge. */
 const demoExtensions = new WeakMap<
   MemoryDatabaseBridge,
-  { conversions: ConversionsExtension; views: ViewsExtension; viewerViews: ViewsExtension }
+  {
+    conversions: ConversionsExtension;
+    views: ViewsExtension;
+    viewerViews: ViewsExtension;
+    board: BoardExtension;
+    viewerBoard: BoardExtension;
+  }
 >();
 
 function extensionsForDemo(bridge: MemoryDatabaseBridge) {
@@ -117,17 +125,21 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
     captureSnapshot: () => captureSnapshot(core.tables),
   };
 
+  const grants = { read: true, editData: true, saveCommonView: true, managePersonalViews: true };
+  const viewer = { ...grants, editData: false, saveCommonView: false };
   demoExtensions.set(bridge, {
     conversions: buildConversions(core, "demo"),
+    board: { ...buildBoardReads(core, grants), moveCard: buildMoveCard(core, grants) },
+    viewerBoard: { ...buildBoardReads(core, viewer), moveCard: buildMoveCard(core, viewer) },
     views: getViewStore(core).session({
       ownerId: "demo",
       sessionId: core.originSessionId,
-      grants: { read: true, editData: true, saveCommonView: true, managePersonalViews: true },
+      grants,
     }),
     viewerViews: getViewStore(core).session({
       ownerId: "demo-viewer",
       sessionId: `${core.originSessionId}-viewer`,
-      grants: { read: true, editData: false, saveCommonView: false, managePersonalViews: true },
+      grants: viewer,
     }),
   });
   return bridge;

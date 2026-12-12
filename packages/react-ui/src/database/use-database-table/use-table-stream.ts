@@ -111,7 +111,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
       }
     };
 
-    const bootstrap = async (): Promise<void> => {
+    const bootstrap = async (gap = false): Promise<void> => {
       refresh.start();
       const myGen = ++subGenRef.current;
       const current = () => !disposed && myGen === subGenRef.current;
@@ -150,6 +150,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
           readiness.settle(true);
           state.setCapabilities(descriptor.capabilities);
           if (!initial) {
+            state.bumpBoardVersion();
             state.bumpViewVersion();
             // Reconnect may have interrupted a page refresh. Replay alone
             // need not repeat the frame that triggered that read.
@@ -163,7 +164,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
           observedRef.current = { bridge, tableId, seq: last };
           state.setNormalizedView(repair);
           loadedIdentityRef.current = { bridge, tableId };
-          applySnapshotState(state, snapshot, clearInitialError && state.errorRef.current === errorVersion);
+          applySnapshotState(state, snapshot, clearInitialError && state.errorRef.current === errorVersion, gap);
           recoverReadFailure(state, errorVersion, null);
           refresh.apply(snapshot);
         };
@@ -210,10 +211,11 @@ function useTableStream(ctx: TableStreamContext): boolean {
               // Monotone sequence numbers cover duplicates even across replay.
               if (envelope.seq <= last) return;
               if (envelope.prevSeq !== last && !(last === 0 && envelope.prevSeq === null)) {
-                void bootstrap();
+                void bootstrap(true);
                 return;
               }
               last = envelope.seq;
+              state.noteBoardHead(last);
               observedRef.current = { bridge, tableId, seq: last };
               if (envelope.kind === "invalidate" || envelope.events.some((event) => event.type.startsWith("field."))) {
                 state.bumpViewVersion();

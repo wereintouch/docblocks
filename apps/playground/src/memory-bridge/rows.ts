@@ -124,7 +124,10 @@ function allocateOrderKey(
   // The collapse / occupancy: the full baseline rebalance within the
   // same transaction.
   retained.forEach((row, index) => {
-    row.orderKey = index + 1;
+    if (row.orderKey !== index + 1) {
+      row.orderKey = index + 1;
+      row.orderWrites = (row.orderWrites ?? 0) + 1;
+    }
   });
   const retained2 = physicalOrder(table);
   const bounds2 = bounds(retained2);
@@ -173,11 +176,9 @@ function validateCells(
     // The computed column's cell stands the server's evaluated expression
     // — every stored write rejects (the `formulaV1`'s read-only stand).
     if (column.formula !== undefined) {
-      throw new BridgeError(
-        "validation",
-        `The column "${column.name}" is a computed column and takes no cell write.`,
-        { details: { reason: "computed_column_read_only" } }
-      );
+      throw new BridgeError("validation", `The column "${column.name}" is a computed column and takes no cell write.`, {
+        details: { reason: "computed_column_read_only" },
+      });
     }
     if (value === null && !column.nullable) fail("validation", `The column "${column.name}" is not nullable.`);
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {

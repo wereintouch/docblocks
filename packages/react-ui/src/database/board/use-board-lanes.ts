@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import type { BoardExtension, BoardLaneKey, BoardQuery, BoardSnapshot, RowWire } from "../bridge";
+import { toBridgeError } from "../bridge";
+
+interface LaneState {
+  rows: RowWire[];
+  loading: boolean;
+  more: boolean;
+  error?: string;
+}
+
+interface BoardState {
+  snapshot?: BoardSnapshot;
+  lanes: ReadonlyMap<BoardLaneKey, LaneState>;
+  error?: string;
+}
+
+interface LaneSession {
+  active: boolean;
+  snapshot?: BoardSnapshot;
+  lanes: Map<BoardLaneKey, LaneState>;
+  cursors: Map<BoardLaneKey, string | null>;
+  requests: Map<BoardLaneKey, object>;
+  revoked: boolean;
+}
+
+const EMPTY: BoardState = { lanes: new Map() };
+
+function useBoardLanes({
+  extension,
+  tableId,
+  query,
+  version,
+  visible,
+  onRevoke,
+}: {
+  extension: BoardExtension;
+  tableId: string;
+  query: BoardQuery;
+  version: number | string;
+  visible: readonly BoardLaneKey[];
+  onRevoke: () => void;
+}) {
+  const queryKey = JSON.stringify(query);
+  const visibleKey = JSON.stringify(visible);
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState<{ session: LaneSession; value: BoardState }>();
+  const depths = useRef(new Map<BoardLaneKey, number>());
+  const revoked = useRef(false);
+  const expirations = useRef(new Set<BoardLaneKey>());
+  const lastIdentity = useRef({ extension, tableId, queryKey });
+  if (
+    lastIdentity.current.extension !== extension ||
+    lastIdentity.current.tableId !== tableId ||
+    lastIdentity.current.queryKey !== queryKey
+  ) {
+    depths.current = new Map();
+    revoked.current = false;
+    expirations.current.clear();
+    lastIdentity.current = { extension, tableId, queryKey };
+  }
+  const session = useMemo<LaneSession>(
+    () => ({ active: true, lanes: new Map(), cursors: new Map(), requests: new Map(), revoked: false }),
+    [extension, tableId, queryKey, version, revision]
+  );
+  const current = useRef(session);
+  current.current = session;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const revokeRef = useRef(onRevoke);
+  revokeRef.current = onRevoke;
+  const isCurrent = useCallback(() => current.current === session && session.active && !session.revoked, [session]);
+  const publish = useCallback(
+    (error?: string) => {
+      if (isCurrent())
+        setState({ session, value: { snapshot: session.snapshot, lanes: new Map(session.lanes), error } });
+    },
+    [isCurrent, session]
+  );
+  const refresh = useCallback(() => {
+    if (isCurrent()) {
+      session.active = false;
+      setState({ session, value: EMPTY });
+      setRevision((value) => value + 1);
+    }
+  }, [isCurrent, session]);
+  const fail = useCallback(
+    (failure: unknown, key?: BoardLaneKey) => {
+      if (!isCurrent()) return;
+      const error = toBridgeError(failure);
+      if (error.code === "forbidden" || error.code === "not_found") {
+        session.revoked = true;
+        revoked.current = true;
+        session.lanes.clear();
+        session.snapshot = undefined;
+        depths.current.clear();
+        setState({ session, value: EMPTY });
+        revokeRef.current();
+      } else if (error.code === "cursor_expired" && key !== undefined && !expirations.current.has(key)) {
+        expirations.current.add(key);
+        refresh();
+      } else if (key !== undefined) {
+        const lane = session.lanes.get(key);
+        if (lane) session.lanes.set(key, { ...lane, loading: false, error: error.message });
+        publish();
+      } else {
+        publish(error.message);
+      }
+    },
+    [isCurrent, publish, refresh, session]
+  );
+
+  const read = useCallback(
+    async (key: BoardLaneKey, target: number) => {
+      const snapshot = session.snapshot;
+      if (!snapshot || !isCurrent() || !visibleRef.current.includes(key) || session.requests.has(key)) return;
+      const token = {};
+      session.requests.set(key, token);
+      let lane = session.lanes.get(key) ?? { rows: [], loading: false, more: true };
+      session.lanes.set(key, { ...lane, loading: true, error: undefined });
+      publish();
+      try {
+        do {
+          const result = await extension.readLane(tableId, {
+            query: JSON.parse(queryKey) as BoardQuery,
+            key,
+            asOfSeq: snapshot.asOfSeq,
+            queryFingerprint: snapshot.queryFingerprint,
+            cursor: session.cursors.get(key) ?? null,
+          });
+          if (!isCurrent() || session.requests.get(key) !== token || !visibleRef.current.includes(key)) return;
+          if (result.asOfSeq !== snapshot.asOfSeq || result.queryFingerprint !== snapshot.queryFingerprint)
+            throw new Error("Board page does not match the snapshot.");
+          if (result.nextCursor !== null && (!result.rows.length || result.nextCursor === session.cursors.get(key)))
+            throw new Error("Board cursor did not advance.");
+          lane = { rows: [...lane.rows, ...result.rows], loading: false, more: result.nextCursor !== null };
+          session.cursors.set(key, result.nextCursor);
+          session.lanes.set(key, lane);
+          depths.current.set(key, Math.max(depths.current.get(key) ?? 0, lane.rows.length));
+        } while (lane.more && lane.rows.length < target);
+        expirations.current.delete(key);
+        publish();
+      } catch (error) {
+        if (session.requests.get(key) === token && visibleRef.current.includes(key)) fail(error, key);
+      } finally {
+        if (session.requests.get(key) === token) session.requests.delete(key);
+      }
+    },
+    [extension, fail, isCurrent, publish, queryKey, session, tableId]
+  );
+
+  useEffect(() => {
+    session.active = true;
+    let live = true;
+    setState({ session, value: EMPTY });
+    async function start() {
+      if (revoked.current) return;
+      try {
+        const snapshot = await extension.snapshotBoard(tableId, JSON.parse(queryKey) as BoardQuery);
+        if (!live || !isCurrent()) return;
+        session.snapshot = snapshot;
+        publish();
+        for (const key of visibleRef.current) {
+          if (snapshot.lanes.some((lane) => lane.key === key)) void read(key, depths.current.get(key) ?? 0);
+        }
+      } catch (error) {
+        if (live) fail(error);
+      }
+    }
+    void start();
+    return () => {
+      live = false;
+      session.active = false;
+      session.requests.clear();
+    };
+  }, [extension, fail, isCurrent, publish, queryKey, read, session, tableId]);
+
+  useEffect(() => {
+    if (!isCurrent() || !session.snapshot) return;
+    for (const key of session.lanes.keys()) {
+      if (!visibleRef.current.includes(key)) {
+        session.lanes.delete(key);
+        session.cursors.delete(key);
+        session.requests.delete(key);
+      }
+    }
+    publish();
+    for (const key of visibleRef.current) {
+      if (session.snapshot.lanes.some((lane) => lane.key === key) && !session.lanes.has(key))
+        void read(key, depths.current.get(key) ?? 0);
+    }
+  }, [visibleKey, isCurrent, publish, read, session]);
+
+  const loadMore = useCallback(
+    (key: BoardLaneKey) => {
+      const lane = session.lanes.get(key);
+      if (isCurrent() && lane?.more && !lane.loading && visibleRef.current.includes(key))
+        void read(key, lane.rows.length + 1);
+    },
+    [isCurrent, read, session]
+  );
+  return { ...(state?.session === session ? state.value : EMPTY), loadMore, refresh };
+}
+
+export { useBoardLanes };

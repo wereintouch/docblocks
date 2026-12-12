@@ -63,6 +63,14 @@ The adapter migrates existing user settings once per owner and table, on first s
 
 Resolve `subscribePersonal` only after registration is acknowledged. The grid reads `listViews` after acknowledgement, after private invalidation and after a confirmed reconnect. A remote revision does not replace a dirty draft. The adapter sends no private echo to the initiating session; grids mounted with the same original bridge notify siblings to reread the list without sharing drafts. Common saves publish one public invalidation. Do not send personal view identifiers, names or configurations through the public feed, operation status or document sync.
 
+## Kanban boards
+
+With `namedViewsV1`, `kanbanV1` and the complete `board` extension, either grid can switch a view to **Board**. Choose a single-select enum field. A nullable field adds an unassigned lane. Board settings select the card title, additional fields and the order and visibility of lanes. These changes edit the view draft, not the enum catalog. If the grouping field disappears, select another one or return to **Grid**. Opening a card shows read-only row details, including computed values and formula errors.
+
+`snapshotBoard` returns all options and their filtered counts at one table head. The client reads visible lanes in pages of up to ten rows. Each lane has its own cursor. Bind cursors to the table, query, lane and snapshot; reject expired cursors rather than mixing revisions. Existing table and reference subscriptions refresh the board without a separate board feed. The query includes unsaved filters and sort keys and must stay out of public events and receipts.
+
+Data editors can create a card in a lane. Moving also requires reversible history. Drag a card or use **Move to…**. Without sorting, place the card relative to a loaded row: after card ten means before card eleven even when the latter has not loaded. An empty destination preserves physical order. With sorting, only cross-lane moves are available, and only the enum value changes. Validate the row revision, query fingerprint, head and placement atomically. Reject stale moves without changing data and return a private inverse through the history extension. Undo and Redo use the same history as the grid.
+
 ## Reversible edits
 
 Pass `grants={grants}` to `DatabaseTable` or `databaseTableGrants={tableId => grantsById.get(tableId)}` to `EditorProvider`. A configured resolver returning no grant, or a grant with `read: false`, withholds that grid. `editData: false` disables data edits even in an editable document. Omitting grants preserves baseline editing but does not authorize reversible operations. The bridge must still check access on every request.

@@ -62,6 +62,7 @@ interface GridToolbarProps {
   /** The read-only stand (the view / published's modes). */
   readOnly?: boolean;
   namedViews?: boolean;
+  board?: boolean;
 }
 
 function GridToolbar({
@@ -85,6 +86,7 @@ function GridToolbar({
   showName,
   readOnly = false,
   namedViews = false,
+  board = false,
 }: GridToolbarProps) {
   const { t } = useTranslation("database");
   const [nameEditing, setNameEditing] = useState(false);
@@ -97,7 +99,7 @@ function GridToolbar({
   //     the block's legacy `name` attr is ignored over the display).
   const displayName = data.table?.name ?? tableId;
   const resolvedRowCount = totalRows ?? data.rows.length;
-  const hasActiveFilter = filter !== undefined && filter.conditions.length > 0;
+  const hasActiveFilter = !!(filter?.conditions.length || filter?.groups?.length);
   // The standalone's stand (the block's id's absence — the consumer's own
   // page's table): the table's name stands off — the standalone's grid is
   // the consumer's own visual element (the consumer's heading stands the
@@ -169,7 +171,7 @@ function GridToolbar({
           </Button>
         ))}
       <GridRowCount total={resolvedRowCount} visible={data.rows.length} filtered={hasActiveFilter} />
-      {!readOnly && (
+      {!readOnly && !board && (
         <Button
           data-slot="docblocks/database-add-row"
           variant="outline"
@@ -184,7 +186,7 @@ function GridToolbar({
         {readOnly ? null : (
           <GridHistoryButtons canUndo={data.canUndo} canRedo={data.canRedo} onUndo={undoStep} onRedo={redoStep} />
         )}
-        {readOnly && !namedViews ? null : (
+        {board || (readOnly && !namedViews) ? null : (
           <ColumnManager
             columns={table.columns}
             columnOrder={columnOrder}
@@ -237,8 +239,8 @@ function GridToolbar({
                 variant="outline"
                 size="sm"
                 data-active={hasActiveFilter ? "true" : undefined}
-                data-disabled={resolvedRowCount === 0 ? true : undefined}
-                disabled={resolvedRowCount === 0}
+                data-disabled={resolvedRowCount === 0 && !hasActiveFilter ? true : undefined}
+                disabled={resolvedRowCount === 0 && !hasActiveFilter}
               >
                 {t("toolbar.filter")}
                 {hasActiveFilter ? " •" : ""}

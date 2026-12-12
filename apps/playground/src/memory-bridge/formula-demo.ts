@@ -16,6 +16,7 @@ function withFormulaProjection(memory: MemoryDatabaseBridge, namedViews = false)
     const demo = extensionsForDemo(memory);
     const conversions = demo?.conversions;
     const views = namedViews ? demo?.views : undefined;
+    const board = namedViews ? demo?.board : undefined;
     const project = (protocol: ProtocolDescriptor) => ({
       ...protocol,
       projection,
@@ -23,11 +24,12 @@ function withFormulaProjection(memory: MemoryDatabaseBridge, namedViews = false)
         ...protocol.capabilities,
         ...(conversions ? ["columnConversionV1" as const] : []),
         ...(views ? ["namedViewsV1" as const] : []),
+        ...(board ? ["kanbanV1" as const] : []),
       ],
     });
     return {
       ...memory,
-      extensions: { ...memory.extensions, conversions, views },
+      extensions: { ...memory.extensions, conversions, views, board },
       describeProtocol: async () => project(await this.describeProtocol()),
       subscribeTable: (id, input, observer) =>
         this.subscribeTable(id, input, {
@@ -74,12 +76,14 @@ function withViewerProjection(memory: MemoryDatabaseBridge): DatabaseBridge {
             (capability) => capability !== "formulaV1" && capability !== "reversibleEditsV1"
           ),
           "namedViewsV1" as const,
+          "kanbanV1" as const,
         ],
       });
       const projectedBridge = { ...bridge };
       delete projectedBridge.openProjection;
       return {
         ...projectedBridge,
+        extensions: { views, board: extensionsForDemo(memory)?.viewerBoard },
         describeProtocol: async () => project(await memory.describeProtocol()),
         subscribeTable: (id, input, observer) =>
           memory.subscribeTable(id, input, {

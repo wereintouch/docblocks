@@ -54,6 +54,8 @@ interface TableStreamState {
   setNextCursor: (cursor: string | null) => void;
   setCapabilities: (capabilities: readonly ProtocolCapability[]) => void;
   bumpViewVersion: () => void;
+  bumpBoardVersion: () => void;
+  noteBoardHead: (seq: number, force?: boolean) => void;
   setError: (error: string | null) => void;
   setErrorCode: (code: BridgeErrorCode | null) => void;
   setPhase: (phase: DatabaseTablePhase) => void;
@@ -66,7 +68,12 @@ interface TableStreamState {
 }
 
 /** The snapshot state's apply (`clearError` = the full-load stand). */
-function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, clearError = false): void {
+function applySnapshotState(
+  state: TableStreamState,
+  snapshot: TableSnapshot,
+  clearError = false,
+  forceBoard = false
+): void {
   const { pageRef, descriptionRef, revisionsRef, pendingRowRef } = state;
   const { setTable, setRows, setPendingRow, setNextCursor, setError, setErrorCode, setPhase } = state;
   pageRef.current = { asOfSeq: snapshot.page.asOfSeq, fingerprint: snapshot.page.queryFingerprint };
@@ -106,6 +113,7 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
     setError(null);
     setErrorCode(null);
   }
+  state.noteBoardHead(asOfSeq, forceBoard);
   setPhase("ready");
 }
 

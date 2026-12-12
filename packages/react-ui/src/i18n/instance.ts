@@ -8,6 +8,7 @@ import commonEn from "./locales/en/common.json";
 import databaseImportReportEn from "./locales/en/database-import-report.json";
 import databaseImportSetupEn from "./locales/en/database-import-setup.json";
 import databaseEn from "./locales/en/database.json";
+import databaseBoardEn from "./locales/en/databaseBoard.json";
 import databaseViewsEn from "./locales/en/databaseViews.json";
 import editorEn from "./locales/en/editor.json";
 import frameEn from "./locales/en/frame.json";
@@ -19,6 +20,7 @@ import commonRu from "./locales/ru/common.json";
 import databaseImportReportRu from "./locales/ru/database-import-report.json";
 import databaseImportSetupRu from "./locales/ru/database-import-setup.json";
 import databaseRu from "./locales/ru/database.json";
+import databaseBoardRu from "./locales/ru/databaseBoard.json";
 import databaseViewsRu from "./locales/ru/databaseViews.json";
 import editorRu from "./locales/ru/editor.json";
 import frameRu from "./locales/ru/frame.json";
@@ -36,6 +38,7 @@ const RESOURCES = {
     common: commonEn,
     database: databaseEn,
     databaseViews: databaseViewsEn,
+    databaseBoard: databaseBoardEn,
     databaseImportReport: databaseImportReportEn,
     databaseImportSetup: databaseImportSetupEn,
     editor: editorEn,
@@ -49,6 +52,7 @@ const RESOURCES = {
     common: commonRu,
     database: databaseRu,
     databaseViews: databaseViewsRu,
+    databaseBoard: databaseBoardRu,
     databaseImportReport: databaseImportReportRu,
     databaseImportSetup: databaseImportSetupRu,
     editor: editorRu,

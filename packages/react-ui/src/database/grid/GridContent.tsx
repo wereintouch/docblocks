@@ -5,6 +5,7 @@ import { useMemo, useRef } from "react";
 
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
+import { BoardPanel } from "../board/BoardPanel";
 import type { DatabaseProjection } from "../bridge";
 import { projectedFilter } from "../use-database-table";
 import type { useGridSession } from "../views/use-grid-session";
@@ -33,6 +34,7 @@ function GridContent({
   blockId,
   session,
   bar,
+  layout,
   expected,
   tableId,
   filter,
@@ -54,9 +56,11 @@ function GridContent({
   readColumnOrder,
   readView,
   readOnly = false,
-}: GridBodyProps & Pick<ReturnType<typeof useGridSession>, "session" | "bar"> & { expected?: DatabaseProjection }) {
+}: GridBodyProps &
+  Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout"> & { expected?: DatabaseProjection }) {
   const { i18n } = useTranslation("database");
   const { data, captureTail, bridge, reversible } = session;
+  const board = layout?.config.kind === "kanban";
   const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -173,7 +177,9 @@ function GridContent({
       data-state="ready"
       // The grid owns focus, selection and keyboard handling inside the editor.
       contentEditable={false}
-      style={blockHeight.style}
+      style={
+        board ? { height: blockHeight.currentHeight ?? (blockId ? 480 : "100%"), minHeight: 320 } : blockHeight.style
+      }
       className="
         group relative my-(--docblocks-block-spacing) flex min-h-0 flex-1 flex-col rounded-(--docblocks-radius)
         border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) outline-none
@@ -186,6 +192,7 @@ function GridContent({
         {bar}
         <GridToolbar
           namedViews={!!bar}
+          board={board}
           tableId={tableId}
           table={data.table}
           data={data}
@@ -206,7 +213,17 @@ function GridContent({
           showName={blockId !== undefined}
           readOnly={readOnly}
         />
-        {data.table.columns.length === 0 ? (
+        {layout && (
+          <BoardPanel
+            {...layout}
+            tableId={tableId}
+            session={session}
+            columns={data.table.columns}
+            refs={refTableData}
+            readOnly={readOnly}
+          />
+        )}
+        {board ? null : data.table.columns.length === 0 ? (
           <GridEmptyState
             form={form}
             systemRoles={absentSystemRoles(data.table.columns)}

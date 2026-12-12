@@ -31,6 +31,7 @@ function projectedOperations(
     "conversions"
   );
   const views = getDatabaseExtension(source.extensions, new Set([DBX_DESCRIPTOR.views.capability]), "views");
+  const board = getDatabaseExtension(source.extensions, new Set([DBX_DESCRIPTOR.board.capability]), "board");
   return {
     describeProtocol: () => run(() => source.describeProtocol()),
     listTables: () => run(() => source.listTables()),
@@ -52,6 +53,11 @@ function projectedOperations(
     },
     getOperationStatus: (...args) => run(() => source.getOperationStatus(...args)),
     extensions: {
+      board: board && {
+        snapshotBoard: (...args) => run(() => board.snapshotBoard(...args)),
+        readLane: (...args) => run(() => board.readLane(...args)),
+        moveCard: (...args) => run(() => board.moveCard(...args)),
+      },
       views: views && {
         listViews: (...args) => run(() => views.listViews(...args)),
         createView: (...args) => run(() => views.createView(...args)),

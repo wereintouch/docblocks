@@ -25,7 +25,7 @@ function GridSession({
   source: DatabaseBridge;
   expected?: DatabaseProjection;
 }) {
-  const { session, props: active, bar, viewId, clear } = useGridSession(props, source, expected);
+  const { session, props: active, bar, viewId, clear, layout } = useGridSession(props, source, expected);
   if (clear)
     return (
       <GridBrokenCard
@@ -48,7 +48,7 @@ function GridSession({
         {bar}
       </Card>
     );
-  return <GridContent key={viewId} {...active} session={session} bar={bar} expected={expected} />;
+  return <GridContent key={viewId} {...active} session={session} bar={bar} layout={layout} expected={expected} />;
 }
 
 export { GridBody };

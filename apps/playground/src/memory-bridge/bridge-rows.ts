@@ -144,6 +144,7 @@ function batchRows(
             const allocated = allocateOrderKey(table, op.beforeRowId, row.id, fail);
             rebalanced = rebalanced || allocated.rebalanced;
             row.orderKey = allocated.key;
+            row.orderWrites = (row.orderWrites ?? 0) + 1;
             touch(row);
             events.push({ type: "row.moved", payload: { row: rowWireOf(table, row) } });
             break;

@@ -20,6 +20,7 @@ interface MemoryRow {
   cells: Record<string, unknown>;
   /** Private ordinary-write counters survive rollback but never enter snapshots or events. */
   cellWrites?: Record<string, number>;
+  orderWrites?: number;
   /** The tombstone: the delete commit's timestamp (null = live). */
   deletedAt: number | null;
   /** The revision the row stood at when it was deleted (null = live). */
