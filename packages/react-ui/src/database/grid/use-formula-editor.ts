@@ -3,13 +3,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toBridgeError } from "../bridge";
 import type { BridgeColumn, FormulaRegistry, FormulasExtension } from "../bridge";
 import { formatFormulaText, isFormulaScalarType } from "../formula";
-import { newMutationContext } from "../use-database-table";
+import type { RunReversible } from "../use-database-table";
 import type { GridBodyProps } from "./models";
 import type { useFormulaFilters } from "./use-formula-filters";
 import { useFormulaPreview } from "./use-formula-preview";
 
 interface FormulaEditorProps extends Pick<GridBodyProps, "tableId" | "readView"> {
   beginTypeChange: ReturnType<typeof useFormulaFilters>;
+  run?: RunReversible;
   columns: BridgeColumn[];
   formulas: FormulasExtension;
   schemaRevision: string;
@@ -78,7 +79,7 @@ function useFormulaEditor(props: FormulaEditorProps) {
   const resultType = preview.result?.resultType;
   const changesType = !!target && !!preview.input && resultType !== target.type;
   const columnName = target?.name ?? name.trim();
-  const canSave = !saving && !!preview.input && !!columnName.trim();
+  const canSave = !!props.run && !saving && !!preview.input && !!columnName.trim();
 
   const selectTarget = (index: number) => {
     const column = targets[index];
@@ -88,30 +89,21 @@ function useFormulaEditor(props: FormulaEditorProps) {
     setSaveError(undefined);
   };
   const save = async () => {
-    if (!canSave || !preview.input || !mounted.current) return;
+    if (!canSave || !preview.input || !mounted.current || !props.run) return;
     if (!props.readView()) return;
     const finish = changesType && target ? props.beginTypeChange(target.id) : undefined;
     setSaving(true);
     setSaveError(undefined);
     try {
-      await formulas.saveFormula(
-        tableId,
-        {
-          ...preview.input,
-          name: columnName,
-          expectedSchemaRevision: schemaRevision,
-        },
-        newMutationContext()
-      );
+      const input = { ...preview.input, name: columnName, expectedSchemaRevision: schemaRevision };
+      await props.run("saveFormula", (ctx) => formulas.saveFormula(tableId, input, ctx), finish);
     } catch (error) {
-      finish?.(false);
       if (mounted.current) {
         setSaveError(toBridgeError(error).message);
         setSaving(false);
       }
       return;
     }
-    finish?.(true);
     if (mounted.current) props.onClose();
   };
 

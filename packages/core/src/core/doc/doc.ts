@@ -264,7 +264,7 @@ class Doc {
   transact(fn: () => void): void {
     transactDoc(this.#ydoc, fn);
   }
-  /** Apply validated canvas geometry and route repairs as one synced edit outside user history. */
+  /** Apply canvas geometry, connector route or linked database filter repairs as one synced edit outside user history. */
   applyMaintenancePatches(patches: readonly MaintenancePatch[]): void {
     applyMaintenancePatches(this.#ydoc, patches);
   }

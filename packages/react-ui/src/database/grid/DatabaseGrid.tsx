@@ -25,7 +25,7 @@
  */
 import { useTranslation } from "react-i18next";
 
-import type { BlockId, DatabaseBlock as DatabaseBlockType } from "docblocks-core";
+import type { BlockId, DatabaseBlock as DatabaseBlockType, DatabaseFilterPayload } from "docblocks-core";
 
 import { useEditorContext } from "../../editor-provider";
 import { Badge } from "../../shared/ui/Badge";
@@ -60,8 +60,21 @@ function DatabaseDisconnected({ name }: { name?: string }) {
   );
 }
 
+/** Older filters can include an own `value: undefined` on a valueless condition.
+ * A maintenance patch accepts only JSON, where the optional operand is absent. */
+function storedFilter({ logic, conditions, groups }: DatabaseFilterPayload): DatabaseFilterPayload {
+  return {
+    logic,
+    conditions: conditions.map(({ value, ...condition }) =>
+      value === undefined ? condition : { ...condition, value }
+    ),
+    ...(groups ? { groups: groups.map(storedFilter) } : {}),
+  };
+}
+
 function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) {
-  const { doc, databaseBridge, databaseProjection, databaseTableSection, viewMode } = useEditorContext();
+  const { doc, databaseBridge, databaseProjection, databaseTableGrants, databaseTableSection, viewMode } =
+    useEditorContext();
   const tableId = block.attrs.tableId;
   if (tableId === undefined) {
     // The inline form: the built-in placeholder card stands (the caller
@@ -73,6 +86,10 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
     // stands in the document, the data stays in the consumer's own stand).
     return <DatabaseDisconnected name={block.attrs.name} />;
   }
+  const grants = databaseTableGrants?.(tableId);
+  if (databaseTableGrants !== undefined && grants?.read !== true) return null;
+  const readOnly = viewMode || grants?.editData === false;
+
   // The document can relink the block before React commits the next grid session.
   const readLinkedBlock = () => {
     const current = doc.getBlock(id);
@@ -81,6 +98,12 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
   const updateView = (patch: Record<string, unknown>) => {
     if (readLinkedBlock() !== undefined) doc.updateBlock(id, patch);
   };
+  const repairFilter = (patch: Record<string, unknown>) => {
+    const filter = patch.filter as DatabaseFilterPayload | undefined;
+    if (filter !== undefined && readLinkedBlock() !== undefined) {
+      doc.applyMaintenancePatches([{ id, attrs: { filter: storedFilter(filter) } }]);
+    }
+  };
   return (
     <GridBody
       key={gridSessionKey(databaseBridge, tableId, databaseProjection)}
@@ -88,6 +111,7 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       blockId={id}
       bridge={databaseBridge}
       tableId={tableId}
+      grants={grants}
       filter={block.attrs.filter}
       sort={block.attrs.sort}
       columnOrder={block.attrs.columnOrder}
@@ -124,12 +148,13 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       // The view-attrs' write stand: one `updateBlock` (the CRDT data,
       // the undo step, the wire update).
       onViewChange={updateView}
+      onFilterRepair={repairFilter}
       // Read the linked view's current order when an async column write settles.
       readColumnOrder={() => readLinkedBlock()?.attrs.columnOrder}
       readView={() => readLinkedBlock()?.attrs}
       // The read-only stand (view / published): the grid's data stands
       // rendered, the editing's paths stand off.
-      readOnly={viewMode}
+      readOnly={readOnly}
     />
   );
 }

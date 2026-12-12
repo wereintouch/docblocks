@@ -7,11 +7,18 @@ import type { DatabaseBlock } from "docblocks-core";
 
 import { BridgeError } from "../src/database/bridge";
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
+import type { DatabaseTableProps } from "../src/database/standalone/DatabaseTable";
 import { ctx, deferred, seed, wrapMemoryBridge } from "./database-stream-recovery.helpers";
 import { renderGrid, stubPointerApi } from "./database-system-columns.helpers";
 
+const EDIT_GRANTS = { read: true, editData: true, saveCommonView: false, managePersonalViews: false };
+
 beforeAll(stubPointerApi);
 afterEach(cleanup);
+
+function renderTable(props: DatabaseTableProps) {
+  render(<DatabaseTable {...props} grants={EDIT_GRANTS} />);
+}
 
 function slot(name: string) {
   return document.querySelector<HTMLElement>(`[data-slot='docblocks/database-formula${name ? `-${name}` : ""}']`);
@@ -54,7 +61,7 @@ async function setup() {
 
 it("reopens a typed formula and saves it without changing its name, AST or schema revision", async () => {
   const { bridge, tableId, columnId, preview, save, schema, expr } = await setup();
-  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  renderTable({ bridge, tableId });
   await openEditor();
   expect((slot("expression") as HTMLTextAreaElement).value).toBe("2");
   await waitFor(() => expect(slot("preview")?.textContent).toContain("integer"));
@@ -76,7 +83,7 @@ it("requires the current preview, ignores superseded failures and blocks a rejec
     await gate;
     throw new Error("old preview");
   });
-  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  renderTable({ bridge, tableId });
   await openEditor();
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(1));
   expect(saveButton().disabled).toBe(true);
@@ -100,7 +107,7 @@ it("uses only advertised functions and refuses to reinterpret a stored formula u
   const { bridge, tableId, formulas, preview } = await setup();
   const registry = await formulas.getFormulaRegistry();
   vi.spyOn(formulas, "getFormulaRegistry").mockResolvedValue({ ...registry, version: "other", functions: [] });
-  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  renderTable({ bridge, tableId });
   await openEditor();
   await waitFor(() => expect(slot("editor")?.textContent).toMatch(/Unsupported registry|Неподдерживаемая версия/));
   expect(saveButton().disabled).toBe(true);
@@ -118,7 +125,7 @@ it("ignores a late result for another target even when both expressions are iden
     await gate;
     return { resultType: "boolean", samples: [], diagnostics: [] };
   });
-  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  renderTable({ bridge, tableId });
   await openEditor();
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(1));
   fireEvent.change(slot("target")!, { target: { value: "" } });
@@ -143,7 +150,7 @@ it("removes obsolete nested conditions but preserves a concurrent edit to anothe
     await gate;
     return commit(...args);
   });
-  const { doc, blockId } = renderGrid(bridge, tableId);
+  const { doc, blockId } = renderGrid(bridge, tableId, { grants: EDIT_GRANTS });
   const groups = [{ logic: "or" as const, conditions: [{ columnId, op: ">=", value: "2" }] }];
   const filter = { logic: "and" as const, conditions: [], groups };
   const sort = [{ columnId, direction: "asc" as const }];
@@ -155,9 +162,10 @@ it("removes obsolete nested conditions but preserves a concurrent edit to anothe
   expect(save).toHaveBeenCalledTimes(1);
   const conditions = [{ columnId: nameColumnId, op: "is", value: "Alice" }];
   const updatedGroup = { logic: "or" as const, conditions: [{ columnId, op: ">=", value: "1" }] };
-  await act(async () =>
-    doc.updateBlock(blockId, { filter: { ...filter, conditions, groups: [...groups, updatedGroup] } })
-  );
+  await act(async () => {
+    doc.updateBlock(blockId, { filter: { ...filter, conditions, groups: [...groups, updatedGroup] } });
+    doc.setTitle("Edited");
+  });
   await act(async () => {
     release();
     await gate;
@@ -166,6 +174,9 @@ it("removes obsolete nested conditions but preserves a concurrent edit to anothe
   const attrs = (doc.getBlock(blockId) as DatabaseBlock).attrs;
   expect(attrs.filter).toEqual({ logic: "and", conditions });
   expect(attrs.sort).toEqual(sort);
+  await act(async () => doc.undo());
+  expect(doc.meta.title).not.toBe("Edited");
+  expect((doc.getBlock(blockId) as DatabaseBlock).attrs.filter).toEqual(attrs.filter);
 });
 
 it.each(["new", "re-added", "duplicate"])(
@@ -178,7 +189,7 @@ it.each(["new", "re-added", "duplicate"])(
       await gate;
       return result;
     });
-    const { doc, blockId } = renderGrid(bridge, tableId);
+    const { doc, blockId } = renderGrid(bridge, tableId, { grants: EDIT_GRANTS });
     // This operator remains queryable on both types, so the new schema can arrive before the receipt.
     const predicate = { columnId, op: "formula_error" };
     const other = { columnId: nameColumnId, op: "is", value: "Alice" };
@@ -214,7 +225,7 @@ it("drops a receipt that arrives in the same turn as a fatal stream error", asyn
     wrapped.observers.at(-1)!.error(new BridgeError("forbidden", "Access revoked"));
     return receipt;
   });
-  render(<DatabaseTable bridge={wrapped.bridge} tableId={tableId} view={{ filter }} onViewChange={changed} />);
+  renderTable({ bridge: wrapped.bridge, tableId, view: { filter }, onViewChange: changed });
   await openEditor();
   edit("true");
   await waitFor(() => expect(slot("type-warning")).not.toBeNull());
@@ -228,7 +239,7 @@ it("drops a receipt that arrives in the same turn as a fatal stream error", asyn
 
 it("does not write another view's filters when a peer changes the schema", async () => {
   const { bridge, tableId, columnId, commit, schema } = await setup();
-  const { doc, blockId } = renderGrid(bridge, tableId);
+  const { doc, blockId } = renderGrid(bridge, tableId, { grants: EDIT_GRANTS });
   const filter = { logic: "and" as const, conditions: [{ columnId, op: "formula_error" }] };
   await act(async () => doc.updateBlock(blockId, { filter }));
   await openEditor();
@@ -258,7 +269,7 @@ it("does not remove nested conditions or retry automatically after a save confli
     groups: [{ logic: "or" as const, conditions: [{ columnId, op: "is", value: "2" }] }],
   };
   save.mockRejectedValueOnce(new BridgeError("conflict", "Changed on server"));
-  render(<DatabaseTable bridge={bridge} tableId={tableId} view={{ filter }} onViewChange={changed} />);
+  renderTable({ bridge, tableId, view: { filter }, onViewChange: changed });
   await openEditor();
   edit("true");
   await waitFor(() => expect(slot("type-warning")).not.toBeNull());
@@ -270,7 +281,7 @@ it("does not remove nested conditions or retry automatically after a save confli
 
 it("keeps an edited draft pinned to its schema even when the bridge delivers a new revision", async () => {
   const { bridge, tableId, nameColumnId, save } = await setup();
-  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  renderTable({ bridge, tableId });
   await openEditor();
   edit("3");
   await waitFor(() => expect(slot("preview")?.textContent).toContain("integer"));

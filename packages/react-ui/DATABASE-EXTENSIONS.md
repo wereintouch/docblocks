@@ -53,6 +53,14 @@ Preview column nullability is the effective published constraint. An invalid req
 
 An inaccessible private ID or hidden table is indistinguishable from missing (`not_found`, no reason). Denied writes to visible resources use `forbidden/permission_denied`. Translate only allowlisted safe error fields into the public error. `originSessionId` is a client-instance correlation ID, not authority to fetch inverse data. Unrepresentable events, missing origins and missing receipts become `invalidate` frames with the original transaction chain. An expired receipt becomes null, even on duplicate delivery; deduplicate by sequence, not by comparing payloads. Complete public frames and separate private responses are included in the live/recovery vectors.
 
+## Reversible edits
+
+Pass `grants={grants}` to `DatabaseTable` or `databaseTableGrants={tableId => grantsById.get(tableId)}` to `EditorProvider`. A configured resolver returning no grant, or a grant with `read: false`, withholds that grid. `editData: false` disables data edits even in an editable document. Omitting grants preserves baseline editing but does not authorize reversible operations. The bridge must still check access on every request.
+
+A confirmed local save adds one step to the initiating grid’s Undo stack, alongside ordinary table edits. A missed reply triggers status checks for the original operation ID. **Check status** continues a pending check without sending another mutation. Undo and Redo each call `reverse` with a fresh operation ID and fetch the next private key separately. Unrelated delivery never records history. Expired steps are reported and discarded; a conflict leaves the step available. Relinking, revoking edit access, terminal stream failure and unmounting discard private history. A matching reconnect can resume a pending check.
+
+The bridge owns atomic restoration of data and saved view predicates. In the initiating grid, a type change also removes obsolete local predicates. Undo restores those predicates without replacing unrelated edits; ambiguous or conflicting groups are not overwritten. Use a matching `docblocks-core` build with linked-table filter maintenance for embedded grids: automatic filter repairs synchronize without a separate document Undo step.
+
 ## Formula editor
 
 The editor loads the bridge's function registry when opened. It sends `previewFormula` the parsed expression and registry version, plus the column ID for replacements. Save requires a result type and no diagnostics for the current expression. Errors in individual sample rows do not prevent saving. A registry mismatch blocks editing the affected formula. If the schema changes, reopen the editor to review the new schema before saving.

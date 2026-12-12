@@ -13,7 +13,7 @@ import type {
 
 import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import type { BridgeColumn, DatabaseBridge, DatabaseProjection } from "../bridge";
+import type { BridgeColumn, DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
 import type { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import type { DatabaseRowHeight } from "./row-height";
@@ -206,6 +206,7 @@ interface GridBodyProps {
   bridge: DatabaseBridge;
   projection?: DatabaseProjection;
   tableId: string;
+  grants?: DatabaseTableGrants;
   filter?: DatabaseFilterPayload;
   /** The row sort (the block's view attr). */
   sort?: DatabaseSortKey[];
@@ -240,6 +241,8 @@ interface GridBodyProps {
    *  stand: the internal state's merge + the consumer's `onViewChange`
    *  persistence hook). */
   onViewChange: (patch: Record<string, unknown>) => void;
+  /** Persists an automatic filter repair without creating a document undo step. */
+  onFilterRepair?: (patch: Record<string, unknown>) => void;
   /** The current column order's read at call time (the async tail's stand
    *  — the render-time `columnOrder` prop stands stale over the await).
    *  The absent order stands the bridge's schema order (the attr's no-op). */

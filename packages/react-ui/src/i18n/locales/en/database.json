@@ -1,4 +1,11 @@
 {
+  "history": {
+    "inactive": "The table edit session is no longer active.",
+    "expired": "This history step has expired and cannot be reversed.",
+    "pending": "Edit pending — check status",
+    "unknown": "The edit could not be confirmed. Check the refreshed table before editing again.",
+    "unavailable": "Saving requires a bridge with reversible edits."
+  },
   "state": {
     "loading": "Loading the table…",
     "notFound": "Table not found",

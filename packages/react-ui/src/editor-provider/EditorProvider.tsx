@@ -39,6 +39,7 @@ function EditorProviderStand({
   scrollContainer,
   databaseBridge,
   databaseProjection,
+  databaseTableGrants,
   databaseCanImport,
   databaseTableSection,
   syncEmbedResolver,
@@ -145,19 +146,14 @@ function EditorProviderStand({
     scrollContainer === undefined ? (parentContext?.scrollContainer ?? null) : scrollContainer;
 
   const effectiveDatabaseBridge = databaseBridge ?? parentContext?.databaseBridge;
-  const effectiveDatabaseProjection =
-    databaseProjection !== undefined
-      ? databaseProjection
-      : effectiveDatabaseBridge && effectiveDatabaseBridge === parentContext?.databaseBridge
-        ? parentContext.databaseProjection
-        : undefined;
+  const inheritedDatabase =
+    effectiveDatabaseBridge !== undefined && effectiveDatabaseBridge === parentContext?.databaseBridge
+      ? parentContext
+      : null;
+  const effectiveDatabaseProjection = databaseProjection ?? inheritedDatabase?.databaseProjection;
+  const effectiveDatabaseTableGrants = databaseTableGrants ?? inheritedDatabase?.databaseTableGrants;
   const effectiveDatabaseCanImport =
-    effectiveDatabaseBridge !== undefined &&
-    (databaseCanImport ??
-      (effectiveDatabaseBridge === parentContext?.databaseBridge && parentContext.databaseCanImport));
-
-  // The effective per-table section settings: the explicit stand wins, else
-  // the enclosing one; null stands the absent contract.
+    effectiveDatabaseBridge !== undefined && (databaseCanImport ?? inheritedDatabase?.databaseCanImport ?? false);
   const effectiveDatabaseTableSection = databaseTableSection ?? parentContext?.databaseTableSection ?? null;
 
   // The published stand's selection policy: the explicit stand wins, else the
@@ -176,6 +172,7 @@ function EditorProviderStand({
       scrollContainer: effectiveScrollContainer,
       databaseBridge: effectiveDatabaseBridge,
       databaseProjection: effectiveDatabaseProjection,
+      databaseTableGrants: effectiveDatabaseTableGrants,
       databaseCanImport: effectiveDatabaseCanImport,
       databaseTableSection: effectiveDatabaseTableSection,
       syncEmbedResolver: syncEmbedResolver ?? parent?.syncEmbedResolver ?? null,
@@ -208,6 +205,7 @@ function EditorProviderStand({
     effectiveScrollContainer,
     effectiveDatabaseBridge,
     effectiveDatabaseProjection,
+    effectiveDatabaseTableGrants,
     effectiveDatabaseCanImport,
     effectiveDatabaseTableSection,
     syncEmbedResolver,

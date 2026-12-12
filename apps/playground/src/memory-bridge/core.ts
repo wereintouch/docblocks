@@ -24,6 +24,8 @@ import {
   PROTOCOL_CAPABILITIES,
 } from "./constants";
 import { queryFingerprintOf, randomKeyBytes } from "./cursor";
+import { createMemoryHistory } from "./history";
+import type { MemoryHistory } from "./history";
 import type { MemoryBridgeOptions, MemoryIdempotencyEntry, MemoryTable } from "./models";
 import { restoreTables } from "./persistence";
 import { newTxId } from "./rows";
@@ -48,6 +50,7 @@ interface MemoryBridgeCore {
   replayWindow: number;
   tombstoneRetentionMs: number;
   descriptor: ProtocolDescriptor;
+  history: MemoryHistory;
   tableOf(tableId: string): MemoryTable;
   idempotent<T>(
     ctx: MutationContext,
@@ -275,6 +278,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     replayWindow,
     tombstoneRetentionMs,
     descriptor,
+    history: createMemoryHistory({ fingerprintOf, idempotent, tableOf }),
     tableOf,
     idempotent,
     fingerprintOf,

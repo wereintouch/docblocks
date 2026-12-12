@@ -50,6 +50,7 @@ const PROTOCOL_CAPABILITIES: readonly ProtocolCapability[] = [
   "serverSort",
   "mixedBatch",
   "formulaV1",
+  "reversibleEditsV1",
 ];
 
 export {

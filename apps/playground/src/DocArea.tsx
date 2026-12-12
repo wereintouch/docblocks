@@ -1,5 +1,6 @@
 import {
   type BlockRendererMap,
+  type DatabaseTableGrants,
   Editor,
   type EditorMode,
   EditorProvider,
@@ -35,6 +36,16 @@ import type { Runtime } from "./use-sync-runtime";
  * reads the map per render, so the reference must be stable.
  */
 const BLOCK_RENDERERS: BlockRendererMap = { code: MermaidCodeRenderer };
+
+const EDITABLE_TABLE_GRANTS: DatabaseTableGrants = {
+  read: true,
+  editData: true,
+  saveCommonView: false,
+  managePersonalViews: false,
+};
+const READ_ONLY_TABLE_GRANTS = { ...EDITABLE_TABLE_GRANTS, editData: false };
+const editableTableGrants = () => EDITABLE_TABLE_GRANTS;
+const readOnlyTableGrants = () => READ_ONLY_TABLE_GRANTS;
 
 /**
  * The panes' presence identity (the sharing's stand: the module-level
@@ -215,6 +226,7 @@ function DocArea({
           blobLoading={blobLoading}
           scrollContainer={scrollContainer}
           databaseBridge={databaseBridge}
+          databaseTableGrants={readOnlyTableGrants}
           databaseTableSection={databaseTableSection}
           blockRenderers={BLOCK_RENDERERS}
           pdfPreview={PdfFirstPage}
@@ -236,6 +248,7 @@ function DocArea({
             blobLoading={blobLoading}
             scrollContainer={scrollContainer}
             databaseBridge={databaseBridge}
+            databaseTableGrants={editableTableGrants}
             databaseCanImport={databaseCanImport}
             databaseTableSection={databaseTableSection}
             blockRenderers={BLOCK_RENDERERS}

@@ -52,6 +52,8 @@ function GridBrokenCard({
   tableId,
   error,
   onRetry,
+  pending,
+  checkStatus,
   invalidFilter,
   onClearFilter,
 }: {
@@ -61,6 +63,8 @@ function GridBrokenCard({
   tableId: string;
   error: string | null;
   onRetry: () => void;
+  pending?: boolean;
+  checkStatus?: () => void;
 }) {
   const { t } = useTranslation("database");
   return (
@@ -87,13 +91,14 @@ function GridBrokenCard({
             {error ?? t("state.unknownTable", { tableId })}
           </span>
         </div>
-        {onClearFilter && (
+        {!pending && onClearFilter && (
           <Button data-slot="docblocks/database-clear-filter" variant="outline" size="sm" onClick={onClearFilter}>
             {t("state.clearFilter")}
           </Button>
         )}
         <Button
-          data-slot="docblocks/database-retry"
+          data-slot={pending ? "docblocks/database-check-status" : "docblocks/database-retry"}
+          disabled={pending && !checkStatus}
           variant="outline"
           size="sm"
           className={cn(
@@ -101,9 +106,9 @@ function GridBrokenCard({
             GRID_BUTTON_HOVER,
             "h-auto px-2 py-1 text-(length:--docblocks-font-size) font-normal shadow-none"
           )}
-          onClick={onRetry}
+          onClick={pending ? checkStatus : onRetry}
         >
-          {t("state.retry")}
+          {pending ? t("history.pending") : t("state.retry")}
         </Button>
       </CardContent>
     </GridStateCard>

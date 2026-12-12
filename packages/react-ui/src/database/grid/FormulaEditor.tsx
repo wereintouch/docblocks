@@ -90,6 +90,7 @@ function FormulaEditor(props: FormulaEditorProps) {
         </span>
       )}
       {editor.incompatible && <span role="alert">{t("formula.diagnostics.unsupported_registry_version")}</span>}
+      {!props.run && <span role="status">{t("history.unavailable")}</span>}
       {stale && <span role="alert">{t("formula.schemaChanged")}</span>}
       {error && (
         <span role="alert" data-slot="docblocks/database-formula-error" className="text-xs text-destructive">

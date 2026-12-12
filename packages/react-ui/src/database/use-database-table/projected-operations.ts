@@ -24,6 +24,7 @@ function projectedOperations(
   }
   // Preserve incomplete sections as unavailable. The grid also checks the negotiated capabilities.
   const formulas = getDatabaseExtension(source.extensions, new Set([DBX_DESCRIPTOR.formulas.capability]), "formulas");
+  const history = getDatabaseExtension(source.extensions, new Set([DBX_DESCRIPTOR.history.capability]), "history");
   return {
     describeProtocol: () => run(() => source.describeProtocol()),
     listTables: () => run(() => source.listTables()),
@@ -44,8 +45,12 @@ function projectedOperations(
       return source.subscribeTable(...args);
     },
     getOperationStatus: (...args) => run(() => source.getOperationStatus(...args)),
-    extensions: formulas && {
-      formulas: {
+    extensions: {
+      history: history && {
+        getInverse: (...args) => run(() => history.getInverse(...args)),
+        reverse: (...args) => run(() => history.reverse(...args)),
+      },
+      formulas: formulas && {
         getFormulaRegistry: () => run(() => formulas.getFormulaRegistry()),
         previewFormula: (...args) => run(() => formulas.previewFormula(...args)),
         saveFormula: (...args) => run(() => formulas.saveFormula(...args)),

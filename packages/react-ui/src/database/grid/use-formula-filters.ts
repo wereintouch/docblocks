@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 
+import { observePredicates, prunePredicates, restorePredicates } from "./filter-predicate-history";
+import type { PredicateObservation, PredicateRemoval } from "./filter-predicate-history";
 import type { GridBodyProps } from "./models";
-import { columnConditions, withoutColumnConditions } from "./view-state";
 
 interface FormulaFilterOptions extends Pick<GridBodyProps, "readView" | "onViewChange" | "readOnly"> {
   schemaRevision: string | null;
@@ -11,49 +12,82 @@ interface FormulaFilterOptions extends Pick<GridBodyProps, "readView" | "onViewC
 interface PendingTypeChange {
   revision: string;
   columnId: string;
-  obsolete?: Map<string, number>;
+  prune: boolean;
+  obsolete?: PredicateObservation | null;
 }
 
-/** A snapshot can precede the save receipt, or an obsolete operator can prevent the snapshot
- * from loading until the receipt allows a filter repair. Only a local save can issue a patch. */
-function useFormulaFilters({ schemaRevision, captureTail, readView, onViewChange, readOnly }: FormulaFilterOptions) {
+/** A snapshot can precede the receipt, or an obsolete operator can block the snapshot until
+ * a successful receipt allows a filter repair. Only a committed local change can patch the view. */
+function useFormulaFilters(options: FormulaFilterOptions) {
+  const latest = useRef(options);
+  const epoch = useRef<symbol | null>(null);
   const pending = useRef(new Set<PendingTypeChange>());
   useLayoutEffect(() => {
     const changes = pending.current;
-    return () => changes.clear();
+    return () => {
+      epoch.current = null;
+      changes.clear();
+    };
   }, []);
   useLayoutEffect(() => {
+    latest.current = options;
+    const { readOnly, schemaRevision, readView } = options;
     if (readOnly || schemaRevision === null) {
+      epoch.current = null;
       pending.current.clear();
       return;
     }
+    epoch.current ??= Symbol();
     for (const change of pending.current) {
-      if (change.revision === schemaRevision) continue;
-      // Once the new type is visible, conditions can cease to be obsolete but never become obsolete again.
-      const current = columnConditions(readView()?.filter, change.columnId);
-      if (!change.obsolete) change.obsolete = current;
-      else {
-        for (const [key, count] of change.obsolete) {
-          const remaining = Math.min(count, current.get(key) ?? 0);
-          if (remaining === 0) change.obsolete.delete(key);
-          else change.obsolete.set(key, remaining);
-        }
-      }
+      if (!change.prune || change.revision === schemaRevision || change.obsolete === null) continue;
+      const current = readView()?.filter;
+      change.obsolete = current ? observePredicates(current, change.columnId, change.obsolete) : null;
     }
   });
 
   return (columnId: string) => {
-    if (schemaRevision === null || readOnly) return;
-    const active = captureTail();
-    const change: PendingTypeChange = { revision: schemaRevision, columnId };
-    pending.current.add(change);
-    return (committed: boolean) => {
-      if (!pending.current.delete(change) || !committed || !active()) return;
-      const current = readView()?.filter;
-      if (!current) return;
-      const filter = withoutColumnConditions(current, columnId, change.obsolete ?? columnConditions(current, columnId));
-      if (filter !== current) onViewChange({ filter });
+    const lifetime = epoch.current;
+    const revision = latest.current.schemaRevision;
+    if (lifetime === null || revision === null) return;
+    const originalScope = latest.current.captureTail();
+    let next: "undo" | "redo" | undefined;
+    let removal: PredicateRemoval | undefined;
+    let reversing = false;
+
+    const beginAttempt = (revision: string, prune: boolean, active: () => boolean) => {
+      const change: PendingTypeChange = { revision, columnId, prune };
+      pending.current.add(change);
+      return (committed: boolean) => {
+        if (!pending.current.delete(change)) return;
+        reversing = false;
+        if (!committed || epoch.current !== lifetime || !originalScope() || !active()) return;
+
+        const view = latest.current;
+        const current = view.readView()?.filter;
+        let filter = current;
+        next = prune ? "undo" : "redo";
+        if (prune) {
+          removal = undefined;
+          if (current && change.obsolete !== null) {
+            const obsolete = observePredicates(current, columnId, change.obsolete);
+            ({ filter, removal } = prunePredicates(current, columnId, obsolete));
+          }
+        } else {
+          if (current && removal) filter = restorePredicates(current, columnId, removal);
+          removal = undefined;
+        }
+        if (filter !== current) view.onViewChange({ filter });
+      };
     };
+
+    return Object.assign(beginAttempt(revision, true, originalScope), {
+      beginReverse() {
+        const currentRevision = latest.current.schemaRevision;
+        if (!next || reversing || epoch.current !== lifetime || currentRevision === null || !originalScope()) return;
+        reversing = true;
+        return beginAttempt(currentRevision, next === "redo", latest.current.captureTail());
+      },
+    });
   };
 }
 

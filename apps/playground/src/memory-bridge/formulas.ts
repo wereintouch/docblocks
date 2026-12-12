@@ -8,15 +8,13 @@
  * into a computed column rejects `validation` / `computed_column_read_only`.
  */
 import type {
-  Column,
+  FormulaDefinition,
   FormulaPreview,
   FormulaSample,
+  FormulaScalarType,
   FormulasExtension,
-  MutationContext,
-  MutationReceipt,
-  Reversible,
 } from "docblocks-react-ui";
-import { BridgeError, toBridgeError } from "docblocks-react-ui";
+import { BridgeError } from "docblocks-react-ui";
 import {
   FORMULA_REGISTRY_1,
   evaluateFormula,
@@ -26,66 +24,17 @@ import {
   normalizeTimestamptz,
   validateFormula,
 } from "docblocks-react-ui/formula";
-import type { Expr, FormulaDefinition, FormulaScalarType } from "docblocks-react-ui";
-import type { FormulaFieldSpec, FormulaSampleResult } from "docblocks-react-ui/formula";
+import type { FormulaSampleResult } from "docblocks-react-ui/formula";
 
-import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
+import { coerceDefinition, formulaColumns, formulaFieldSpecs, usedFieldIds } from "./formula-fields";
 import type { MemoryRow, MemoryTable } from "./models";
-import { assertCas, liveRows, nextRevision } from "./rows";
-import { columnIdAt, cloneTableCheckpoint, reindexColumns, restoreTableCheckpoint } from "./schema";
-import { deepEqual, clone } from "./utils";
-
-/** The exact-v1's scalar domain (the field's reference's and the result's
- *  types stand this closed set). */
-const FORMULA_SCALAR_TYPES: readonly FormulaScalarType[] = [
-  "text",
-  "integer",
-  "numeric",
-  "boolean",
-  "date",
-  "timestamptz",
-];
-const FORMULA_SCALAR_SET: ReadonlySet<string> = new Set(FORMULA_SCALAR_TYPES);
+import { liveRows } from "./rows";
+import { buildSaveFormula } from "./save-formula";
+import { clone } from "./utils";
 
 /** The preview's sample budget (the leading live rows). */
 const PREVIEW_SAMPLE_LIMIT = 100;
-
-function isFormulaScalarType(value: string): value is FormulaScalarType {
-  return FORMULA_SCALAR_SET.has(value);
-}
-
-/** The table's computed columns (the `formula`'s definition's stand). */
-function formulaColumns(table: MemoryTable): Column[] {
-  return table.columns.filter((column) => column.formula !== undefined);
-}
-
-/** The formula's ordinary fields: the plain (non-computed, non-system)
- *  columns over the exact-v1's scalar set (the reference / the non-scalar
- *  columns take no field's reference — the `invalid_field_ref`'s stand). */
-function formulaFieldSpecs(table: MemoryTable): FormulaFieldSpec[] {
-  return table.columns
-    .filter(
-      (column) =>
-        column.formula === undefined && column.system === undefined && isFormulaScalarType(column.type)
-    )
-    .map((column) => ({ id: column.id, name: column.name, type: column.type as FormulaScalarType }));
-}
-
-/** The definition's guard: the `registryVersion`'s string + the AST's
- *  plain object (the non-object's stand is the `validation`'s reject). */
-function coerceDefinition(input: FormulaDefinition): FormulaDefinition | undefined {
-  if (typeof input?.registryVersion !== "string" || input.registryVersion === "") return undefined;
-  if (typeof input?.expr !== "object" || input.expr === null || Array.isArray(input.expr)) return undefined;
-  return { expr: input.expr, registryVersion: input.registryVersion };
-}
-
-/** The AST's used field ids (the deduped set). */
-function usedFieldIds(expr: Expr, out: Set<string> = new Set()): Set<string> {
-  if (expr.kind === "field") out.add(expr.columnId);
-  else if (expr.kind === "call") for (const arg of expr.args) usedFieldIds(arg, out);
-  return out;
-}
 
 /** The stored cell's stand over a formula's field: the canonical scalar
  *  (the reference evaluator's domain) or the NULL. The out-of-domain's
@@ -117,8 +66,7 @@ function cellToFieldStand(
   if (typeof raw === "string") text = raw;
   else if (typeof raw === "number" && Number.isFinite(raw)) {
     if (type === "integer") {
-      text =
-        Number.isInteger(raw) && Math.abs(raw) <= Number.MAX_SAFE_INTEGER ? String(BigInt(raw)) : undefined;
+      text = Number.isInteger(raw) && Math.abs(raw) <= Number.MAX_SAFE_INTEGER ? String(BigInt(raw)) : undefined;
     } else {
       const shortest = String(raw);
       text = /[eE]/.test(shortest) ? undefined : shortest;
@@ -155,10 +103,7 @@ function evaluateFormulaOverRow(
   for (const fieldId of usedFieldIds(definition.expr)) {
     const fieldColumn = columnsById.get(fieldId);
     if (fieldColumn === undefined) return { value: null, error: { code: "invalid_field_ref" } };
-    const stand = cellToFieldStand(
-      fieldColumn.type as FormulaScalarType,
-      row.cells[fieldId]
-    );
+    const stand = cellToFieldStand(fieldColumn.type as FormulaScalarType, row.cells[fieldId]);
     if (stand.error !== undefined) return { value: null, error: { code: stand.error } };
     if (stand.value !== null) cleanRow[fieldId] = stand.value;
   }
@@ -173,7 +118,10 @@ function evaluateFormulaOverRow(
 
 /** The table's computed cell stand (the wire's row's cells + the
  *  `cellErrors`'s entries). */
-function computedCellStands(table: MemoryTable, row: MemoryRow): { cells: Record<string, unknown>; errors: Record<string, { code: string }> } {
+function computedCellStands(
+  table: MemoryTable,
+  row: MemoryRow
+): { cells: Record<string, unknown>; errors: Record<string, { code: string }> } {
   const cells: Record<string, unknown> = {};
   const errors: Record<string, { code: string }> = {};
   for (const column of formulaColumns(table)) {
@@ -220,108 +168,8 @@ function createFormulasExtension(core: MemoryBridgeCore): FormulasExtension {
       return { resultType: validation.resultType, samples, diagnostics: validation.diagnostics };
     },
 
-    async saveFormula(
-      tableId: string,
-      input: FormulaDefinition & { columnId?: string; name: string; expectedSchemaRevision: string },
-      ctx: MutationContext
-    ): Promise<MutationReceipt<Reversible>> {
-      const table = core.tableOf(tableId);
-      const name = typeof input?.name === "string" ? input.name : "";
-      if (name.trim() === "") {
-        throw new BridgeError("validation", "The formula column's name must be a non-empty string.");
-      }
-      const definition = coerceDefinition(input);
-      if (definition === undefined) {
-        throw new BridgeError(
-          "validation",
-          "The formula definition requires the expr and the non-empty registryVersion."
-        );
-      }
-      const validation = validateFormula({
-        expr: definition.expr,
-        registry: FORMULA_REGISTRY_1,
-        fields: formulaFieldSpecs(table),
-      });
-      if (validation.diagnostics.length > 0 || validation.resultType === null) {
-        const code = validation.diagnostics[0]?.code ?? "invalid_expression";
-        throw new BridgeError("validation", `The formula is invalid (${code}).`, { details: { reason: code } });
-      }
-      const resultType = validation.resultType;
-      const fingerprint = core.fingerprintOf("saveFormula", {
-        tableId,
-        columnId: input.columnId ?? null,
-        name: input.name,
-        formula: definition,
-        expectedSchemaRevision: input.expectedSchemaRevision ?? null,
-      });
-      return core.idempotent(ctx, fingerprint, (stageCommit) => {
-        const checkpoint = cloneTableCheckpoint(table);
-        try {
-          assertCas(
-            table.schemaRevision,
-            input.expectedSchemaRevision,
-            (code, message) => {
-              throw new BridgeError(code, message);
-            },
-            "the table's schema"
-          );
-          if (input.columnId === undefined) {
-            const column: Column = {
-              id: columnIdAt(table.id, ++table.nextColumnSeq),
-              name,
-              type: resultType,
-              position: table.columns.length,
-              nullable: true,
-              revision: nextRevision(table),
-              formula: { expr: clone(definition.expr), registryVersion: definition.registryVersion },
-            };
-            table.columns.push(column);
-            reindexColumns(table);
-            table.schemaRevision = nextRevision(table);
-            const wire = clone(column);
-            return stageCommit(table, { reversible: true }, { [column.id]: column.revision }, [
-              { type: "field.created", payload: { column: wire, schemaRevision: table.schemaRevision } },
-            ]);
-          }
-          const column = table.columns.find((entry) => entry.id === input.columnId);
-          if (column === undefined) {
-            throw new BridgeError("invalid_column", `The column "${input.columnId}" is unknown.`);
-          }
-          if (column.formula === undefined) {
-            throw new BridgeError("validation", `The column "${column.name}" is not a formula column.`);
-          }
-          if (column.system !== undefined) {
-            throw new BridgeError("validation", `The column "${column.name}" is a system column and takes no formula.`);
-          }
-          if (column.reference !== undefined) {
-            throw new BridgeError("validation", `The column "${column.name}" is a reference column and takes no formula.`);
-          }
-          // The no-op's stand: the identical definition's commit stands the
-          // no-op's receipt (no envelope, no head's advance).
-          if (deepEqual(column.formula!.expr, definition.expr) && column.formula!.registryVersion === definition.registryVersion) {
-            return noOpReceipt(ctx, table, { reversible: true });
-          }
-          // The type change's stand: the computed column's type follows the
-          // expression's inference (the client's filter's clear stands the
-          // conversion's stand — the schema's event carries the new type).
-          column.formula = { expr: clone(definition.expr), registryVersion: definition.registryVersion };
-          if (column.type !== resultType) {
-            column.type = resultType;
-            column.nullable = true;
-          }
-          column.revision = nextRevision(table);
-          table.schemaRevision = nextRevision(table);
-          const wire = clone(column);
-          return stageCommit(table, { reversible: true }, { [column.id]: column.revision }, [
-            { type: "field.updated", payload: { column: wire, schemaRevision: table.schemaRevision } },
-          ]);
-        } catch (error) {
-          restoreTableCheckpoint(table, checkpoint);
-          throw toBridgeError(error);
-        }
-      });
-    },
+    saveFormula: buildSaveFormula(core),
   };
 }
 
-export { computedCellStands, createFormulasExtension, formulaColumns };
+export { computedCellStands, createFormulasExtension };

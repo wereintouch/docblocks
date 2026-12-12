@@ -74,12 +74,15 @@ entry points:
   state / the incremental update.
 - `doc.applyUpdate(bytes)` — apply an encoded update (the remote-apply path).
 
-`doc.applyMaintenancePatches(patches)` applies an array of `{ id, geometry?, attrs? }`
-repairs. `geometry` is a partial geometry; `attrs` is limited to the partial
-connector route fields `start`, `end`, `points`, and `sectors`. Call it outside
-user transactions. Changed patches share one synced transaction without an
-undo step; an empty or unchanged batch makes no write. This API supports
-consumer-owned data repairs without changing the JSON format version.
+`doc.applyMaintenancePatches(patches)` applies consumer-owned repairs. Canvas
+patches use `{ id, geometry?, attrs? }`: geometry is partial, and `attrs` is
+limited to the connector route fields `start`, `end`, `points`, and `sectors`.
+A linked database block (one with a `tableId`) accepts only
+`{ id, attrs: { filter: DatabaseFilterPayload } }`, with no geometry or other
+attributes. Call it outside user transactions. The whole batch is validated
+before any write; changed patches share one synced transaction without an undo
+step or a reset of existing redo history. An empty or unchanged batch makes no
+write. The JSON format version is unchanged.
 
 `doc.raw` exposes the underlying `Y.Doc`; it is an explicit escape hatch
 and its shape is not guaranteed.

@@ -1,14 +1,4 @@
-/** The grid's body: the toolbar (the display name, the count, the
- * undo/redo, the filter popover), the column tracks (the header cells,
- * the add-column chip + the create form (the name input + the
- * type-specific attributes)), the data rows and the cell selection / the
- * column drag / the column resize sessions. The sessions' stands: the
- * ref tables' data over `use-grid-ref-tables`, the columns' view wiring
- * over `use-grid-columns`, the form's state over `use-column-form` (+
- * the create / edit commits), the toolbar over `GridToolbar`, the table
- * over `GridTable` (+ `GridRows`), the pending row's lifecycle over
- * `use-grid-pending-row`, the state's surfaces over `GridStateCards`.
- */
+/** One negotiated table session shared by the standalone and embedded grid renderers. */
 import { useTranslation } from "react-i18next";
 
 import { useMemo, useRef } from "react";
@@ -68,12 +58,21 @@ function GridSession({
   onHeaderHeightChange,
   onHeaderHeightReset,
   onViewChange,
+  onFilterRepair = onViewChange,
+  grants,
   readColumnOrder,
   readView,
   readOnly = false,
 }: GridBodyProps & { expected?: DatabaseProjection }) {
   const { i18n } = useTranslation("database");
-  const { data, captureTail, bridge } = useDatabaseTableSession(source, tableId, filter, sort, expected);
+  const { data, captureTail, bridge, reversible } = useDatabaseTableSession(
+    source,
+    tableId,
+    filter,
+    sort,
+    expected,
+    !readOnly && grants?.editData === true
+  );
   const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -87,12 +86,13 @@ function GridSession({
 
   const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
   const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange });
+  const repair = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange: onFilterRepair });
   const beginTypeChange = useFormulaFilters({
     schemaRevision: data.schemaRevision,
     captureTail,
     readOnly,
     readView,
-    onViewChange: updateView,
+    onViewChange: repair,
   });
   const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange: updateView });
 
@@ -168,6 +168,8 @@ function GridSession({
         tableId={tableId}
         error={data.error}
         onRetry={data.retry}
+        pending={reversible.busy}
+        checkStatus={reversible.checkStatus}
         invalidFilter={invalidFilter}
         onClearFilter={
           invalidFilter && !readOnly ? () => updateView({ filter: { logic: "and", conditions: [] } }) : undefined
@@ -215,6 +217,7 @@ function GridSession({
           onViewChange={updateView}
           readView={readView}
           beginTypeChange={beginTypeChange}
+          reversible={reversible}
           refTableData={refTableData}
           showName={blockId !== undefined}
           readOnly={readOnly}
@@ -269,7 +272,7 @@ function GridSession({
       {/* The transient failures' surface (the write / the read's refusal):
           an overlay, so the grid's layout stands untouched. The retry's
           stand re-reads the page (the re-mutation's stand is absent). */}
-      <GridErrorNote error={data.error} code={data.errorCode} onRetry={data.retry} />
+      <GridErrorNote error={data.error} code={data.errorCode} onRetry={reversible.busy ? undefined : data.retry} />
       <DatabaseRangeMenu
         anchor={rangeMenu.anchor}
         onOpenChange={rangeMenu.onOpenChange}

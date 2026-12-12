@@ -84,6 +84,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
       noteError(error);
     };
 
+    let resuming = false;
     const refetch = async () => {
       const token = ++loadTokenRef.current;
       const errorVersion = state.errorRef.current;
@@ -97,12 +98,13 @@ function useTableStream(ctx: TableStreamContext): boolean {
         );
         if (disposed || token !== loadTokenRef.current) return;
         loadedIdentityRef.current = { bridge, tableId };
+        resuming = false;
         applySnapshotState(state, snapshot);
         recoverReadFailure(state, errorVersion, null);
       } catch (error) {
         if (disposed || token !== loadTokenRef.current) return;
         if (isFatalTableError(error)) return die(error);
-        if (!loadedIdentityRef.current) state.setPhase("broken");
+        if (resuming || !loadedIdentityRef.current) state.setPhase("broken");
         noteError(error);
         state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
       }
@@ -172,7 +174,13 @@ function useTableStream(ctx: TableStreamContext): boolean {
             ready: ({ protocol }) => {
               if (!current()) return;
               try {
-                validateProtocolDescriptor(protocol, expectedProjection);
+                const confirmed = validateProtocolDescriptor(protocol, expectedProjection);
+                if (expectedProjection && descriptor.capabilities.some((capability) => !confirmed.has(capability))) {
+                  throw new BridgeError(
+                    "protocol_mismatch",
+                    "The subscription did not confirm the negotiated capabilities."
+                  );
+                }
               } catch (error) {
                 die(error);
                 return;
@@ -207,7 +215,12 @@ function useTableStream(ctx: TableStreamContext): boolean {
               if (status === "closed") {
                 die(new BridgeError("unavailable", "The database subscription closed."));
               } else if (status === "connecting" && readiness.confirmed) {
-                invalidate();
+                // Suspend the same session until its codec and capabilities are confirmed again.
+                // A fatal handshake or explicit reset still destroys the private history.
+                resuming = true;
+                readiness.settle(false);
+                loadTokenRef.current++;
+                refresh.clear();
                 state.setPhase("loading");
               }
             },

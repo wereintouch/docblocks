@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
@@ -7,9 +7,7 @@ import type {
   BridgeErrorCode,
   DatabaseBridge,
   DatabaseProjection,
-  FilterInput,
   ProtocolCapability,
-  SortInput,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
@@ -24,12 +22,13 @@ import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
 import { createRowWriteOps } from "./row-write-ops";
 import type { GridSchemaSnapshot } from "./table-stream-state";
+import { useReversibleEdits } from "./use-reversible-edits";
 import { useRowState } from "./use-row-state";
 import { useTableRefresh } from "./use-table-refresh";
 import { useTableScope } from "./use-table-scope";
 import { useTableStream } from "./use-table-stream";
 import { errorCodeOf } from "./utils";
-import type { BlockView } from "./view-over-schema";
+import { type BlockView, wireQuery } from "./view-over-schema";
 
 /** Composes one grid's negotiated stream, mutations, and independent undo history. */
 function useDatabaseTable(
@@ -46,7 +45,8 @@ function useDatabaseTableSession(
   tableId: string,
   filter?: DatabaseFilterPayload,
   sort?: DatabaseSortKey[],
-  expectedProjection?: DatabaseProjection
+  expectedProjection?: DatabaseProjection,
+  canEdit = false
 ) {
   const { bridge, identity, sameIdentity, captureTail, sessionGenRef, streamAliveRef, readiness } = useTableScope(
     source,
@@ -72,11 +72,10 @@ function useDatabaseTableSession(
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
 
   const descriptionRef = useRef<TableDescription | null>(null);
-  const formulas = useMemo(
-    () =>
-      expectedProjection ? (getDatabaseExtension(bridge.extensions, new Set(capabilities), "formulas") ?? null) : null,
-    [bridge, capabilities, expectedProjection]
-  );
+  const negotiated = new Set(capabilities);
+  const enabled = !!expectedProjection && canEdit;
+  const formulas = enabled ? (getDatabaseExtension(bridge.extensions, negotiated, "formulas") ?? null) : null;
+  const extension = enabled ? getDatabaseExtension(bridge.extensions, negotiated, "history") : undefined;
   const revisionsRef = useRef<Map<string, RowRevision>>(new Map());
   // Continuation cursors belong to one snapshot and query.
   const pageRef = useRef<{ asOfSeq: number; fingerprint: string }>({ asOfSeq: 0, fingerprint: "" });
@@ -95,13 +94,6 @@ function useDatabaseTableSession(
     viewRef.current = { filterKey, sortKey };
   }
   const view = viewRef.current;
-  const wireQuery = (view: BlockView): { filter?: FilterInput; sort?: SortInput } => ({
-    filter: view.filter,
-    sort:
-      view.sort === undefined || view.sort.length === 0
-        ? undefined
-        : view.sort.map((key) => ({ fieldId: key.columnId, direction: key.direction })),
-  });
 
   const noteError = (operationError: unknown) => {
     const message = toBridgeError(operationError).message;
@@ -181,6 +173,7 @@ function useDatabaseTableSession(
   };
 
   const history = useTableHistory({
+    enabled: !!extension,
     bridge,
     tableId,
     noteError,
@@ -190,6 +183,7 @@ function useDatabaseTableSession(
   });
 
   resetHistoryRef.current = history.reset;
+  const reversible = useReversibleEdits({ bridge, tableId, history, extension, refresh, noteError });
   // Capture the history boundary when a write starts, not when the grid renders.
   const rowContext = (): RowOpsContext => ({
     bridge,
@@ -219,6 +213,7 @@ function useDatabaseTableSession(
 
   const column = () =>
     createColumnOps({
+      reversible: reversible.run,
       bridge,
       tableId,
       descriptionRef,
@@ -269,18 +264,21 @@ function useDatabaseTableSession(
     revisionOf,
     nextCursor,
     error,
-    insertRow: (...args) => rowWrite().insertRow(...args),
-    updateRow: (...args) => rowWrite().updateRow(...args),
-    updateRows: (...args) => rowBatch().updateRows(...args),
-    pasteRows: (...args) => rowBatch().pasteRows(...args),
-    removeRow: (...args) => rowStructure().removeRow(...args),
-    removeRows: (...args) => rowStructure().removeRows(...args),
-    moveRow: (...args) => rowStructure().moveRow(...args),
-    addColumn: (...args) => column().addColumn(...args),
-    updateColumn: (...args) => column().updateColumn(...args),
-    deleteColumn: (...args) => column().deleteColumn(...args),
-    renameColumn: (id, name, approval?: CatalogApproval) => column().renameColumn(id, name, approval),
-    renameTable: (...args) => column().renameTable(...args),
+    insertRow: (...args) => history.edit(() => rowWrite().insertRow(...args)),
+    updateRow: (...args) => history.edit(() => rowWrite().updateRow(...args)),
+    updateRows: (...args) => history.edit(() => rowBatch().updateRows(...args)),
+    pasteRows: (...args) => history.edit(() => rowBatch().pasteRows(...args)),
+    removeRow: (...args) => history.edit(() => rowStructure().removeRow(...args)),
+    removeRows: (...args) => history.edit(() => rowStructure().removeRows(...args)),
+    moveRow: (...args) => history.edit(() => rowStructure().moveRow(...args)),
+    addColumn: (...args) => history.edit(() => column().addColumn(...args)),
+    updateColumn: (...args) => history.edit(() => column().updateColumn(...args)),
+    deleteColumn: (...args) => history.edit(() => column().deleteColumn(...args)),
+    renameColumn: (id, name, approval?: CatalogApproval) => {
+      const rename = () => column().renameColumn(id, name, approval);
+      return descriptionRef.current?.columns.some((c) => c.id === id && c.formula) ? rename() : history.edit(rename);
+    },
+    renameTable: (...args) => history.edit(() => column().renameTable(...args)),
     loadMore,
     retry,
     undo: history.undo,
@@ -293,7 +291,7 @@ function useDatabaseTableSession(
     schemaRevision: hasCurrentTable ? (schema?.schemaRevision ?? null) : null,
     normalizedView,
   };
-  return { data, captureTail, bridge };
+  return { data, captureTail, bridge, reversible };
 }
 
 export { useDatabaseTable, useDatabaseTableSession };

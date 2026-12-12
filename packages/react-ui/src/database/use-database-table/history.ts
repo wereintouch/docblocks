@@ -12,10 +12,11 @@
  */
 import { useCallback, useRef, useState } from "react";
 
-import type { DatabaseBridge } from "../bridge";
+import { BridgeError, type DatabaseBridge, toBridgeError } from "../bridge";
 import type { FinishHistoryBoundary, InverseOp, UndoRecorder } from "./models";
 
 interface TableHistoryContext {
+  enabled?: boolean;
   bridge: DatabaseBridge;
   tableId: string;
   noteError: (operationError: unknown) => void;
@@ -26,7 +27,10 @@ interface TableHistoryContext {
 }
 
 interface TableHistory {
+  busy: boolean;
   captureUndoRecorder(): UndoRecorder;
+  edit<T>(action: () => Promise<T>): Promise<T>;
+  exclusive(action: () => Promise<void>, reversing: boolean): Promise<void>;
   beginHistoryBoundary(): FinishHistoryBoundary | undefined;
   undo(): Promise<void>;
   redo(): Promise<void>;
@@ -36,6 +40,7 @@ interface TableHistory {
 }
 
 function useTableHistory({
+  enabled,
   bridge,
   tableId,
   noteError,
@@ -47,13 +52,63 @@ function useTableHistory({
   const undoStackRef = useRef<InverseOp[]>([]);
   const redoStackRef = useRef<InverseOp[]>([]);
   // Relinking drops the old stacks and gives the new session its own in-flight guard.
-  const historyRef = useRef({ bridge, tableId, inFlight: false, pendingBoundaries: 0 });
-  if (historyRef.current.bridge !== bridge || historyRef.current.tableId !== tableId) {
-    historyRef.current = { bridge, tableId, inFlight: false, pendingBoundaries: 0 };
+  const initial = () => ({
+    bridge,
+    tableId,
+    enabled,
+    inFlight: false,
+    pendingBoundaries: 0,
+    writes: 0,
+    exclusive: false,
+  });
+  const historyRef = useRef(initial());
+  if (
+    historyRef.current.bridge !== bridge ||
+    historyRef.current.tableId !== tableId ||
+    historyRef.current.enabled !== enabled
+  ) {
+    historyRef.current = initial();
     undoStackRef.current = [];
     redoStackRef.current = [];
   }
   const session = historyRef.current;
+
+  // A server reversal can outlive its HTTP request. Keep the edit order fixed until
+  // the public receipt is confirmed, but do not wait for the next private key.
+  const busy = () => new BridgeError("conflict", "Another table edit is still in progress.");
+  const edit = async <T>(action: () => Promise<T>) => {
+    if (session.exclusive) {
+      const error = busy();
+      noteError(error);
+      throw error;
+    }
+    session.writes++;
+    try {
+      return await action();
+    } finally {
+      session.writes--;
+    }
+  };
+  const exclusive = async (action: () => Promise<void>, reversing: boolean) => {
+    if (
+      historyRef.current !== session ||
+      session.writes ||
+      session.exclusive ||
+      session.inFlight !== reversing ||
+      session.pendingBoundaries
+    )
+      throw busy();
+    session.exclusive = true;
+    session.pendingBoundaries++;
+    setStackVersion((version) => version + 1);
+    try {
+      await action();
+    } finally {
+      session.exclusive = false;
+      session.pendingBoundaries--;
+      if (historyRef.current === session) setStackVersion((version) => version + 1);
+    }
+  };
 
   const isCurrentHistory = (opBridge: DatabaseBridge, opTableId: string) =>
     historyRef.current === session && session.bridge === opBridge && session.tableId === opTableId;
@@ -109,8 +164,7 @@ function useTableHistory({
       clearError();
     } catch (operationError) {
       if (!sameIdentity()) return;
-      // The failed entry STAYS on the stack (the retry stand): a failed
-      // inverse never drops the operation.
+      discardTerminal(ops, op, operationError, undoStackRef, redoStackRef);
       noteError(operationError);
     } finally {
       session.inFlight = false;
@@ -143,7 +197,7 @@ function useTableHistory({
       clearError();
     } catch (operationError) {
       if (!sameIdentity()) return;
-      // The failed entry STAYS on the stack (the retry stand).
+      discardTerminal(ops, op, operationError, undoStackRef, redoStackRef);
       noteError(operationError);
     } finally {
       session.inFlight = false;
@@ -154,7 +208,7 @@ function useTableHistory({
   }, [session, noteError, clearError, refresh, clearPendingRow]);
 
   const reset = () => {
-    historyRef.current = { bridge, tableId, inFlight: false, pendingBoundaries: 0 };
+    historyRef.current = initial();
     undoStackRef.current = [];
     redoStackRef.current = [];
     setStackVersion((version) => version + 1);
@@ -162,6 +216,9 @@ function useTableHistory({
 
   return {
     captureUndoRecorder,
+    busy: session.exclusive,
+    edit,
+    exclusive,
     beginHistoryBoundary,
     undo,
     redo,
@@ -169,6 +226,22 @@ function useTableHistory({
     canUndo: session.pendingBoundaries === 0 && undoStackRef.current.length > 0,
     canRedo: session.pendingBoundaries === 0 && redoStackRef.current.length > 0,
   };
+}
+
+/** An expired credential is terminal. A lost commit with no retained status invalidates both directions. */
+function discardTerminal(
+  ops: InverseOp[],
+  op: InverseOp,
+  error: unknown,
+  undo: { current: InverseOp[] },
+  redo: { current: InverseOp[] }
+) {
+  const failure = toBridgeError(error);
+  if (failure.details?.reason === "inverse_expired" && ops.at(-1) === op) ops.pop();
+  if (failure.code === "operation_unknown" || failure.code === "idempotency_expired") {
+    undo.current = [];
+    redo.current = [];
+  }
 }
 
 export { useTableHistory };

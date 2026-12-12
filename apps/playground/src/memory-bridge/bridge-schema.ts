@@ -19,6 +19,8 @@ import { BridgeError } from "docblocks-react-ui";
 import { createEnumCatalog, preValidateEnumCreate } from "./bridge-enum-catalog";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
+import { assertFormulaColumnRestorable, assertFormulaFieldUnreferenced } from "./formula-fields";
+import { reissueColumnRevision } from "./formula-lineage";
 import type { MemoryTable } from "./models";
 import { assertCas, nextRevision } from "./rows";
 import { columnIdAt, reindexColumns, validateColumnSpec } from "./schema";
@@ -177,6 +179,9 @@ async function updateColumn(
     }
     // Validate the final shape and prepare copies before touching the live column.
     validateColumnSpec(core.tables, table, spec, columnId);
+    if (spec.type !== column.type || spec.system !== column.system || !deepEqual(spec.reference, column.reference)) {
+      assertFormulaFieldUnreferenced(table, columnId);
+    }
     const replacements = entries
       .filter(([key, value]) => !deepEqual(column[key as keyof Column], value))
       .map(([key, value]) => [key, clone(value)] as const);
@@ -216,11 +221,12 @@ async function deleteColumn(
   return core.idempotent(ctx, fingerprint, (stageCommit) => {
     const at = table.columns.findIndex((column) => column.id === columnId);
     if (at === -1) throw new BridgeError("not_found", `The column "${columnId}" is unknown or already deleted.`);
+    assertFormulaFieldUnreferenced(table, columnId);
     const column = table.columns.splice(at, 1)[0]!;
     reindexColumns(table);
     table.detachedColumns.push(column);
     table.schemaRevision = nextRevision(table);
-    column.revision = nextRevision(table);
+    reissueColumnRevision(table, column, nextRevision(table));
     const before = clone(column);
     return stageCommit(table, { columnId }, { [columnId]: column.revision }, [
       { type: "field.deleted", payload: { columnId, before, schemaRevision: table.schemaRevision } },
@@ -235,20 +241,19 @@ async function restoreDeletedColumn(
   ctx: MutationContext
 ): Promise<MutationReceipt<Column>> {
   const table = core.tableOf(tableId);
-  const live = table.columns.find((column) => column.id === columnId);
-  if (live !== undefined) {
-    const fingerprint = core.fingerprintOf("restoreDeletedColumn", { tableId, columnId });
-    return core.idempotent(ctx, fingerprint, () => noOpReceipt(ctx, table, clone(live)));
-  }
-  const at = table.detachedColumns.findIndex((column) => column.id === columnId);
-  if (at === -1) throw new BridgeError("not_found", `No deleted column "${columnId}" to restore.`);
   const fingerprint = core.fingerprintOf("restoreDeletedColumn", { tableId, columnId });
   return core.idempotent(ctx, fingerprint, (stageCommit) => {
-    const column = table.detachedColumns.splice(at, 1)[0]!;
+    const live = table.columns.find((column) => column.id === columnId);
+    if (live !== undefined) return noOpReceipt(ctx, table, live);
+    const at = table.detachedColumns.findIndex((column) => column.id === columnId);
+    if (at === -1) throw new BridgeError("not_found", `No deleted column "${columnId}" to restore.`);
+    const column = table.detachedColumns[at]!;
+    assertFormulaColumnRestorable(table, column);
+    table.detachedColumns.splice(at, 1);
     table.columns.splice(Math.min(column.position, table.columns.length), 0, column);
     reindexColumns(table);
     table.schemaRevision = nextRevision(table);
-    column.revision = nextRevision(table);
+    reissueColumnRevision(table, column, nextRevision(table));
     const wire = clone(column);
     return stageCommit(table, wire, { [columnId]: column.revision }, [
       { type: "field.restored", payload: { column: wire, schemaRevision: table.schemaRevision } },

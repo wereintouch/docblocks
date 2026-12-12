@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { DocblocksI18nProvider } from "../../i18n";
 import { cn } from "../../shared/ui/cn";
-import type { DatabaseBridge, DatabaseProjection } from "../bridge";
+import type { DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
 import { GridBody } from "../grid/GridBody";
 import { gridSessionKey } from "../grid/grid-session-key";
 import type { DatabaseTableSection } from "../table-section";
@@ -18,6 +18,8 @@ interface DatabaseTableProps {
   projection?: DatabaseProjection;
   /** The bridge's table id (the `TableRef.id` over the `listTables`'s catalog). */
   tableId: string;
+  /** Host grants for this table. Denied reads withhold the grid; reversible writes require an explicit edit grant. */
+  grants?: DatabaseTableGrants;
   /** The read-only's stand: the grid's data stands rendered, the editing's paths stand off (the block's read-only's parity). */
   readOnly?: boolean;
   /** The initial view's state (the consumer's persistence's seed; the mount's stand only — the controlled's mode stands absent). */
@@ -51,13 +53,16 @@ interface DatabaseTableProps {
  * content's height).
  */
 function DatabaseTable(props: DatabaseTableProps) {
-  return <DatabaseTableSession key={gridSessionKey(props.bridge, props.tableId)} {...props} />;
+  if (props.grants !== undefined && !props.grants.read) return null;
+  const readOnly = props.readOnly === true || props.grants?.editData === false;
+  return <DatabaseTableSession key={gridSessionKey(props.bridge, props.tableId)} {...props} readOnly={readOnly} />;
 }
 
 function DatabaseTableSession({
   bridge,
   projection,
   tableId,
+  grants,
   readOnly = false,
   view,
   onViewChange,
@@ -131,6 +136,7 @@ function DatabaseTableSession({
           bridge={bridge}
           projection={projection}
           tableId={tableId}
+          grants={grants}
           filter={viewState.filter}
           sort={viewState.sort}
           columnOrder={viewState.columnOrder}

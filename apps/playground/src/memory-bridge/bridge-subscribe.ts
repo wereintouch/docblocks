@@ -7,12 +7,29 @@
  * the sticky expiry's stand), and the reference tombstone GC (invisible —
  * no envelope, no head advance).
  */
-import type { OperationStatus, SubscriptionHandle, SubscriptionObserver } from "docblocks-react-ui";
+import type { OperationStatus, SubscriptionHandle, SubscriptionObserver, TableEvent } from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
 import { MAX_SUBSCRIPTIONS } from "./constants";
 import type { MemoryBridgeCore } from "./core";
+import type { MemoryIdempotencyEntry } from "./models";
 import { clone } from "./utils";
+
+function retainedReceipt(core: MemoryBridgeCore, entry: MemoryIdempotencyEntry) {
+  // Expiry drops the receipt but leaves the operation ID reserved.
+  if (Date.now() - entry.committedAt > core.operationRetentionMs) entry.receipt = null;
+  return entry.receipt;
+}
+
+function replayEnvelope(core: MemoryBridgeCore, envelope: TableEvent): TableEvent {
+  if (envelope.receipt !== null) {
+    const entry = core.idempotency.get(envelope.receipt.operationId);
+    if (entry === undefined || retainedReceipt(core, entry) === null) {
+      return { ...envelope, kind: "invalidate", events: [], receipt: null };
+    }
+  }
+  return clone(envelope);
+}
 
 function subscribeTable(
   core: MemoryBridgeCore,
@@ -64,7 +81,7 @@ function subscribeTable(
   if (input.afterSeq < table.headSeq) {
     observer.status("replaying");
     for (const envelope of table.envelopes) {
-      if (envelope.seq > input.afterSeq) observer.event(clone(envelope));
+      if (envelope.seq > input.afterSeq) observer.event(replayEnvelope(core, envelope));
     }
   }
   if (!closed) observer.status("live");
@@ -76,14 +93,11 @@ async function getOperationStatus(core: MemoryBridgeCore, operationId: string): 
   if (entry === undefined) {
     throw new BridgeError("operation_unknown", `The operation "${operationId}" is unknown.`);
   }
-  // The tombstone stand (the sticky expiry of the write path): an
-  // expired id stands the operation_unknown (the entry is not deleted
-  // — the write path's never-re-execute stand stands on it).
-  if (entry.receipt === null || Date.now() - entry.committedAt > core.operationRetentionMs) {
-    entry.receipt = null;
+  const receipt = retainedReceipt(core, entry);
+  if (receipt === null) {
     throw new BridgeError("operation_unknown", `The operation "${operationId}" is outside the retention horizon.`);
   }
-  return { state: "committed", receipt: clone(entry.receipt) };
+  return { state: "committed", receipt: clone(receipt) };
 }
 
 function gcTable(core: MemoryBridgeCore, tableId: string): void {

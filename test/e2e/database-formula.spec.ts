@@ -158,6 +158,19 @@ test("creates and edits a read-only formula and removes its error filter only on
     expect(columns.filter((column) => column.formula !== undefined)).toMatchObject([
       { name: "Twice", type: "boolean" },
     ]);
+    const undo = a.locator("[data-slot='docblocks/database-undo']");
+    const redo = a.locator("[data-slot='docblocks/database-redo']");
+    await undo.click();
+    await expect.poll(readFilter).toEqual(appliedFilter);
+    await expect(computedCells).toHaveCount(1);
+    await expect(computedCells.first()).toHaveAttribute("data-row-id", wire!.rowIds[2]!);
+    await undo.click();
+    await expect(computedCells.first()).toHaveAttribute("data-row-id", wire!.rowIds[1]!);
+    await redo.click();
+    await expect(computedCells.first()).toHaveAttribute("data-row-id", wire!.rowIds[2]!);
+    await redo.click();
+    await expect.poll(readFilter).toEqual({ logic: "and", conditions: [] });
+    await expect(computedCells).toHaveCount(3);
   } finally {
     await context.close();
   }

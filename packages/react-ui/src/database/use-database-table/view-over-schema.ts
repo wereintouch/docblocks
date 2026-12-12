@@ -6,6 +6,7 @@
  */
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
+import type { FilterInput, SortInput } from "../bridge";
 import { filterOverColumns, sortOverColumns } from "../grid/view-state";
 
 /** The block's view state (the query's / the repair's source). */
@@ -23,5 +24,14 @@ function viewOverSchema(view: BlockView, columns: readonly { id: string }[] | un
   };
 }
 
-export { viewOverSchema };
+function wireQuery(view: BlockView): { filter?: FilterInput; sort?: SortInput } {
+  return {
+    filter: view.filter,
+    sort: view.sort?.length
+      ? view.sort.map(({ columnId, direction }) => ({ fieldId: columnId, direction }))
+      : undefined,
+  };
+}
+
+export { viewOverSchema, wireQuery };
 export type { BlockView };

@@ -99,11 +99,13 @@ async function writeClassicCells(bridge: DatabaseBridge, tableId: string, rowId:
 async function writeProjectedColumns(bridge: DatabaseBridge, tableId: string, columnId: string) {
   const offer = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
   const projected = (await bridge.openProjection!(offer)) satisfies ProjectedDatabaseBridge;
-  const standalone = { bridge: projected, tableId, projection: offer } satisfies DatabaseTableProps;
-  const embedded = { databaseBridge: projected, databaseProjection: offer } satisfies Pick<
-    EditorProviderProps,
-    "databaseBridge" | "databaseProjection"
-  >;
+  const grants = { read: true, editData: true, saveCommonView: false, managePersonalViews: false };
+  const standalone = { bridge: projected, tableId, projection: offer, grants } satisfies DatabaseTableProps;
+  const embedded = {
+    databaseBridge: projected,
+    databaseProjection: offer,
+    databaseTableGrants: () => grants,
+  } satisfies Pick<EditorProviderProps, "databaseBridge" | "databaseProjection" | "databaseTableGrants">;
   const descriptor = await projected.describeProtocol();
   const profile: { revision: "DBX/1"; scalarProfile: "exact-v1" } = descriptor.projection;
   const capabilities = validateProtocolDescriptor(descriptor, { revision: "DBX/1", scalarProfile: "exact-v1" });

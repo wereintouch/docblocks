@@ -44,10 +44,17 @@ async function setup() {
     const afterSeq = subscribe.mock.calls[index]![1].afterSeq;
     observers[index]!.ready({ afterSeq, headSeq: afterSeq, protocol: descriptor });
   };
+  const grants = { read: true, editData: true, saveCommonView: false, managePersonalViews: false };
   const grids = (bridge: DatabaseBridge, projection?: DatabaseProjection) => (
     <>
-      <DatabaseTable tableId={tableId} bridge={bridge} projection={projection} />
-      <EditorProvider doc={doc} databaseBridge={bridge} databaseProjection={projection} mode="edit">
+      <DatabaseTable grants={grants} tableId={tableId} bridge={bridge} projection={projection} />
+      <EditorProvider
+        databaseTableGrants={() => grants}
+        doc={doc}
+        databaseBridge={bridge}
+        databaseProjection={projection}
+        mode="edit"
+      >
         <Editor />
       </EditorProvider>
     </>

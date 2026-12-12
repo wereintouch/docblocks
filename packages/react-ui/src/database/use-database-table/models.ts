@@ -22,6 +22,7 @@ import type {
   TableDescription,
   TableSnapshot,
 } from "../bridge";
+import type { RunReversible } from "./reversible-operation";
 
 /** One loaded row: the row id (the pk value) + the cells + the row's
  *  system instants (the `created` / `updated` system columns' values;
@@ -194,6 +195,8 @@ interface ColumnOpsContext {
   capabilitiesRef: RefCell<readonly ProtocolCapability[]>;
   pushUndo: UndoRecorder;
   beginHistoryBoundary: () => FinishHistoryBoundary | undefined;
+  /** The runner for an editable projection with negotiated reversible history. */
+  reversible?: RunReversible;
   noteError: (operationError: unknown) => void;
   /** The session's stand over the in-flight write's tail (the same stand
    *  as the row ops': the relink's drop, the death's drop, the retry's

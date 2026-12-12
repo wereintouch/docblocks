@@ -12,7 +12,7 @@ import { act } from "react";
 import { createDoc } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
-import type { DatabaseBridge, MutationContext } from "../src/database/bridge";
+import type { DatabaseBridge, DatabaseTableGrants, MutationContext } from "../src/database/bridge";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
 import { DocblocksI18nProvider } from "../src/i18n";
@@ -110,15 +110,16 @@ async function seedPlain(bridge: TestBridge) {
 function renderGrid(
   bridge: DatabaseBridge,
   tableId: string,
-  options: { columnOrder?: string[]; locale?: "en" | "ru" } = {}
+  options: { columnOrder?: string[]; locale?: "en" | "ru"; grants?: DatabaseTableGrants } = {}
 ) {
   const doc = createDoc({ id: "doc-system-columns", createdAt: CREATED_AT });
   const blockId = doc.insertBlock("database", {
     tableId,
     ...(options.columnOrder === undefined ? {} : { columnOrder: options.columnOrder }),
   });
+  const databaseTableGrants = options.grants === undefined ? undefined : () => options.grants;
   const editor = (
-    <EditorProvider doc={doc} databaseBridge={bridge}>
+    <EditorProvider doc={doc} databaseBridge={bridge} databaseTableGrants={databaseTableGrants}>
       <Editor />
     </EditorProvider>
   );

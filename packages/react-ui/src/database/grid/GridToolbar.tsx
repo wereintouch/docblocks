@@ -19,7 +19,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover
 import { cn } from "../../shared/ui/cn";
 import type { BridgeTableDescription } from "../bridge";
 import { FilterBuilder, emptyFilter, filterIsComplete } from "../filter-builder";
-import { useDatabaseTable } from "../use-database-table";
+import type { useDatabaseTable, useDatabaseTableSession } from "../use-database-table";
 import { ColumnManager } from "./ColumnManager";
 import { FormulaEditor } from "./FormulaEditor";
 import { GridHistoryButtons } from "./GridHistoryButtons";
@@ -54,6 +54,7 @@ interface GridToolbarProps {
   onViewChange: (patch: Record<string, unknown>) => void;
   readView: GridBodyProps["readView"];
   beginTypeChange: ReturnType<typeof useFormulaFilters>;
+  reversible: ReturnType<typeof useDatabaseTableSession>["reversible"];
   refTableData: RefTableDataMap;
   /** The name's display stand (the standalone's stand is off — the
    *  consumer's heading stands the name). */
@@ -78,6 +79,7 @@ function GridToolbar({
   onViewChange,
   readView,
   beginTypeChange,
+  reversible,
   refTableData,
   showName,
   readOnly = false,
@@ -194,6 +196,11 @@ function GridToolbar({
           <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
         )}
         {readOnly ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
+        {reversible.checkStatus && (
+          <Button data-slot="docblocks/database-check-status" size="sm" onClick={reversible.checkStatus}>
+            {t("history.pending")}
+          </Button>
+        )}
         {readOnly || data.formulas === null || data.schemaRevision === null ? null : (
           <Popover open={formulaOpen} onOpenChange={setFormulaOpen}>
             <PopoverTrigger asChild>
@@ -213,6 +220,7 @@ function GridToolbar({
                   schemaRevision={data.schemaRevision}
                   readView={readView}
                   beginTypeChange={beginTypeChange}
+                  run={reversible.run}
                   onClose={closeFormula}
                 />
               )}

@@ -1,6 +1,7 @@
 /** Schema writes and forward-only history for one bridge table. */
-import { BridgeError, isBridgeError, toBridgeError } from "../bridge";
+import { BridgeError, getDatabaseExtension, isBridgeError, toBridgeError } from "../bridge";
 import type { BridgeColumn, Column, ColumnUpdatePatch, EnumOptionInput } from "../bridge";
+import { columnCreationHistory } from "./column-create-history";
 import { columnInverseOf, columnPatchOf, columnSpecOf, columnUndoPatchOf } from "./column-spec";
 import type { ColumnSettingsInverse, ColumnSettingsPatch } from "./column-spec";
 import type { ColumnOpsContext, FinishHistoryBoundary, TailCheck } from "./models";
@@ -67,10 +68,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
   ): Promise<string> => {
     const tail = captureTail();
     const spec = columnSpecOf(column, descriptionRef.current?.columns.length ?? 0);
-    // The identity cell stands the column the inverse addresses: the
-    // redo re-creates with a FRESH bridge-assigned id (a fresh logical
-    // operation).
-    let liveColumnId: string;
+    let columnId: string;
     try {
       const receipt = await bridge.createColumn(
         tableId,
@@ -81,7 +79,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
         },
         newMutationContext()
       );
-      liveColumnId = receipt.result.id;
+      columnId = receipt.result.id;
       // The consumer's catalog ids stand the spec (the redo re-creates the
       // column over the same dictionary / junction; the catalog's options
       // stand the first create's).
@@ -92,41 +90,12 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
       noteError(tail, operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
     }
-    // The redo's attempt context: the retry of an ambiguous create (the
-    // lost response) replays under the same operation id; a settled
-    // attempt stands a fresh id (a fresh logical operation).
-    const attempts = createAttemptContext();
-    // Without the `columnRestore` capability the consumer's
-    // `deleteColumn` destroys the column's data — the removal is NOT
-    // undoable and never enters the stack. A system role's show / hide
-    // pair stands no column restore: the add-column menu re-shows the
-    // role, so the create enters no undo entry.
+    // Only soft-deletable data columns enter history; the menu re-shows system roles.
     if (tail() && column.system === undefined && capabilitiesRef.current.includes("columnRestore")) {
-      pushUndo(
-        {
-          label: `create column ${liveColumnId}`,
-          forward: async () => {
-            const redoReceipt = await attempts.run((context) =>
-              bridge.createColumn(
-                tableId,
-                { column: spec, ...(afterColumnId !== undefined ? { afterColumnId } : {}) },
-                context
-              )
-            );
-            liveColumnId = redoReceipt.result.id;
-          },
-          inverse: async () => {
-            await bridge.deleteColumn(tableId, liveColumnId, newMutationContext());
-          },
-        },
-        bridge,
-        tableId
-      );
+      const redoInput = { column: spec, ...(afterColumnId !== undefined ? { afterColumnId } : {}) };
+      pushUndo(columnCreationHistory(ctx, columnId, redoInput), bridge, tableId);
     }
-    // The bridge-assigned id stands the caller's view-state stand (the
-    // block's `columnOrder` attr appends the real id, never the draft's
-    // placeholder).
-    return liveColumnId;
+    return columnId;
   };
 
   const updateColumn = async (columnId: string, patch: ColumnSettingsPatch): Promise<void> => {
@@ -214,9 +183,22 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
 
   const renameColumn: ColumnOps["renameColumn"] = async (columnId, name, approval) => {
     const tail = captureTail();
-    const current = columnOf(columnId);
-    if (current === undefined || current.name === name) return;
+    const description = descriptionRef.current;
+    const current = description?.columns.find((column) => column.id === columnId);
+    if (!description || !current || current.name === name) return;
     try {
+      if (current.formula !== undefined) {
+        if (approval?.signal.aborted) return;
+        if (approval) throw new BridgeError("conflict", "The column no longer uses this catalog.");
+        const formulas = getDatabaseExtension(bridge.extensions, new Set(capabilitiesRef.current), "formulas");
+        if (!ctx.reversible || !formulas) {
+          throw new BridgeError("forbidden", "Renaming a formula requires reversible edits.");
+        }
+        const { expr, registryVersion } = current.formula;
+        const input = { columnId, name, expr, registryVersion, expectedSchemaRevision: description.schemaRevision };
+        await ctx.reversible(`rename column ${columnId}`, (context) => formulas.saveFormula(tableId, input, context));
+        return;
+      }
       await updateColumnWithCas(columnId, (column) => {
         if (approval?.signal.aborted) return null;
         if (approval && (column.reference?.kind !== "enum" || column.reference.tableId !== approval.tableId)) {
