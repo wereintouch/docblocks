@@ -32,6 +32,7 @@ interface PaneDoc {
     id: string;
     blocks: Record<string, PaneBlock>;
   };
+  onChange(handler: () => void): () => void;
   getChildren(id: string): string[];
   getBlock(id: string): PaneBlock | null;
   getText(id: string): string;

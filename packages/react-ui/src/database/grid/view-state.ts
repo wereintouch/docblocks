@@ -109,5 +109,16 @@ function pruneColumnFromView(
   return patch;
 }
 
-export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns };
+/** Unset operands from the filter builder are omitted on both JSON persistence paths. */
+function storedFilter({ logic, conditions, groups }: DatabaseFilterPayload): DatabaseFilterPayload {
+  return {
+    logic,
+    conditions: conditions.map(({ value, ...condition }) =>
+      value === undefined ? condition : { ...condition, value }
+    ),
+    ...(groups ? { groups: groups.map(storedFilter) } : groups === null ? { groups: null } : {}),
+  };
+}
+
+export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns, storedFilter };
 export type { ColumnId, GridViewAttrs };

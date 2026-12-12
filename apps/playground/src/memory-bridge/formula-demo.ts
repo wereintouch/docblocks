@@ -1,11 +1,11 @@
 import { BridgeError, DBX_REVISION } from "docblocks-react-ui";
 import type { DatabaseBridge, ProtocolDescriptor } from "docblocks-react-ui";
 
-import { type MemoryDatabaseBridge, conversionsForDemo } from "./memory-bridge";
+import { type MemoryDatabaseBridge, extensionsForDemo } from "./memory-bridge";
 
 /** A session-local formula fixture. Its seed and grid both supply exact strings;
  * it does not convert or expose the persistent classic playground data. */
-function withFormulaProjection(memory: MemoryDatabaseBridge): MemoryDatabaseBridge {
+function withFormulaProjection(memory: MemoryDatabaseBridge, namedViews = false): MemoryDatabaseBridge {
   const openProjection: NonNullable<DatabaseBridge["openProjection"]> = async function (
     this: DatabaseBridge,
     projection
@@ -13,15 +13,21 @@ function withFormulaProjection(memory: MemoryDatabaseBridge): MemoryDatabaseBrid
     if (projection.revision !== DBX_REVISION || projection.scalarProfile !== "exact-v1") {
       throw new BridgeError("protocol_mismatch", "Unsupported formula demo projection.");
     }
-    const conversions = conversionsForDemo(memory);
+    const demo = extensionsForDemo(memory);
+    const conversions = demo?.conversions;
+    const views = namedViews ? demo?.views : undefined;
     const project = (protocol: ProtocolDescriptor) => ({
       ...protocol,
       projection,
-      capabilities: conversions ? [...protocol.capabilities, "columnConversionV1" as const] : protocol.capabilities,
+      capabilities: [
+        ...protocol.capabilities,
+        ...(conversions ? ["columnConversionV1" as const] : []),
+        ...(views ? ["namedViewsV1" as const] : []),
+      ],
     });
     return {
       ...memory,
-      extensions: { ...memory.extensions, conversions },
+      extensions: { ...memory.extensions, conversions, views },
       describeProtocol: async () => project(await this.describeProtocol()),
       subscribeTable: (id, input, observer) =>
         this.subscribeTable(id, input, {
@@ -33,4 +39,57 @@ function withFormulaProjection(memory: MemoryDatabaseBridge): MemoryDatabaseBrid
   return { ...memory, openProjection };
 }
 
-export { withFormulaProjection };
+function withViewerProjection(memory: MemoryDatabaseBridge): DatabaseBridge {
+  const views = extensionsForDemo(memory)?.viewerViews;
+  const denied = async (): Promise<never> => {
+    throw new BridgeError("forbidden", "Permission denied.");
+  };
+  const bridge: DatabaseBridge = {
+    describeProtocol: memory.describeProtocol,
+    listTables: memory.listTables,
+    describeTable: memory.describeTable,
+    snapshotTable: memory.snapshotTable,
+    queryNextPage: memory.queryNextPage,
+    resolveRowDisplay: memory.resolveRowDisplay,
+    subscribeTable: memory.subscribeTable,
+    getOperationStatus: memory.getOperationStatus,
+    createTable: denied,
+    renameTable: denied,
+    createColumn: denied,
+    updateColumn: denied,
+    deleteColumn: denied,
+    restoreDeletedColumn: denied,
+    batchRows: denied,
+    undeleteRows: denied,
+    extensions: { views },
+    openProjection: async (projection) => {
+      if (projection.revision !== DBX_REVISION || projection.scalarProfile !== "exact-v1") {
+        throw new BridgeError("protocol_mismatch", "Unsupported formula demo projection.");
+      }
+      const project = (protocol: ProtocolDescriptor) => ({
+        ...protocol,
+        projection,
+        capabilities: [
+          ...protocol.capabilities.filter(
+            (capability) => capability !== "formulaV1" && capability !== "reversibleEditsV1"
+          ),
+          "namedViewsV1" as const,
+        ],
+      });
+      const projectedBridge = { ...bridge };
+      delete projectedBridge.openProjection;
+      return {
+        ...projectedBridge,
+        describeProtocol: async () => project(await memory.describeProtocol()),
+        subscribeTable: (id, input, observer) =>
+          memory.subscribeTable(id, input, {
+            ...observer,
+            ready: ({ protocol, ...info }) => observer.ready({ ...info, protocol: project(protocol) }),
+          }),
+      };
+    },
+  };
+  return bridge;
+}
+
+export { withFormulaProjection, withViewerProjection };

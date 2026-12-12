@@ -53,6 +53,16 @@ Preview column nullability is the effective published constraint. An invalid req
 
 An inaccessible private ID or hidden table is indistinguishable from missing (`not_found`, no reason). Denied writes to visible resources use `forbidden/permission_denied`. Translate only allowlisted safe error fields into the public error. `originSessionId` is a client-instance correlation ID, not authority to fetch inverse data. Unrepresentable events, missing origins and missing receipts become `invalidate` frames with the original transaction chain. An expired receipt becomes null, even on duplicate delivery; deduplicate by sequence, not by comparing payloads. Complete public frames and separate private responses are included in the live/recovery vectors.
 
+## Named views
+
+Both grids enable the view selector after `exact-v1` and `namedViewsV1` are confirmed, all six `views` methods are present and the host supplies `read: true`. Use a bridge scoped to the current account and replace it on identity change. A viewer with `managePersonalViews` can save a personal copy, rename it and delete it without `editData`. Saving the common view requires `saveCommonView`. Enforce these grants in the adapter too.
+
+The standalone table opens the last accessible choice and calls `setLastView` on selection. Each linked block starts on the common view. Switching in one block does not select a view in another block or update the document. Filter, sort, width, order, hidden and frozen column changes edit the current draft. Both layouts are retained, including board preferences when rendering the grid. Block dimensions remain separate. Use **Save** for the selected view and **Save as** for a new personal copy. On conflict, reload or save a copy; a missing or inaccessible personal view falls back to the common view and clears its draft.
+
+The adapter migrates existing user settings once per owner and table, on first supported read, to a personal view only if preferences exist. Named views replace the legacy `view` / `onViewChange` and block-attribute storage for these settings. The grid never imports a shared block’s attributes into a private account. Without the extension or an explicit read grant, the baseline storage path is unchanged for accessible tables.
+
+Resolve `subscribePersonal` only after registration is acknowledged. The grid reads `listViews` after acknowledgement, after private invalidation and after a confirmed reconnect. A remote revision does not replace a dirty draft. The adapter sends no private echo to the initiating session; grids mounted with the same original bridge notify siblings to reread the list without sharing drafts. Common saves publish one public invalidation. Do not send personal view identifiers, names or configurations through the public feed, operation status or document sync.
+
 ## Reversible edits
 
 Pass `grants={grants}` to `DatabaseTable` or `databaseTableGrants={tableId => grantsById.get(tableId)}` to `EditorProvider`. A configured resolver returning no grant, or a grant with `read: false`, withholds that grid. `editData: false` disables data edits even in an editable document. Omitting grants preserves baseline editing but does not authorize reversible operations. The bridge must still check access on every request.

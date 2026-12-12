@@ -44,7 +44,7 @@
  * table helpers, the column-schema helpers, and the bridge's operations
  * (the tables, the read path, the schema, the rows, the subscription).
  */
-import type { ConversionsExtension, DatabaseBridge } from "docblocks-react-ui";
+import type { ConversionsExtension, DatabaseBridge, ViewsExtension } from "docblocks-react-ui";
 
 import type { Snapshot } from "../bridge-snapshot";
 import { batchRows, undeleteRows } from "./bridge-rows";
@@ -58,6 +58,7 @@ import { createFormulasExtension } from "./formulas";
 import type { MemoryBridgeOptions } from "./models";
 import { captureSnapshot } from "./persistence";
 import { liveRows } from "./rows";
+import { getViewStore } from "./views";
 
 /** The reference bridge's public surface (the contract + the GC test stand). */
 interface MemoryDatabaseBridge extends DatabaseBridge {
@@ -72,10 +73,13 @@ interface MemoryDatabaseBridge extends DatabaseBridge {
 }
 
 /** Exact writes belong only to the isolated projection fixture, not the classic persistent bridge. */
-const demoConversions = new WeakMap<MemoryDatabaseBridge, ConversionsExtension>();
+const demoExtensions = new WeakMap<
+  MemoryDatabaseBridge,
+  { conversions: ConversionsExtension; views: ViewsExtension; viewerViews: ViewsExtension }
+>();
 
-function conversionsForDemo(bridge: MemoryDatabaseBridge) {
-  return demoConversions.get(bridge);
+function extensionsForDemo(bridge: MemoryDatabaseBridge) {
+  return demoExtensions.get(bridge);
 }
 
 function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDatabaseBridge {
@@ -113,9 +117,21 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
     captureSnapshot: () => captureSnapshot(core.tables),
   };
 
-  demoConversions.set(bridge, buildConversions(core));
+  demoExtensions.set(bridge, {
+    conversions: buildConversions(core, "demo"),
+    views: getViewStore(core).session({
+      ownerId: "demo",
+      sessionId: core.originSessionId,
+      grants: { read: true, editData: true, saveCommonView: true, managePersonalViews: true },
+    }),
+    viewerViews: getViewStore(core).session({
+      ownerId: "demo-viewer",
+      sessionId: `${core.originSessionId}-viewer`,
+      grants: { read: true, editData: false, saveCommonView: false, managePersonalViews: true },
+    }),
+  });
   return bridge;
 }
 
-export { createMemoryDatabaseBridge, conversionsForDemo };
+export { createMemoryDatabaseBridge, extensionsForDemo };
 export type { MemoryDatabaseBridge };

@@ -53,6 +53,7 @@ interface TableStreamState {
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
   setNextCursor: (cursor: string | null) => void;
   setCapabilities: (capabilities: readonly ProtocolCapability[]) => void;
+  bumpViewVersion: () => void;
   setError: (error: string | null) => void;
   setErrorCode: (code: BridgeErrorCode | null) => void;
   setPhase: (phase: DatabaseTablePhase) => void;

@@ -36,7 +36,9 @@ type StageCommit = <T>(
   result: T,
   revisions: Record<string, string>,
   events: DomainEvent[],
-  rebalanced?: boolean
+  rebalanced?: boolean,
+  receiptless?: boolean,
+  sessionId?: string
 ) => MutationReceipt<T>;
 
 /** Shared bridge state and mutation primitives. */
@@ -172,7 +174,9 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     result: T,
     revisions: Record<string, string>,
     events: DomainEvent[],
-    rebalanced = false
+    rebalanced = false,
+    receiptless = false,
+    sessionId = originSessionId
   ): MutationReceipt<T> {
     table.headSeq += 1;
     const seq = table.headSeq;
@@ -190,12 +194,12 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
       seq,
       prevSeq: previous !== undefined ? previous.seq : null,
       txId,
-      originSessionId,
+      originSessionId: sessionId,
       operationId,
       receipt,
     };
     const envelope: TableEvent = rebalanced
-      ? { ...base, kind: "invalidate", events: [] }
+      ? { ...base, receipt: receiptless ? null : receipt, kind: "invalidate", events: [] }
       : { ...base, kind: "commit", events: clone(events) };
     table.envelopes.push(envelope);
     envelopes.push(envelope);

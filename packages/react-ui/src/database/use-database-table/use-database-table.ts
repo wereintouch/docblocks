@@ -68,12 +68,13 @@ function useDatabaseTableSession(
   } | null>(null);
   const resetHistoryRef = useRef<() => void>(() => undefined);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
+  const [viewVersion, setViewVersion] = useState(0);
   const [loadVersion, setLoadVersion] = useState(0);
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
-
   const descriptionRef = useRef<TableDescription | null>(null);
   const negotiated = new Set(capabilities);
   const enabled = !!expectedProjection && canEdit;
+  const views = expectedProjection ? (getDatabaseExtension(bridge.extensions, negotiated, "views") ?? null) : null;
   const formulas = enabled ? (getDatabaseExtension(bridge.extensions, negotiated, "formulas") ?? null) : null;
   const extension = enabled ? getDatabaseExtension(bridge.extensions, negotiated, "history") : undefined;
   const revisionsRef = useRef<Map<string, RowRevision>>(new Map());
@@ -126,6 +127,7 @@ function useDatabaseTableSession(
     setPendingRow,
     setNextCursor,
     setCapabilities,
+    bumpViewVersion: () => setViewVersion((version) => version + 1),
     setError,
     setErrorCode,
     setPhase,
@@ -291,7 +293,7 @@ function useDatabaseTableSession(
     schemaRevision: hasCurrentTable ? (schema?.schemaRevision ?? null) : null,
     normalizedView,
   };
-  return { data, captureTail, bridge, reversible };
+  return { data, captureTail, bridge, reversible, views, viewVersion };
 }
 
 export { useDatabaseTable, useDatabaseTableSession };

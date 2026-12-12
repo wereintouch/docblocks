@@ -4,6 +4,7 @@ import type { BlockId, DatabaseAttrs, Doc } from "docblocks-core";
 
 import { seedDemoTables } from "./database-seed-tables";
 import { createMemoryDatabaseBridge, withFormulaProjection } from "./memory-bridge";
+import { withViewerProjection } from "./memory-bridge/formula-demo";
 import { persistentDatabaseBridge } from "./persistent-bridge";
 
 declare global {
@@ -15,15 +16,18 @@ declare global {
 // Browser tests inject an import adapter before startup and use only session-local table data.
 const createImportBridge = import.meta.env.DEV ? globalThis.window?.__createDatabaseImportBridge : undefined;
 const databaseCanImport = createImportBridge !== undefined;
+const viewsDemo = import.meta.env.DEV && new URLSearchParams(globalThis.window?.location.search).get("views") === "1";
 const formulaDemo =
   import.meta.env.DEV &&
   !createImportBridge &&
-  new URLSearchParams(globalThis.window?.location.search).get("formulas") === "1";
+  (viewsDemo || new URLSearchParams(globalThis.window?.location.search).get("formulas") === "1");
+const demoMemory = formulaDemo ? createMemoryDatabaseBridge() : undefined;
 const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number | undefined } = createImportBridge
   ? createImportBridge(createMemoryDatabaseBridge())
-  : formulaDemo
-    ? withFormulaProjection(createMemoryDatabaseBridge())
+  : demoMemory
+    ? withFormulaProjection(demoMemory, viewsDemo)
     : persistentDatabaseBridge;
+const viewerDatabaseBridge = viewsDemo && demoMemory ? withViewerProjection(demoMemory) : databaseBridge;
 void seedDemoTables(databaseBridge, formulaDemo);
 
 /** The database seed the harness inserts (harness convenience; the user edits it in the block): the v1 inline form's contract (the rows and the columns stand in the document — the current model's types live in the bridge's external form, the catalog's stand over it). */
@@ -55,4 +59,4 @@ function seedCatalogDatabase(doc: Doc): BlockId {
   return doc.insertBlock("database", { tableId: CATALOG_TABLE_ID });
 }
 
-export { databaseBridge, databaseCanImport, seedCatalogDatabase, seedDatabase };
+export { databaseBridge, databaseCanImport, seedCatalogDatabase, seedDatabase, viewerDatabaseBridge };

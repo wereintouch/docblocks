@@ -1,34 +1,11 @@
-/** One negotiated table session shared by the standalone and embedded grid renderers. */
-import { useTranslation } from "react-i18next";
-
-import { useMemo, useRef } from "react";
-
-import { Card, CardContent } from "../../shared/ui/Card";
-import { ScrollArea } from "../../shared/ui/ScrollArea";
+import { Card } from "../../shared/ui/Card";
 import { BridgeError } from "../bridge";
-import type { DatabaseProjection } from "../bridge";
-import { projectedFilter, useDatabaseTableSession } from "../use-database-table";
-import { DatabaseRangeMenu } from "./DatabaseRangeMenu";
-import { DatabaseResizeHandle } from "./DatabaseResizeHandle";
-import { GridEmptyState } from "./GridEmptyState";
-import { GridErrorNote } from "./GridErrorNote";
+import type { DatabaseBridge, DatabaseProjection } from "../bridge";
+import { useGridSession } from "../views/use-grid-session";
+import { GridContent } from "./GridContent";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
-import { GridTable } from "./GridTable";
-import { GridToolbar } from "./GridToolbar";
-import { useGridConversion } from "./conversion";
-import { resolveDatabaseHeaderHeight } from "./header-height";
 import type { GridBodyProps } from "./models";
-import { resolveDatabaseRowHeight } from "./row-height";
-import { absentSystemRoles } from "./system-columns";
-import { useColumnForm } from "./use-column-form";
-import { useDatabaseBlockHeight } from "./use-database-block-height";
-import { useFormulaFilters } from "./use-formula-filters";
-import { useGridCellInteraction } from "./use-grid-cell-interaction";
-import { useGridColumns } from "./use-grid-columns";
-import { useGridPendingRow } from "./use-grid-pending-row";
 import { useGridProjection } from "./use-grid-projection";
-import { useGridRefTables } from "./use-grid-ref-tables";
-import { useGridViewChange } from "./use-grid-view-change";
 
 function GridBody(props: GridBodyProps) {
   const { result, retry, expected } = useGridProjection(props.bridge, props.projection);
@@ -36,255 +13,42 @@ function GridBody(props: GridBodyProps) {
   if (result instanceof BridgeError) {
     return <GridBrokenCard blockId={props.blockId} tableId={props.tableId} error={result.message} onRetry={retry} />;
   }
-  return <GridSession {...props} bridge={result} expected={expected} />;
+  return <GridSession props={props} source={result} expected={expected} />;
 }
 
 function GridSession({
-  blockId,
-  bridge: source,
+  props,
+  source,
   expected,
-  tableId,
-  filter,
-  sort,
-  columnOrder,
-  hiddenColumns,
-  columnWidths,
-  frozenColumns,
-  height,
-  headerHeight,
-  rowHeight,
-  sectionHeaderHeight,
-  getRowCount,
-  onHeightChange,
-  onHeaderHeightChange,
-  onHeaderHeightReset,
-  onViewChange,
-  onFilterRepair = onViewChange,
-  grants,
-  readColumnOrder,
-  readView,
-  readOnly = false,
-}: GridBodyProps & { expected?: DatabaseProjection }) {
-  const { i18n } = useTranslation("database");
-  const canEdit = !readOnly && grants?.editData === true;
-  const session = useDatabaseTableSession(source, tableId, filter, sort, expected, canEdit);
-  const { data, captureTail, bridge, reversible } = session;
-  const sectionRowCount = getRowCount?.(tableId);
-  const tableRef = useRef<HTMLDivElement | null>(null);
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-
-  const { refTableData, OptionsEditor } = useGridRefTables(
-    bridge,
-    data.phase === "ready" ? data.table?.columns : undefined,
-    expected
-  );
-
-  const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
-  const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange });
-  const repair = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange: onFilterRepair });
-  const beginTypeChange = useFormulaFilters({
-    schemaRevision: data.schemaRevision,
-    captureTail,
-    readOnly,
-    readView,
-    onViewChange: repair,
-  });
-  const form = useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange: updateView });
-
-  const {
-    columns,
-    frozenCount,
-    effectiveFilter: storedFilter,
-    effectiveSort,
-    deleteColumn,
-  } = useGridColumns({
-    schemaColumns: data.table?.columns,
-    columnOrder,
-    hiddenColumns,
-    columnWidths,
-    frozenColumns,
-    filter,
-    sort,
-    onViewChange: updateView,
-    readView,
-    readOnly,
-    viewSession,
-    removeColumn: (columnId) => data.deleteColumn(columnId),
-    normalizedView: data.table === null ? undefined : data.normalizedView,
-  });
-
-  const effectiveFilter = useMemo(
-    () => (expected && storedFilter && data.table ? projectedFilter(storedFilter, data.table.columns) : storedFilter),
-    [expected, storedFilter, data.table]
-  );
-  const resolvedHeaderHeight = resolveDatabaseHeaderHeight(headerHeight, sectionHeaderHeight);
-  const resolvedRowHeight = resolveDatabaseRowHeight(rowHeight);
-  const blockHeight = useDatabaseBlockHeight({
-    enabled: blockId !== undefined && onHeightChange !== undefined,
-    ready: data.phase === "ready",
-    height,
-    headerHeight: resolvedHeaderHeight,
-    cardRef,
-    tableRef,
-    scrollerRef,
-    onCommit: onHeightChange,
-  });
-
-  // The inserted row's temporary visibility (the `pendingRow` over the
-  // filtered page's rows).
-  const pendingRow =
-    data.pendingRow !== null && !data.rows.some((row) => row.rowId === data.pendingRow?.rowId) ? data.pendingRow : null;
-  const rows = pendingRow === null ? data.rows : [...data.rows, pendingRow];
-
-  const {
-    selectCell,
-    editingCell,
-    setEditingCell,
-    pasteRange,
-    selectedCells,
-    booleanPressRef,
-    onCellPointerDown,
-    onTableKeyDown,
-    onTablePaste,
-    rangeMenu,
-  } = useGridCellInteraction({ tableId, refTableData, rows, columns, locale: i18n.language, data, tableRef, readOnly });
-
-  const conversion = useGridConversion({ session, tableId, readView, tableRef, selectCell, beginTypeChange });
-  const { pendingRowId, onTableBlur } = useGridPendingRow({ pendingRow, data, columns, tableRef, setEditingCell });
-
-  if (data.phase === "loading") {
-    return <GridLoadingCard blockId={blockId} />;
-  }
-
-  if (data.phase === "broken" || data.table === null) {
-    const invalidFilter =
-      !!expected && !!filter && (data.errorCode === "invalid_filter" || data.errorCode === "invalid_operator");
+}: {
+  props: GridBodyProps;
+  source: DatabaseBridge;
+  expected?: DatabaseProjection;
+}) {
+  const { session, props: active, bar, viewId, clear } = useGridSession(props, source, expected);
+  if (clear)
     return (
       <GridBrokenCard
-        blockId={blockId}
-        tableId={tableId}
-        error={data.error}
-        onRetry={data.retry}
-        pending={reversible.busy}
-        checkStatus={reversible.checkStatus}
-        invalidFilter={invalidFilter}
-        onClearFilter={
-          invalidFilter && !readOnly ? () => updateView({ filter: { logic: "and", conditions: [] } }) : undefined
-        }
+        blockId={props.blockId}
+        tableId={props.tableId}
+        error={session.data.error}
+        onRetry={session.data.retry}
+        invalidFilter
+        onClearFilter={clear}
       />
     );
-  }
-
-  return (
-    <Card
-      ref={cardRef}
-      data-slot="docblocks/block"
-      data-block-type="database"
-      data-block-id={blockId}
-      data-state="ready"
-      // The grid owns focus, selection and keyboard handling inside the editor.
-      contentEditable={false}
-      style={blockHeight.style}
-      className="
-        group relative my-(--docblocks-block-spacing) flex min-h-0 flex-1 flex-col rounded-(--docblocks-radius)
-        border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) outline-none
-      "
-    >
-      <CardContent
-        data-slot="docblocks/database"
-        className="flex min-h-0 flex-1 flex-col gap-(--docblocks-block-spacing) p-(--docblocks-block-spacing)"
+  if (bar && viewId === undefined)
+    return (
+      <Card
+        data-slot="docblocks/block"
+        data-block-type="database"
+        data-block-id={props.blockId}
+        contentEditable={false}
       >
-        <GridToolbar
-          tableId={tableId}
-          table={data.table}
-          data={data}
-          totalRows={sectionRowCount}
-          filter={effectiveFilter}
-          sort={effectiveSort}
-          sortSupported={data.capabilities.includes("serverSort")}
-          columnOrder={columnOrder}
-          hiddenColumns={hiddenColumns}
-          columnWidths={columnWidths}
-          frozenColumns={frozenColumns}
-          rowHeight={resolvedRowHeight}
-          onViewChange={updateView}
-          readView={readView}
-          beginTypeChange={beginTypeChange}
-          reversible={reversible}
-          refTableData={refTableData}
-          showName={blockId !== undefined}
-          readOnly={readOnly}
-        />
-        {data.table.columns.length === 0 ? (
-          <GridEmptyState
-            form={form}
-            systemRoles={absentSystemRoles(data.table.columns)}
-            OptionsEditor={OptionsEditor}
-            readOnly={readOnly}
-          />
-        ) : (
-          <ScrollArea ref={scrollerRef} data-slot="docblocks/database-grid" className="min-h-0 flex-1">
-            <GridTable
-              columns={columns}
-              allColumns={data.table.columns}
-              columnOrder={columnOrder}
-              hiddenColumns={hiddenColumns}
-              columnWidths={columnWidths}
-              frozenColumns={frozenColumns}
-              frozenCount={frozenCount}
-              onViewChange={updateView}
-              data={data}
-              rows={rows}
-              selectedCells={selectedCells}
-              pasteRange={pasteRange}
-              editingCell={editingCell}
-              setEditingCell={setEditingCell}
-              onCellPointerDown={onCellPointerDown}
-              booleanPressRef={booleanPressRef}
-              pendingRowId={pendingRowId}
-              refTableData={refTableData}
-              filter={effectiveFilter}
-              readOnly={readOnly}
-              headerHeight={resolvedHeaderHeight}
-              rowHeight={resolvedRowHeight}
-              onHeaderHeightChange={onHeaderHeightChange}
-              onHeaderHeightReset={onHeaderHeightReset}
-              tableRef={tableRef}
-              scrollerRef={scrollerRef}
-              onTableKeyDown={onTableKeyDown}
-              onTablePaste={onTablePaste}
-              onTableContextMenu={rangeMenu.onTableContextMenu}
-              onTableBlur={onTableBlur}
-              form={form}
-              OptionsEditor={OptionsEditor}
-              onDeleteColumn={deleteColumn}
-              convertColumn={conversion.openFor}
-            />
-          </ScrollArea>
-        )}
-      </CardContent>
-      {conversion.dialog}
-      <GridErrorNote error={data.error} code={data.errorCode} onRetry={reversible.busy ? undefined : data.retry} />
-      <DatabaseRangeMenu
-        anchor={rangeMenu.anchor}
-        onOpenChange={rangeMenu.onOpenChange}
-        onClear={rangeMenu.clearRange}
-        onDelete={rangeMenu.deleteRows}
-      />
-      {blockId !== undefined && onHeightChange !== undefined && !readOnly && (
-        <DatabaseResizeHandle
-          height={blockHeight.currentHeight}
-          minHeight={blockHeight.minHeight}
-          onPointerDown={blockHeight.onPointerDown}
-          onPointerMove={blockHeight.onPointerMove}
-          onPointerUp={blockHeight.onPointerUp}
-          onPointerCancel={blockHeight.onPointerCancel}
-          onKeyDown={blockHeight.onKeyDown}
-        />
-      )}
-    </Card>
-  );
+        {bar}
+      </Card>
+    );
+  return <GridContent key={viewId} {...active} session={session} bar={bar} expected={expected} />;
 }
 
 export { GridBody };

@@ -17,8 +17,8 @@ import { databaseTableSection } from "./database-table-section";
 const TABLE_GRANTS: DatabaseTableGrants = {
   read: true,
   editData: true,
-  saveCommonView: false,
-  managePersonalViews: false,
+  saveCommonView: true,
+  managePersonalViews: true,
 };
 
 function TablesSection() {

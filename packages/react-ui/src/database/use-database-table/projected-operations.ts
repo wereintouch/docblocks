@@ -30,6 +30,7 @@ function projectedOperations(
     new Set([DBX_DESCRIPTOR.conversions.capability]),
     "conversions"
   );
+  const views = getDatabaseExtension(source.extensions, new Set([DBX_DESCRIPTOR.views.capability]), "views");
   return {
     describeProtocol: () => run(() => source.describeProtocol()),
     listTables: () => run(() => source.listTables()),
@@ -51,6 +52,42 @@ function projectedOperations(
     },
     getOperationStatus: (...args) => run(() => source.getOperationStatus(...args)),
     extensions: {
+      views: views && {
+        listViews: (...args) => run(() => views.listViews(...args)),
+        createView: (...args) => run(() => views.createView(...args)),
+        saveView: (...args) => run(() => views.saveView(...args)),
+        deleteView: (...args) => run(() => views.deleteView(...args)),
+        setLastView: (...args) => run(() => views.setLastView(...args)),
+        subscribePersonal: async (tableId, observer) => {
+          let handle: Awaited<ReturnType<typeof views.subscribePersonal>> | undefined;
+          let active = true;
+          const unsubscribe = () => {
+            if (!active) return;
+            active = false;
+            handle?.unsubscribe();
+          };
+          const notify = async (callback: () => void) => {
+            while (active && current() && readiness.mounted && !readiness.confirmed) await readiness.wait();
+            if (active && current() && readiness.mounted && readiness.confirmed) callback();
+          };
+          try {
+            await run(async () => {
+              handle = await views.subscribePersonal(tableId, {
+                onInvalidate: () => void notify(observer.onInvalidate),
+                onReconnect: () => void notify(observer.onReconnect),
+              });
+            });
+            void (async () => {
+              while (active && current() && readiness.mounted) await readiness.wait();
+              unsubscribe();
+            })();
+            return { unsubscribe };
+          } catch (error) {
+            unsubscribe();
+            throw error;
+          }
+        },
+      },
       conversions: conversions && {
         getConversionOptions: (...args) => run(() => conversions.getConversionOptions(...args)),
         previewConversion: (...args) => run(() => conversions.previewConversion(...args)),

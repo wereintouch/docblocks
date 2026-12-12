@@ -20,7 +20,7 @@ import type { Doc } from "docblocks-core";
 
 import { attributeTypePickerDemo, renderAttributeDemo, useDocDescriptionDemo, useDocTagsDemo } from "./attribute-demos";
 import { blobStore, coverPresets } from "./blob-fixtures";
-import { databaseBridge, databaseCanImport } from "./database-seed";
+import { databaseBridge, databaseCanImport, viewerDatabaseBridge } from "./database-seed";
 import { databaseTableSection } from "./database-table-section";
 import { PresenceShareControl } from "./inspect/PresenceShareControl";
 import { mentionInteractions } from "./mention-card";
@@ -40,10 +40,10 @@ const BLOCK_RENDERERS: BlockRendererMap = { code: MermaidCodeRenderer };
 const EDITABLE_TABLE_GRANTS: DatabaseTableGrants = {
   read: true,
   editData: true,
-  saveCommonView: false,
-  managePersonalViews: false,
+  saveCommonView: true,
+  managePersonalViews: true,
 };
-const READ_ONLY_TABLE_GRANTS = { ...EDITABLE_TABLE_GRANTS, editData: false };
+const READ_ONLY_TABLE_GRANTS = { ...EDITABLE_TABLE_GRANTS, editData: false, saveCommonView: false };
 const editableTableGrants = () => EDITABLE_TABLE_GRANTS;
 const readOnlyTableGrants = () => READ_ONLY_TABLE_GRANTS;
 
@@ -225,7 +225,7 @@ function DocArea({
           blobStore={blobStore}
           blobLoading={blobLoading}
           scrollContainer={scrollContainer}
-          databaseBridge={databaseBridge}
+          databaseBridge={viewerDatabaseBridge}
           databaseTableGrants={readOnlyTableGrants}
           databaseTableSection={databaseTableSection}
           blockRenderers={BLOCK_RENDERERS}

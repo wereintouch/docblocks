@@ -32,6 +32,7 @@ import { Badge } from "../../shared/ui/Badge";
 import { Card, CardContent } from "../../shared/ui/Card";
 import { GridBody } from "./GridBody";
 import { gridSessionKey } from "./grid-session-key";
+import { storedFilter } from "./view-state";
 
 /** The no-bridge stand: the consumer supplied no `databaseBridge` — the
  *  block's data lives in the consumer's own stand, and the grid renders
@@ -58,18 +59,6 @@ function DatabaseDisconnected({ name }: { name?: string }) {
       </CardContent>
     </Card>
   );
-}
-
-/** Older filters can include an own `value: undefined` on a valueless condition.
- * A maintenance patch accepts only JSON, where the optional operand is absent. */
-function storedFilter({ logic, conditions, groups }: DatabaseFilterPayload): DatabaseFilterPayload {
-  return {
-    logic,
-    conditions: conditions.map(({ value, ...condition }) =>
-      value === undefined ? condition : { ...condition, value }
-    ),
-    ...(groups ? { groups: groups.map(storedFilter) } : {}),
-  };
 }
 
 function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) {

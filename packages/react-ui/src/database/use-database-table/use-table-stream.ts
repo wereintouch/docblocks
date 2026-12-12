@@ -42,6 +42,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
   const { loadTokenRef, subGenRef, expectedProjection, readiness } = state;
   const currentView = (): BlockView => viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns);
   const loadedIdentityRef = useRef<{ bridge: DatabaseBridge; tableId: string } | null>(null);
+  const observedRef = useRef<{ bridge: DatabaseBridge; tableId: string; seq: number } | null>(null);
 
   useEffect(() => {
     const loaded = loadedIdentityRef.current;
@@ -149,12 +150,17 @@ function useTableStream(ctx: TableStreamContext): boolean {
           readiness.settle(true);
           state.setCapabilities(descriptor.capabilities);
           if (!initial) {
+            state.bumpViewVersion();
             // Reconnect may have interrupted a page refresh. Replay alone
             // need not repeat the frame that triggered that read.
             void refetch();
             return;
           }
           initial = false;
+          const observed = observedRef.current;
+          if (observed?.bridge === bridge && observed.tableId === tableId && last > observed.seq)
+            state.bumpViewVersion();
+          observedRef.current = { bridge, tableId, seq: last };
           state.setNormalizedView(repair);
           loadedIdentityRef.current = { bridge, tableId };
           applySnapshotState(state, snapshot, clearInitialError && state.errorRef.current === errorVersion);
@@ -208,6 +214,10 @@ function useTableStream(ctx: TableStreamContext): boolean {
                 return;
               }
               last = envelope.seq;
+              observedRef.current = { bridge, tableId, seq: last };
+              if (envelope.kind === "invalidate" || envelope.events.some((event) => event.type.startsWith("field."))) {
+                state.bumpViewVersion();
+              }
               void refetch();
             },
             status: (status) => {
@@ -229,8 +239,11 @@ function useTableStream(ctx: TableStreamContext): boolean {
               if (isFatalTableError(error) || !readiness.confirmed) die(error);
               else noteError(error);
             },
-            reset: () => {
-              if (current()) reset();
+            reset: ({ code }) => {
+              if (!current()) return;
+              if (expectedProjection && code === "permission_lost")
+                die(new BridgeError("forbidden", "Table access was revoked."));
+              else reset();
             },
           }
         );

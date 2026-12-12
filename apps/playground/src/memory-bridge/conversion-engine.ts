@@ -16,6 +16,7 @@ import { randomKeyBytes } from "./cursor";
 import { REVERSIBLE } from "./history";
 import type { MemoryTable } from "./models";
 import { physicalOrder } from "./rows";
+import { repairFilters, reverseFilters, viewDependencies } from "./views/repair";
 
 const CONVERSION_PREVIEW_TTL_MS = 10 * 60 * 1000;
 const CONVERSION_SAMPLE_LIMIT = 100;
@@ -81,7 +82,7 @@ function inspectConversion(
   return { cells, samples, invalidCount, issues };
 }
 
-function buildConversions(core: MemoryBridgeCore): ConversionsExtension {
+function buildConversions(core: MemoryBridgeCore, ownerId?: string): ConversionsExtension {
   const previews = new Map<string, StoredConversionPreview>();
   return {
     async getConversionOptions(tableId, columnId) {
@@ -113,7 +114,15 @@ function buildConversions(core: MemoryBridgeCore): ConversionsExtension {
         blocking: dependencies.some(({ blocking }) => blocking),
         expiresAt: now + CONVERSION_PREVIEW_TTL_MS,
       });
-      return { previewId, columnRevision, asOfSeq, samples, issues, invalidCount, dependencies };
+      return {
+        previewId,
+        columnRevision,
+        asOfSeq,
+        samples,
+        issues,
+        invalidCount,
+        dependencies: [...dependencies, ...viewDependencies(core, tableId, columnId, ownerId)],
+      };
     },
 
     async applyConversion(tableId, columnId, input, ctx) {
@@ -154,8 +163,9 @@ function buildConversions(core: MemoryBridgeCore): ConversionsExtension {
         }
         publishCatalog?.();
         const { revisions, events, next } = commitConversion(core.tables, table, column, target, cells);
+        const repairs = repairFilters(core, tableId, columnId);
         const receipt = stageCommit(table, REVERSIBLE, revisions, events);
-        core.history.register(tableId, ctx.operationId, next);
+        core.history.register(tableId, ctx.operationId, reverseFilters(core, tableId, columnId, repairs, next));
         previews.delete(previewId);
         return receipt;
       });

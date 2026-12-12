@@ -17,6 +17,7 @@ import type { MemoryTable } from "./models";
 import { assertCas, nextRevision } from "./rows";
 import { columnIdAt, reindexColumns } from "./schema";
 import { clone, deepEqual } from "./utils";
+import { repairFilters, reverseFilters } from "./views/repair";
 
 interface FormulaPreimage {
   column: Column;
@@ -168,13 +169,20 @@ function buildSaveFormula(core: MemoryBridgeCore): FormulasExtension["saveFormul
       else table.columns[index] = column;
       forgetColumnLogicalRevision(table, column.id);
       table.schemaRevision = nextRevision(table);
+      const repairs =
+        current !== undefined && current.type !== column.type ? repairFilters(core, tableId, column.id) : null;
       const receipt = stageCommit(table, REVERSIBLE, { [column.id]: revision }, [
         {
           type: current === undefined ? "field.created" : "field.updated",
           payload: { column, schemaRevision: table.schemaRevision },
         },
       ]);
-      core.history.register(table.id, ctx.operationId, reverseFormula(column.id, revision, previous));
+      const reverse = reverseFormula(column.id, revision, previous);
+      core.history.register(
+        table.id,
+        ctx.operationId,
+        repairs === null ? reverse : reverseFilters(core, tableId, column.id, repairs, reverse)
+      );
       return receipt;
     });
   };
