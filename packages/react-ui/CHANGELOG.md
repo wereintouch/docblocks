@@ -1,5 +1,12 @@
 # docblocks-react-ui
 
+## 0.40.0
+
+### Minor Changes
+
+- 8ed09bd: Add a capability-gated table import wizard for catalogs and the database slash picker. Preview files, track or reopen background jobs, inspect import issues, and explicitly select a completed table without linking it on creation.
+- 8b5df34: Expose optional database bridge extension types, capability descriptors and versioned conformance fixtures without changing the protocol v2 baseline. The optional projected bridge negotiates exact integer and decimal strings for reads, writes and replay. No new controls are enabled by these declarations.
+
 ## 0.39.0
 
 ### Minor Changes
