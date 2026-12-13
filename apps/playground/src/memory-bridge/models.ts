@@ -1,7 +1,7 @@
 /** The in-memory bridge's internal shapes: the table (the schema + the
  *  rows + the envelope outbox), the factory options, and the idempotency
  *  store's entry. */
-import type { Column, DatabaseBridge, MutationReceipt, TableEvent } from "docblocks-react-ui";
+import type { Column, DatabaseBridge, ImportJob, MutationReceipt, TableEvent } from "docblocks-react-ui";
 
 import type { SnapshotInput } from "../bridge-snapshot";
 import type { ProjectionSchema } from "./projection";
@@ -70,6 +70,14 @@ interface MemoryTable {
 /** The factory options (the retention / replay stand). */
 interface MemoryBridgeOptions {
   snapshot?: SnapshotInput;
+  /** Optional transport scheduling before an accepted formula request reaches the store. */
+  beforeFormulaDispatch?: () => Promise<void>;
+  /** Bound preview samples independently of full-range validation. */
+  importSampleLimit?: number;
+  /** Optional live policy, checked on existing handles and before publication. */
+  importAllowed?: (ownerId: string) => boolean;
+  /** A test scheduler may hold a batch before the next cancellation check. */
+  importCheckpoint?: (job: ImportJob) => Promise<void>;
   /** When provided, malformed snapshot tables are skipped and reported without their contents. */
   onRestoreError?: () => void;
   /** Fires once per outer state-changing commit, before live delivery. */

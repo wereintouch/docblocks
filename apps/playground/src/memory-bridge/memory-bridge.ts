@@ -15,6 +15,8 @@ import { type MemoryBridgeCore, buildCore } from "./core";
 import { queryFingerprintOf } from "./cursor";
 import { createFormulasExtension } from "./formulas";
 import { createMemoryHistory } from "./history";
+import type { ImportSession } from "./imports/models";
+import { createImportStore } from "./imports/store";
 import type { MemoryBridgeOptions } from "./models";
 import { captureSnapshot } from "./persistence";
 import { projectReceipt, requireCompatible, requireRestorable } from "./projection";
@@ -85,7 +87,12 @@ function bindProfile(
 
 const stores = new WeakMap<
   MemoryDatabaseBridge,
-  { core: MemoryBridgeCore; onSubscribe: MemoryBridgeOptions["onSubscribe"] }
+  {
+    core: MemoryBridgeCore;
+    imports: ReturnType<typeof createImportStore>;
+    beforeFormulaDispatch: MemoryBridgeOptions["beforeFormulaDispatch"];
+    onSubscribe: MemoryBridgeOptions["onSubscribe"];
+  }
 >();
 
 function storeOf(memory: MemoryDatabaseBridge) {
@@ -96,16 +103,19 @@ function storeOf(memory: MemoryDatabaseBridge) {
 
 /** Reopening a handle in one demo session preserves its inverse credentials.
  * Another wrapper shares data, receipts and named views, but not those keys. */
-function extensionsForDemo(memory: MemoryDatabaseBridge, viewer = false) {
-  const { core, onSubscribe } = storeOf(memory);
+function extensionsForDemo(memory: MemoryDatabaseBridge, readOnly = false, access?: ImportSession) {
+  const { core, imports, onSubscribe, beforeFormulaDispatch } = storeOf(memory);
   const sessionId = crypto.randomUUID();
   const idempotent: MemoryBridgeCore["idempotent"] = (ctx, fingerprint, execute) =>
     core.idempotent(ctx, fingerprint, execute, sessionId);
   const scoped = { ...core, originSessionId: sessionId, idempotent };
   const session = { ...scoped, history: createMemoryHistory(scoped) };
-  const grants = { read: true, editData: !viewer, saveCommonView: !viewer, managePersonalViews: true };
-  const ownerId = viewer ? "demo-viewer" : "demo";
+  const grants = { read: true, editData: !readOnly, saveCommonView: !readOnly, managePersonalViews: true };
+  const ownerId = access?.ownerId ?? (readOnly ? "demo-viewer" : "demo");
   return {
+    imports: imports(access ?? { ownerId, canImport: !readOnly }),
+    beforeFormulaDispatch,
+    hasReceipt: (operationId: string) => core.idempotency.has(operationId),
     bridge: bindProfile(session, true, onSubscribe),
     replayTable: (id: string, afterSeq: number) => replayTable(core, id, afterSeq, true),
     formulas: createFormulasExtension(session),
@@ -128,7 +138,12 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
     captureSnapshot: () => captureSnapshot(core.tables),
   };
   const cursorKey = new TextEncoder().encode(queryFingerprintOf(core.cursorKey, { profile: "exact-v1" }));
-  stores.set(bridge, { core: { ...core, cursorKey }, onSubscribe: options.onSubscribe });
+  stores.set(bridge, {
+    core: { ...core, cursorKey },
+    imports: createImportStore(core, options),
+    beforeFormulaDispatch: options.beforeFormulaDispatch,
+    onSubscribe: options.onSubscribe,
+  });
   return bridge;
 }
 

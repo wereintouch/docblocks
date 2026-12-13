@@ -1,7 +1,9 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, expectStays, openPane } from "./helpers";
-import { IMPORT_FILE, IMPORT_SAMPLE, installDatabaseImportFixture } from "./helpers/database-import-fixture";
+import { RELAY, SETTLE, expectStays, openPane } from "./helpers";
+
+const IMPORT_SAMPLE = "Inspect the sample";
+const IMPORT_FILE = { name: "tasks.csv", mimeType: "text/csv", contents: `Task\n${IMPORT_SAMPLE}\n` };
 
 const IMPORTED_TABLE_NAME = "Imported tasks";
 
@@ -18,8 +20,8 @@ test("the Database slash import creates a table and links it only when explicitl
   browserName,
 }) => {
   test.skip(browserName !== "chromium", "Chromium import wizard coverage");
-  await installDatabaseImportFixture(page);
-  await openPane(page, "a", `database-import-${crypto.randomUUID()}`);
+  const room = `database-import-${crypto.randomUUID()}`;
+  await openPane(page, "a", room, { url: `/?client=a&syncUrl=${RELAY}/${room}&imports=1` });
 
   const editor = page.getByTestId("doc-a");
   await editor.locator('[data-slot="docblocks/block-content"]').first().click();

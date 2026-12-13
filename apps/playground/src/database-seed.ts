@@ -7,26 +7,14 @@ import { createMemoryDatabaseBridge, withFormulaProjection } from "./memory-brid
 import { withViewerProjection } from "./memory-bridge/formula-demo";
 import { persistentDatabaseBridge } from "./persistent-bridge";
 
-declare global {
-  interface Window {
-    __createDatabaseImportBridge?: (bridge: DatabaseBridge) => DatabaseBridge;
-  }
-}
-
-// Browser tests inject an import adapter before startup and use only session-local table data.
-const createImportBridge = import.meta.env.DEV ? globalThis.window?.__createDatabaseImportBridge : undefined;
-const databaseCanImport = createImportBridge !== undefined;
-const viewsDemo = import.meta.env.DEV && new URLSearchParams(globalThis.window?.location.search).get("views") === "1";
-const formulaDemo =
-  import.meta.env.DEV &&
-  !createImportBridge &&
-  (viewsDemo || new URLSearchParams(globalThis.window?.location.search).get("formulas") === "1");
+const params = new URLSearchParams(globalThis.window?.location.search);
+const viewsDemo = import.meta.env.DEV && params.get("views") === "1";
+const databaseCanImport = import.meta.env.DEV && (viewsDemo || params.get("imports") === "1");
+const formulaDemo = import.meta.env.DEV && (databaseCanImport || params.get("formulas") === "1");
 const demoMemory = formulaDemo ? createMemoryDatabaseBridge() : undefined;
-const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number | undefined } = createImportBridge
-  ? createImportBridge(createMemoryDatabaseBridge())
-  : demoMemory
-    ? withFormulaProjection(demoMemory, viewsDemo)
-    : persistentDatabaseBridge;
+const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number | undefined } = demoMemory
+  ? withFormulaProjection(demoMemory, viewsDemo, { ownerId: "demo", canImport: databaseCanImport })
+  : persistentDatabaseBridge;
 const viewerDatabaseBridge = viewsDemo && demoMemory ? withViewerProjection(demoMemory) : databaseBridge;
 if (formulaDemo) {
   void databaseBridge.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" }).then((handle) =>

@@ -80,15 +80,24 @@ function isSnapshotScalar(value: unknown): boolean {
   return value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
 }
 
-function isSnapshotRow(value: unknown): value is RowWire {
+function isJsonCell(value: unknown, depth = 0): boolean {
+  if (isSnapshotScalar(value)) return true;
+  if (depth >= 256) return false;
+  if (Array.isArray(value)) return value.every((item) => isJsonCell(item, depth + 1));
+  return isSnapshotRecord(value) && Object.values(value).every((item) => isJsonCell(item, depth + 1));
+}
+
+function isSnapshotRow(value: unknown, jsonIds: ReadonlySet<string>): value is RowWire {
   return (
     isSnapshotRecord(value) &&
     typeof value.id === "string" &&
     typeof value.revision === "string" &&
     Number.isFinite(value.orderKey) &&
     isSnapshotRecord(value.cells) &&
-    Object.values(value.cells).every(
-      (cell) => isSnapshotScalar(cell) || (Array.isArray(cell) && cell.every(isSnapshotScalar))
+    Object.entries(value.cells).every(([id, cell]) =>
+      jsonIds.has(id)
+        ? isJsonCell(cell)
+        : isSnapshotScalar(cell) || (Array.isArray(cell) && cell.every(isSnapshotScalar))
     ) &&
     [value.createdAt, value.updatedAt].every(
       (instant) =>
@@ -98,10 +107,11 @@ function isSnapshotRow(value: unknown): value is RowWire {
   );
 }
 
-/** Validate stored values independently of the current schema and reference targets. */
+/** Only native JSON fields admit nested objects and arrays. */
 function isSnapshotTable(value: unknown): value is SnapshotTable {
+  if (!isSnapshotRecord(value) || !Array.isArray(value.columns) || !value.columns.every(isSnapshotColumn)) return false;
+  const jsonIds = new Set(value.columns.filter((column) => column.type === "json").map((column) => column.id));
   return (
-    isSnapshotRecord(value) &&
     typeof value.id === "string" &&
     value.id !== "" &&
     typeof value.name === "string" &&
@@ -112,10 +122,8 @@ function isSnapshotTable(value: unknown): value is SnapshotTable {
     [value.revision, value.schemaRevision].every(
       (revision) => revision === undefined || typeof revision === "string"
     ) &&
-    Array.isArray(value.columns) &&
-    value.columns.every(isSnapshotColumn) &&
     Array.isArray(value.rows) &&
-    value.rows.every(isSnapshotRow)
+    value.rows.every((row) => isSnapshotRow(row, jsonIds))
   );
 }
 

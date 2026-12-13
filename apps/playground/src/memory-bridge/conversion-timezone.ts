@@ -35,9 +35,9 @@ function offsetAt(zone: Intl.DateTimeFormat, instant: number): number {
   return (sign === "-" ? -1 : 1) * ((Number(hours) * 60 + Number(minutes)) * MINUTE_MS + Number(seconds) * SECOND_MS);
 }
 
-function dateAtMidnight(date: string, zone: Intl.DateTimeFormat): Midnight {
-  const local = Date.parse(`${date}${MIDNIGHT}Z`);
-  // Probe both sides of any offset change around midnight, then round-trip each candidate.
+function localInstant(localText: string, zone: Intl.DateTimeFormat): Midnight {
+  const local = Date.parse(`${localText}Z`);
+  // Probe both sides of an offset change and round-trip each candidate.
   const offsets = new Set([offsetAt(zone, local - DAY_MS), offsetAt(zone, local), offsetAt(zone, local + DAY_MS)]);
   const candidates = [...offsets]
     .map((offset) => local - offset)
@@ -47,6 +47,10 @@ function dateAtMidnight(date: string, zone: Intl.DateTimeFormat): Midnight {
   const utc = new Date(candidates[0]!).toISOString();
   if (!isCanonicalDate(utc.slice(0, 10))) return { reason: "invalid_timestamptz" };
   return { value: utc.replace(".000Z", "Z") };
+}
+
+function dateAtMidnight(date: string, zone: Intl.DateTimeFormat): Midnight {
+  return localInstant(`${date}${MIDNIGHT}`, zone);
 }
 
 function dateOfMidnight(instant: string, zone: Intl.DateTimeFormat): Midnight | { reason: "not_local_midnight" } {
@@ -62,4 +66,4 @@ function dateOfMidnight(instant: string, zone: Intl.DateTimeFormat): Midnight | 
   return roundTrip.value === instant ? { value: date } : { reason: "not_local_midnight" };
 }
 
-export { dateAtMidnight, dateOfMidnight, timezoneFormatter };
+export { dateAtMidnight, dateOfMidnight, localInstant, timezoneFormatter };
