@@ -62,7 +62,7 @@ function ActiveBoard({
   const { board } = config;
   const entry = refEntryOf(group);
   const catalog = entry && refs[refEntryKey(entry)];
-  const version = JSON.stringify([session.boardVersion, catalog?.rowIds, catalog?.displays, catalog?.colors]);
+  const catalogVersion = JSON.stringify([catalog?.rowIds, catalog?.displays, catalog?.colors]);
   const [keys, setKeys] = useState<BoardLaneKey[]>([]);
   const { visible, scrollerRef } = useVisibleLanes(keys);
   const result = useBoardLanes({
@@ -70,7 +70,8 @@ function ActiveBoard({
     tableId,
     query,
     visible: visible.filter((key) => !board.hiddenLanes.includes(key)),
-    version,
+    version: session.boardVersion,
+    catalogVersion,
     previousDepths: memory?.depths,
     onRevoke: session.revokeBoard,
   });

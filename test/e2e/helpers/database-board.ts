@@ -7,7 +7,7 @@ const slot = (name: string) => `[data-slot='docblocks/${name}']`;
 
 type BoardSeed = { tableId: string; titleId: string; statusId: string; doing: string; todo: string };
 
-async function openBoard(page: Page, prepare?: (seed: BoardSeed) => Promise<void>) {
+async function openBoardDemo(page: Page): Promise<BoardSeed> {
   const room = `db-board-${crypto.randomUUID()}`;
   await openPane(page, "a", room, { url: `/?client=a&syncUrl=${RELAY}/${room}&views=1` });
   let seed: BoardSeed | null = null;
@@ -30,11 +30,16 @@ async function openBoard(page: Page, prepare?: (seed: BoardSeed) => Promise<void
       return seed;
     }, SETTLE)
     .not.toBeNull();
-  if (prepare) await prepare(seed!);
+  return seed!;
+}
+
+async function openBoard(page: Page, prepare?: (seed: BoardSeed) => Promise<void>) {
+  const seed = await openBoardDemo(page);
+  if (prepare) await prepare(seed);
   const ids = await page.evaluate((tableId) => {
     const doc = window.__paneDocs!.a!;
     return [doc.insertBlock("database", { tableId }), doc.insertBlock("database", { tableId })];
-  }, seed!.tableId);
+  }, seed.tableId);
   const first = page.locator(`[data-block-id='${ids[0]}']`);
   const second = page.locator(`[data-block-id='${ids[1]}']`);
   await expect(first.locator(slot("board-kanban"))).toBeVisible(SETTLE);
@@ -47,7 +52,7 @@ async function openBoard(page: Page, prepare?: (seed: BoardSeed) => Promise<void
   await first.locator(slot("database-view-save")).click();
   await expect(first.locator(slot("database-view-dirty"))).toBeHidden(SETTLE);
   await expect(second.locator(slot("board-settings-trigger"))).toBeVisible(SETTLE);
-  return { ...seed!, first, second };
+  return { ...seed, first, second };
 }
 
 function lane(block: Locator, name: string) {
@@ -58,5 +63,5 @@ function cards(block: Locator, name: string) {
   return lane(block, name).locator(slot("board-card"));
 }
 
-export { cards, lane, openBoard, slot };
+export { cards, lane, openBoard, openBoardDemo, slot };
 export type { BoardSeed };

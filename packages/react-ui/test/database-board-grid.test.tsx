@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge, withFormulaProjection } from "@playground/memory-bridge";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
@@ -82,6 +82,68 @@ it("moves a card to an empty lane as one reversible operation and creates in the
   fireEvent.click(slots("board-add")[0]!);
   await waitFor(() => expect(slots("board-card")).toHaveLength(3));
   expect(create.mock.calls[0]?.[1].ops[0]).toMatchObject({ op: "create" });
+});
+
+it("moves using the board snapshot when direct catalog reads are denied", async () => {
+  const { tableId, exact, board } = await setup();
+  const { snapshotTable } = exact;
+  const denied = vi.fn();
+  exact.snapshotTable = async (id, query) => {
+    if (id === tableId) return snapshotTable(id, query);
+    denied(id);
+    throw { code: "not_found", message: "Table not found." };
+  };
+  const move = vi.spyOn(board, "moveCard");
+  render(<DatabaseTable bridge={exact} projection={offer} tableId={tableId} grants={grants} />);
+  await waitFor(() => expect(slots("board-card")).toHaveLength(2));
+  expect(denied).toHaveBeenCalled();
+  fireEvent.click(slots("board-move")[0]!);
+  fireEvent.click(await screen.findByRole("button", { name: "Ready" }));
+  await waitFor(() => expect(slots("board-card")).toHaveLength(1));
+  expect(move).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("rechecks the edit grant before a delayed move (retained: %s)", async (retained) => {
+  const { tableId, exact, board } = await setup();
+  const { resolveRowDisplay } = exact;
+  let releaseCatalog!: () => void;
+  const catalog = new Promise<void>((resolve) => {
+    releaseCatalog = resolve;
+  });
+  exact.resolveRowDisplay = async (...args) => {
+    const value = await resolveRowDisplay(...args);
+    await catalog;
+    return value;
+  };
+  const move = vi.spyOn(board, "moveCard");
+  const grid = (editData: boolean) => (
+    <DatabaseTable bridge={exact} projection={offer} tableId={tableId} grants={{ ...grants, editData }} />
+  );
+  const { rerender } = render(grid(true));
+  await waitFor(() => expect(slots("board-card")).toHaveLength(2));
+  const { snapshotBoard } = board;
+  let releaseCheck!: () => void;
+  const checking = new Promise<void>((resolve) => {
+    releaseCheck = resolve;
+  });
+  const verify = vi.spyOn(board, "snapshotBoard").mockImplementationOnce(async (...params) => {
+    const snapshot = await snapshotBoard(...params);
+    await checking;
+    return snapshot;
+  });
+  fireEvent.click(slots("board-move")[0]!);
+  await act(async () => releaseCatalog());
+  await waitFor(() => expect(verify).toHaveBeenCalledOnce());
+  fireEvent.click(await screen.findByRole("button", { name: "Ready" }));
+  expect(move).not.toHaveBeenCalled();
+  if (!retained) {
+    rerender(grid(false));
+    expect(slots("board-move")).toHaveLength(0);
+    rerender(grid(true));
+  }
+  await act(async () => releaseCheck());
+  await waitFor(() => expect(slots("board-card")).toHaveLength(retained ? 1 : 2));
+  expect(move).toHaveBeenCalledTimes(retained ? 1 : 0);
 });
 
 it("sends exact operands for a legacy numeric filter, without rewriting the saved view", async () => {

@@ -18,7 +18,12 @@ interface ActionsProps {
 
 function useBoardActions({ extension, query, tableId, result, session, readOnly }: ActionsProps) {
   const { snapshot, refresh } = result;
-  const [target, setTarget] = useState<{ snapshot: BoardSnapshot; row: RowWire; key: BoardLaneKey }>();
+  const [target, setTarget] = useState<{
+    snapshot: BoardSnapshot;
+    row: RowWire;
+    key: BoardLaneKey;
+    placement?: BoardCardPlacement;
+  }>();
   const active = useRef(false);
   const [hiddenAt, setHiddenAt] = useState<number>();
   const { t } = useTranslation("databaseBoard");
@@ -70,7 +75,11 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
     }
   }
   function move(row: RowWire, toLane: BoardLaneKey, placement: BoardCardPlacement) {
-    if (!snapshot || !run || busy || readOnly) return;
+    if (!snapshot || current.current !== snapshot || !run || busy || readOnly) return;
+    if (result.checking) {
+      setTarget({ snapshot, row, key: toLane, placement });
+      return;
+    }
     const { asOfSeq, queryFingerprint } = snapshot;
     const input = {
       rowId: row.id,
@@ -92,7 +101,7 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
     }, 0);
   }
   function add(key: BoardLaneKey) {
-    if (readOnly || busy) return;
+    if (readOnly || busy || result.checking) return;
     void act(async () => {
       await session.data.insertRow({ [query.groupColumnId]: key });
       return undefined;
@@ -101,19 +110,21 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
   function reveal(row: RowWire, key: BoardLaneKey) {
     if (snapshot && current.current === snapshot) setTarget({ snapshot, row, key });
   }
-  // An off-screen destination has no anchor yet. Reveal it first and use
-  // the last loaded card from that same snapshot, never the global tail.
+  // A move waits for catalog confirmation and, for an off-screen lane,
+  // the last loaded anchor. Neither can cross a snapshot change.
   useLayoutEffect(() => {
     if (!target) return;
     const lane = result.lanes.get(target.key);
-    if (target.snapshot !== snapshot || readOnly || busy || lane?.error) {
+    if (target.snapshot !== snapshot || readOnly || busy || !run || lane?.error) {
       setTarget(undefined);
       return;
     }
+    if (result.checking) return;
     const anchorRowId = lane?.rows.at(-1)?.id;
-    if (!anchorRowId) return;
+    const placement = target.placement ?? (anchorRowId ? { mode: "after" as const, anchorRowId } : undefined);
+    if (!placement) return;
     setTarget(undefined);
-    move(target.row, target.key, { mode: "after", anchorRowId });
+    move(target.row, target.key, placement);
   });
   const filtered = hiddenAt !== undefined && snapshot?.asOfSeq === hiddenAt && !readOnly;
   return {
@@ -124,7 +135,7 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
     notice: filtered ? t("filtered") : notice,
     undo: filtered && session.data.canUndo ? session.data.undo : undefined,
     canMove: !readOnly && !!run && !busy,
-    canAdd: !readOnly && !busy,
+    canAdd: !readOnly && !busy && !result.checking,
   };
 }
 

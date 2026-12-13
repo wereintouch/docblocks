@@ -11,6 +11,7 @@ interface LaneState {
 }
 
 interface BoardState {
+  confirmedCatalog?: object;
   snapshot?: BoardSnapshot;
   lanes: ReadonlyMap<BoardLaneKey, LaneState>;
   error?: string;
@@ -18,6 +19,7 @@ interface BoardState {
 
 interface LaneSession {
   active: boolean;
+  confirmedCatalog?: object;
   snapshot?: BoardSnapshot;
   lanes: Map<BoardLaneKey, LaneState>;
   cursors: Map<BoardLaneKey, string | null>;
@@ -27,11 +29,26 @@ interface LaneSession {
 
 const EMPTY: BoardState = { lanes: new Map() };
 
+function sameBoard(previous: BoardSnapshot | undefined, next: BoardSnapshot) {
+  if (!previous || previous.asOfSeq !== next.asOfSeq || previous.queryFingerprint !== next.queryFingerprint)
+    return false;
+  return (
+    previous.lanes.length === next.lanes.length &&
+    previous.lanes.every((lane, index) => {
+      const other = next.lanes[index]!;
+      return (
+        lane.key === other.key && lane.count === other.count && lane.label === other.label && lane.color === other.color
+      );
+    })
+  );
+}
+
 function useBoardLanes({
   extension,
   tableId,
   query,
   version,
+  catalogVersion,
   previousDepths,
   visible,
   onRevoke,
@@ -40,10 +57,13 @@ function useBoardLanes({
   tableId: string;
   query: BoardQuery;
   version: number | string;
+  catalogVersion?: string;
   previousDepths?: Map<BoardLaneKey, number>;
   visible: readonly BoardLaneKey[];
   onRevoke: () => void;
 }) {
+  // Equal contents after an intervening change still require a new confirmation.
+  const catalog = useMemo(() => ({ catalogVersion }), [catalogVersion]);
   const queryKey = JSON.stringify(query);
   const visibleKey = JSON.stringify(visible);
   const [revision, setRevision] = useState(0);
@@ -76,7 +96,15 @@ function useBoardLanes({
   const publish = useCallback(
     (error?: string) => {
       if (isCurrent())
-        setState({ session, value: { snapshot: session.snapshot, lanes: new Map(session.lanes), error } });
+        setState({
+          session,
+          value: {
+            snapshot: session.snapshot,
+            confirmedCatalog: session.confirmedCatalog,
+            lanes: new Map(session.lanes),
+            error,
+          },
+        });
     },
     [isCurrent, session]
   );
@@ -158,29 +186,50 @@ function useBoardLanes({
 
   useEffect(() => {
     session.active = true;
-    let live = true;
     setState({ session, value: EMPTY });
+    return () => {
+      session.active = false;
+      session.requests.clear();
+    };
+  }, [session]);
+
+  useEffect(() => {
+    let live = true;
+    function clearPages() {
+      session.requests.clear();
+      session.lanes.clear();
+      session.cursors.clear();
+      session.snapshot = undefined;
+    }
     async function start() {
       if (revoked.current) return;
       try {
         const snapshot = await extension.snapshotBoard(tableId, JSON.parse(queryKey) as BoardQuery);
         if (!live || !isCurrent()) return;
+        // Catalog delivery can confirm the board already on screen. Keep the
+        // same snapshot, lane requests and card instances in that case.
+        session.confirmedCatalog = catalog;
+        if (sameBoard(session.snapshot, snapshot)) {
+          publish();
+          return;
+        }
+        clearPages();
         session.snapshot = snapshot;
         publish();
         for (const key of visibleRef.current) {
           if (snapshot.lanes.some((lane) => lane.key === key)) void read(key, depths.current.get(key) ?? 0);
         }
       } catch (error) {
-        if (live) fail(error);
+        if (!live || !isCurrent()) return;
+        clearPages();
+        fail(error);
       }
     }
     void start();
     return () => {
       live = false;
-      session.active = false;
-      session.requests.clear();
     };
-  }, [extension, fail, isCurrent, publish, queryKey, read, session, tableId]);
+  }, [catalog, extension, fail, isCurrent, publish, queryKey, read, session, tableId]);
 
   useEffect(() => {
     if (!isCurrent() || !session.snapshot) return;
@@ -206,7 +255,8 @@ function useBoardLanes({
     },
     [isCurrent, read, session]
   );
-  return { ...(state?.session === session ? state.value : EMPTY), loadMore, refresh };
+  const value = state?.session === session ? state.value : EMPTY;
+  return { ...value, checking: value.confirmedCatalog !== catalog, loadMore, refresh };
 }
 
 export { useBoardLanes };

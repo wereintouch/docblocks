@@ -74,6 +74,76 @@ it("clears data and stops reads after access is revoked", async () => {
   expect(extension.snapshotBoard).toHaveBeenCalledTimes(2);
 });
 
+it.each([
+  ["new fingerprint", { ...snapshot(1), queryFingerprint: "changed" }],
+  ["new head", { ...snapshot(1), asOfSeq: 2 }],
+  ["renamed lane", { ...snapshot(1), lanes: [{ key: null, label: "Renamed", count: 1 }] }],
+] as const)("replaces stale cards on catalog refresh with a %s", async (_, next) => {
+  const extension: BoardExtension = {
+    snapshotBoard: vi.fn().mockResolvedValueOnce(snapshot(1)).mockResolvedValueOnce(next),
+    readLane: vi
+      .fn()
+      .mockResolvedValueOnce(page(1))
+      .mockResolvedValueOnce({
+        ...page(2),
+        asOfSeq: next.asOfSeq,
+        queryFingerprint: next.queryFingerprint,
+      }),
+    moveCard: vi.fn(),
+  };
+  const { result, rerender } = renderHook(
+    (catalogVersion) =>
+      useBoardLanes({
+        extension,
+        tableId: "t",
+        query: { groupColumnId: "g" },
+        version: 1,
+        catalogVersion,
+        visible: [null],
+        onRevoke: vi.fn(),
+      }),
+    { initialProps: "old" }
+  );
+  await waitFor(() => expect(result.current.lanes.get(null)?.rows[0]?.id).toBe("1"));
+  rerender("new");
+  await waitFor(() => expect(result.current.lanes.get(null)?.rows[0]?.id).toBe("2"));
+  expect(result.current.snapshot).toEqual(next);
+});
+
+it("requires a fresh confirmation even when catalog contents revert during a pending check", async () => {
+  let release!: (value: BoardSnapshot) => void;
+  const delayed = new Promise<BoardSnapshot>((resolve) => {
+    release = resolve;
+  });
+  const extension: BoardExtension = {
+    snapshotBoard: vi.fn().mockResolvedValueOnce(snapshot(1)).mockReturnValue(delayed),
+    readLane: vi.fn(async () => page(1)),
+    moveCard: vi.fn(),
+  };
+  const { result, rerender } = renderHook(
+    (catalogVersion) =>
+      useBoardLanes({
+        extension,
+        tableId: "t",
+        query: { groupColumnId: "g" },
+        version: 1,
+        catalogVersion,
+        visible: [null],
+        onRevoke: vi.fn(),
+      }),
+    { initialProps: "original" }
+  );
+  await waitFor(() => expect(result.current.lanes.get(null)?.rows).toHaveLength(1));
+  const initial = result.current.snapshot;
+  rerender("changed");
+  rerender("original");
+  expect(result.current.checking).toBe(true);
+  await act(async () => release(snapshot(1)));
+  expect(result.current.checking).toBe(false);
+  expect(result.current.snapshot).toBe(initial);
+  expect(extension.readLane).toHaveBeenCalledOnce();
+});
+
 it("discards a hidden lane response and rejects mismatched page heads", async () => {
   let resolve: (value: PageSnapshot) => void = () => undefined;
   const pending = new Promise<PageSnapshot>((done) => {
