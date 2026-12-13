@@ -41,10 +41,17 @@ function NegotiatedImport({ bridge, onSelect }: Pick<DatabaseImportWizardProps, 
       </Button>
     );
   return (
-    <section aria-label={t("launch")} data-slot="docblocks/database-import-wizard" className="grid min-w-0 gap-3 p-2">
-      <Button type="button" size="sm" variant="outline" className="justify-self-end" onClick={() => setOpen(false)}>
-        {t("close")}
-      </Button>
+    <section
+      aria-label={t("launch")}
+      data-slot="docblocks/database-import-wizard"
+      className="grid min-w-0 gap-4 rounded-lg border border-border bg-background p-3 text-foreground sm:p-4"
+    >
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+        <h2 className="text-sm font-semibold">{t("launch")}</h2>
+        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>
+          {t("close")}
+        </Button>
+      </header>
       <ImportSession imports={imports} onSelect={onSelect} />
     </section>
   );

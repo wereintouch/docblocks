@@ -17,17 +17,17 @@ interface ImportJobReportProps {
 function ImportJobTotals({ createdRows, skippedRows, skippedCells }: ImportTotals) {
   const { t } = useTranslation("databaseImportReport");
   return (
-    <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+    <dl className="grid grid-cols-1 gap-2 rounded-md bg-muted/30 p-3 text-sm sm:grid-cols-3">
       <div>
-        <dt>{t("totals.createdRows")}</dt>
+        <dt className="text-muted-foreground">{t("totals.createdRows")}</dt>
         <dd className="font-medium tabular-nums">{createdRows}</dd>
       </div>
       <div>
-        <dt>{t("totals.skippedRows")}</dt>
+        <dt className="text-muted-foreground">{t("totals.skippedRows")}</dt>
         <dd className="font-medium tabular-nums">{skippedRows}</dd>
       </div>
       <div>
-        <dt>{t("totals.skippedCells")}</dt>
+        <dt className="text-muted-foreground">{t("totals.skippedCells")}</dt>
         <dd className="font-medium tabular-nums">{skippedCells}</dd>
       </div>
     </dl>
@@ -46,7 +46,11 @@ function CurrentImportJobReport({ imports, job, onSelect, onAccessDenied }: Impo
   const canShowIssues = !active || job.totals.skippedRows > 0 || job.totals.skippedCells > 0;
 
   return (
-    <section aria-labelledby={headingId} data-slot="docblocks/database-import-report" className="grid gap-3">
+    <section
+      aria-labelledby={headingId}
+      data-slot="docblocks/database-import-report"
+      className="grid min-w-0 gap-3 rounded-md border border-border p-3"
+    >
       <h3 id={headingId} className="font-medium">
         {t("title")}
       </h3>

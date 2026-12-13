@@ -50,11 +50,13 @@ function ImportSetup({ imports, onStart, isCurrent, onAccessDenied }: ImportSetu
 
   return (
     <div data-slot="docblocks/database-import-setup" className="flex min-w-0 flex-col gap-3">
-      <Label className="flex-col items-start">
-        {t("file")}
-        <Input type="file" accept=".csv,.xlsx,.json" onChange={chooseFile} disabled={started} />
-      </Label>
-      <p className="text-xs wrap-anywhere text-muted-foreground">{fileName || t("fileHint")}</p>
+      <div className="grid min-w-0 gap-1.5 rounded-md border border-border bg-muted/30 p-3">
+        <Label className="flex-col items-start">
+          {t("file")}
+          <Input type="file" accept=".csv,.xlsx,.json" onChange={chooseFile} disabled={started} />
+        </Label>
+        <p className="text-xs wrap-anywhere text-muted-foreground">{fileName || t("fileHint")}</p>
+      </div>
       {hint && (
         <p role="status" className="text-sm text-muted-foreground">
           {hint}
@@ -69,7 +71,7 @@ function ImportSetup({ imports, onStart, isCurrent, onAccessDenied }: ImportSetu
         </Alert>
       )}
       {draft && (
-        <fieldset disabled={started} className="flex min-w-0 flex-col gap-3">
+        <fieldset disabled={started} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3">
           <ImportSettingsInput
             settings={draft.settings}
             sheets={draft.source.sheets}
@@ -95,13 +97,15 @@ function ImportSetup({ imports, onStart, isCurrent, onAccessDenied }: ImportSetu
         </fieldset>
       )}
       {preview && <ImportPreviewView preview={preview} />}
-      <Label className="flex-col items-start">
-        {t("name")}
-        <Input value={name} onChange={changeName} disabled={!draft || started} />
-      </Label>
-      <Button type="button" className="self-start" disabled={!preview || !name.trim()} onClick={start}>
-        {t("create")}
-      </Button>
+      <div className="flex min-w-0 flex-col items-start gap-3 border-t border-border pt-3 sm:flex-row sm:items-end">
+        <Label className="w-full min-w-0 flex-col items-start sm:max-w-sm">
+          {t("name")}
+          <Input value={name} onChange={changeName} disabled={!draft || started} />
+        </Label>
+        <Button type="button" disabled={!preview || !name.trim()} onClick={start}>
+          {t("create")}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -33,7 +33,7 @@ function VerifiedRange({ range, sheet }: { range: ImportPreviewRange; sheet: Imp
     lines.push(lastDataRow === null ? t("noData") : t("gridData", { first: firstDataRow, last: lastDataRow }));
   }
   return (
-    <div data-slot="docblocks/database-import-range" className="rounded-md border border-border p-3">
+    <div data-slot="docblocks/database-import-range" className="rounded-md border border-border bg-muted/30 p-3">
       <p className="font-medium">{t("verifiedRange")}</p>
       <ul className="flex flex-wrap gap-x-4 text-muted-foreground">
         {lines.map((line, index) => (
@@ -83,9 +83,9 @@ function PreviewSample({ columns, sample, sheet }: Pick<ImportPreview, "columns"
   const visible = columns.filter((column) => !column.skip);
   if (sample.length === 0) return null;
   return (
-    <div className="max-h-64 overflow-auto">
-      <table className="w-full border-collapse text-start">
-        <caption className="text-start font-medium">{t("sample")}</caption>
+    <div className="max-h-64 min-w-0 overflow-auto rounded-md border border-border">
+      <table className="w-full min-w-max border-collapse text-start">
+        <caption className="p-2 text-start font-medium">{t("sample")}</caption>
         <thead className="bg-muted">
           <tr>
             <th scope="col" className="border border-border px-2 py-1 text-start">
@@ -135,7 +135,10 @@ function PreviewIssues({ issues, sheet }: Pick<ImportPreview, "issues" | "sheet"
 function ImportPreviewView({ preview }: { preview: ImportPreview }) {
   const { columns, issues, range, sample, sheet, totals } = preview;
   return (
-    <div data-slot="docblocks/database-import-preview" className="flex min-w-0 flex-col gap-3 text-sm">
+    <div
+      data-slot="docblocks/database-import-preview"
+      className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3 text-sm"
+    >
       <VerifiedRange range={range} sheet={sheet} />
       <PreviewTotals totals={totals} />
       <PreviewSample columns={columns} sample={sample} sheet={sheet} />

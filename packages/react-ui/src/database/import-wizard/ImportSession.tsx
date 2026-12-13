@@ -62,14 +62,15 @@ function ImportSession({
             onAccessDenied={jobs.denySetupAccess}
           />
           {recent.length > 0 && (
-            <section aria-label={t("recent")} className="grid gap-1">
-              <h3>{t("recent")}</h3>
+            <section aria-label={t("recent")} className="grid min-w-0 gap-2 border-t border-border pt-3">
+              <h3 className="text-sm font-medium">{t("recent")}</h3>
               {recent.map((entry) => (
                 <Button
                   key={entry.jobId}
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="h-auto min-h-8 justify-start text-start wrap-anywhere whitespace-normal"
                   onClick={() => jobs.open(entry.jobId)}
                 >
                   {t("recentJob", {

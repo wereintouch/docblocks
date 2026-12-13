@@ -52,7 +52,13 @@ function ColumnOverrideInput({ sourceKey, column, override, onChange }: ColumnOv
   }
 
   return (
-    <div className="grid grid-cols-2 items-center gap-2 rounded-md border border-border p-2 sm:grid-cols-4">
+    <div
+      className="
+        grid min-w-0 grid-cols-1 items-center gap-2 rounded-md border border-border bg-muted/30 p-2
+        sm:grid-cols-2
+        lg:grid-cols-4
+      "
+    >
       <span className="text-sm font-medium wrap-anywhere">{sourceKey}</span>
       <Input
         size="sm"

@@ -82,7 +82,7 @@ function ImportRangeInput({ range, checkedRange, onChange }: ImportRangeInputPro
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
         <Label className="flex-col items-start">
           {t("header")}
           <BareSelect className="w-full" value={header.kind} onChange={changeHeader}>
