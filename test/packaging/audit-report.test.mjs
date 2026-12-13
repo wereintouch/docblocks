@@ -124,6 +124,24 @@ test("packaging needs runtime and clean type evidence, not just a success banner
   assert.equal(verdict(`  ✓ ${runtime}\n  ✗ ${types}\n`, 1), "failed");
 });
 
+test("packaging markers match clean consumer output", () => {
+  const scenario = SCENARIOS.find(({ id }) => id === "C1");
+  const [packaging] = scenario.files;
+  const output = `installing both tarballs into a clean project …
+  ✓ the clean consumer loads the entries, conformance JSON, and CSS from the installed packages
+  ✓ strict bundler and nodenext consumers check declarations from their own install
+
+packaging: all checks passed
+`;
+  const batch = {
+    paths: [packaging.path],
+    command: COMMAND,
+    markers: true,
+    ...parseNode(packaging.path, output),
+  };
+  assert.equal(buildReport({ sha: SHA }, [{ ...scenario, files: [packaging] }], [batch]).scenarios[0].status, "passed");
+});
+
 test("the runner cannot start services without the isolated launcher", () => {
   const dir = mkdtempSync(join(tmpdir(), "docblocks-audit-host-"));
   try {

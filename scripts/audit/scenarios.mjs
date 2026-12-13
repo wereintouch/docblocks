@@ -177,7 +177,7 @@ const SCENARIOS = [
     files: [
       packaging(
         "An offline clean consumer exercises the installed core, UI and subpaths, resolves CSS, and compiles against installed declarations in strict bundler and NodeNext modes.",
-        "the clean consumer imports the core entry + the react-ui entry / subpaths and resolves the CSS over the installed copy",
+        "the clean consumer loads the entries, conformance JSON, and CSS from the installed packages",
         "strict bundler and nodenext consumers check declarations from their own install"
       ),
       {
