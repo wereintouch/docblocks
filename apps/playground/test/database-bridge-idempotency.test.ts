@@ -83,7 +83,7 @@ describe("the idempotency — the operation id's stand", () => {
 
     await expect(bridge.batchRows(tableId, body, mutation)).rejects.toMatchObject({
       code: "unavailable",
-      message: failure.message,
+      message: "The request failed.",
     });
     handle.unsubscribe();
 

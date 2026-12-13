@@ -51,6 +51,25 @@ it("retries a failed restoration from its committed cursor and accepts a shorter
   expect(readLane.mock.calls.map(([, input]) => input.cursor)).toEqual([null, "next", null, "next"]);
 });
 
+it("reports a non-advancing board cursor as a local diagnostic", async () => {
+  const extension: BoardExtension = {
+    snapshotBoard: async () => ({ asOfSeq: 1, queryFingerprint: "fp1", lanes: [{ key: "a", label: "A", count: 1 }] }),
+    readLane: async () => ({ ...page(1, null), rows: [], nextCursor: "next" }),
+    moveCard: vi.fn(),
+  };
+  const { result } = renderHook(() =>
+    useBoardLanes({
+      extension,
+      tableId: "t",
+      query: { groupColumnId: "g" },
+      version: 1,
+      visible: ["a"],
+      onRevoke: vi.fn(),
+    })
+  );
+  await waitFor(() => expect(result.current.lanes.get("a")?.error).toBe("Board cursor did not advance."));
+});
+
 it("reads visible lanes independently and preserves depth across stream versions", async () => {
   let seq = 1;
   const extension: BoardExtension = {

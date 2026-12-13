@@ -60,7 +60,7 @@ describe("persistent database bridge", () => {
     try {
       await expect(bridge.batchRows(tableId, { ops: [{ op: "create", row: cells }] }, mutation)).rejects.toMatchObject({
         code: "unavailable",
-        message: failure.message,
+        message: "The request failed.",
       });
     } finally {
       subscription.unsubscribe();

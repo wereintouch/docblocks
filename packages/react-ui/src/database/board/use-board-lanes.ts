@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { BoardExtension, BoardLaneKey, BoardQuery, BoardSnapshot, RowWire } from "../bridge";
-import { toBridgeError } from "../bridge";
+import { BridgeError, toBridgeError } from "../bridge";
 
 interface LaneState {
   rows: RowWire[];
@@ -164,9 +164,9 @@ function useBoardLanes({
           });
           if (!isCurrent() || session.requests.get(key) !== token || !visibleRef.current.includes(key)) return;
           if (result.asOfSeq !== snapshot.asOfSeq || result.queryFingerprint !== snapshot.queryFingerprint)
-            throw new Error("Board page does not match the snapshot.");
+            throw new BridgeError("validation", "Board page does not match the snapshot.");
           if (result.nextCursor !== null && (!result.rows.length || result.nextCursor === cursor))
-            throw new Error("Board cursor did not advance.");
+            throw new BridgeError("validation", "Board cursor did not advance.");
           lane = { rows: [...lane.rows, ...result.rows], loading: false, more: result.nextCursor !== null };
           cursor = result.nextCursor;
         } while (lane.more && lane.rows.length < target);

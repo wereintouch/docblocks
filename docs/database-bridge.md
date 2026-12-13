@@ -230,8 +230,12 @@ error }` parses a typed cell / filter value (`null` for an empty string;
   `operation_unknown`, `cursor_expired`, `replay_expired`, `transient`,
   `unavailable`, `timeout`, `enum.option_in_use`) + `message` (safe — no
   stack trace, SQL, or tenant details) + `retryAfter?` + `path?`.
-- The package neither swallows nor retries: the reject is surfaced in the
-  UI (an error note + a rollback in the grid).
+- `toBridgeError` preserves explicit `BridgeError` instances and copies public
+  fields from recognized wire errors. Adapters must supply safe messages for
+  both. In classic and projected sessions, unknown rejections become
+  `unavailable` with the message `The request failed.` and no original cause.
+  Keep private diagnostics inside the adapter. A transport failure does not
+  prove a write failed; reconcile it using the original operation ID.
 - **`enum.option_in_use`** — deleting an enum option referenced by live
   cells (by live cell reference) is refused; the replacement migration is
   an explicit separate consumer operation (not performed by the package).

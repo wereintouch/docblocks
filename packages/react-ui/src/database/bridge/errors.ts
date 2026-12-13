@@ -131,7 +131,7 @@ function toBridgeError(error: unknown): BridgeError {
       );
     }
   }
-  return new BridgeError("unavailable", error instanceof Error ? error.message : String(error), { cause: error });
+  return new BridgeError("unavailable", "The request failed.");
 }
 
 export { BridgeError, BRIDGE_ERROR_CODES, isBridgeError, isBridgeErrorCode, toBridgeError };

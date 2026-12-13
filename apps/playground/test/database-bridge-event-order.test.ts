@@ -99,7 +99,7 @@ describe("live event ordering", () => {
     bridge.subscribeTable(tableId, { afterSeq: before.page.asOfSeq }, observer);
     await expect(
       bridge.batchRows(tableId, { ops: [{ op: "create", row: { [nameColumnId]: "First" } }] }, first)
-    ).rejects.toMatchObject({ code: "unavailable", message: "Observer failed" });
+    ).rejects.toMatchObject({ code: "unavailable", message: "The request failed." });
     expect(nested).toBeDefined();
     const nestedReceipt = await nested;
     expect(observer.envelopes.map(({ operationId }) => operationId)).toEqual([first.operationId, second.operationId]);
@@ -186,7 +186,7 @@ describe("live event ordering", () => {
     );
     await expect(
       bridge.batchRows(tableId, { ops: [{ op: "create", row: { [nameColumnId]: "Fail" } }] }, ctx())
-    ).rejects.toMatchObject({ code: "unavailable", message: failure.message });
+    ).rejects.toMatchObject({ code: "unavailable", message: "The request failed." });
     await otherWrite;
     expect(otherObserver.envelopes).toHaveLength(1);
     handle.unsubscribe();

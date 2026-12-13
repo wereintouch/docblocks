@@ -167,7 +167,7 @@ it("discards a hidden lane response and rejects mismatched page heads", async ()
   });
   expect(result.current.lanes.size).toBe(0);
   rerender({ visible: [null] });
-  await waitFor(() => expect(result.current.lanes.get(null)?.error).toBeDefined());
+  await waitFor(() => expect(result.current.lanes.get(null)?.error).toBe("Board page does not match the snapshot."));
   expect(result.current.lanes.get(null)?.rows).toEqual([]);
 });
 

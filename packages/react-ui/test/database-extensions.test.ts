@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BASELINE_CAPABILITIES,
+  BridgeError,
   DBX_DESCRIPTOR,
   getDatabaseExtension,
   toBridgeError,
@@ -62,6 +63,21 @@ describe("optional database extensions", () => {
       )
     ).toBeUndefined();
     expect(getDatabaseExtension({ history }, capabilities, "history")).toBe(history);
+  });
+
+  it("hides unknown rejection data without coercing it and retains typed errors", () => {
+    const typed = new BridgeError("validation", "Visible diagnostic");
+    expect(toBridgeError(typed)).toBe(typed);
+    const hostile = {
+      toString: () => {
+        throw new Error("coerced");
+      },
+    };
+    for (const rejection of [new Error("private stack"), "private string", null, undefined, hostile]) {
+      const error = toBridgeError(rejection);
+      expect(error).toMatchObject({ code: "unavailable", message: "The request failed." });
+      expect(error).not.toHaveProperty("cause");
+    }
   });
 
   it("normalizes transport hints without retaining the private response", () => {

@@ -100,7 +100,8 @@ it("requires the current preview, ignores superseded failures and blocks a rejec
   preview.mockRejectedValueOnce(new Error("Preview unavailable"));
   edit("false");
   expect(saveButton().disabled).toBe(true);
-  await waitFor(() => expect(slot("editor")?.textContent).toContain("Preview unavailable"));
+  await waitFor(() => expect(slot("editor")?.textContent).toContain("The request failed."));
+  expect(slot("editor")?.textContent).not.toContain("Preview unavailable");
   expect(saveButton().disabled).toBe(true);
   expect(save).not.toHaveBeenCalled();
 });
