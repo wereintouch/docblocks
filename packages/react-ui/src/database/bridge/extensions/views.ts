@@ -11,7 +11,10 @@ interface BoardViewPreferences {
   groupColumnId: Id | null;
   /** Null when the card title uses the fallback. */
   titleColumnId: Id | null;
+  /** Additional fields on the board card, after the title. */
   fieldIds: Id[];
+  /** Visible row dialog fields in display order. Omission retains the card title and fields of older views. */
+  detailFieldIds?: Id[];
   laneOrder: BoardLaneKey[];
   hiddenLanes: BoardLaneKey[];
 }

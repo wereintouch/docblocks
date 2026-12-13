@@ -69,7 +69,17 @@ it("shares a read-only published feed, updates both boards, then revokes both wi
   const feeds = () => source.mock.calls.filter(([id]) => id === tableId);
   expect(feeds()).toHaveLength(1);
   expect(screen.queryByText("Editor only")).toBeNull();
-  expect(slots("database-view-save")).toHaveLength(0);
+  for (const control of [
+    "database-view-save",
+    "database-view-select",
+    "database-view-copy",
+    "database-filter",
+    "database-sort",
+    "board-settings",
+    "board-kanban",
+  ]) {
+    expect(slots(control), control).toHaveLength(0);
+  }
   expect(slots("board-add")).toHaveLength(0);
   expect(slots("board-move")).toHaveLength(0);
   expect(slots("database-undo")).toHaveLength(0);

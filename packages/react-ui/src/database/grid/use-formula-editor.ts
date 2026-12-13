@@ -14,29 +14,32 @@ interface FormulaEditorProps extends Pick<GridBodyProps, "tableId" | "readView">
   columns: BridgeColumn[];
   formulas: FormulasExtension;
   schemaRevision: string;
+  initialColumnId?: string;
   onClose: () => void;
 }
 
-function editorSchema({ tableId, columns, formulas, schemaRevision }: FormulaEditorProps) {
+function editorSchema({ tableId, columns, formulas, schemaRevision, initialColumnId }: FormulaEditorProps) {
   const fields = columns
     .filter(
       (column) =>
         !column.computed && !column.formula && !column.system && !column.refKind && isFormulaScalarType(column.type)
     )
     .map(({ id, name }) => ({ columnId: id, name }));
-  const targets = columns.flatMap(({ id, name, formula, type }) =>
-    formula
-      ? [{ id, name, type, registryVersion: formula.registryVersion, text: formatFormulaText(formula.expr, fields) }]
-      : []
-  );
-  return { tableId, formulas, schemaRevision, fields, targets };
+  const column = columns.find(({ id }) => id === initialColumnId);
+  const target = column?.formula
+    ? {
+        ...column,
+        registryVersion: column.formula.registryVersion,
+        text: formatFormulaText(column.formula.expr, fields),
+      }
+    : undefined;
+  return { tableId, formulas, schemaRevision, fields, target };
 }
 
 function useFormulaEditor(props: FormulaEditorProps) {
   // Rows may refresh while editing. Names, field IDs and the save precondition share one immutable baseline.
   const [schema] = useState(() => editorSchema(props));
-  const { tableId, formulas, schemaRevision, fields, targets } = schema;
-  const [target, setTarget] = useState(targets.at(0));
+  const { tableId, formulas, schemaRevision, fields, target } = schema;
   const [name, setName] = useState("");
   const [text, setText] = useState(target?.text ?? "");
   const [registry, setRegistry] = useState<FormulaRegistry>();
@@ -81,13 +84,6 @@ function useFormulaEditor(props: FormulaEditorProps) {
   const columnName = target?.name ?? name.trim();
   const canSave = !!props.run && !saving && !!preview.input && !!columnName.trim();
 
-  const selectTarget = (index: number) => {
-    const column = targets[index];
-    setTarget(column);
-    setText(column?.text ?? "");
-    setName("");
-    setSaveError(undefined);
-  };
   const save = async () => {
     if (!canSave || !preview.input || !mounted.current || !props.run) return;
     if (!props.readView()) return;
@@ -109,8 +105,6 @@ function useFormulaEditor(props: FormulaEditorProps) {
 
   return {
     target,
-    targets,
-    selectTarget,
     fields,
     name,
     setName,

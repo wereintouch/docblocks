@@ -2,52 +2,35 @@ import { useTranslation } from "react-i18next";
 
 import { type ChangeEvent, useId } from "react";
 
-import { BareSelect } from "../../shared/ui/BareSelect";
 import { Button } from "../../shared/ui/Button";
 import { Input } from "../../shared/ui/Input";
-import { Textarea } from "../../shared/ui/Textarea";
 import { FormulaPreviewPanel } from "./FormulaPreviewPanel";
 import { FormulaReference } from "./FormulaReference";
+import { FormulaSuggestions } from "./FormulaSuggestions";
 import { type FormulaEditorProps, useFormulaEditor } from "./use-formula-editor";
 
 function FormulaEditor(props: FormulaEditorProps) {
   const { t } = useTranslation("database");
   const id = useId();
   const editor = useFormulaEditor(props);
-  const { target, targets, preview, registry, saving, stale } = editor;
+  const { target, preview, registry, saving, stale } = editor;
   const title = target ? t("formula.title") : t("formula.newTitle");
-  const selectTarget = (event: ChangeEvent<HTMLSelectElement>) => editor.selectTarget(event.target.selectedIndex - 1);
   const changeName = (event: ChangeEvent<HTMLInputElement>) => editor.setName(event.target.value);
-  const changeText = (event: ChangeEvent<HTMLTextAreaElement>) => editor.setText(event.target.value);
   const save = () => void editor.save();
-  const options = targets.map((column) => (
-    <option key={column.id} value={column.id}>
-      {column.name}
-    </option>
-  ));
   const error = editor.registryError ?? editor.saveError ?? preview.error;
   const loading = !registry && !editor.registryError;
 
   return (
     <div data-slot="docblocks/database-formula-editor" className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium">{title}</span>
+        <h2 className="min-w-0 text-base font-medium wrap-anywhere">
+          {title}
+          {target && ` · ${target.name}`}
+        </h2>
         <Button variant="ghost" size="icon" onClick={props.onClose} aria-label={t("formula.cancel")}>
           ×
         </Button>
       </div>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        {t("formula.column")}
-        <BareSelect
-          data-slot="docblocks/database-formula-target"
-          value={target?.id ?? ""}
-          disabled={saving || stale}
-          onChange={selectTarget}
-        >
-          <option value="">{t("formula.newColumn")}</option>
-          {options}
-        </BareSelect>
-      </label>
       {!target && (
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           {t("formula.nameLabel")}
@@ -64,16 +47,13 @@ function FormulaEditor(props: FormulaEditorProps) {
         <label className="text-xs text-muted-foreground" htmlFor={id}>
           {t("formula.expressionLabel")}
         </label>
-        <Textarea
-          id={id}
-          data-slot="docblocks/database-formula-expression"
-          value={editor.text}
-          onChange={changeText}
-          placeholder={t("formula.expressionPlaceholder")}
-          rows={4}
-          spellCheck={false}
-          readOnly={saving || stale || editor.incompatible}
-          className="resize-y font-mono"
+        <FormulaSuggestions
+          inputId={id}
+          text={editor.text}
+          setText={editor.setText}
+          fields={editor.fields}
+          registry={registry}
+          disabled={!!(saving || stale || editor.incompatible)}
         />
         {preview.parseError && (
           <span data-slot="docblocks/database-formula-parse-error" className="text-xs text-destructive">
@@ -97,7 +77,7 @@ function FormulaEditor(props: FormulaEditorProps) {
           {error}
         </span>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="sticky -bottom-5 flex justify-end gap-2 border-t border-border bg-popover py-3">
         <Button variant="outline" size="sm" onClick={props.onClose}>
           {t("formula.cancel")}
         </Button>

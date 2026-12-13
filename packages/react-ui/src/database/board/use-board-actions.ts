@@ -5,7 +5,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { toBridgeError } from "../bridge";
 import type { BoardCardPlacement, BoardExtension, BoardLaneKey, BoardQuery, BoardSnapshot, RowWire } from "../bridge";
 import type { useDatabaseTableSession } from "../use-database-table";
+import { type CardPreview, boardPreview } from "./board-preview";
 import type { useBoardLanes } from "./use-board-lanes";
+import { useRowDetails } from "./use-row-details";
 
 interface ActionsProps {
   extension: BoardExtension;
@@ -14,10 +16,20 @@ interface ActionsProps {
   result: ReturnType<typeof useBoardLanes>;
   session: ReturnType<typeof useDatabaseTableSession>;
   readOnly: boolean;
+  enabled: boolean;
 }
 
-function useBoardActions({ extension, query, tableId, result, session, readOnly }: ActionsProps) {
+function useBoardActions({ extension, query, tableId, result, session, readOnly: locked, enabled }: ActionsProps) {
+  const readOnly = locked || !enabled;
   const { snapshot, refresh } = result;
+  const [preview, setPreview] = useState<CardPreview>();
+  const { open, close, details, save } = useRowDetails(session.cards, readOnly, (id, committed) => {
+    if (!snapshot || snapshot.asOfSeq < committed) return undefined;
+    return [...result.lanes.values()].flatMap((lane) => lane.rows).find((row) => row.id === id);
+  });
+  useLayoutEffect(() => {
+    setPreview(undefined);
+  }, [snapshot]);
   const [target, setTarget] = useState<{
     snapshot: BoardSnapshot;
     row: RowWire;
@@ -64,6 +76,7 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
       if (live.current && valid() && query.filter && committed !== snapshot.asOfSeq)
         setExpected({ head: snapshot.asOfSeq, total: total + delta, committed });
     } catch (error) {
+      setPreview(undefined);
       if (!live.current || !valid()) return;
       const failure = toBridgeError(error);
       if (failure.code === "conflict" || failure.code === "not_found") {
@@ -91,19 +104,29 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
       placement,
     };
     void act(async () => {
+      setPreview({ snapshot, row, key: toLane, placement });
       let committed: number | undefined;
-      await run("moveCard", async (ctx) => {
-        const receipt = await extension.moveCard(tableId, input, ctx);
-        committed = receipt.committedSeq;
-        return receipt;
-      });
+      await run(
+        "moveCard",
+        (ctx) => extension.moveCard(tableId, input, ctx),
+        undefined,
+        (seq) => {
+          committed = seq;
+          if (live.current) {
+            if (seq === snapshot.asOfSeq) setPreview(undefined);
+            else session.confirmMove();
+          }
+        }
+      );
       return committed;
     }, 0);
   }
   function add(key: BoardLaneKey) {
     if (readOnly || busy || result.checking) return;
     void act(async () => {
-      await session.data.insertRow({ [query.groupColumnId]: key });
+      await session.cards.addCard({ [query.groupColumnId]: key }, (row) => {
+        if (live.current) open(row, true);
+      });
       return undefined;
     }, 1);
   }
@@ -129,12 +152,20 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
   const filtered = hiddenAt !== undefined && snapshot?.asOfSeq === hiddenAt && !readOnly;
   return {
     context,
+    open,
+    close,
+    details,
+    save,
+    display: boardPreview(result, query.groupColumnId, preview),
     move,
     add,
     reveal,
     notice: filtered ? t("filtered") : notice,
     undo: filtered && session.data.canUndo ? session.data.undo : undefined,
-    canMove: !readOnly && !!run && !busy,
+    // A pending operation disables the controls without changing card or lane height.
+    showMove: !locked && !!run,
+    showAdd: !locked,
+    canMove: !readOnly && !!run && !busy && !preview && !result.refreshing,
     canAdd: !readOnly && !busy && !result.checking,
   };
 }

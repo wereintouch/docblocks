@@ -1,11 +1,13 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
+import { cn } from "../../shared/ui/cn";
 import type { BoardCardPlacement, BoardLane, BoardLaneKey, RowWire } from "../bridge";
+import { BoardDragGhost } from "./BoardDragGhost";
+import { BoardMoveMenu } from "./BoardMoveMenu";
 import { boardDropTarget, boardLaneCards, boardLaneElement, boardLaneEnd } from "./board-drag-target";
 
 interface BoardCardProps {
@@ -15,6 +17,7 @@ interface BoardCardProps {
   lanes: readonly BoardLane[];
   sorted: boolean;
   canMove: boolean;
+  showMove?: boolean;
   onMove: (to: BoardLaneKey, placement: BoardCardPlacement) => void;
   onOpen: () => void;
   onReveal?: (key: BoardLaneKey) => void;
@@ -28,6 +31,7 @@ function BoardCard({
   lanes,
   sorted,
   canMove,
+  showMove = canMove,
   onMove,
   onOpen,
   onReveal,
@@ -41,6 +45,28 @@ function BoardCard({
   const current = useRef({ context, canMove });
   current.current = { context, canMove };
   const suppressClick = useRef(false);
+  const ghostStart = useRef<{
+    left: number;
+    top: number;
+    width: number;
+    x: number;
+    y: number;
+    background: string;
+  } | null>(null);
+  const [ghost, setGhost] = useState<{ left: number; top: number; width: number; background: string } | null>(null);
+  const highlightedLane = useRef<HTMLElement | null>(null);
+  const clearHighlight = () => {
+    highlightedLane.current?.removeAttribute("data-drop-target");
+    highlightedLane.current = null;
+  };
+  useLayoutEffect(
+    () => () => {
+      clearHighlight();
+      dragContext.current = null;
+      ghostStart.current = null;
+    },
+    [context, canMove]
+  );
   const [menuContext, setMenuContext] = useState<string | null>(null);
   const [neighbors, setNeighbors] = useState({ up: false, down: false });
   const menuOpen = canMove && menuContext === context;
@@ -64,7 +90,7 @@ function BoardCard({
   return (
     <div
       data-slot="docblocks/board-card-container"
-      className="relative rounded-md border border-border bg-background p-3 shadow-sm"
+      className="group/board-card relative shrink-0 rounded-md border border-border/70 bg-muted shadow-xs"
     >
       <motion.button
         ref={cardRef}
@@ -76,17 +102,69 @@ function BoardCard({
         dragMomentum={false}
         dragElastic={reducedMotion ? false : undefined}
         dragSnapToOrigin
-        style={{ touchAction: canMove ? "pan-x pan-y" : undefined }}
+        style={{
+          touchAction: canMove ? "pan-x pan-y" : undefined,
+          opacity: ghost && dragContext.current === context && canMove ? 0 : undefined,
+        }}
+        whileDrag={reducedMotion ? undefined : { scale: 1.02 }}
         transition={reducedMotion ? { duration: 0 } : undefined}
         aria-description={canMove ? t("drag") : undefined}
         onDragStart={(event) => {
           if (event && "pointerType" in event && event.pointerType !== "mouse") return;
           dragContext.current = context;
           suppressClick.current = true;
+          const container = cardRef.current?.parentElement;
+          const rect = container?.getBoundingClientRect();
+          if (rect && container && event && "clientX" in event) {
+            const background = getComputedStyle(container).backgroundColor;
+            ghostStart.current = {
+              left: rect.left,
+              top: rect.top,
+              width: rect.width,
+              x: event.clientX,
+              y: event.clientY,
+              background,
+            };
+            setGhost({ left: rect.left, top: rect.top, width: rect.width, background });
+          }
+        }}
+        onDrag={(_event, info) => {
+          const start = ghostStart.current;
+          if (start && dragContext.current === current.current.context && current.current.canMove) {
+            setGhost({
+              left: start.left + info.point.x - window.scrollX - start.x,
+              top: start.top + info.point.y - window.scrollY - start.y,
+              width: start.width,
+              background: start.background,
+            });
+            const card = cardRef.current;
+            const target =
+              card &&
+              boardDropTarget(
+                card,
+                lanes,
+                laneKey,
+                row.id,
+                sorted,
+                info.point.x - window.scrollX,
+                info.point.y - window.scrollY
+              );
+            const element = card && target ? boardLaneElement(card, target.key) : undefined;
+            if (highlightedLane.current !== element) {
+              clearHighlight();
+              if (element) {
+                element.dataset.dropTarget = "true";
+                highlightedLane.current = element;
+              }
+            }
+          }
         }}
         onDragEnd={(event, info) => {
           const start = dragContext.current;
+          clearHighlight();
           dragContext.current = null;
+          ghostStart.current = null;
+          setGhost(null);
           const card = cardRef.current;
           if (!card || !current.current.canMove || start !== current.current.context || event.type === "pointercancel")
             return;
@@ -115,12 +193,23 @@ function BoardCard({
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") suppressClick.current = false;
         }}
-        className="block w-full text-left wrap-anywhere"
+        className={cn(
+          "block w-full rounded-md p-3 text-left wrap-anywhere",
+          showMove && "pb-9",
+          canMove && "cursor-grab active:cursor-grabbing"
+        )}
       >
         {children}
       </motion.button>
-      {canMove && (
-        <Popover
+      {ghost && dragContext.current === context && canMove && (
+        <BoardDragGhost rect={ghost} background={ghost.background} reducedMotion={!!reducedMotion}>
+          {children}
+        </BoardDragGhost>
+      )}
+      {showMove && (
+        <BoardMoveMenu
+          disabled={!canMove}
+          cardId={cardId}
           open={menuOpen}
           onOpenChange={(open) => {
             if (open && cardRef.current) {
@@ -131,57 +220,22 @@ function BoardCard({
             }
             setMenuContext(open ? context : null);
           }}
-        >
-          <PopoverTrigger asChild>
-            <button
-              data-slot="docblocks/board-move"
-              className="mt-2 text-xs text-muted-foreground hover:underline"
-              type="button"
-              aria-label={t("move")}
-              aria-describedby={cardId}
-            >
-              {t("move")}
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            aria-label={t("move")}
-            aria-describedby={cardId}
-            className="flex max-h-80 w-48 flex-col gap-1 overflow-y-auto p-2"
-          >
-            {!sorted && (
-              <>
-                <button type="button" disabled={!neighbors.up} onClick={() => moveAdjacent(-1)}>
-                  {t("moveUp")}
-                </button>
-                <button type="button" disabled={!neighbors.down} onClick={() => moveAdjacent(1)}>
-                  {t("moveDown")}
-                </button>
-              </>
-            )}
-            {lanes
-              .filter((lane) => lane.key !== laneKey)
-              .map((lane) => (
-                <button
-                  key={JSON.stringify(lane.key)}
-                  type="button"
-                  onClick={() => {
-                    const card = cardRef.current;
-                    const placement = sorted
-                      ? { mode: "keepOrder" as const }
-                      : card && boardLaneEnd(card, lane, row.id);
-                    if (placement) move(lane.key, placement);
-                    else if (card && menuOpen && onReveal) {
-                      setMenuContext(null);
-                      onReveal(lane.key);
-                      boardLaneElement(card, lane.key)?.scrollIntoView?.({ inline: "center", block: "nearest" });
-                    }
-                  }}
-                >
-                  {lane.key === null ? t("unassigned") : lane.label}
-                </button>
-              ))}
-          </PopoverContent>
-        </Popover>
+          lanes={lanes}
+          laneKey={laneKey}
+          sorted={sorted}
+          neighbors={neighbors}
+          onAdjacent={moveAdjacent}
+          onLane={(lane) => {
+            const card = cardRef.current;
+            const placement = sorted ? { mode: "keepOrder" as const } : card && boardLaneEnd(card, lane, row.id);
+            if (placement) move(lane.key, placement);
+            else if (card && menuOpen && onReveal) {
+              setMenuContext(null);
+              onReveal(lane.key);
+              boardLaneElement(card, lane.key)?.scrollIntoView?.({ inline: "center", block: "nearest" });
+            }
+          }}
+        />
       )}
     </div>
   );

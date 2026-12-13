@@ -1,49 +1,29 @@
 import { useEffect, useRef } from "react";
 
-import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
-
 import { BridgeError, validateProtocolDescriptor } from "../bridge";
-import type { DatabaseBridge, FilterInput, SortInput, SubscriptionHandle, TableSnapshot } from "../bridge";
+import type { DatabaseBridge, SubscriptionHandle } from "../bridge";
 import { createBootstrapRefresh } from "./bootstrap-refresh";
 import { bootstrapSnapshotOf } from "./bootstrap-snapshot";
 import { snapshotForView } from "./projected-filter";
 import { recoverReadFailure } from "./read-failure";
 import { resetStreamState } from "./reset-stream-state";
 import { applySnapshotState } from "./table-stream-state";
-import type { TableStreamState } from "./table-stream-state";
+import type { TableStreamContext, TableStreamState } from "./table-stream-state";
 import { isFatalTableError } from "./utils";
 import { viewOverSchema } from "./view-over-schema";
 import type { BlockView } from "./view-over-schema";
 
-interface TableStreamContext {
-  bridge: DatabaseBridge;
-  tableId: string;
-  filter?: DatabaseFilterPayload;
-  sort?: DatabaseSortKey[];
-  wireQuery: (view: BlockView) => { filter?: FilterInput; sort?: SortInput };
-  filterKey: string;
-  sortKey: string;
-  loadVersion: number;
-  state: TableStreamState;
-  noteError: (operationError: unknown) => void;
-  controls: {
-    current: {
-      die: (error: unknown) => void;
-      reset: (preserveSession?: boolean) => void;
-      deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
-    } | null;
-  };
-}
-
 /** Each subscription owns one replay cursor. Snapshot reads also have a token
  * so a newer page can supersede an earlier request without closing the stream. */
-function useTableStream(ctx: TableStreamContext): boolean {
+function useTableStream(ctx: TableStreamContext) {
   const { bridge, tableId, filter, sort, wireQuery, filterKey, sortKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef, expectedProjection, readiness } = state;
   const recovery = readiness.recovery;
   const currentView = (): BlockView =>
     recovery === readiness.recovery ? viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns) : {};
   const loadedIdentityRef = useRef<{ bridge: DatabaseBridge; tableId: string } | null>(null);
+  const appliedQuery = useRef<string>(undefined);
+  const query = JSON.stringify([filterKey, sortKey, loadVersion]);
   const observedRef = useRef<{ bridge: DatabaseBridge; tableId: string; seq: number } | null>(null);
 
   useEffect(() => {
@@ -119,7 +99,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
       const clearInitialError = loadedIdentityRef.current === null;
       readiness.confirmed = !expectedProjection;
       unsubscribe();
-      if (!sameIdentity || expectedProjection) state.setPhase("loading");
+      if (!sameIdentity || gap) state.setPhase("loading");
       try {
         const descriptor = await bridge.describeProtocol();
         if (!current() || token !== loadTokenRef.current) return;
@@ -158,6 +138,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
           if (observed?.bridge === bridge && observed.tableId === tableId && last > observed.seq)
             state.bumpViewVersion();
           observedRef.current = { bridge, tableId, seq: last };
+          appliedQuery.current = query;
           state.setNormalizedView(repair);
           loadedIdentityRef.current = { bridge, tableId };
           applySnapshotState(state, snapshot, clearInitialError && state.errorRef.current === errorVersion, gap);
@@ -292,7 +273,8 @@ function useTableStream(ctx: TableStreamContext): boolean {
     };
   }, [bridge, tableId, filterKey, sortKey, loadVersion, expectedProjection]);
   const loaded = loadedIdentityRef.current;
-  return loaded?.bridge === bridge && loaded.tableId === tableId;
+  const hasCurrentTable = loaded?.bridge === bridge && loaded.tableId === tableId;
+  return { hasCurrentTable, refreshing: hasCurrentTable && appliedQuery.current !== query };
 }
 
 export { applySnapshotState, useTableStream };

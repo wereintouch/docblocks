@@ -2,7 +2,7 @@
  *  (the selection / the edit) over the column's value input. */
 import { useTranslation } from "react-i18next";
 
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 
 import { cn } from "../../../shared/ui/cn";
 import { TriangleAlert } from "../../../shared/ui/icons";
@@ -31,9 +31,9 @@ interface DatabaseCellProps {
   /** The computed column's errored stand (the `formulaV1`'s cell error:
    *  the value stands null, the cell renders the error's note). */
   cellError?: { code: string };
-  /** The row's live revision (the draft's open stand — the deferred
-   *  commit's CAS pins the open-time one). */
+  /** Only the active editor subscribes to revisions. A double-click pins the live revision at entry. */
   revision: string | undefined;
+  readRevision?: () => string | undefined;
   rowIndex: number;
   colIndex: number;
   first: boolean;
@@ -41,6 +41,7 @@ interface DatabaseCellProps {
   /** The inserted row's temporary visibility outside the active filter. */
   filterPending: boolean;
   dragDx: number;
+  gridPreview?: boolean;
   /** A stationary column's cell of an in-flight drag (the parting shift's transition). */
   dragShifted: boolean;
   selected: boolean;
@@ -66,28 +67,20 @@ interface DatabaseCellProps {
   /** The frozen cell's sticky left offset (px). */
   frozenLeft?: number;
 }
-/**
- * The cell (the column annotation's editor). The interaction stand
- * (the single press is the selection — the grid extends it to the
- * rectangle; the double press is the edit — the input's focus for the
- * text / number, the toggle for the boolean, the picker's open for the
- * date / datetime / enum / row-link, the checkbox list for the ref's
- * many cardinality). The content-less cell stands empty (no
- * placeholder, no trigger chrome): the pickers open on the double press
- * over the cell itself.
- */
 function DatabaseCell({
   rowId,
   column,
   value,
   cellError,
   revision,
+  readRevision,
   rowIndex,
   colIndex,
   first,
   lastRow,
   filterPending,
   dragDx,
+  gridPreview = false,
   dragShifted,
   selected,
   pasteHighlighted,
@@ -104,12 +97,7 @@ function DatabaseCell({
   frozenLeft,
 }: DatabaseCellProps) {
   const annotation: BridgeColumnAnnotation = columnAnnotation(column);
-  // The system column's stand (the consumer's id / created / updated): the
-  // value comes from the row's own system field and every write stands
-  // off — the selection and the copy keep working.
   const system = column.system !== undefined;
-  // The computed column's stand (the `formulaV1`): the cell stands the
-  // server's evaluated expression — read-only over every input.
   const computed = column.computed !== undefined;
   const { t } = useTranslation("database");
   // The errored cell's stand (the error's note over the empty's stand —
@@ -204,15 +192,6 @@ function DatabaseCell({
       content
     );
 
-  // The enum's overflow's stand (the value's display clipped — the
-  // ellipsis / the fade's mask): the press stands the picker's popover
-  // (the value's full's stand) over the selection's stand (the
-  // non-overflowing's value keeps the press model — the double press is
-  // the picker's stand). The single's chip truncates (the clip's measure
-  // stands the chip's own box); the multi's train overflows (the clip's
-  // measure stands the train's container). The open stands the click
-  // (the popover's mount over the in-flight press stands the radix's
-  // outside-dismiss).
   const onCellClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (annotation.valueInput !== "enum") return;
     const prober = isManyRef
@@ -241,7 +220,7 @@ function DatabaseCell({
       textCancelledRef.current = false;
       textSettledRef.current = false;
       openValueRef.current = rawValue;
-      openRevisionRef.current = revision;
+      openRevisionRef.current = readRevision ? readRevision() : revision;
       setTextDraft(rawValue);
     }
     // The datetime's drafts stand from the value at the open over the
@@ -278,6 +257,17 @@ function DatabaseCell({
       style={{
         ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
         ...(dragStyle ?? {}),
+        ...(gridPreview
+          ? {
+              position: frozen
+                ? "sticky"
+                : (`var(--grid-position-${colIndex}, ${pasteHighlighted ? "relative" : "static"})` as CSSProperties["position"]),
+              left: frozen ? `var(--grid-left-${colIndex}, 0px)` : undefined,
+              transform: `var(--grid-transform-${colIndex}, none)`,
+              transition: `var(--grid-transition-${colIndex}, none)`,
+              zIndex: `var(--grid-z-${colIndex}, ${frozen ? 11 : "auto"})`,
+            }
+          : {}),
       }}
       onPointerDown={onPointerDown}
       onClick={onCellClick}

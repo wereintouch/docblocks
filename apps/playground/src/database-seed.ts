@@ -3,22 +3,30 @@ import type { DatabaseBridge } from "docblocks-react-ui";
 import type { BlockId, DatabaseAttrs, Doc } from "docblocks-core";
 
 import { seedDemoTables } from "./database-seed-tables";
+import { withLargeDemoPages } from "./large-table-seed";
 import { createMemoryDatabaseBridge, withFormulaProjection } from "./memory-bridge";
 import { withViewerProjection } from "./memory-bridge/formula-demo";
 import { persistentDatabaseBridge } from "./persistent-bridge";
 
 const params = new URLSearchParams(globalThis.window?.location.search);
 const viewsDemo = import.meta.env.DEV && params.get("views") === "1";
+const largeDemo = viewsDemo && params.get("large") === "1";
 const databaseCanImport = import.meta.env.DEV && (viewsDemo || params.get("imports") === "1");
 const formulaDemo = import.meta.env.DEV && (databaseCanImport || params.get("formulas") === "1");
 const demoMemory = formulaDemo ? createMemoryDatabaseBridge() : undefined;
-const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number | undefined } = demoMemory
+const baseBridge = demoMemory
   ? withFormulaProjection(demoMemory, viewsDemo, { ownerId: "demo", canImport: databaseCanImport })
   : persistentDatabaseBridge;
+const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number | undefined } = largeDemo
+  ? {
+      ...withLargeDemoPages(baseBridge),
+      openProjection: async (offer) => withLargeDemoPages(await baseBridge.openProjection!(offer)),
+    }
+  : baseBridge;
 const viewerDatabaseBridge = viewsDemo && demoMemory ? withViewerProjection(demoMemory) : databaseBridge;
 if (formulaDemo) {
   void databaseBridge.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" }).then((handle) =>
-    seedDemoTables(handle, true)
+    seedDemoTables(handle, true, largeDemo)
   );
 } else {
   void seedDemoTables(databaseBridge);

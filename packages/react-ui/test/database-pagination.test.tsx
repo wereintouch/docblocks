@@ -98,16 +98,21 @@ describe("the grid's pagination (the page's cursor stands the Load more stand)",
     renderDoc((d) => d.insertBlock("database", { tableId: table.result.id }), undefined, bridge);
     await settleGrid();
     const cellSelector = `[data-slot='docblocks/database-cell'][data-column-id='${title.result.id}']`;
-    const rowCount = () => document.querySelectorAll(cellSelector).length;
-    // The first page stands the 200's bound + the affordance's stand.
-    await until(() => rowCount() === 200, "the first page's rows stand rendered");
+    const rowCount = () => document.querySelector("[data-slot='docblocks/database-count']")?.textContent;
+    await until(() => rowCount()?.includes("200"), "the first page loads");
+    expect(document.querySelectorAll(cellSelector).length).toBeLessThan(200);
     const loadMore = document.querySelector("[data-slot='docblocks/database-load-more']");
     expect(loadMore).not.toBeNull();
     // The press stands the continuation: the fresh page's rows stand
     // appended (the 201st row lands), the affordance stands gone (the
     // tail's stand).
     fireEvent.click(loadMore!);
-    await until(() => rowCount() === 201, "the continuation's rows stand appended");
+    await until(() => rowCount()?.includes("201"), "the continuation's rows stand appended");
+    const grid = document.querySelector<HTMLElement>("[data-slot='docblocks/database-grid']")!;
+    const gridTable = grid.querySelector<HTMLElement>("[data-slot='docblocks/database-table']")!;
+    vi.spyOn(gridTable, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -6400, 300, 6432));
+    fireEvent.scroll(grid);
+    expect(document.querySelector(`${cellSelector}[data-row='200']`)?.textContent).toBe("row-200");
     expect(document.querySelector("[data-slot='docblocks/database-load-more']")).toBeNull();
   });
 });

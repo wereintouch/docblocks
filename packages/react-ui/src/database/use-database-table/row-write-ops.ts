@@ -5,25 +5,21 @@
  * call, no refetch, no no-op undo entry), and the forward-only undo entry
  * (the inverse covers the edited keys only).
  */
-import { BridgeError, toBridgeError } from "../bridge";
+import { BridgeError, type RowWire, toBridgeError } from "../bridge";
 import { findInsertedRow } from "./insert-tracker";
-import type { RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
+import type { DetailRow, RowOpsContext, RowRevision } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
 import { recordReceiptRevisions, recordRowRevision } from "./row-revisions";
 import { cellValueEqual, createAttemptContext, newMutationContext, rowOf } from "./utils";
 
-interface RowWriteOps {
-  insertRow: UseDatabaseTable["insertRow"];
-  updateRow: UseDatabaseTable["updateRow"];
-}
-
-function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
+function createRowWriteOps(ctx: RowOpsContext) {
   const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef, capabilitiesRef, setPendingRow } = ctx;
   const { pushUndo, refresh, noteError, casOf, captureTail } = ctx;
 
   const insertRow = async (
     cells: Record<string, unknown> = {},
-    options?: { beforeRowId?: string | null }
+    options?: { beforeRowId?: string | null },
+    onCreated?: (row: RowWire) => void
   ): Promise<string> => {
     const beforeRowId = options?.beforeRowId ?? null;
     // The row id is bridge-assigned (the `c-` / `r-` allocation), so the
@@ -81,6 +77,7 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       recordReceiptRevisions(revisionsRef.current, receipt);
       recordRowRevision(revisionsRef.current, liveRowId, created.revision, receipt.committedSeq);
       createdRevision = revisionsRef.current.get(liveRowId);
+      onCreated?.(created);
     } catch (operationError) {
       // The superseded session's drop: the failure belongs to the previous
       // table (or the dead one) — its note would land over the fresh /
@@ -149,12 +146,17 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     return liveRowId;
   };
 
-  const updateRow = async (rowId: string, cells: Record<string, unknown>, expectedRevision?: string): Promise<void> => {
-    // The effective stand (the committed page row, else the pending row):
-    // the filtered-out row stands no entry over rowsRef, and the no-op
-    // guard / the undo entry must not strand over its absent entry.
+  const updateRow = async (
+    rowId: string,
+    cells: Record<string, unknown>,
+    expectedRevision?: string,
+    card?: DetailRow,
+    onUpdated?: (row: DetailRow, seq: number) => void
+  ): Promise<void> => {
+    // A card can be newer than the grid page or absent from it. Its cells
+    // are the baseline for both no-op detection and the inverse patch.
     const tail = captureTail();
-    const current = rowOf(rowsRef, pendingRowRef, rowId);
+    const current = card ? { rowId, cells: card.cells } : rowOf(rowsRef, pendingRowRef, rowId);
     const cleaned = cleanCells(cells);
     // The unchanged patch stands no write (no bridge call, no refetch,
     // no no-op undo entry): the guard stands before the optimistic apply
@@ -166,7 +168,11 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       return;
     }
     const patches = [{ rowId, cells: cleaned }];
-    const restore = captureCellUndo(ctx, patches);
+    // A board lane can contain rows beyond the grid's last loaded page.
+    const restore = captureCellUndo(
+      card && current ? { ...ctx, rowsRef: { current: [current] }, pendingRowRef: { current: null } } : ctx,
+      patches
+    );
     const settle = applyOptimisticCells(ctx, patches);
     try {
       const receipt = await bridge.batchRows(
@@ -196,6 +202,14 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       if (!tail()) return;
       const { committedSeq } = receipt;
       settle(committedSeq);
+      // batchRows returns created rows only. A card outside the loaded lanes
+      // still needs the committed revision for the next field edit.
+      if (card && Object.hasOwn(receipt.revisions, rowId)) {
+        onUpdated?.(
+          { ...card, cells: { ...card.cells, ...cleaned }, revision: receipt.revisions[rowId]! },
+          committedSeq
+        );
+      }
       recordReceiptRevisions(revisionsRef.current, receipt);
       if (current !== undefined) {
         pushUndo(
@@ -242,4 +256,20 @@ function cleanCells(cells: Record<string, unknown>): Record<string, unknown> {
   return patch;
 }
 
-export { cleanCells, createRowWriteOps };
+function boardRowWrites(
+  write: () => ReturnType<typeof createRowWriteOps>,
+  edit: <T>(operation: () => Promise<T>) => Promise<T>
+) {
+  return {
+    addCard: (cells: Record<string, unknown>, open: (row: RowWire) => void) =>
+      edit(() => write().insertRow(cells, undefined, open)),
+    editCard: (
+      card: DetailRow,
+      cells: Record<string, unknown>,
+      revision: string,
+      update: (row: DetailRow, seq: number) => void
+    ) => edit(() => write().updateRow(card.id, cells, revision, card, update)),
+  };
+}
+
+export { boardRowWrites, cleanCells, createRowWriteOps };

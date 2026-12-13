@@ -9,7 +9,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup);
 
 const lanes: BoardLane[] = [
-  { key: "a", label: "A", count: 2 },
+  { key: "a", label: "A", color: "red", count: 2 },
   { key: "b", label: "B", count: 12 },
   { key: null, label: "", count: 0 },
 ];
@@ -59,6 +59,9 @@ it("moves relative to loaded cards, and only uses emptyLane for an empty count",
   const { onMove } = setup();
   fireEvent.click(screen.getByRole("button", { name: "move" }));
   const menu = screen.getByRole("dialog");
+  const currentLane = within(menu).getByRole("button", { name: "A" });
+  expect(currentLane.hasAttribute("disabled")).toBe(true);
+  expect(currentLane.querySelector('[style*="red"]')).toBeTruthy();
   fireEvent.click(within(menu).getByRole("button", { name: "moveDown" }));
   expect(onMove).toHaveBeenLastCalledWith("a", { mode: "after", anchorRowId: "two" });
   fireEvent.click(screen.getByRole("button", { name: "move" }));

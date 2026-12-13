@@ -11,7 +11,8 @@ import type { BoardLane, BridgeColumn, NamedViewConfig, RowWire } from "../src/d
 
 const gesture = vi.hoisted(() => ({ start: vi.fn(), end: vi.fn(), options: vi.fn() }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("framer-motion", () => ({
+vi.mock("framer-motion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("framer-motion")>()),
   useReducedMotion: () => true,
   motion: {
     button: forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function Mock(props, ref) {

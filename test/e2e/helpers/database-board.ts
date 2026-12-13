@@ -48,7 +48,8 @@ async function openBoard(page: Page, prepare?: (seed: BoardSeed) => Promise<void
   await first.locator(slot("board-group-option")).getByText("Status", { exact: true }).click();
   await first.locator(slot("board-settings-trigger")).click();
   await page.locator(slot("board-title")).getByRole("button", { name: "Title", exact: true }).click();
-  await first.locator(slot("board-settings-trigger")).click();
+  await page.locator(slot("board-detail-fields")).getByRole("checkbox", { name: "Title", exact: true }).check();
+  await page.locator(slot("board-settings-popover")).getByRole("button", { name: "Apply" }).click();
   await first.locator(slot("database-view-save")).click();
   await expect(first.locator(slot("database-view-dirty"))).toBeHidden(SETTLE);
   await expect(second.locator(slot("board-settings-trigger"))).toBeVisible(SETTLE);

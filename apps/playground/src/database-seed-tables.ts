@@ -11,11 +11,12 @@
 import type { DatabaseBridge } from "docblocks-react-ui";
 
 import { createSeedHelpers } from "./database-seed-helpers";
+import { seedLargeDemo } from "./large-table-seed";
 
 /** The persistent bridge's demo tables (the seed converges the standing
  *  state to the canonical demo tables — the helpers' idempotent upserts).
  *  The e2e bridge suite and the slash picker demo read from it. */
-async function seedDemoTables(bridge: DatabaseBridge, exact = false): Promise<void> {
+async function seedDemoTables(bridge: DatabaseBridge, exact = false, large = false): Promise<void> {
   const scalar = (value: number) => (exact ? String(value) : value);
   const { ensureTable, ensureColumn, ensureRows } = createSeedHelpers(bridge);
 
@@ -76,6 +77,15 @@ async function seedDemoTables(bridge: DatabaseBridge, exact = false): Promise<vo
       },
     },
   ]);
+
+  if (large) {
+    await seedLargeDemo(
+      bridge,
+      demoId,
+      { title: titleColumn.id, count: countColumn.id, done: doneColumn.id, status: statusColumn.id },
+      options
+    );
+  }
 
   // The catalog's table (the external form's stand — the catalog doc's
   // database block references it; the deterministic id's stand over the

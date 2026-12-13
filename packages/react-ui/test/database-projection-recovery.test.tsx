@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge, withFormulaProjection } from "@playground/memory-bridge";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 import { BridgeError } from "../src/database/bridge";
 import type { DatabaseBridge } from "../src/database/bridge";
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
+import { openFormulaMenu } from "./database-formula-menu.helpers";
 import { ctx, seed } from "./database-stream-recovery.helpers";
+import { stubPointerApi } from "./database-system-columns.helpers";
 
+beforeAll(stubPointerApi);
 afterEach(cleanup);
 
 it("does not offer formula writes on a classic connection even with a complete section and capability", async () => {
@@ -34,7 +37,9 @@ it("does not offer formula writes on a classic connection even with a complete s
   };
   render(<DatabaseTable bridge={bridge} tableId={tableId} />);
   await waitFor(() => expect(document.body.textContent).toContain("Alice"));
-  expect(document.querySelector('[data-slot="docblocks/database-formula"]')).toBeNull();
+  await openFormulaMenu();
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  expect(document.querySelector('[data-column-entry="formula"]')).toBeNull();
 });
 
 it("rejects a classic snapshot containing a computed column before publishing any rows", async () => {

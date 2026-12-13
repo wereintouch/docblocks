@@ -3,6 +3,8 @@
  * view's prune over the column's removal (the `useColumnView`'s stand —
  * the params fix before the bridge call, a failed delete rolls the prune
  * back). */
+import { useMemo } from "react";
+
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { BridgeColumn } from "../bridge";
@@ -61,7 +63,10 @@ function useGridColumns({
   removeColumn,
   normalizedView,
 }: GridColumnsContext): GridColumns {
-  const columns = visibleColumns(schemaColumns, columnOrder, hiddenColumns, frozenColumns);
+  const columns = useMemo(
+    () => visibleColumns(schemaColumns, columnOrder, hiddenColumns, frozenColumns),
+    [schemaColumns, columnOrder, hiddenColumns, frozenColumns]
+  );
   const frozenCount = frozenColumnIds(schemaColumns, frozenColumns, hiddenColumns).length;
 
   // The view over the live schema + the column's removal's prune (the

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { Card } from "../../shared/ui/Card";
 import type { BoardAnchorMemory } from "../board/use-board-anchor";
@@ -31,18 +31,18 @@ function GridSession({
 }) {
   const { session, props: active, bar, viewId, clear, layout } = useGridSession(props, source, expected);
   const viewport = useRef<{ key: string; grid: GridAnchorMemory; board: BoardAnchorMemory }>(undefined);
+  const displayed = useRef(false);
+  const waiting = session.refreshing && !displayed.current;
+  useLayoutEffect(() => {
+    displayed.current = !waiting && session.data.phase === "ready" && (!bar || viewId !== undefined);
+  });
+  if (waiting) return <GridLoadingCard blockId={props.blockId} />;
   if (session.data.phase === "broken") viewport.current = undefined;
   else if (session.data.phase === "ready" && viewId !== undefined) {
-    const key = JSON.stringify([
-      viewId,
-      layout?.config.kind,
-      layout?.config.board.groupColumnId,
-      active.filter,
-      active.sort,
-    ]);
+    const key = JSON.stringify([viewId, active.filter, active.sort]);
     if (viewport.current?.key !== key) viewport.current = { key, grid: {}, board: { depths: new Map() } };
   }
-  if (clear)
+  if (clear && !props.lockView)
     return (
       <GridBrokenCard
         blockId={props.blockId}
@@ -66,7 +66,6 @@ function GridSession({
     );
   return (
     <GridContent
-      key={viewId}
       {...active}
       session={session}
       bar={bar}

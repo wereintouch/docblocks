@@ -136,7 +136,7 @@ for (const order of ["continuation-first", "todo-first"] as const) {
       for (const block of [first, second]) {
         if (firstKind === "todo") {
           await expect(cards(block, "todo")).toHaveCount(1, SETTLE);
-          await expect(cards(block, "doing")).toHaveCount(0);
+          await expect(cards(block, "doing")).toHaveCount(12);
         } else {
           await expect(cards(block, "doing")).toHaveCount(12, SETTLE);
         }

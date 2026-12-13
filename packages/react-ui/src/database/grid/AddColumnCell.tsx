@@ -26,9 +26,9 @@ function AddColumnCell({ gridColumn, readOnly, form, systemRoles, OptionsEditor 
       // the header's own tint (the opaque `--docblocks-database-header-bg`
       // stands the header's translucent fill over the card).
       className="
-        sticky right-0 z-10 row-start-1 flex items-center justify-center rounded-tr-(--docblocks-radius)
-        border-b-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)
-        bg-(--docblocks-database-header-bg)
+        sticky top-0 right-0 z-(--grid-header-z) row-start-1 flex items-center justify-center
+        rounded-tr-(--docblocks-radius) border-b-(length:--docblocks-table-border-width)
+        border-(--docblocks-table-border-color) bg-(--docblocks-database-header-bg)
       "
       style={{ gridColumn }}
     >

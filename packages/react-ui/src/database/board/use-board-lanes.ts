@@ -19,6 +19,8 @@ interface BoardState {
 
 interface LaneSession {
   active: boolean;
+  staging?: boolean;
+  generation?: object;
   confirmedCatalog?: object;
   snapshot?: BoardSnapshot;
   lanes: Map<BoardLaneKey, LaneState>;
@@ -52,7 +54,9 @@ function useBoardLanes({
   previousDepths,
   visible,
   onRevoke,
+  enabled = true,
 }: {
+  enabled?: boolean;
   extension: BoardExtension;
   tableId: string;
   query: BoardQuery;
@@ -67,7 +71,7 @@ function useBoardLanes({
   const queryKey = JSON.stringify(query);
   const visibleKey = JSON.stringify(visible);
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<{ session: LaneSession; value: BoardState }>();
+  const [state, setState] = useState<{ session: LaneSession; value: BoardState; generation?: object }>();
   const depths = useRef(previousDepths ?? new Map<BoardLaneKey, number>());
   const revoked = useRef(false);
   const expirations = useRef(new Set<BoardLaneKey>());
@@ -84,20 +88,25 @@ function useBoardLanes({
   }
   const session = useMemo<LaneSession>(
     () => ({ active: true, lanes: new Map(), cursors: new Map(), requests: new Map(), revoked: false }),
-    [extension, tableId, queryKey, version, revision]
+    [extension, tableId]
   );
-  const current = useRef(session);
-  current.current = session;
+  const generation = useMemo(() => ({ session, queryKey, version, revision }), [session, queryKey, version, revision]);
+  const current = useRef(generation);
+  current.current = generation;
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const revokeRef = useRef(onRevoke);
   revokeRef.current = onRevoke;
-  const isCurrent = useCallback(() => current.current === session && session.active && !session.revoked, [session]);
+  const isCurrent = useCallback(
+    () => current.current === generation && session.active && !session.revoked,
+    [session, generation]
+  );
   const publish = useCallback(
     (error?: string) => {
-      if (isCurrent())
+      if (isCurrent() && !session.staging)
         setState({
           session,
+          generation: session.generation,
           value: {
             snapshot: session.snapshot,
             confirmedCatalog: session.confirmedCatalog,
@@ -110,8 +119,8 @@ function useBoardLanes({
   );
   const refresh = useCallback(() => {
     if (isCurrent()) {
-      session.active = false;
-      setState({ session, value: EMPTY });
+      session.requests.clear();
+      session.snapshot = undefined;
       setRevision((value) => value + 1);
     }
   }, [isCurrent, session]);
@@ -186,7 +195,6 @@ function useBoardLanes({
 
   useEffect(() => {
     session.active = true;
-    setState({ session, value: EMPTY });
     return () => {
       session.active = false;
       session.requests.clear();
@@ -194,6 +202,14 @@ function useBoardLanes({
   }, [session]);
 
   useEffect(() => {
+    if (
+      !enabled ||
+      (session.generation === generation &&
+        session.confirmedCatalog === catalog &&
+        !session.staging &&
+        session.snapshot)
+    )
+      return;
     let live = true;
     function clearPages() {
       session.requests.clear();
@@ -209,19 +225,24 @@ function useBoardLanes({
         // Catalog delivery can confirm the board already on screen. Keep the
         // same snapshot, lane requests and card instances in that case.
         session.confirmedCatalog = catalog;
-        if (sameBoard(session.snapshot, snapshot)) {
+        const reuse = !session.staging && !session.requests.size && sameBoard(session.snapshot, snapshot);
+        session.generation = generation;
+        if (reuse) {
           publish();
           return;
         }
         clearPages();
         session.snapshot = snapshot;
+        // Publish the replacement as one head, never a partially refilled board.
+        session.staging = true;
+        const keys = visibleRef.current.filter((key) => snapshot.lanes.some((lane) => lane.key === key));
+        await Promise.all(keys.map((key) => read(key, depths.current.get(key) ?? 0)));
+        if (!live || !isCurrent()) return;
+        session.staging = false;
         publish();
-        for (const key of visibleRef.current) {
-          if (snapshot.lanes.some((lane) => lane.key === key)) void read(key, depths.current.get(key) ?? 0);
-        }
       } catch (error) {
         if (!live || !isCurrent()) return;
-        clearPages();
+        session.staging = false;
         fail(error);
       }
     }
@@ -229,34 +250,43 @@ function useBoardLanes({
     return () => {
       live = false;
     };
-  }, [catalog, extension, fail, isCurrent, publish, queryKey, read, session, tableId]);
+  }, [enabled, generation, catalog, extension, fail, isCurrent, publish, queryKey, read, session, tableId]);
 
   useEffect(() => {
-    if (!isCurrent() || !session.snapshot) return;
-    for (const key of session.lanes.keys()) {
-      if (!visibleRef.current.includes(key)) {
-        session.lanes.delete(key);
-        session.cursors.delete(key);
+    if (!isCurrent() || !session.snapshot || session.generation !== generation) return;
+    for (const [key, lane] of session.lanes) {
+      if (lane.loading && (!visibleRef.current.includes(key) || !session.requests.has(key))) {
         session.requests.delete(key);
+        if (!lane.rows.length) session.lanes.delete(key);
+        else session.lanes.set(key, { ...lane, loading: false });
       }
     }
+    if (!enabled) return;
     publish();
     for (const key of visibleRef.current) {
       if (session.snapshot.lanes.some((lane) => lane.key === key) && !session.lanes.has(key))
         void read(key, depths.current.get(key) ?? 0);
     }
-  }, [visibleKey, isCurrent, publish, read, session]);
+  }, [enabled, generation, visibleKey, isCurrent, publish, read, session]);
 
   const loadMore = useCallback(
     (key: BoardLaneKey) => {
       const lane = session.lanes.get(key);
-      if (isCurrent() && lane?.more && !lane.loading && visibleRef.current.includes(key))
+      if (
+        isCurrent() &&
+        session.generation === generation &&
+        !session.staging &&
+        lane?.more &&
+        !lane.loading &&
+        visibleRef.current.includes(key)
+      )
         void read(key, Math.max(lane.rows.length + 1, depths.current.get(key) ?? 0));
     },
-    [isCurrent, read, session]
+    [isCurrent, read, session, generation]
   );
   const value = state?.session === session ? state.value : EMPTY;
-  return { ...value, checking: value.confirmedCatalog !== catalog, loadMore, refresh };
+  const refreshing = state?.generation !== generation || session.staging === true;
+  return { ...value, refreshing, checking: refreshing || value.confirmedCatalog !== catalog, loadMore, refresh };
 }
 
 export { useBoardLanes };

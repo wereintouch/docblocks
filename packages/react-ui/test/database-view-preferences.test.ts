@@ -113,6 +113,15 @@ describe("named view preferences", () => {
     expect(result.board).toEqual({ ...config.board, groupColumnId: null, fieldIds: ["a"] });
   });
 
+  it("prunes dialog fields separately and preserves an explicitly empty selection", () => {
+    const board = { ...config.board, detailFieldIds: ["gone"] };
+    expect(prunePreferences({ ...config, board }, columns).board).toMatchObject({
+      fieldIds: ["a"],
+      detailFieldIds: [],
+    });
+    expect(prunePreferences(config, columns).board).not.toHaveProperty("detailFieldIds");
+  });
+
   it("does not clean unrelated empty groups or layout when all fields exist", () => {
     const original: NamedViewConfig = {
       ...config,

@@ -2,8 +2,19 @@ import { useTranslation } from "react-i18next";
 
 import { useState } from "react";
 
-import { BareSelect, Button, Input } from "../../shared/ui";
+import { Button, Input } from "../../shared/ui";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "../../shared/ui/Select";
 import type { DatabaseTableGrants } from "../bridge";
+import { SaveViewDialog } from "./SaveViewDialog";
+import { SwitchViewDialog } from "./SwitchViewDialog";
 import type { useNamedViews } from "./use-named-views";
 
 type NamedViewBarProps = {
@@ -64,27 +75,28 @@ function NamedViewBar({ controller, grants }: NamedViewBarProps) {
       </div>
     );
   return (
-    <div data-slot="docblocks/database-view-bar" className="flex flex-wrap items-center gap-2">
-      <BareSelect
-        data-slot="docblocks/database-view-select"
-        aria-label={t("view")}
-        value={draft.id}
-        disabled={busy || !grants.read}
-        onChange={(event) => switchTo(event.target.value)}
-      >
-        <optgroup label={t("common")}>
-          <option value={list.common.id}>{list.common.name}</option>
-        </optgroup>
-        {list.personal.length > 0 && (
-          <optgroup label={t("personal")}>
-            {list.personal.map((view) => (
-              <option key={view.id} value={view.id}>
-                {view.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </BareSelect>
+    <div data-slot="docblocks/database-view-bar" className="flex flex-wrap items-center gap-1">
+      <Select value={draft.id} disabled={busy || !grants.read} onValueChange={switchTo}>
+        <SelectTrigger data-slot="docblocks/database-view-select" aria-label={t("view")} size="sm">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent align="start">
+          <SelectGroup>
+            <SelectLabel>{t("common")}</SelectLabel>
+            <SelectItem value={list.common.id}>{list.common.name}</SelectItem>
+          </SelectGroup>
+          {list.personal.length > 0 && (
+            <SelectGroup>
+              <SelectLabel>{t("personal")}</SelectLabel>
+              {list.personal.map((view) => (
+                <SelectItem key={view.id} value={view.id}>
+                  {view.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          )}
+        </SelectContent>
+      </Select>
       {dirty && (
         <span data-slot="docblocks/database-view-dirty" role="status">
           {t("dirty")}
@@ -113,18 +125,17 @@ function NamedViewBar({ controller, grants }: NamedViewBarProps) {
         </Button>
       )}
       {canCopy && (
-        <Button
-          data-slot="docblocks/database-view-copy"
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() => {
-            setCopyName(draft.name);
-            setCopying(true);
+        <SaveViewDialog
+          open={copying}
+          onOpenChange={(open) => {
+            if (open) setCopyName(draft.name);
+            setCopying(open);
           }}
-        >
-          {t("saveAs")}
-        </Button>
+          name={copyName}
+          onNameChange={setCopyName}
+          busy={busy}
+          onSubmit={() => void copy()}
+        />
       )}
       {draft.scope === "personal" && canCopy && (
         <Button
@@ -159,43 +170,15 @@ function NamedViewBar({ controller, grants }: NamedViewBarProps) {
         </div>
       )}
       {pending && (
-        <div data-slot="docblocks/database-view-switch" role="group" aria-label={t("switchPrompt")}>
-          <span>{t("switchPrompt")}</span>{" "}
-          {canSave && !conflict && (
-            <Button size="sm" disabled={busy || !draft.name.trim()} onClick={() => void saveAndSwitch()}>
-              {t("saveSwitch")}
-            </Button>
-          )}{" "}
-          <Button size="sm" variant="outline" disabled={busy} onClick={discardAndSwitch}>
-            {t("discardSwitch")}
-          </Button>{" "}
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setPending(undefined)}>
-            {t("stay")}
-          </Button>
-        </div>
-      )}
-      {copying && canCopy && (
-        <form
-          data-slot="docblocks/database-view-copy-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void copy();
-          }}
-        >
-          <Input
-            size="sm"
-            aria-label={t("copyName")}
-            value={copyName}
-            disabled={busy}
-            onChange={(event) => setCopyName(event.target.value)}
-          />
-          <Button size="sm" type="submit" disabled={busy || !copyName.trim()}>
-            {t("createCopy")}
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setCopying(false)}>
-            {t("cancel")}
-          </Button>
-        </form>
+        <SwitchViewDialog
+          busy={busy}
+          canSave={canSave && !conflict}
+          saveDisabled={!draft.name.trim()}
+          error={error}
+          onSave={() => void saveAndSwitch()}
+          onDiscard={discardAndSwitch}
+          onStay={() => setPending(undefined)}
+        />
       )}
       {deleting && canCopy && draft.scope === "personal" && (
         <div data-slot="docblocks/database-view-delete-confirm" role="group" aria-label={t("deletePrompt")}>

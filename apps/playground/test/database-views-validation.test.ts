@@ -32,6 +32,7 @@ describe("named view validation", () => {
       { sort: [{ fieldId: "x", direction: "sideways" }] },
       { sort: [{ fieldId: "x", direction: "asc", nulls: "middle" }] },
       { board: { ...common.config.board, laneOrder: [3] } },
+      { board: { ...common.config.board, detailFieldIds: [null] } },
       { grid: { columnWidths: ["wide"] } },
       { grid: { columnOrder: [null] } },
       { kind: "calendar" },
@@ -49,6 +50,22 @@ describe("named view validation", () => {
       }
     }
     expect(await session.listViews(tableId)).toEqual(before);
+  });
+
+  it("retains independent card and dialog fields on copy and save", async () => {
+    const { tableId, session } = setup();
+    const { common } = await session.listViews(tableId);
+    const config = { ...common.config, board: { ...common.config.board, fieldIds: ["a"], detailFieldIds: ["b"] } };
+    const copy = await session.createView(tableId, { name: "Personal", config }, ctx());
+    expect(copy.config.board).toEqual(config.board);
+    const board = { ...config.board, detailFieldIds: [] };
+    await session.saveView(
+      tableId,
+      copy.id,
+      { name: copy.name, config: { ...config, board }, expectedRevision: copy.revision },
+      ctx()
+    );
+    expect((await session.listViews(tableId)).personal[0]?.config.board).toEqual(board);
   });
 
   it("validates legacy before marking migration complete and accepts schema-independent filters", async () => {

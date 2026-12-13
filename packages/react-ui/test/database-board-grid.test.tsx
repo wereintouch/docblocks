@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, expect, it, vi } from "vitest";
 
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
-import { ctx, seed } from "./database-stream-recovery.helpers";
+import { ctx, deferred, seed } from "./database-stream-recovery.helpers";
 
 const offer = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
 const grants = { read: true, editData: true, saveCommonView: true, managePersonalViews: true };
@@ -62,6 +62,74 @@ it("reads the visible lane with full counts, and keeps personal layout available
   expect((await views.listViews(tableId)).common.config).toEqual(config);
   expect(slots("database-view-dirty")).toHaveLength(1);
   expect(change).not.toHaveBeenCalled();
+});
+
+it("uses the receipt as the baseline when a queued edit restores the original value", async () => {
+  const { tableId, exact } = await setup();
+  const { batchRows } = exact;
+  const { gate, release } = deferred();
+  const writes = vi.spyOn(exact, "batchRows").mockImplementationOnce(async (...args) => {
+    await gate;
+    return batchRows(...args);
+  });
+  render(<DatabaseTable bridge={exact} projection={offer} tableId={tableId} grants={grants} />);
+  await waitFor(() => expect(slots("board-card")).toHaveLength(2));
+  fireEvent.click(slots("board-card")[0]!);
+  fireEvent.click(screen.getByRole("button", { name: /Name: Alice/ }));
+  const input = screen.getByRole("textbox", { name: "Name" });
+  fireEvent.change(input, { target: { value: "Temporary" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+  fireEvent.change(input, { target: { value: "Alice" } });
+  fireEvent.blur(input);
+  await act(async () => release());
+  await waitFor(() => expect(writes).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(slots("board-card")[0]?.textContent).toBe("Alice"));
+  fireEvent.click(slots("database-undo")[0]!);
+  await waitFor(() => expect(slots("board-card")[0]?.textContent).toBe("Temporary"));
+});
+
+it("retains loaded cards across tab and window visibility changes without another read", async () => {
+  const { tableId, exact, board } = await setup();
+  const snapshot = vi.spyOn(board, "snapshotBoard");
+  const read = vi.spyOn(board, "readLane");
+  render(<DatabaseTable bridge={exact} projection={offer} tableId={tableId} grants={grants} />);
+  await waitFor(() => expect(slots("board-card")).toHaveLength(2));
+  const initial = [snapshot.mock.calls.length, read.mock.calls.length];
+  fireEvent.click(slots("board-grid")[0]!);
+  await waitFor(() => expect(slots("database-grid")).toHaveLength(1));
+  fireEvent.click(slots("board-kanban")[0]!);
+  await waitFor(() => expect(slots("board-card")).toHaveLength(2));
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  fireEvent(document, new Event("visibilitychange"));
+  visibility.mockRestore();
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(slots("board-card")).toHaveLength(2));
+  expect([snapshot.mock.calls.length, read.mock.calls.length]).toEqual(initial);
+});
+
+it("previews a move before the receipt and rolls back a rejected write", async () => {
+  const { tableId, exact, board } = await setup();
+  let reject!: (reason: Error) => void;
+  const move = vi.spyOn(board, "moveCard").mockImplementation(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail;
+      })
+  );
+  render(<DatabaseTable bridge={exact} projection={offer} tableId={tableId} grants={grants} />);
+  await waitFor(() => expect(slots("board-card")).toHaveLength(2));
+  fireEvent.click(slots("board-move")[0]!);
+  fireEvent.click(await screen.findByRole("button", { name: "Ready" }));
+  await waitFor(() => expect(move).toHaveBeenCalledOnce());
+  expect(slots("board-card").map((card) => card.textContent)).toEqual(["Bob"]);
+  expect(slots("board-count")[0]?.textContent).toBe("1");
+  expect(slots("board-move")[0]?.disabled).toBe(true);
+  expect(slots("board-add")[0]?.disabled).toBe(true);
+  await act(async () => reject(new Error("Offline")));
+  await waitFor(() => expect(slots("board-card").map((card) => card.textContent)).toEqual(["Alice", "Bob"]));
+  expect(slots("board-count")[0]?.textContent).toBe("2");
+  expect(slots("database-undo")[0]?.disabled).toBe(true);
 });
 
 it("moves a card to an empty lane as one reversible operation and creates in the target lane", async () => {

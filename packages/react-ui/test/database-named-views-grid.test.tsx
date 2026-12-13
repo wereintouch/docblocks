@@ -32,6 +32,9 @@ async function setup() {
   await views.setLastView(tableId, mine.id, ctx());
   return { bridge, exact, views, common, mine, tableId, nameColumnId };
 }
+Element.prototype.hasPointerCapture = vi.fn(() => false);
+Element.prototype.releasePointerCapture = vi.fn();
+Element.prototype.scrollIntoView = vi.fn();
 afterEach(cleanup);
 
 it("stops a personal query on permission loss and retries from an unfiltered baseline", async () => {
@@ -130,7 +133,7 @@ it("rechecks the personal selection before restoring a view on reconnect", async
   expect(snapshot.mock.calls.some(([, query]) => query.sort?.length)).toBe(false);
   await act(async () => ack.release());
   await screen.findByText("Alice");
-  expect(slots("view-select")[0]?.value).toBe(common.id);
+  expect(slots("view-select")[0]?.textContent).toBe(common.name);
   expect(slots("view-dirty")).toHaveLength(0);
   expect(screen.queryByText("Descending")).toBeNull();
 });
@@ -151,7 +154,7 @@ it("does not resurrect missing fields when copying a saved view", async () => {
   await screen.findByText("Alice");
   fireEvent.click(slots("view-copy")[0]!);
   fireEvent.submit(slots("view-copy-form")[0]!);
-  await waitFor(() => expect(slots("view-select")[0]?.options.length).toBe(3));
+  await waitFor(async () => expect((await views.listViews(tableId)).personal).toHaveLength(2));
   expect((await views.listViews(tableId)).personal[1]?.config.grid.hiddenColumns).toEqual([]);
 });
 
@@ -180,9 +183,9 @@ it("waits for the private watch before reading, keeps sort null placement and ne
   expect(slots("grid")).toHaveLength(0);
   await act(async () => ack.release());
   await screen.findByText("Alice");
-  expect(slots("view-select")[0]?.value).toBe(mine.id);
+  expect(slots("view-select")[0]?.textContent).toBe(mine.name);
   expect(snapshot.mock.calls.at(-1)?.[1]?.sort).toEqual(mine.config.sort);
-  expect(slots("formula")).toHaveLength(0);
+  expect(slots("add-column-trigger")).toHaveLength(0);
   expect(slots("add-row")).toHaveLength(0);
   fireEvent.click(slots("view-copy")[0]!);
   fireEvent.change(slots("view-copy-form")[0]!.querySelector("input")!, { target: { value: "New copy" } });
@@ -205,17 +208,20 @@ it("keeps two embedded selections independent, refreshes sibling choices and nev
       <Editor />
     </EditorProvider>
   );
-  const selections = () => slots("view-select").map(({ value }) => value);
-  await waitFor(() => expect(selections()).toEqual([common.id, common.id]));
-  fireEvent.change(slots("view-select")[0]!, { target: { value: mine.id } });
-  await waitFor(() => expect(selections()).toEqual([mine.id, common.id]));
+  const selections = () => slots("view-select").map(({ textContent }) => textContent);
+  await waitFor(() => expect(selections()).toEqual([common.name, common.name]));
+  fireEvent.keyDown(slots("view-select")[0]!, { key: "ArrowDown" });
+  fireEvent.click(screen.getByRole("option", { name: mine.name }));
+  await waitFor(() => expect(selections()).toEqual([mine.name, common.name]));
   fireEvent.change(slots("view-name")[0]!, { target: { value: "Renamed" } });
   fireEvent.click(slots("view-save")[0]!);
-  await waitFor(() => expect(screen.getAllByText("Renamed")).toHaveLength(2));
-  expect(selections()).toEqual([mine.id, common.id]);
+  await waitFor(() => expect(selections()).toEqual(["Renamed", common.name]));
+  fireEvent.keyDown(slots("view-select")[1]!, { key: "ArrowDown" });
+  expect(await screen.findByRole("option", { name: "Renamed" })).toBeTruthy();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(last).not.toHaveBeenCalled();
   expect(doc.getBlock(id)).toEqual(before);
-  expect(slots("formula")).toHaveLength(0);
+  expect(slots("add-column-trigger")).toHaveLength(0);
 });
 
 it("refreshes the common view from public invalidation without replacing a dirty sibling", async () => {

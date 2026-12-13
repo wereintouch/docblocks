@@ -13,6 +13,7 @@ import type {
 
 import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
+import type { CardWrites } from "../board/use-row-details";
 import type { BridgeColumn, DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
 import type { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
@@ -136,6 +137,7 @@ interface GridHeaderResizeSession {
  * cells / the add-column's chip / the data rows over the grid's shared
  * pointer model). */
 interface GridTableProps {
+  cards: CardWrites;
   columns: BridgeColumn[];
   /** The full column set (the drag's order's stand includes hidden). */
   allColumns: BridgeColumn[];
@@ -164,6 +166,7 @@ interface GridTableProps {
   refTableData: RefTableDataMap;
   filter?: DatabaseFilterPayload;
   readOnly?: boolean;
+  sorted?: boolean;
   /** The resolved header-row height (the block's attr over the table
    *  section's value); undefined = the auto height. */
   headerHeight?: number;
@@ -201,6 +204,8 @@ interface GridTableProps {
  *  block's view attrs — the standalone's stand: the internal state's
  *  merge + the consumer's `onViewChange` persistence hook). */
 interface GridBodyProps {
+  /** Document viewing and explicit read-only hosts also lock personal layout controls. */
+  lockView?: boolean;
   /** The block id's structural hook (the data attribute's stand — the
    *  standalone's stand is absent, the data attribute stands off). */
   blockId?: BlockId;

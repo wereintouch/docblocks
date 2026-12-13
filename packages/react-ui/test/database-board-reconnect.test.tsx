@@ -95,10 +95,24 @@ async function setup() {
 
 it("retains the dirty lane layout and focused card through replay and a gap reset", async () => {
   const s = await setup();
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false;
+      },
+    },
+  });
   fireEvent.click(slots("board-settings-trigger")[0]!);
   fireEvent.click(await screen.findByRole("checkbox", { name: "Ready" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(slots("database-view-dirty")).toHaveLength(1);
-  fireEvent.click(slots("board-settings-trigger")[0]!);
   const card = slots("board-card")[0]!;
   card.focus();
   expect(document.activeElement).toBe(card);

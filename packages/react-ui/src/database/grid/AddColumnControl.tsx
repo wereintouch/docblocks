@@ -7,9 +7,10 @@ import type { ComponentType } from "react";
 import { Button } from "../../shared/ui/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/DropdownMenu";
 import { Separator } from "../../shared/ui/Separator";
-import { Plus } from "../../shared/ui/icons";
+import { Plus, SquareFunction } from "../../shared/ui/icons";
 import type { ColumnSystem } from "../bridge";
 import { AddColumnForm } from "./AddColumnForm";
+import { useGridFormula } from "./GridFormulaProvider";
 import { columnTypeIcon, systemColumnIcon } from "./column-type-icon";
 import { ADD_COLUMN_TYPES } from "./constants";
 import type { AddColumnTypeEntry, EnumOptionDraft } from "./models";
@@ -30,6 +31,7 @@ interface AddColumnControlProps {
 
 function AddColumnControl({ form, systemRoles, OptionsEditor, className, withLabel = false }: AddColumnControlProps) {
   const { t } = useTranslation("database");
+  const openFormula = useGridFormula();
   const openEntry = (entry: AddColumnTypeEntry) => () => form.openCreateForm(entry);
   const showSystemRole = (role: ColumnSystem) => () => form.showSystemColumn(role);
 
@@ -58,6 +60,12 @@ function AddColumnControl({ form, systemRoles, OptionsEditor, className, withLab
               </DropdownMenuItem>
             );
           })}
+          {openFormula && (
+            <DropdownMenuItem data-column-entry="formula" onSelect={() => openFormula("")}>
+              <SquareFunction className="size-4 shrink-0 text-muted-foreground" />
+              {t("formula.menuNew")}
+            </DropdownMenuItem>
+          )}
           {systemRoles.length > 0 && <Separator />}
           {systemRoles.map((role) => {
             const RoleIcon = systemColumnIcon(role);

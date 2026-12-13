@@ -140,7 +140,13 @@ function useGridCellInteraction({
       booleanPressRef.current.armed = selectedCells.size === 1 && selectedCells.has(key);
       cellDragRef.current = { anchorR: r, anchorC: c, startX: event.clientX, startY: event.clientY, moved: false };
       setEditingCell(null);
-      setSelectionFrame({ anchorR: r, anchorC: c, cursorR: r, cursorC: c });
+      if (
+        selectionFrame?.anchorR !== r ||
+        selectionFrame.anchorC !== c ||
+        selectionFrame.cursorR !== r ||
+        selectionFrame.cursorC !== c
+      )
+        setSelectionFrame({ anchorR: r, anchorC: c, cursorR: r, cursorC: c });
       tableRef.current?.focus({ preventScroll: true });
     };
 
@@ -171,7 +177,11 @@ function useGridCellInteraction({
       if (!Number.isInteger(row) || !Number.isInteger(col)) return;
       // The region stands the frame's cursor move (the anchor — the
       // press's cell — stands; the selection's set re-derives).
-      setSelectionFrame((frame) => (frame === null ? frame : { ...frame, cursorR: row, cursorC: col }));
+      setSelectionFrame((frame) =>
+        frame === null || (frame.cursorR === row && frame.cursorC === col)
+          ? frame
+          : { ...frame, cursorR: row, cursorC: col }
+      );
     };
     const end = () => {
       cellDragRef.current = null;

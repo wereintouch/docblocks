@@ -42,7 +42,7 @@ function useReversibleEdits({ bridge, tableId, history, extension, refresh, note
       };
       setWaiting(scope);
     });
-  const run: RunReversible = async (label, write, transition) => {
+  const run: RunReversible = async (label, write, transition, confirmed) => {
     const expired = i18n.t("database:history.expired");
     const unknown = i18n.t("database:history.unknown");
     let committed = false;
@@ -63,7 +63,8 @@ function useReversibleEdits({ bridge, tableId, history, extension, refresh, note
           () => {
             const finish = transition?.beginReverse();
             return (ok) => settle(finish, ok);
-          }
+          },
+          confirmed
         );
         committed = true;
         const step = () =>

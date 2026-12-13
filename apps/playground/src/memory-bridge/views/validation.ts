@@ -68,6 +68,7 @@ function validateViewConfig(value: unknown): void {
     !(value.board.groupColumnId === null || typeof value.board.groupColumnId === "string") ||
     !(value.board.titleColumnId === null || typeof value.board.titleColumnId === "string") ||
     !strings(value.board.fieldIds) ||
+    (value.board.detailFieldIds !== undefined && !strings(value.board.detailFieldIds)) ||
     !lanes(value.board.laneOrder) ||
     !lanes(value.board.hiddenLanes)
   ) {

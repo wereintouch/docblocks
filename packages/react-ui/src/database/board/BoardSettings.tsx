@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
 
+import { useState } from "react";
+
 import { Button } from "../../shared/ui/Button";
-import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
 import type { BoardLane, BridgeColumn, NamedViewConfig } from "../bridge";
-import { BoardSettingsControls } from "./BoardSettingsControls";
+import { BoardSettingsDialog } from "./BoardSettingsDialog";
 
 interface BoardSettingsProps {
   config: NamedViewConfig;
@@ -15,6 +16,7 @@ interface BoardSettingsProps {
 
 function BoardSettings({ config, columns, lanes, onChange, disabled }: BoardSettingsProps) {
   const { t } = useTranslation("databaseBoard");
+  const [open, setOpen] = useState(false);
   const groups = columns.filter((column) => column.refKind === "enum" && !column.refMany && !column.computed);
   const grouped = groups.some((column) => column.id === config.board.groupColumnId);
   const setGrid = () => {
@@ -77,36 +79,29 @@ function BoardSettings({ config, columns, lanes, onChange, disabled }: BoardSett
         </div>
       )}
       {config.kind === "kanban" && grouped && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={disabled}
-              data-slot="docblocks/board-settings-trigger"
-            >
-              {t("settings")}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            className="max-h-(--radix-popover-content-available-height) w-72 space-y-3 overflow-y-auto"
-            data-slot="docblocks/board-settings-popover"
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            data-slot="docblocks/board-settings-trigger"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
           >
-            <div role="group" aria-label={t("group")} data-slot="docblocks/board-group">
-              <span>{t("group")}</span>
-              {groupButtons}
-            </div>
-            <BoardSettingsControls
+            {t("settings")}
+          </Button>
+          {open && (
+            <BoardSettingsDialog
               config={config}
               columns={columns}
               lanes={lanes}
               onChange={onChange}
               disabled={disabled}
+              onClose={() => setOpen(false)}
             />
-          </PopoverContent>
-        </Popover>
+          )}
+        </>
       )}
     </div>
   );

@@ -9,7 +9,6 @@ import type {
   DatabaseProjection,
   ProtocolCapability,
   TableDescription,
-  TableSnapshot,
 } from "../bridge";
 import { getDatabaseExtension, toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
@@ -22,8 +21,8 @@ import { createRowBatchOps } from "./row-batch-ops";
 import { rowCas } from "./row-cas";
 import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
-import { createRowWriteOps } from "./row-write-ops";
-import type { GridSchemaSnapshot } from "./table-stream-state";
+import { boardRowWrites, createRowWriteOps } from "./row-write-ops";
+import type { GridSchemaSnapshot, TableStreamContext } from "./table-stream-state";
 import { useBoardSession } from "./use-board-session";
 import { useDismissPendingRow } from "./use-dismiss-pending-row";
 import { useReversibleEdits } from "./use-reversible-edits";
@@ -64,17 +63,13 @@ function useDatabaseTableSession(
   const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
   const errorRef = useRef(0);
   const readFailureRef = useRef<{ version: number; cursor: string | null } | null>(null);
-  const controls = useRef<{
-    die: (error: unknown) => void;
-    reset: (preserveSession?: boolean) => void;
-    deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
-  } | null>(null);
+  const controls = useRef<TableStreamContext["controls"]["current"]>(null);
   const resetHistoryRef = useRef<() => void>(() => undefined);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
-  const { board, boardVersion, bumpBoardVersion, noteBoardHead, revokeBoard } = useBoardSession(
+  const boardSession = useBoardSession(
     bridge,
     identity,
-    !!expectedProjection && readiness.confirmed,
+    !!expectedProjection && phase === "ready",
     capabilities,
     controls
   );
@@ -138,8 +133,8 @@ function useDatabaseTableSession(
     setNextCursor,
     setCapabilities,
     bumpViewVersion: () => setViewVersion((version) => version + 1),
-    bumpBoardVersion,
-    noteBoardHead,
+    bumpBoardVersion: boardSession.bumpBoardVersion,
+    noteBoardHead: boardSession.noteBoardHead,
     setError,
     setErrorCode,
     setPhase,
@@ -149,7 +144,7 @@ function useDatabaseTableSession(
     resetHistory: () => resetHistoryRef.current(),
   };
 
-  const hasCurrentTable = useTableStream({
+  const { hasCurrentTable, refreshing } = useTableStream({
     bridge: source,
     tableId,
     filter,
@@ -293,7 +288,8 @@ function useDatabaseTableSession(
     normalizedView,
   };
   const recovery = readiness.recovery;
-  return { data, captureTail, bridge, reversible, views, viewVersion, board, boardVersion, revokeBoard, recovery };
+  const cards = boardRowWrites(rowWrite, history.edit);
+  return { data, cards, refreshing, captureTail, bridge, reversible, views, viewVersion, ...boardSession, recovery };
 }
 
 export { useDatabaseTable, useDatabaseTableSession };

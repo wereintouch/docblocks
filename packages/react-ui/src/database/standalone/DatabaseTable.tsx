@@ -55,7 +55,14 @@ interface DatabaseTableProps {
 function DatabaseTable(props: DatabaseTableProps) {
   if (props.grants !== undefined && !props.grants.read) return null;
   const readOnly = props.readOnly === true || props.grants?.editData === false;
-  return <DatabaseTableSession key={gridSessionKey(props.bridge, props.tableId)} {...props} readOnly={readOnly} />;
+  return (
+    <DatabaseTableSession
+      key={gridSessionKey(props.bridge, props.tableId)}
+      {...props}
+      lockView={props.readOnly}
+      readOnly={readOnly}
+    />
+  );
 }
 
 function DatabaseTableSession({
@@ -64,11 +71,12 @@ function DatabaseTableSession({
   tableId,
   grants,
   readOnly = false,
+  lockView,
   view,
   onViewChange,
   className,
   tableSection,
-}: DatabaseTableProps) {
+}: DatabaseTableProps & { lockView?: boolean }) {
   const [viewState, setViewState] = useState<Partial<DatabaseTableView>>(view ?? EMPTY_VIEW);
   // The ref mirror stands the async tail's fresh read (the render-time
   // state stands stale over the await).
@@ -154,6 +162,7 @@ function DatabaseTableSession({
           readColumnOrder={() => viewRef.current.columnOrder}
           readView={() => viewRef.current}
           readOnly={readOnly}
+          lockView={lockView}
         />
       </div>
     </DocblocksI18nProvider>

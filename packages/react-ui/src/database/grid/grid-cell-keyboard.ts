@@ -14,6 +14,7 @@ import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
 import { clearGridCells } from "./grid-cell-actions";
 import { buildDatabaseGridClipboard, writeDatabaseGridClipboard } from "./grid-cell-clipboard";
+import { revealGridRow } from "./grid-row-window";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
 import type { RefTableDataMap } from "./use-ref-tables";
 
@@ -154,6 +155,11 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     const rowsCount = rows.length;
     const colsCount = columns.length;
     if (rowsCount === 0 || colsCount === 0) return;
+    if (dr) {
+      const { cursorR, anchorR } = selectionFrame;
+      const edge = event.shiftKey ? cursorR : dr < 0 ? Math.min(cursorR, anchorR) : Math.max(cursorR, anchorR);
+      revealGridRow(event.currentTarget, Math.max(0, Math.min(edge + dr, rowsCount - 1)));
+    }
     if (event.shiftKey) {
       setSelectionFrame((frame) =>
         frame === null

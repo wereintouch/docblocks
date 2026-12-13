@@ -148,6 +148,10 @@ body {
   min-width: 0;
 }
 
+.tables-table {
+  height: max(360px, calc(100dvh - 144px));
+}
+
 /* The mention interactions' demo (the consumer's stand over the package's
    plain host): the hover's mini card + the click's banner. */
 .db-mention-card-demo {

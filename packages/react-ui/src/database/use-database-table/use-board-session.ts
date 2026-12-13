@@ -22,7 +22,12 @@ function useBoardSession(
   const board = projected ? getDatabaseExtension(bridge.extensions, new Set(capabilities), "board") : undefined;
   const bumpBoardVersion = () => setBoardVersion((version) => version + 1);
   const revokeBoard = () => controls.current?.die(new BridgeError("forbidden", "Table access was revoked."));
-  return { board, boardVersion, bumpBoardVersion, noteBoardHead, revokeBoard };
+  // A receipt can precede its feed. Do not advance the subscription's observed head from a reply.
+  const observed = head.current;
+  const confirmMove = () => {
+    if (head.current === observed) bumpBoardVersion();
+  };
+  return { board, boardVersion, bumpBoardVersion, noteBoardHead, revokeBoard, confirmMove };
 }
 
 export { useBoardSession };

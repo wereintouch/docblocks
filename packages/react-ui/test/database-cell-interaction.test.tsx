@@ -229,10 +229,11 @@ describe("the cell interaction (the selection, the edit, the multi-select clear)
     // selection over the drag is suppressed (the table's select-none; the
     // portaled textarea stands its own native text selection).
     expect(document.querySelector("[data-slot='docblocks/database-table']")!.className).toContain("select-none");
-    // The header's background stands slightly over the rows' (the muted
-    // token over the transparent row stand — the row's header distinction).
-    expect(document.querySelector("[data-slot='docblocks/database-header-cell']")!.className).toContain("bg-muted/40");
-    expect(titleCell!.className).not.toContain("bg-muted/40");
+    // The sticky header masks rows scrolling underneath it.
+    const header = document.querySelector<HTMLElement>("[data-slot='docblocks/database-header-cell']")!;
+    expect(header.style.position).toBe("sticky");
+    expect(header.className).toContain("bg-(--docblocks-database-header-bg)");
+    expect(titleCell!.className).not.toContain("--docblocks-database-header-bg");
   });
   it("the empty cells stand empty (no placeholder, no trigger chrome)", async () => {
     const { bridge, tableId, cols } = await renderGrid();

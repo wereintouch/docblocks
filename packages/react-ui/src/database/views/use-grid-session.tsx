@@ -94,23 +94,24 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
     if (!current || current.id !== draft?.id) return;
     return columns ? prunePreferences(current.config, columns) : current.config;
   };
-  const bar = (
-    <NamedViewBar
-      controller={{
-        ...controller,
-        save: () => controller.save(readConfig()),
-        copy: (name) => controller.copy(name, readConfig()),
-      }}
-      grants={grants}
-    />
-  );
+  const bar =
+    props.lockView && draft ? undefined : (
+      <NamedViewBar
+        controller={{
+          ...controller,
+          save: () => controller.save(readConfig()),
+          copy: (name) => controller.copy(name, readConfig()),
+        }}
+        grants={grants}
+      />
+    );
   const readView = () => {
     const current = readConfig();
     return current && gridPreferences(current);
   };
   const onViewChange = (change: Record<string, unknown>) => {
     const current = readConfig();
-    if (current) patch(patchPreferences(current, change));
+    if (!props.lockView && current) patch(patchPreferences(current, change));
   };
   return {
     session,
@@ -121,7 +122,7 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
         ? {
             config,
             extension: session.board,
-            onChange: patch,
+            onChange: props.lockView ? undefined : patch,
             disabled: controller.busy,
           }
         : undefined,

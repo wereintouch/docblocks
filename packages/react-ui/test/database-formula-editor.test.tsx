@@ -8,6 +8,7 @@ import type { DatabaseBlock } from "docblocks-core";
 import { BridgeError } from "../src/database/bridge";
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
 import type { DatabaseTableProps } from "../src/database/standalone/DatabaseTable";
+import { openFormulaEditor } from "./database-formula-menu.helpers";
 import { ctx, deferred, seed } from "./database-stream-recovery.helpers";
 import { renderGrid, stubPointerApi } from "./database-system-columns.helpers";
 
@@ -24,11 +25,7 @@ function slot(name: string) {
   return document.querySelector<HTMLElement>(`[data-slot='docblocks/database-formula${name ? `-${name}` : ""}']`);
 }
 
-async function openEditor() {
-  await waitFor(() => expect(slot("")).not.toBeNull());
-  fireEvent.click(slot("")!);
-  await waitFor(() => expect(slot("expression")).not.toBeNull());
-}
+const openEditor = () => openFormulaEditor(true);
 
 function saveButton() {
   return Array.from(slot("editor")!.querySelectorAll("button")).find((button) =>
@@ -114,7 +111,9 @@ it("uses only advertised functions and refuses to reinterpret a stored formula u
   await openEditor();
   await waitFor(() => expect(slot("editor")?.textContent).toMatch(/Unsupported registry|Неподдерживаемая версия/));
   expect(saveButton().disabled).toBe(true);
-  fireEvent.change(slot("target")!, { target: { value: (slot("target") as HTMLSelectElement).options[0]!.value } });
+  fireEvent.click(slot("editor")!.querySelector("button")!);
+  await openFormulaEditor();
+  await waitFor(() => expect(slot("functions")).not.toBeNull());
   edit("add(1, 2)");
   expect(slot("parse-error")).not.toBeNull();
   expect(slot("functions")?.textContent).not.toContain("add(");
@@ -131,7 +130,8 @@ it("ignores a late result for another target even when both expressions are iden
   renderTable({ bridge, tableId });
   await openEditor();
   await waitFor(() => expect(preview).toHaveBeenCalledTimes(1));
-  fireEvent.change(slot("target")!, { target: { value: "" } });
+  fireEvent.click(slot("editor")!.querySelector("button")!);
+  await openFormulaEditor();
   edit("2");
   fireEvent.change(slot("name")!, { target: { value: "Second" } });
   await waitFor(() => expect(slot("preview")?.textContent).toContain("integer"));

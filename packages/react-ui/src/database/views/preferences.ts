@@ -81,6 +81,9 @@ function prunePreferences(config: NamedViewConfig, columns: BridgeColumn[]): Nam
     titleColumnId:
       config.board.titleColumnId !== null && known.has(config.board.titleColumnId) ? config.board.titleColumnId : null,
     fieldIds: config.board.fieldIds.filter((id) => known.has(id)),
+    ...(config.board.detailFieldIds !== undefined && {
+      detailFieldIds: config.board.detailFieldIds.filter((id) => known.has(id)),
+    }),
   };
   return {
     ...config,

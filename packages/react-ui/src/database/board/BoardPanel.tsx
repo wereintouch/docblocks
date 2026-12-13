@@ -1,13 +1,15 @@
 import { useTranslation } from "react-i18next";
 
-import { useLayoutEffect, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 
 import { Button } from "../../shared/ui";
+import { ScrollArea } from "../../shared/ui/ScrollArea";
 import type { BoardExtension, BoardLaneKey, BoardQuery, BridgeColumn, NamedViewConfig } from "../bridge";
 import { type RefTableDataMap, refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { useDatabaseTableSession } from "../use-database-table";
 import { projectedFilter } from "../use-database-table/projected-filter";
 import { BoardLaneColumn } from "./BoardLaneColumn";
+import { BoardRowDialog } from "./BoardRowDialog";
 import { BoardSettings } from "./BoardSettings";
 import { useBoardActions } from "./use-board-actions";
 import { type BoardAnchorMemory, useBoardAnchor } from "./use-board-anchor";
@@ -22,18 +24,35 @@ interface PanelProps {
   columns: BridgeColumn[];
   refs: RefTableDataMap;
   session: ReturnType<typeof useDatabaseTableSession>;
-  onChange(patch: Partial<NamedViewConfig>): void;
+  bar?: ReactNode;
+  onChange?(patch: Partial<NamedViewConfig>): void;
   readOnly: boolean;
   disabled: boolean;
 }
 
+function BoardControls({
+  bar,
+  config,
+  columns,
+  onChange,
+  disabled,
+  lanes,
+}: PanelProps & { lanes: Parameters<typeof BoardSettings>[0]["lanes"] }) {
+  if (!onChange) return null;
+  return (
+    <div data-slot="docblocks/database-views" className="flex flex-wrap items-center justify-between gap-1">
+      {bar}
+      <BoardSettings config={config} columns={columns} lanes={lanes} onChange={onChange} disabled={disabled} />
+    </div>
+  );
+}
+
 function BoardPanel(props: PanelProps) {
-  const { config, columns, onChange, disabled } = props;
+  const { config, columns } = props;
   const group = columns.find(
     (c) => c.id === config.board.groupColumnId && c.refKind === "enum" && !c.refMany && !c.computed
   );
-  if (config.kind !== "kanban" || !group)
-    return <BoardSettings config={config} columns={columns} lanes={[]} onChange={onChange} disabled={disabled} />;
+  if (!group) return <BoardControls {...props} lanes={[]} />;
   const query: BoardQuery = {
     groupColumnId: group.id,
     ...(config.filter.conditions.length || config.filter.groups?.length
@@ -41,23 +60,13 @@ function BoardPanel(props: PanelProps) {
       : {}),
     ...(config.sort.length ? { sort: config.sort } : {}),
   };
-  return <ActiveBoard key={JSON.stringify(query)} {...props} group={group} query={query} />;
+  return <ActiveBoard {...props} group={group} query={query} />;
 }
 
-function ActiveBoard({
-  config,
-  memory,
-  tableId,
-  columns,
-  refs,
-  group,
-  query,
-  extension,
-  session,
-  onChange,
-  disabled,
-  readOnly,
-}: PanelProps & { group: BridgeColumn; query: BoardQuery }) {
+function ActiveBoard(props: PanelProps & { group: BridgeColumn; query: BoardQuery }) {
+  const { config, memory, tableId, columns, refs, group, query, extension, session, readOnly } = props;
+  const active = config.kind === "kanban";
+  const enabled = active && !session.refreshing;
   const { t } = useTranslation("databaseBoard");
   const { board } = config;
   const entry = refEntryOf(group);
@@ -67,6 +76,7 @@ function ActiveBoard({
   const { visible, scrollerRef } = useVisibleLanes(keys);
   const result = useBoardLanes({
     extension,
+    enabled,
     tableId,
     query,
     visible: visible.filter((key) => !board.hiddenLanes.includes(key)),
@@ -75,8 +85,9 @@ function ActiveBoard({
     previousDepths: memory?.depths,
     onRevoke: session.revokeBoard,
   });
-  const { snapshot, refresh, error } = result;
-  useBoardAnchor(scrollerRef, !!snapshot, memory);
+  const actions = useBoardActions({ tableId, query, session, extension, result, readOnly, enabled });
+  const { snapshot, refresh, error } = actions.display;
+  useBoardAnchor(scrollerRef, active && !!snapshot && !result.refreshing, memory);
   const lanes = snapshot?.lanes ?? [];
   const order = [...new Set([...board.laneOrder, ...lanes.map((lane) => lane.key)])];
   const byKey = new Map(lanes.map((lane) => [lane.key, lane]));
@@ -88,12 +99,22 @@ function ActiveBoard({
   const shownKeys = JSON.stringify(shown.map((lane) => lane.key));
   useLayoutEffect(() => {
     if (snapshot) setKeys(JSON.parse(shownKeys) as BoardLaneKey[]);
-  }, [snapshot, shownKeys]);
-  const actions = useBoardActions({ tableId, query, session, extension, result, readOnly });
+  }, [!!snapshot, shownKeys]);
   return (
     <>
-      <BoardSettings config={config} columns={columns} lanes={lanes} onChange={onChange} disabled={disabled} />
-      {actions.notice && (
+      <BoardControls {...props} lanes={lanes} />
+      {active && actions.details && (
+        <BoardRowDialog
+          row={actions.details.row}
+          autoEdit={actions.details.autoEdit}
+          columns={columns}
+          preferences={board.detailFieldIds ? { titleColumnId: null, fieldIds: board.detailFieldIds } : board}
+          refs={refs}
+          onSave={actions.save}
+          onClose={actions.close}
+        />
+      )}
+      {active && actions.notice && (
         <div role="status" data-slot="docblocks/board-notice">
           {actions.notice}
           {actions.undo && (
@@ -103,7 +124,7 @@ function ActiveBoard({
           )}
         </div>
       )}
-      {error && (
+      {active && error && (
         <div role="alert">
           {error}{" "}
           <Button size="sm" onClick={refresh}>
@@ -111,19 +132,20 @@ function ActiveBoard({
           </Button>
         </div>
       )}
-      {!error && !snapshot && <span role="status">{t("loading")}</span>}
-      {snapshot && !shown.length && <span role="status">{t("hidden")}</span>}
-      <div
+      {active && !error && !snapshot && <span role="status">{t("loading")}</span>}
+      {active && snapshot && !shown.length && <span role="status">{t("hidden")}</span>}
+      <ScrollArea
         ref={scrollerRef}
         data-slot="docblocks/board-lanes"
-        className="flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden pb-2"
+        hidden={!active}
+        className={active ? "flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden" : "hidden"}
       >
         {shown.map((lane) => (
           <BoardLaneColumn
             key={JSON.stringify(lane.key)}
             lane={lane}
             lanes={shown}
-            result={result}
+            result={actions.display}
             columns={columns}
             refs={refs}
             preferences={board}
@@ -131,7 +153,7 @@ function ActiveBoard({
             actions={actions}
           />
         ))}
-      </div>
+      </ScrollArea>
     </>
   );
 }

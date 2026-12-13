@@ -65,7 +65,9 @@ function useDatabaseBlockHeight({
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     const toolbar = cardRef.current?.querySelector("[data-slot='docblocks/database-toolbar']");
-    if (toolbar !== null && toolbar !== undefined) observer.observe(toolbar);
+    if (toolbar) observer.observe(toolbar);
+    const views = cardRef.current?.querySelector("[data-slot='docblocks/database-views']");
+    if (views) observer.observe(views);
     if (tableRef.current !== null) observer.observe(tableRef.current);
     return () => observer.disconnect();
   }, [cardRef, enabled, headerHeight, ready, scrollerRef, tableRef]);

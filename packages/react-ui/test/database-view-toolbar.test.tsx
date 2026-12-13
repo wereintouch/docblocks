@@ -36,8 +36,6 @@ function props(): GridToolbarProps {
     } as unknown as GridToolbarProps["data"],
     filter,
     onViewChange: vi.fn(),
-    readView: vi.fn() as GridToolbarProps["readView"],
-    beginTypeChange: vi.fn() as unknown as GridToolbarProps["beginTypeChange"],
     reversible: { checkStatus: vi.fn(), run: vi.fn() } as unknown as GridToolbarProps["reversible"],
     refTableData: {
       [refEntryKey({ tableId: "statuses" })]: {
@@ -75,7 +73,7 @@ describe("named view toolbar", () => {
     const base = props();
     const { rerender } = render(<GridToolbar {...base} namedViews />);
     expect(slot("database-add-row")).not.toBeNull();
-    expect(slot("database-formula")).not.toBeNull();
+    expect(slot("database-formula")).toBeNull();
     expect(slot("database-row-height")).toBeNull();
     rerender(<GridToolbar {...base} />);
     expect(slot("database-row-height")).not.toBeNull();

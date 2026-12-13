@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge, withFormulaProjection } from "@playground/memory-bridge";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { createDoc } from "docblocks-core";
@@ -8,8 +8,11 @@ import { createDoc } from "docblocks-core";
 import { Editor } from "../src/Editor";
 import type { DatabaseTableGrants } from "../src/database/bridge";
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
+import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
+import { openFormulaMenu } from "./database-formula-menu.helpers";
 import { flush, seed } from "./database-stream-recovery.helpers";
+import { stubPointerApi } from "./database-system-columns.helpers";
 
 const EDIT_GRANTS: DatabaseTableGrants = {
   read: true,
@@ -56,6 +59,33 @@ it("keeps standalone data visible but removes editing controls when editData is 
   expect(slot("add-row")).toBeNull();
 });
 
+it("a memoized checkbox stops writing when editData is revoked without remounting", async () => {
+  const bridge = createMemoryDatabaseBridge();
+  const { tableId } = await seed(bridge);
+  await bridge.createColumn(
+    tableId,
+    { column: { name: "Done", type: "boolean", position: 1, nullable: true } },
+    newMutationContext()
+  );
+  const writes = vi.spyOn(bridge, "batchRows");
+  const grid = (grants: DatabaseTableGrants) => <DatabaseTable bridge={bridge} tableId={tableId} grants={grants} />;
+  const { rerender } = render(grid(EDIT_GRANTS));
+  await screen.findByText("Alice");
+  const checkbox = slot("cell-checkbox-wrap")!;
+  fireEvent.pointerDown(checkbox, { button: 0 });
+  fireEvent.pointerUp(checkbox);
+  rerender(grid(NO_EDIT));
+  expect(slot("cell-checkbox-wrap")).toBe(checkbox);
+  fireEvent.doubleClick(checkbox);
+  await act(flush);
+  expect(writes).not.toHaveBeenCalled();
+  rerender(grid(EDIT_GRANTS));
+  expect(slot("cell-checkbox-wrap")).toBe(checkbox);
+  fireEvent.doubleClick(checkbox);
+  await act(flush);
+  expect(writes).toHaveBeenCalledOnce();
+});
+
 it("preserves classic editing without a standalone grant", async () => {
   const bridge = createMemoryDatabaseBridge();
   const { tableId } = await seed(bridge);
@@ -69,9 +99,13 @@ it("requires an edit grant for the projected formula editor", async () => {
   const { tableId } = await seed(bridge);
   const { rerender } = render(<DatabaseTable bridge={bridge} tableId={tableId} />);
   await screen.findByText("Alice");
-  expect(slot("formula")).toBeNull();
+  stubPointerApi();
+  await openFormulaMenu();
+  expect(document.querySelector('[data-column-entry="formula"]')).toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
   rerender(<DatabaseTable bridge={bridge} tableId={tableId} grants={EDIT_GRANTS} />);
-  await waitFor(() => expect(slot("formula")).not.toBeNull());
+  await openFormulaMenu();
+  await waitFor(() => expect(document.querySelector('[data-column-entry="formula"]')).not.toBeNull());
 });
 
 it.each([NO_READ, undefined])("withholds a linked grid when its resolver returns %j", async (grants) => {

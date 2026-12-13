@@ -21,15 +21,12 @@ import type { BridgeTableDescription } from "../bridge";
 import { FilterBuilder, emptyFilter, filterIsComplete } from "../filter-builder";
 import type { useDatabaseTable, useDatabaseTableSession } from "../use-database-table";
 import { ColumnManager } from "./ColumnManager";
-import { FormulaEditor } from "./FormulaEditor";
 import { GridHistoryButtons } from "./GridHistoryButtons";
 import { GridRowCount } from "./GridRowCount";
 import { GridRowHeightMenu } from "./GridRowHeightMenu";
 import { GridSortMenu } from "./GridSortMenu";
 import { GRID_CHROME_FRAME } from "./constants";
-import type { GridBodyProps } from "./models";
 import type { DatabaseRowHeight } from "./row-height";
-import type { useFormulaFilters } from "./use-formula-filters";
 import type { RefTableDataMap } from "./use-ref-tables";
 
 interface GridToolbarProps {
@@ -52,8 +49,6 @@ interface GridToolbarProps {
    *  normal fallback). */
   rowHeight?: DatabaseRowHeight;
   onViewChange: (patch: Record<string, unknown>) => void;
-  readView: GridBodyProps["readView"];
-  beginTypeChange: ReturnType<typeof useFormulaFilters>;
   reversible: ReturnType<typeof useDatabaseTableSession>["reversible"];
   refTableData: RefTableDataMap;
   /** The name's display stand (the standalone's stand is off — the
@@ -79,8 +74,6 @@ function GridToolbar({
   frozenColumns,
   rowHeight = "normal",
   onViewChange,
-  readView,
-  beginTypeChange,
   reversible,
   refTableData,
   showName,
@@ -92,7 +85,6 @@ function GridToolbar({
   const [nameEditing, setNameEditing] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterDraft, setFilterDraft] = useState<DatabaseFilterPayload | null>(filter ?? null);
-  const [formulaOpen, setFormulaOpen] = useState(false);
 
   // --- The display name: the bridge's table name (the name is the
   //     table's attribute — every block over the tableId stands it live;
@@ -104,8 +96,6 @@ function GridToolbar({
   // page's table): the table's name stands off — the standalone's grid is
   // the consumer's own visual element (the consumer's heading stands the
   // name), so the toolbar keeps no name display or rename over it.
-
-  const closeFormula = () => setFormulaOpen(false);
 
   const commitName = (draft: string) => {
     setNameEditing(false);
@@ -130,7 +120,7 @@ function GridToolbar({
   const insertEmptyRow = () => void data.insertRow({}).catch(() => undefined);
 
   return (
-    <div data-slot="docblocks/database-toolbar" className="flex flex-wrap items-center gap-2">
+    <div data-slot="docblocks/database-toolbar" className="flex flex-wrap items-center gap-1">
       {showName &&
         (nameEditing ? (
           <InlineEditInput
@@ -182,7 +172,7 @@ function GridToolbar({
           {t("rows.add")}
         </Button>
       )}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-1">
         {readOnly ? null : (
           <GridHistoryButtons canUndo={data.canUndo} canRedo={data.canRedo} onUndo={undoStep} onRedo={redoStep} />
         )}
@@ -204,32 +194,6 @@ function GridToolbar({
           <Button data-slot="docblocks/database-check-status" size="sm" onClick={reversible.checkStatus}>
             {t("history.pending")}
           </Button>
-        )}
-        {readOnly || data.formulas === null || data.schemaRevision === null ? null : (
-          <Popover open={formulaOpen} onOpenChange={setFormulaOpen}>
-            <PopoverTrigger asChild>
-              <Button data-slot="docblocks/database-formula" variant="outline" size="sm">
-                {t("toolbar.formula")}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              align="end"
-              className="max-h-(--radix-popover-content-available-height) w-96 overflow-y-auto"
-            >
-              {formulaOpen && (
-                <FormulaEditor
-                  tableId={tableId}
-                  formulas={data.formulas}
-                  columns={table.columns}
-                  schemaRevision={data.schemaRevision}
-                  readView={readView}
-                  beginTypeChange={beginTypeChange}
-                  run={reversible.run}
-                  onClose={closeFormula}
-                />
-              )}
-            </PopoverContent>
-          </Popover>
         )}
         {readOnly && !namedViews ? null : (
           <Popover open={filterOpen} onOpenChange={onFilterOpenChange}>

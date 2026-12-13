@@ -1,21 +1,30 @@
+import { Reorder } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
 import { useId } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { Checkbox } from "../../shared/ui/Checkbox";
-import { ChevronLeft, ChevronRight } from "../../shared/ui/icons";
 import type { BoardLane, BoardLaneKey, BridgeColumn, NamedViewConfig } from "../bridge";
+import { BoardSettingsLane } from "./BoardSettingsLane";
 
 interface BoardSettingsControlsProps {
   config: NamedViewConfig;
+  detailFieldIds: string[];
   columns: BridgeColumn[];
   lanes: readonly BoardLane[];
   onChange: (patch: Partial<NamedViewConfig>) => void;
   disabled: boolean;
 }
 
-function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: BoardSettingsControlsProps) {
+function BoardSettingsControls({
+  config,
+  detailFieldIds,
+  columns,
+  lanes,
+  onChange,
+  disabled,
+}: BoardSettingsControlsProps) {
   const { t } = useTranslation("databaseBoard");
   const visibleId = useId();
   const { board } = config;
@@ -29,29 +38,66 @@ function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: B
   const setTitle = (id: string | null) => () => {
     if (board.titleColumnId !== id) onChange({ board: { ...board, titleColumnId: id } });
   };
-  const toggleField = (id: string) => () => {
-    const fieldIds = board.fieldIds.includes(id)
-      ? board.fieldIds.filter((field) => field !== id)
-      : [...board.fieldIds, id];
-    onChange({ board: { ...board, fieldIds } });
-  };
+  function fieldList(details: boolean) {
+    const ids = details ? detailFieldIds : board.fieldIds;
+    const label = t(details ? "detailFields" : "fields");
+    return (
+      <div
+        role="group"
+        aria-label={label}
+        data-slot={details ? "docblocks/board-detail-fields" : "docblocks/board-fields"}
+        className="grid min-w-0 content-start gap-2"
+      >
+        <span className="font-medium">{label}</span>
+        {columns.map(({ id, name }) => {
+          const title = !details && board.titleColumnId === id;
+          const selected = ids.includes(id);
+          return (
+            <label key={id} className="flex min-w-0 items-center gap-2">
+              <Checkbox
+                disabled={disabled || title}
+                checked={title || selected}
+                onCheckedChange={() => {
+                  const next = selected ? ids.filter((field) => field !== id) : [...ids, id];
+                  onChange({ board: { ...board, [details ? "detailFieldIds" : "fieldIds"]: next } });
+                }}
+              />
+              <span className="truncate" title={name}>
+                {name}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    );
+  }
   const toggleLane = (key: BoardLaneKey) => () => {
     const hiddenLanes = board.hiddenLanes.includes(key)
       ? board.hiddenLanes.filter((lane) => lane !== key)
       : [...board.hiddenLanes, key];
     onChange({ board: { ...board, hiddenLanes } });
   };
-  const moveLane = (index: number, direction: number) => () => {
-    const laneOrder = [...orderedKeys];
-    const target = index + direction;
-    [laneOrder[index], laneOrder[target]] = [laneOrder[target]!, laneOrder[index]!];
+  const reorder = (laneOrder: BoardLaneKey[]) => {
     const missing = board.laneOrder.filter((key) => !orderedKeys.includes(key));
     onChange({ board: { ...board, laneOrder: [...laneOrder, ...missing] } });
   };
+  const moveLane = (key: BoardLaneKey, direction: number) => {
+    const index = orderedKeys.indexOf(key);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= orderedKeys.length) return;
+    const order = [...orderedKeys];
+    [order[index], order[target]] = [order[target]!, order[index]!];
+    reorder(order);
+  };
   return (
     <>
-      <div role="group" aria-label={t("title")} data-slot="docblocks/board-title">
-        <span>{t("title")}</span>
+      <div
+        role="group"
+        aria-label={t("title")}
+        data-slot="docblocks/board-title"
+        className="flex flex-wrap gap-1 rounded-md border border-border p-3"
+      >
+        <span className="w-full font-medium">{t("title")}</span>
         <Button
           type="button"
           variant="ghost"
@@ -78,61 +124,31 @@ function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: B
           </Button>
         ))}
       </div>
-      <div role="group" aria-label={t("fields")} data-slot="docblocks/board-fields">
-        <span>{t("fields")}</span>
-        {columns.map((column) => (
-          <label key={column.id} className="flex items-center gap-2">
-            <Checkbox
-              disabled={disabled}
-              checked={board.fieldIds.includes(column.id)}
-              onCheckedChange={toggleField(column.id)}
-            />
-            {column.name}
-          </label>
-        ))}
+      <div className="grid grid-cols-2 gap-4 rounded-md border border-border p-3">
+        {fieldList(false)}
+        {fieldList(true)}
       </div>
-      <div role="group" aria-label={t("lanes")} data-slot="docblocks/board-settings-lanes">
-        <span>{t("lanes")}</span>
+      <div
+        role="group"
+        aria-label={t("lanes")}
+        data-slot="docblocks/board-settings-lanes"
+        className="grid gap-2 rounded-md border border-border p-3"
+      >
+        <span className="font-medium">{t("lanes")}</span>
         <span id={visibleId}>{t("visible")}</span>
-        {orderedLanes.map((lane, index) => {
-          const label = lane.key === null ? t("unassigned") : lane.label;
-          return (
-            <div
-              key={lane.key === null ? "null" : `key:${lane.key}`}
-              data-slot="docblocks/board-settings-lane"
-              className="flex items-center gap-2"
-            >
-              <Checkbox
-                aria-label={label}
-                aria-describedby={visibleId}
-                disabled={disabled}
-                checked={!board.hiddenLanes.includes(lane.key)}
-                onCheckedChange={toggleLane(lane.key)}
-              />
-              <span>{label}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label={`${t("moveLeft")} ${label}`}
-                disabled={disabled || index === 0}
-                onClick={moveLane(index, -1)}
-              >
-                <ChevronLeft />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label={`${t("moveRight")} ${label}`}
-                disabled={disabled || index === orderedLanes.length - 1}
-                onClick={moveLane(index, 1)}
-              >
-                <ChevronRight />
-              </Button>
-            </div>
-          );
-        })}
+        <Reorder.Group as="div" axis="y" values={orderedKeys} onReorder={reorder} className="flex flex-col gap-0.5">
+          {orderedLanes.map((lane) => (
+            <BoardSettingsLane
+              key={JSON.stringify(lane.key)}
+              lane={lane}
+              hidden={board.hiddenLanes.includes(lane.key)}
+              disabled={disabled}
+              visibleId={visibleId}
+              onToggle={toggleLane(lane.key)}
+              onMove={moveLane}
+            />
+          ))}
+        </Reorder.Group>
       </div>
     </>
   );

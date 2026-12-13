@@ -37,25 +37,34 @@ function HeaderResizeHandle({
   const { t } = useTranslation("database");
   return (
     <div
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label={t("header.resizeHeight")}
-      data-slot="docblocks/database-header-resize"
-      className={cn(
-        `
-          z-10 col-span-full row-start-1 flex h-1.5 translate-y-1/2 cursor-row-resize items-center self-end opacity-0
-          transition-opacity
-          hover:opacity-100
-        `,
-        resizing && "opacity-100"
-      )}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerCancel}
-      onDoubleClick={onDoubleClickReset}
+      className="
+        pointer-events-none sticky top-0 z-(--grid-header-z) col-span-full row-start-1 flex items-end self-stretch
+      "
     >
-      <div data-slot="docblocks/database-header-resize-line" className="h-0.5 w-full rounded bg-(--muted-foreground)" />
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={t("header.resizeHeight")}
+        data-slot="docblocks/database-header-resize"
+        className={cn(
+          `
+            pointer-events-auto flex h-1.5 w-full translate-y-1/2 cursor-row-resize items-center opacity-0
+            transition-opacity
+            hover:opacity-100
+          `,
+          resizing && "opacity-100"
+        )}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onDoubleClick={onDoubleClickReset}
+      >
+        <div
+          data-slot="docblocks/database-header-resize-line"
+          className="h-0.5 w-full rounded bg-(--muted-foreground)"
+        />
+      </div>
     </div>
   );
 }

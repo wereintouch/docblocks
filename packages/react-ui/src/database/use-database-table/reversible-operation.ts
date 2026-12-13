@@ -7,7 +7,12 @@ interface ViewTransition {
   (committed: boolean): void;
   beginReverse(): ((committed: boolean) => void) | undefined;
 }
-type RunReversible = (label: string, write: ReversibleWrite, transition?: ViewTransition) => Promise<void>;
+type RunReversible = (
+  label: string,
+  write: ReversibleWrite,
+  transition?: ViewTransition,
+  confirmed?: (seq: number) => void
+) => Promise<void>;
 
 interface OperationScope {
   bridge: DatabaseBridge;
@@ -46,7 +51,7 @@ async function confirm(scope: OperationScope, write: ReversibleWrite) {
     const receipt = await write(context);
     scope.check();
     validate(receipt, operationId, scope.unknown);
-    return operationId;
+    return receipt;
   } catch (error) {
     if (!ambiguous(error)) throw error;
   }
@@ -59,7 +64,7 @@ async function confirm(scope: OperationScope, write: ReversibleWrite) {
       scope.check();
       if (status.state === "committed") {
         validate(status.receipt, operationId, scope.unknown);
-        return operationId;
+        return status.receipt;
       }
     } catch (error) {
       if (!ambiguous(error)) throw error;
@@ -87,16 +92,19 @@ function privateKey(scope: OperationScope, operationId: string) {
 async function reversibleOperation(
   scope: OperationScope,
   write: ReversibleWrite,
-  beginReverse: () => (committed: boolean) => void
+  beginReverse: () => (committed: boolean) => void,
+  confirmed?: (seq: number) => void
 ) {
-  let key = privateKey(scope, await confirm(scope, write));
+  const receipt = await confirm(scope, write);
+  confirmed?.(receipt.committedSeq);
+  let key = privateKey(scope, receipt.operationId);
   return async () => {
     const token = await key();
     scope.check();
     const finish = beginReverse();
     let committed = false;
     try {
-      const id = await confirm(scope, (ctx) => scope.extension.reverse(scope.tableId, { token }, ctx));
+      const { operationId: id } = await confirm(scope, (ctx) => scope.extension.reverse(scope.tableId, { token }, ctx));
       committed = true;
       key = privateKey(scope, id);
     } finally {

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NamedViewConfig } from "../src/database/bridge";
 import { NamedViewBar } from "../src/database/views/NamedViewBar";
 import type { NamedViewBarProps } from "../src/database/views/NamedViewBar";
+import { SwitchViewDialog } from "../src/database/views/SwitchViewDialog";
 import { createDocblocksI18nInstance } from "../src/i18n";
 
 const config = {
@@ -45,20 +46,63 @@ function setup(overrides: Partial<NamedViewBarProps["controller"]> = {}, grant =
   );
   return controller;
 }
+Element.prototype.hasPointerCapture = vi.fn(() => false);
+Element.prototype.releasePointerCapture = vi.fn();
+Element.prototype.scrollIntoView = vi.fn();
 afterEach(cleanup);
 describe("NamedViewBar", () => {
   it("protects dirty changes when switching and saves before selecting", async () => {
     const c = setup({ dirty: true });
-    fireEvent.change(screen.getByRole("combobox", { name: "View" }), { target: { value: "mine" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "View" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Mine" }));
     expect(c.select).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Save changes before switching views?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save and switch" }));
     await waitFor(() => expect(c.select).toHaveBeenCalledWith("mine"));
     expect(c.save).toHaveBeenCalledOnce();
   });
+  it("treats dialog cancellation as staying without saving or discarding", () => {
+    const c = setup({ dirty: true });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "View" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Mine" }));
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { bubbles: false, cancelable: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(c.save).not.toHaveBeenCalled();
+    expect(c.discard).not.toHaveBeenCalled();
+    expect(c.select).not.toHaveBeenCalled();
+  });
+  it("does not dismiss or act while switching is busy", () => {
+    const onStay = vi.fn();
+    const onSave = vi.fn();
+    const onDiscard = vi.fn();
+    render(
+      <I18nextProvider i18n={createDocblocksI18nInstance("en")}>
+        <SwitchViewDialog
+          busy
+          canSave
+          saveDisabled={false}
+          error={null}
+          onStay={onStay}
+          onSave={onSave}
+          onDiscard={onDiscard}
+        />
+      </I18nextProvider>
+    );
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { bubbles: false, cancelable: true }));
+    for (const name of ["Stay", "Discard and switch", "Save and switch"]) {
+      const button = screen.getByRole("button", { name });
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    expect(onStay).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
   it("keeps the draft and switch prompt when save fails", async () => {
     const save = vi.fn().mockResolvedValue(false);
     const c = setup({ dirty: true, save });
-    fireEvent.change(screen.getByRole("combobox", { name: "View" }), { target: { value: "mine" } });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "View" }), { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "Mine" }));
     fireEvent.click(screen.getByRole("button", { name: "Save and switch" }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(c.select).not.toHaveBeenCalled();
@@ -71,9 +115,20 @@ describe("NamedViewBar", () => {
     const c = setup({ dirty: true }, false);
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save as" }));
+    expect(screen.getByRole("dialog", { name: "Save as" })).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Copy name" }), { target: { value: "My view" } });
     fireEvent.click(screen.getByRole("button", { name: "Create copy" }));
     expect(c.copy).toHaveBeenCalledWith("My view");
+  });
+  it("closes the save-as popover without copying on Escape", async () => {
+    const c = setup();
+    const trigger = screen.getByRole("button", { name: "Save as" });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Save as" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save as" })).toBeNull());
+    expect(c.copy).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
   });
   it("requires confirmation before deleting a personal view", async () => {
     const c = setup({ draft: personal });

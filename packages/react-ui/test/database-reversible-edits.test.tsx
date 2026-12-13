@@ -5,6 +5,7 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 import { BridgeError } from "../src/database/bridge";
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
+import { openFormulaEditor } from "./database-formula-menu.helpers";
 import { deferred, seed } from "./database-stream-recovery.helpers";
 import { stubPointerApi } from "./database-system-columns.helpers";
 
@@ -32,8 +33,7 @@ async function setup() {
   );
   const mount = () => render(table());
   async function add() {
-    await waitFor(() => expect(button("formula")).toBeTruthy());
-    fireEvent.click(button("formula"));
+    await openFormulaEditor();
     fireEvent.change(button("formula-name"), { target: { value: "Amount" } });
     fireEvent.change(button("formula-expression"), { target: { value: "3" } });
     const submit = Array.from(button("formula-editor").querySelectorAll("button")).find((b) =>

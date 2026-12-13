@@ -14,6 +14,7 @@ import { DatabaseRangeMenu } from "./DatabaseRangeMenu";
 import { DatabaseResizeHandle } from "./DatabaseResizeHandle";
 import { GridEmptyState } from "./GridEmptyState";
 import { GridErrorNote } from "./GridErrorNote";
+import { GridFormulaProvider } from "./GridFormulaProvider";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
 import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
@@ -120,7 +121,7 @@ function GridContent({
   const resolvedRowHeight = resolveDatabaseRowHeight(rowHeight);
   const blockHeight = useDatabaseBlockHeight({
     enabled: blockId !== undefined && onHeightChange !== undefined,
-    ready: data.phase === "ready",
+    ready: !board && data.phase === "ready",
     height,
     headerHeight: resolvedHeaderHeight,
     cardRef,
@@ -130,14 +131,16 @@ function GridContent({
   });
 
   const pendingRow =
-    data.pendingRow !== null && !data.rows.some((row) => row.rowId === data.pendingRow?.rowId) ? data.pendingRow : null;
+    !board && data.pendingRow !== null && !data.rows.some((row) => row.rowId === data.pendingRow?.rowId)
+      ? data.pendingRow
+      : null;
   const rows = pendingRow === null ? data.rows : [...data.rows, pendingRow];
 
   const cellContext = { tableId, refTableData, rows, columns, locale: i18n.language, data, tableRef, readOnly };
-  const interaction = useGridCellInteraction(cellContext);
-  const ready = !board && data.phase === "ready";
-  useGridAnchor({ scrollerRef, tableRef, memory: viewport?.grid, ready, ...interaction });
-  const { selectCell, setEditingCell, rangeMenu } = interaction;
+  const { rangeMenu, ...interaction } = useGridCellInteraction(cellContext);
+  const ready = !board && data.phase === "ready" && !session.refreshing;
+  useGridAnchor({ scrollerRef, tableRef, memory: viewport?.grid, ready, rows, columns, ...interaction });
+  const { selectCell, setEditingCell } = interaction;
 
   const conversion = useGridConversion({ session, tableId, readView, tableRef, selectCell, beginTypeChange });
   const { pendingRowId, onTableBlur } = useGridPendingRow({ pendingRow, data, columns, tableRef, setEditingCell });
@@ -165,6 +168,17 @@ function GridContent({
     );
   }
 
+  const preferences = { columnOrder, hiddenColumns, columnWidths, frozenColumns };
+  const formulaContext = { tableId, columns: data.table.columns, readView, beginTypeChange, run: reversible.run };
+  const shared = {
+    ...preferences,
+    data,
+    refTableData,
+    readOnly,
+    filter: effectiveFilter,
+    onViewChange: updateView,
+    rowHeight: resolvedRowHeight,
+  };
   return (
     <Card
       ref={cardRef}
@@ -177,41 +191,33 @@ function GridContent({
         board ? { height: blockHeight.currentHeight ?? (blockId ? 480 : "100%"), minHeight: 320 } : blockHeight.style
       }
       className="
-        group relative my-(--docblocks-block-spacing) flex min-h-0 flex-1 flex-col rounded-(--docblocks-radius)
-        border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) outline-none
+        group relative my-(--docblocks-block-spacing) flex min-h-0 flex-1 flex-col gap-0 rounded-(--docblocks-radius)
+        border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) py-0 outline-none
       "
     >
       <CardContent
         data-slot="docblocks/database"
-        className="flex min-h-0 flex-1 flex-col gap-(--docblocks-block-spacing) p-(--docblocks-block-spacing)"
+        className="flex min-h-0 flex-1 flex-col gap-1 p-1.5"
+        inert={session.refreshing}
+        aria-busy={session.refreshing}
       >
-        {bar}
+        {!layout && bar}
         <GridToolbar
           namedViews={!!bar}
           board={board}
           tableId={tableId}
           table={data.table}
-          data={data}
+          {...shared}
           totalRows={sectionRowCount}
-          filter={effectiveFilter}
           sort={effectiveSort}
           sortSupported={data.capabilities.includes("serverSort")}
-          columnOrder={columnOrder}
-          hiddenColumns={hiddenColumns}
-          columnWidths={columnWidths}
-          frozenColumns={frozenColumns}
-          rowHeight={resolvedRowHeight}
-          onViewChange={updateView}
-          readView={readView}
-          beginTypeChange={beginTypeChange}
           reversible={reversible}
-          refTableData={refTableData}
           showName={blockId !== undefined}
-          readOnly={readOnly}
         />
         {layout && (
           <BoardPanel
             {...layout}
+            bar={bar}
             memory={viewport?.board}
             tableId={tableId}
             session={session}
@@ -220,53 +226,51 @@ function GridContent({
             readOnly={readOnly}
           />
         )}
-        {board ? null : data.table.columns.length === 0 ? (
-          <GridEmptyState
-            form={form}
-            systemRoles={absentSystemRoles(data.table.columns)}
-            OptionsEditor={OptionsEditor}
-            readOnly={readOnly}
-          />
-        ) : (
-          <ScrollArea ref={scrollerRef} data-slot="docblocks/database-grid" className="min-h-0 flex-1">
-            <GridTable
-              columns={columns}
-              allColumns={data.table.columns}
-              columnOrder={columnOrder}
-              hiddenColumns={hiddenColumns}
-              columnWidths={columnWidths}
-              frozenColumns={frozenColumns}
-              frozenCount={frozenCount}
-              onViewChange={updateView}
-              data={data}
-              rows={rows}
-              selectedCells={interaction.selectedCells}
-              pasteRange={interaction.pasteRange}
-              editingCell={interaction.editingCell}
-              setEditingCell={setEditingCell}
-              onCellPointerDown={interaction.onCellPointerDown}
-              booleanPressRef={interaction.booleanPressRef}
-              pendingRowId={pendingRowId}
-              refTableData={refTableData}
-              filter={effectiveFilter}
-              readOnly={readOnly}
-              headerHeight={resolvedHeaderHeight}
-              rowHeight={resolvedRowHeight}
-              onHeaderHeightChange={onHeaderHeightChange}
-              onHeaderHeightReset={onHeaderHeightReset}
-              tableRef={tableRef}
-              scrollerRef={scrollerRef}
-              onTableKeyDown={interaction.onTableKeyDown}
-              onTablePaste={interaction.onTablePaste}
-              onTableContextMenu={rangeMenu.onTableContextMenu}
-              onTableBlur={onTableBlur}
+        <GridFormulaProvider
+          editor={
+            !readOnly && data.formulas && data.schemaRevision !== null
+              ? { ...formulaContext, formulas: data.formulas, schemaRevision: data.schemaRevision }
+              : undefined
+          }
+        >
+          {board ? null : data.table.columns.length === 0 ? (
+            <GridEmptyState
               form={form}
+              systemRoles={absentSystemRoles(data.table.columns)}
               OptionsEditor={OptionsEditor}
-              onDeleteColumn={deleteColumn}
-              convertColumn={conversion.openFor}
+              readOnly={readOnly}
             />
-          </ScrollArea>
-        )}
+          ) : (
+            <ScrollArea
+              ref={scrollerRef}
+              data-slot="docblocks/database-grid"
+              className="min-h-0 flex-1 [overflow-anchor:none]"
+            >
+              <GridTable
+                cards={session.cards}
+                sorted={!!effectiveSort?.length}
+                columns={columns}
+                allColumns={data.table.columns}
+                {...shared}
+                frozenCount={frozenCount}
+                rows={rows}
+                {...interaction}
+                pendingRowId={pendingRowId}
+                headerHeight={resolvedHeaderHeight}
+                onHeaderHeightChange={onHeaderHeightChange}
+                onHeaderHeightReset={onHeaderHeightReset}
+                tableRef={tableRef}
+                scrollerRef={scrollerRef}
+                onTableContextMenu={rangeMenu.onTableContextMenu}
+                onTableBlur={onTableBlur}
+                form={form}
+                OptionsEditor={OptionsEditor}
+                onDeleteColumn={deleteColumn}
+                convertColumn={conversion.openFor}
+              />
+            </ScrollArea>
+          )}
+        </GridFormulaProvider>
       </CardContent>
       {conversion.dialog}
       <GridErrorNote error={data.error} code={data.errorCode} onRetry={reversible.busy ? undefined : data.retry} />

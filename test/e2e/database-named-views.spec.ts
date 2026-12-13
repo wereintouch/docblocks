@@ -70,15 +70,14 @@ test("personal views are shared between embeds without document or last-selectio
     });
 
     await first.locator(slot("database-view-copy")).click();
-    const copyForm = first.locator(slot("database-view-copy-form"));
+    const copyForm = page.locator(slot("database-view-copy-form"));
     await copyForm.locator("input").fill("Personal view");
     await copyForm.locator("button[type='submit']").click();
     await expect(copyForm).toBeHidden(SETTLE);
     await expect.poll(async () => (await listViews(page, tableId)).personal.length, SETTLE).toBe(1);
     const created = (await listViews(page, tableId)).personal[0]!;
-    await expect(firstSelect).toHaveValue(created.id, SETTLE);
-    await expect(secondSelect.locator(`option[value='${created.id}']`)).toHaveCount(1, SETTLE);
-    await expect(secondSelect).toHaveValue(before.common.id);
+    await expect(firstSelect).toHaveText(created.name, SETTLE);
+    await expect(secondSelect).toHaveText(before.common.name);
 
     await sortDescending(page, first, countId);
     const firstTitles = first.locator(`${slot("database-cell")}[data-column-id='${titleId}']`);
@@ -101,7 +100,8 @@ test("personal views are shared between embeds without document or last-selectio
     await expect
       .poll(async () => (await listViews(page, tableId)).personal[0]?.config.sort, SETTLE)
       .toEqual([{ fieldId: countId, direction: "desc" }]);
-    await secondSelect.selectOption(created.id);
+    await secondSelect.click();
+    await page.getByRole("option", { name: created.name, exact: true }).click();
     await expect(secondTitles).toHaveText(["Second task"], SETTLE);
     await expectStays(async () => {
       expect((await listViews(page, tableId)).lastPersonalOrCommonId).toBe(before.common.id);
@@ -115,8 +115,8 @@ test("personal views are shared between embeds without document or last-selectio
 
     await first.locator(slot("database-view-delete")).click();
     await first.locator(slot("database-view-delete-confirm")).locator("button").first().click();
-    await expect(firstSelect).toHaveValue(before.common.id, SETTLE);
-    await expect(secondSelect).toHaveValue(before.common.id, SETTLE);
+    await expect(firstSelect).toHaveText(before.common.name, SETTLE);
+    await expect(secondSelect).toHaveText(before.common.name, SETTLE);
     await expect(secondTitles).toHaveText(["First task", "Second task", "Third task"], SETTLE);
     await expectStays(async () => {
       const list = await listViews(page, tableId);
@@ -133,19 +133,51 @@ test("personal views are shared between embeds without document or last-selectio
   }
 });
 
+test("switch confirmation is modal and Escape keeps the unsaved draft", async ({ browser }) => {
+  const context = await editorContext(browser);
+  try {
+    const page = await context.newPage();
+    const { first, tableId } = await openDemo(page);
+    await first.locator(slot("database-view-copy")).click();
+    const form = page.locator(slot("database-view-copy-form"));
+    await form.locator("input").fill("Personal view");
+    await form.locator("button[type='submit']").click();
+    await expect(form).toBeHidden(SETTLE);
+    const before = await listViews(page, tableId);
+    await first.locator(slot("database-view-name")).fill("Unsaved name");
+    const bar = first.locator(slot("database-view-bar"));
+    const height = (await bar.boundingBox())!.height;
+    await first.locator(slot("database-view-select")).click();
+    await page.getByRole("option", { name: before.common.name, exact: true }).click();
+    const dialog = page.locator(slot("database-view-switch"));
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
+    expect((await bar.boundingBox())!.height).toBe(height);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(first.locator(slot("database-view-name"))).toHaveValue("Unsaved name");
+    await expectStays(async () => expect(await listViews(page, tableId)).toEqual(before));
+    await first.locator(slot("database-view-select")).click();
+    await page.getByRole("option", { name: before.common.name, exact: true }).click();
+    await dialog.getByRole("button", { name: "Discard and switch" }).click();
+    await expect(first.locator(slot("database-view-select"))).toHaveText(before.common.name, SETTLE);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a remote save preserves a dirty draft and exposes conflict recovery", async ({ browser }) => {
   const context = await editorContext(browser);
   try {
     const page = await context.newPage();
     const { first, second, tableId } = await openDemo(page);
     await first.locator(slot("database-view-copy")).click();
-    const form = first.locator(slot("database-view-copy-form"));
+    const form = page.locator(slot("database-view-copy-form"));
     await form.locator("input").fill("Shared personal");
     await form.locator("button[type='submit']").click();
     await expect.poll(async () => (await listViews(page, tableId)).personal.length, SETTLE).toBe(1);
-    const id = (await listViews(page, tableId)).personal[0]!.id;
-    await expect(second.locator(`${slot("database-view-select")} option[value='${id}']`)).toHaveCount(1, SETTLE);
-    await second.locator(slot("database-view-select")).selectOption(id);
+    await second.locator(slot("database-view-select")).click();
+    await page.getByRole("option", { name: "Shared personal", exact: true }).click();
     await first.locator(slot("database-view-name")).fill("Local draft");
     await second.locator(slot("database-view-name")).fill("Saved remotely");
     await second.locator(slot("database-view-save")).click();

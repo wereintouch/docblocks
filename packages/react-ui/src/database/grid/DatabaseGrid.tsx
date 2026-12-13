@@ -144,6 +144,7 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       // The read-only stand (view / published): the grid's data stands
       // rendered, the editing's paths stand off.
       readOnly={readOnly}
+      lockView={viewMode}
     />
   );
 }

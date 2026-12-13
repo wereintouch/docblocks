@@ -47,11 +47,15 @@ test("creates and edits a read-only formula and removes its error filter only on
     await grid.waitFor({ timeout: 30_000 });
     expect(await a.evaluate(() => document.documentElement.dataset.persistentRead)).toBeUndefined();
 
-    // The toolbar's formula's entry stands over the formulaV1's
-    // capability (the reference bridge's advertised stand).
-    const formulaButton = a.locator("[data-slot='docblocks/database-formula']");
-    await expect(formulaButton).toBeVisible(SETTLE);
-    await formulaButton.click();
+    await expect(a.locator("[data-slot='docblocks/database-formula']")).toHaveCount(0);
+    await grid.locator("[data-slot='docblocks/database-add-column-trigger']").click();
+    await a.getByRole("menuitem", { name: "Formula", exact: true }).click();
+    const editFormula = async () => {
+      const header = grid.locator("[data-slot='docblocks/database-header-cell']").filter({ hasText: "Twice" });
+      await expect(header.locator("[data-slot='docblocks/database-formula-icon']")).toBeVisible();
+      await header.locator("[data-slot='docblocks/database-column-menu']").click();
+      await a.locator("[data-slot='docblocks/database-column-edit-formula']").click();
+    };
     const editor = a.locator("[data-slot='docblocks/database-formula-editor']");
     await expect(editor).toBeVisible(SETTLE);
 
@@ -60,6 +64,32 @@ test("creates and edits a read-only formula and removes its error filter only on
     // Count 2 stands the division's error; the others stand the doubled's
     // values.
     await editor.locator("[data-slot='docblocks/database-formula-name']").fill("Twice");
+    const draft = editor.locator("[data-slot='docblocks/database-formula-expression']");
+    const popup = a.getByRole("listbox");
+    await draft.fill("gt");
+    await expect(popup).toBeInViewport();
+    await draft.press("ArrowDown");
+    await expect(popup.getByRole("option", { selected: true })).toContainText("gte()");
+    await draft.press("ArrowUp");
+    await expect(popup.getByRole("option", { selected: true })).toContainText("gt()");
+    await draft.fill("mu");
+    await expect(popup).toBeInViewport();
+    await expect(popup.getByRole("option").first()).toContainText("mul()");
+    await draft.press("Tab");
+    await expect(draft).toHaveValue("mul()");
+    await expect.poll(() => draft.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(4);
+    await draft.pressSequentially("Cou");
+    await expect(popup.getByRole("option").first()).toContainText("Count");
+    await draft.press("Enter");
+    await expect(draft).toHaveValue("mul(`Count`)");
+    await draft.pressSequentially(", 2");
+    await expect(draft).toHaveValue("mul(`Count`, 2)");
+    await expect(popup).toBeHidden();
+    await expect(editor.locator("[data-slot='docblocks/database-formula-preview-row']")).toHaveText(
+      ["2", "4", "6"],
+      SETTLE
+    );
+    await expect(editor.locator("[data-slot='docblocks/database-formula-preview']")).toContainText("Up to 10 rows");
     await editor
       .locator("[data-slot='docblocks/database-formula-expression']")
       .fill("if(eq(Count, 2), div(Count, 0), mul(Count, 2))");
@@ -134,7 +164,7 @@ test("creates and edits a read-only formula and removes its error filter only on
     // Replacing a formula of the same type keeps the filter and the original column.
     const expression = editor.locator("[data-slot='docblocks/database-formula-expression']");
     const save = editor.locator("button", { hasText: /Save|Сохранить/ });
-    await formulaButton.click();
+    await editFormula();
     await expect(expression).toHaveValue("if(eq(`Count`, 2), div(`Count`, 0), mul(`Count`, 2))");
     await expression.fill("div(1, sub(Count, 3))");
     await save.click();
@@ -145,7 +175,7 @@ test("creates and edits a read-only formula and removes its error filter only on
     expect(await readFilter()).toEqual(appliedFilter);
 
     // A type change warns before commit and removes the obsolete condition from this view.
-    await formulaButton.click();
+    await editFormula();
     await expression.fill("eq(Count, 1)");
     await expect(editor.locator("[data-slot='docblocks/database-formula-type-warning']")).toBeVisible();
     await save.click();

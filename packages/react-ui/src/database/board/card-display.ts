@@ -1,4 +1,4 @@
-import type { BridgeColumn, RowWire } from "../bridge";
+import type { BridgeColumn } from "../bridge";
 import { columnAnnotation } from "../bridge";
 import { dateCellLabel, dateTimeCellLabel, parseCellDateTime } from "../grid/cell-datetime";
 import { cellTextOf } from "../grid/cell-text";
@@ -7,9 +7,10 @@ import { systemCellText } from "../grid/system-columns";
 import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
 import { formatExactNumberValue, formatNumberValue } from "../number-format";
+import type { DetailRow as CardRow } from "../use-database-table/models";
 
 function cardValue(
-  row: RowWire,
+  row: CardRow,
   column: BridgeColumn,
   refs: RefTableDataMap,
   locale: string,
@@ -44,3 +45,4 @@ function cardValue(
 }
 
 export { cardValue };
+export type { CardRow };

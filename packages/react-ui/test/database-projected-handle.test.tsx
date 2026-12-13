@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge, withFormulaProjection } from "@playground/memory-bridge";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 import { createDoc } from "docblocks-core";
@@ -24,6 +24,18 @@ afterEach(cleanup);
 const offer = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
 const wrong = { ...offer, scalarProfile: "other" } as unknown as DatabaseProjection;
 const slots = (name: string) => document.querySelectorAll(`[data-slot="docblocks/database-${name}"]`);
+
+async function expectFormulaMenus(count: number) {
+  const triggers = slots("add-column-trigger");
+  expect(triggers).toHaveLength(count);
+  for (const trigger of triggers) {
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    const formula = () => document.querySelector('[data-column-entry="formula"]');
+    await waitFor(() => expect(formula()).not.toBeNull());
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(formula()).toBeNull());
+  }
+}
 
 async function setup() {
   const base = withFormulaProjection(createMemoryDatabaseBridge());
@@ -80,7 +92,7 @@ it("uses one already negotiated handle for standalone and two embedded sessions,
     ready(2);
   });
   expect(view.getAllByText("Alice")).toHaveLength(3);
-  expect(slots("formula")).toHaveLength(3);
+  await expectFormulaMenus(3);
   view.rerender(grids(handle, { ...offer }));
   await flush();
   expect(subscribe).toHaveBeenCalledTimes(3);
@@ -88,7 +100,7 @@ it("uses one already negotiated handle for standalone and two embedded sessions,
   expect(slots("grid")).toHaveLength(2);
   act(() => ready(1, classic));
   expect(slots("broken")).toHaveLength(1);
-  expect(slots("formula")).toHaveLength(2);
+  await expectFormulaMenus(2);
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   view.unmount();
   expect(unsubscribe).toHaveBeenCalledTimes(3);
@@ -118,7 +130,7 @@ it("rejects missing and wrong first ready echoes without exposing the pending sn
     ready(2, classic);
   });
   expect(slots("broken")).toHaveLength(3);
-  expect(slots("formula")).toHaveLength(0);
+  await expectFormulaMenus(0);
   expect(unsubscribe).toHaveBeenCalledTimes(3);
 });
 

@@ -38,6 +38,8 @@ interface DatabaseTableRow {
   updatedAt?: string;
 }
 
+type DetailRow = Omit<DatabaseTableRow, "rowId"> & { id: string; revision: string };
+
 type DatabaseTablePhase = "loading" | "ready" | "broken";
 
 /** The undo stack entry: the operation's two directions — the forward
@@ -211,6 +213,7 @@ export type {
   ColumnOpsContext,
   DatabaseTableRow,
   DatabaseTablePhase,
+  DetailRow,
   FinishHistoryBoundary,
   InverseOp,
   RefCell,

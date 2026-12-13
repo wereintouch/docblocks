@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { BoardCardFace, BoardRowDialog } from "../src/database/board/BoardCardFace";
@@ -58,6 +58,194 @@ it("uses a fallback for an errored title and never exposes unresolved reference 
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.getByText("unavailable")).toBeTruthy();
   expect(document.body.textContent).not.toContain("secret-id");
+});
+
+it("preserves fractional seconds when applying an unchanged timestamp", () => {
+  const onSave = vi.fn();
+  const instant = "2026-01-01T12:00:00.500Z";
+  render(
+    <BoardRowDialog
+      row={{ ...row, cells: { title: instant } }}
+      columns={[{ id: "title", name: "Time", type: "timestamptz" }]}
+      preferences={preferences}
+      refs={{}}
+      onSave={onSave}
+      onClose={vi.fn()}
+      autoEdit
+    />
+  );
+  expect((screen.getByLabelText("Time") as HTMLInputElement).value).toMatch(/\.50*$/);
+  fireEvent.blur(screen.getByLabelText("Time"));
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+it("edits a field using the revision captured at edit start", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const onClose = vi.fn();
+  const { rerender } = render(
+    <BoardRowDialog
+      row={row}
+      columns={columns}
+      preferences={preferences}
+      refs={refs}
+      onClose={onClose}
+      onSave={onSave}
+    />
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Title/ }));
+  rerender(
+    <BoardRowDialog
+      row={{ ...row, revision: "2" }}
+      columns={columns}
+      preferences={preferences}
+      refs={refs}
+      onClose={onClose}
+      onSave={onSave}
+    />
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Updated" } });
+  fireEvent.blur(screen.getByRole("textbox", { name: "Title" }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith("title", "Updated", "1"));
+});
+
+it("auto-edits the title, rejects invalid exact numbers and cancels without saving", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  render(
+    <BoardRowDialog
+      row={row}
+      columns={columns}
+      preferences={preferences}
+      refs={refs}
+      onClose={vi.fn()}
+      onSave={onSave}
+      autoEdit
+    />
+  );
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Title" }));
+  fireEvent.click(screen.getByRole("button", { name: /Amount/ }));
+  await screen.findByRole("textbox", { name: "Amount" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Amount" }), { target: { value: "1e9" } });
+  fireEvent.blur(screen.getByRole("textbox", { name: "Amount" }));
+  expect(screen.getAllByRole("alert").some((node) => node.textContent === "fieldError")).toBe(true);
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+it("selects reference values and reports save failures without leaking errors", async () => {
+  const onSave = vi.fn().mockRejectedValue(new Error("secret"));
+  render(
+    <BoardRowDialog
+      row={row}
+      columns={columns}
+      preferences={preferences}
+      refs={refs}
+      onClose={vi.fn()}
+      onSave={onSave}
+    />
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Owner/ }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Owner" }), { target: { value: "" } });
+  fireEvent.blur(screen.getByRole("combobox", { name: "Owner" }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith("owner", null, "1"));
+  expect(await screen.findByText("fieldError")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("secret");
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Owner" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "close" }));
+  await act(async () => {});
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("combobox", { name: "Owner" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+  expect(screen.queryByRole("combobox", { name: "Owner" })).toBeNull();
+});
+
+it("saves multiple reference selections with Enter", async () => {
+  const manyColumns = columns.map((column) => (column.id === "owner" ? { ...column, refMany: true } : column));
+  const manyRefs = {
+    [key]: { rowIds: ["secret-id", "other"], displays: { "secret-id": "Alice", other: "Bob" }, colors: {} },
+  };
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  render(
+    <BoardRowDialog
+      row={row}
+      columns={manyColumns}
+      preferences={preferences}
+      refs={manyRefs}
+      onClose={vi.fn()}
+      onSave={onSave}
+    />
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Owner/ }));
+  const select = screen.getByRole("listbox", { name: "Owner" }) as HTMLSelectElement;
+  for (const option of select.options) option.selected = true;
+  fireEvent.change(select);
+  fireEvent.keyDown(select, { key: "Enter" });
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith("owner", ["secret-id", "other"], "1"));
+});
+
+it("saves after three seconds of inactivity without moving focus", async () => {
+  vi.useFakeTimers();
+  const onSave = vi.fn().mockResolvedValue("2");
+  render(
+    <BoardRowDialog
+      row={row}
+      columns={columns}
+      preferences={preferences}
+      refs={refs}
+      onClose={vi.fn()}
+      onSave={onSave}
+      autoEdit
+    />
+  );
+  const input = screen.getByRole("textbox", { name: "Title" });
+  fireEvent.change(input, { target: { value: "Idle" } });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2999);
+  });
+  expect(onSave).not.toHaveBeenCalled();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(onSave).toHaveBeenCalledWith("title", "Idle", "1");
+  expect(document.activeElement).toBe(input);
+  vi.useRealTimers();
+});
+
+it("flushes later typing with the receipt revision before closing", async () => {
+  let resolve!: (revision: string) => void;
+  const onSave = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<string>((done) => {
+          resolve = done;
+        })
+    )
+    .mockResolvedValue("3");
+  const onClose = vi.fn();
+  render(
+    <BoardRowDialog
+      row={row}
+      columns={columns}
+      preferences={preferences}
+      refs={refs}
+      onClose={onClose}
+      onSave={onSave}
+      autoEdit
+    />
+  );
+  const input = screen.getByRole("textbox", { name: "Title" });
+  fireEvent.change(input, { target: { value: "First" } });
+  fireEvent.click(screen.getByRole("button", { name: "close" }));
+  fireEvent.change(input, { target: { value: "Second" } });
+  fireEvent.blur(input);
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  await act(async () => {
+    resolve("2");
+  });
+  await waitFor(() => expect(onSave).toHaveBeenLastCalledWith("title", "Second", "2"));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
 it("shows a named read-only modal and closes through its button and cancel event", () => {

@@ -73,21 +73,22 @@ for deep links and test fixtures.
 
 Query flags (combined freely):
 
-| Flag           | Effect                                                                                                                                         |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `?client=a\|b` | The pane's letter (the A/B clients of one room)                                                                                                |
-| `?syncUrl=…`   | The relay room url (default `ws://localhost:5199/doc-1`)                                                                                       |
-| `?catalog=1`   | Seed the deterministic v1 catalog document (the visual-regression fixture)                                                                     |
-| `?imports=1`   | Try the `/database` import wizard with a private in-memory job store (dev server only)                                                         |
-| `?views=1`     | Enable the same imports alongside named views and kanban boards (dev server only)                                                              |
-| `?formulas=1`  | Run the formula editor demo with exact numeric strings and session-local tables (dev server only; no persistent reads or writes)               |
-| `?canvas=1`    | Seed the canvas demo (a page + a surface with shapes, a canvas text, a connector) in its own room (`canvas-demo`) and start in the canvas view |
-| `?heavy=1`     | Seed the heavy canvas (the synthetic grid — 5000 figures + 1500 connectors) in its own room (`heavy-demo`) and start in the canvas view        |
-| `?cycle=1`     | Seed the pane's master doc with a sync-embed referencing the outer doc                                                                         |
-| `?role=viewer` | Stand the pane's viewer's access level (the read-only published snapshot — the pane holds no live document and no relay)                       |
-| `?ds=1`        | Render the design-system preview panel instead of a pane                                                                                       |
-| `?tables=1`    | Render the standalone database tables section instead of a pane (the `useTableList` + `DatabaseTable` over the harness's shared bridge)        |
-| `?attrDemo=1`  | Wire the consumer's attributes customization over the editor provider (the `renderAttribute` / `createdBy` / `attributeTypePicker`'s demo)     |
+| Flag               | Effect                                                                                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `?client=a\|b`     | The pane's letter (the A/B clients of one room)                                                                                                |
+| `?syncUrl=…`       | The relay room url (default `ws://localhost:5199/doc-1`)                                                                                       |
+| `?catalog=1`       | Seed the deterministic v1 catalog document (the visual-regression fixture)                                                                     |
+| `?imports=1`       | Try the `/database` import wizard with a private in-memory job store (dev server only)                                                         |
+| `?views=1`         | Enable the same imports alongside named views and kanban boards (dev server only)                                                              |
+| `?views=1&large=1` | Seed Demo with 300 rows, 20 columns and 100 cards per status in the document or standalone `/tables` playground (dev server only)              |
+| `?formulas=1`      | Run the formula editor demo with exact numeric strings and session-local tables (dev server only; no persistent reads or writes)               |
+| `?canvas=1`        | Seed the canvas demo (a page + a surface with shapes, a canvas text, a connector) in its own room (`canvas-demo`) and start in the canvas view |
+| `?heavy=1`         | Seed the heavy canvas (the synthetic grid — 5000 figures + 1500 connectors) in its own room (`heavy-demo`) and start in the canvas view        |
+| `?cycle=1`         | Seed the pane's master doc with a sync-embed referencing the outer doc                                                                         |
+| `?role=viewer`     | Stand the pane's viewer's access level (the read-only published snapshot — the pane holds no live document and no relay)                       |
+| `?ds=1`            | Render the design-system preview panel instead of a pane                                                                                       |
+| `?tables=1`        | Render the standalone database tables section instead of a pane (the `useTableList` + `DatabaseTable` over the harness's shared bridge)        |
+| `?attrDemo=1`      | Wire the consumer's attributes customization over the editor provider (the `renderAttribute` / `createdBy` / `attributeTypePicker`'s demo)     |
 
 The import demo accepts UTF-8 or Windows-1251 CSV, JSON arrays of objects, and a
 subset of XLSX (stored or deflated parts, cached formula values only). Staging

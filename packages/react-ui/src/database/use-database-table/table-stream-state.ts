@@ -8,11 +8,15 @@
  */
 import type { Dispatch, SetStateAction } from "react";
 
+import { deepEqual } from "../../state";
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
+  DatabaseBridge,
   DatabaseProjection,
+  FilterInput,
   ProtocolCapability,
+  SortInput,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
@@ -25,6 +29,22 @@ import type { BlockView } from "./view-over-schema";
 interface GridSchemaSnapshot {
   table: BridgeTableDescription;
   schemaRevision: string;
+}
+
+interface TableStreamContext extends BlockView {
+  bridge: DatabaseBridge;
+  tableId: string;
+  wireQuery: (view: BlockView) => { filter?: FilterInput; sort?: SortInput };
+  filterKey: string;
+  sortKey: string;
+  loadVersion: number;
+  state: TableStreamState;
+  noteError: (operationError: unknown) => void;
+  controls: RefCell<{
+    die: (error: unknown) => void;
+    reset: (preserveSession?: boolean) => void;
+    deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
+  } | null>;
 }
 
 interface TableStreamState {
@@ -51,7 +71,7 @@ interface TableStreamState {
    *  failure's note, never the write's. */
   errorRef: RefCell<number>;
   readFailureRef: RefCell<{ version: number; cursor: string | null } | null>;
-  setTable: (schema: GridSchemaSnapshot | null) => void;
+  setTable: Dispatch<SetStateAction<GridSchemaSnapshot | null>>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
   setNextCursor: (cursor: string | null) => void;
@@ -103,10 +123,12 @@ function applySnapshotState(
     }
   }
   revisionsRef.current = revisions;
-  setTable({
+  const schema = {
     table: descriptionToGrid(snapshot, state.expectedProjection ? snapshot.page.semantics : undefined),
     schemaRevision: snapshot.schemaRevision,
-  });
+  };
+  // Row-only snapshots must not invalidate every column, picker and header.
+  setTable((previous) => (deepEqual(previous, schema) ? previous : schema));
   setRows(rows.map((row) => rowOfWire(row)));
   state.rebaseRowStructure(asOfSeq);
   setPendingRow((current) => (current !== null && rows.some((row) => row.id === current.rowId) ? null : current));
@@ -121,4 +143,4 @@ function applySnapshotState(
 }
 
 export { applySnapshotState };
-export type { GridSchemaSnapshot, TableStreamState };
+export type { GridSchemaSnapshot, TableStreamContext, TableStreamState };
