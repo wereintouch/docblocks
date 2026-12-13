@@ -1,5 +1,11 @@
 # docblocks-core
 
+## 0.19.0
+
+### Minor Changes
+
+- eb1feff: `Doc.applyMaintenancePatches` now accepts filter-only repairs for linked database blocks. These repairs sync without adding a document undo step or clearing redo history. Canvas patch shapes and the JSON format are unchanged.
+
 ## 0.18.1
 
 ### Patch Changes

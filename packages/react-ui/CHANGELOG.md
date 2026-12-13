@@ -1,5 +1,25 @@
 # docblocks-react-ui
 
+## 0.41.0
+
+### Minor Changes
+
+- a20627b: Add a column type conversion dialog to standalone and embedded database grids. Preview all rows, review dependencies and invalid values, and apply a confirmed conversion as one reversible edit. The bridge owns validation, conversion and restoration of the original values.
+- 3c0f84e: Add read-only computed columns and a formula editor for bridges that support `formulaV1`. The editor preserves typed literals and field references, requires a successful preview of the current expression, and warns before a result type change removes obsolete conditions for that column from the current view. Use `formula_error` to find cells with errors separately from empty cells.
+  
+  The `docblocks-react-ui/formula` subpath provides the `registry-1` descriptors, validator and reference evaluator for tests. The DBX/1 fixtures now include X09 (`candidate.4`).
+- 351360b: Add a kanban layout to standalone and embedded named views with `kanbanV1`. Group cards by a single-select field, show computed values and errors, and load visible lanes independently. Data editors can add cards and, with reversible history, move them by dragging or using the move menu.
+- a6f5e88: Add shared and personal named views to standalone and embedded database grids. With a confirmed `namedViewsV1` extension and explicit read access, users can switch views, edit drafts, save personal copies and resolve revision conflicts without writing private preferences to the document.
+- 0f84cb2: Standalone and embedded database grids negotiate `exact-v1` when the bridge offers projections. They verify the selected profile on subscription and reconnect, and preserve integer and decimal strings through display, editing, filtering, clipboard operations and undo. For a handle already opened by the host, pass the original offer as `DatabaseTable.projection` or `EditorProvider.databaseProjection`. Without an offer or `openProjection`, grids require classic protocol 2.
+- eb1feff: Add table grants and session-scoped Undo and Redo for formula saves in standalone and embedded grids. Saving requires an explicit edit grant and the bridge’s reversible history extension. Recover lost replies by operation ID and keep private inverse credentials out of document state.
+
+### Patch Changes
+
+- a4353d1: Reject non-string integer and numeric formula literals with an invalid scalar diagnostic. Preserve public field paths and retry hints when normalizing serialized bridge errors without retaining private response data.
+- 89cbbc7: Preserve named-view scroll anchors and keyboard focus across live updates and reconnects, even when other lanes finish loading between pages. Recheck private selections before restoring drafts, clear inaccessible tables on revocation, and improve touch scrolling, keyboard controls and reduced-motion behavior on boards.
+- Updated dependencies [eb1feff]
+  - docblocks-core@0.19.0
+
 ## 0.40.0
 
 ### Minor Changes
