@@ -20,6 +20,37 @@ const page = (seq: number, cursor: string | null): PageSnapshot => ({
 });
 afterEach(cleanup);
 
+it("retries a failed restoration from its committed cursor and accepts a shorter lane", async () => {
+  const readLane = vi
+    .fn<BoardExtension["readLane"]>()
+    .mockResolvedValueOnce(page(1, null))
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce(page(1, null))
+    .mockResolvedValueOnce({ ...page(1, "next"), rows: page(1, "next").rows.slice(0, 1) });
+  const extension: BoardExtension = {
+    snapshotBoard: async () => ({ asOfSeq: 1, queryFingerprint: "fp1", lanes: [{ key: "a", label: "A", count: 11 }] }),
+    readLane,
+    moveCard: vi.fn(),
+  };
+  const { result } = renderHook(() =>
+    useBoardLanes({
+      extension,
+      tableId: "t",
+      query: { groupColumnId: "g" },
+      version: 1,
+      visible: ["a"],
+      previousDepths: new Map([["a", 12]]),
+      onRevoke: vi.fn(),
+    })
+  );
+  await waitFor(() => expect(result.current.lanes.get("a")?.error).toBeDefined());
+  expect(result.current.lanes.get("a")?.rows).toEqual([]);
+  act(() => result.current.loadMore("a"));
+  await waitFor(() => expect(result.current.lanes.get("a")?.rows).toHaveLength(11));
+  expect(result.current.lanes.get("a")?.more).toBe(false);
+  expect(readLane.mock.calls.map(([, input]) => input.cursor)).toEqual([null, "next", null, "next"]);
+});
+
 it("reads visible lanes independently and preserves depth across stream versions", async () => {
   let seq = 1;
   const extension: BoardExtension = {

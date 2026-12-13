@@ -119,6 +119,9 @@ function useBoardLanes({
       if (!snapshot || !isCurrent() || !visibleRef.current.includes(key) || session.requests.has(key)) return;
       const token = {};
       session.requests.set(key, token);
+      // A sibling can publish the shared map between pages. Keep the rows and
+      // cursor private until this lane reaches its saved depth or runs out.
+      let cursor = session.cursors.get(key) ?? null;
       let lane = session.lanes.get(key) ?? { rows: [], loading: false, more: true };
       session.lanes.set(key, { ...lane, loading: true, error: undefined });
       publish();
@@ -129,18 +132,19 @@ function useBoardLanes({
             key,
             asOfSeq: snapshot.asOfSeq,
             queryFingerprint: snapshot.queryFingerprint,
-            cursor: session.cursors.get(key) ?? null,
+            cursor,
           });
           if (!isCurrent() || session.requests.get(key) !== token || !visibleRef.current.includes(key)) return;
           if (result.asOfSeq !== snapshot.asOfSeq || result.queryFingerprint !== snapshot.queryFingerprint)
             throw new Error("Board page does not match the snapshot.");
-          if (result.nextCursor !== null && (!result.rows.length || result.nextCursor === session.cursors.get(key)))
+          if (result.nextCursor !== null && (!result.rows.length || result.nextCursor === cursor))
             throw new Error("Board cursor did not advance.");
           lane = { rows: [...lane.rows, ...result.rows], loading: false, more: result.nextCursor !== null };
-          session.cursors.set(key, result.nextCursor);
-          session.lanes.set(key, lane);
-          depths.current.set(key, Math.max(depths.current.get(key) ?? 0, lane.rows.length));
+          cursor = result.nextCursor;
         } while (lane.more && lane.rows.length < target);
+        session.cursors.set(key, cursor);
+        session.lanes.set(key, lane);
+        depths.current.set(key, lane.rows.length);
         expirations.current.delete(key);
         publish();
       } catch (error) {
@@ -198,7 +202,7 @@ function useBoardLanes({
     (key: BoardLaneKey) => {
       const lane = session.lanes.get(key);
       if (isCurrent() && lane?.more && !lane.loading && visibleRef.current.includes(key))
-        void read(key, lane.rows.length + 1);
+        void read(key, Math.max(lane.rows.length + 1, depths.current.get(key) ?? 0));
     },
     [isCurrent, read, session]
   );

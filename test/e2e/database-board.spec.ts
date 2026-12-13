@@ -1,55 +1,7 @@
-import { type Locator, type Page, expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
-import { RELAY, SETTLE, editorContext, expectStays, openPane } from "./helpers";
-
-const slot = (name: string) => `[data-slot='docblocks/${name}']`;
-
-async function openBoard(page: Page) {
-  const room = `db-board-${crypto.randomUUID()}`;
-  await openPane(page, "a", room, { url: `/?client=a&syncUrl=${RELAY}/${room}&views=1` });
-  let seed: { tableId: string; titleId: string; statusId: string } | null = null;
-  await expect
-    .poll(async () => {
-      seed = await page.evaluate(async () => {
-        const bridge = window.__bridge;
-        if (!bridge) return null;
-        const demo = (await bridge.listTables()).find(({ name }) => name === "Demo");
-        if (!demo) return null;
-        const snapshot = await bridge.snapshotTable(demo.id, {});
-        const title = snapshot.columns.find(({ name }) => name === "Title");
-        const status = snapshot.columns.find(({ name }) => name === "Status");
-        if (!title || !status || snapshot.page.rows.length !== 3) return null;
-        return { tableId: demo.id, titleId: title.id, statusId: status.id };
-      });
-      return seed;
-    }, SETTLE)
-    .not.toBeNull();
-  const ids = await page.evaluate((tableId) => {
-    const doc = window.__paneDocs!.a!;
-    return [doc.insertBlock("database", { tableId }), doc.insertBlock("database", { tableId })];
-  }, seed!.tableId);
-  const first = page.locator(`[data-block-id='${ids[0]}']`);
-  const second = page.locator(`[data-block-id='${ids[1]}']`);
-  await expect(first.locator(slot("board-kanban"))).toBeVisible(SETTLE);
-  await expect(second.locator(slot("board-kanban"))).toBeVisible(SETTLE);
-  await first.locator(slot("board-kanban")).click();
-  await first.locator(slot("board-group-option")).getByText("Status", { exact: true }).click();
-  await first.locator(slot("board-settings-trigger")).click();
-  await page.locator(slot("board-title")).getByRole("button", { name: "Title", exact: true }).click();
-  await first.locator(slot("board-settings-trigger")).click();
-  await first.locator(slot("database-view-save")).click();
-  await expect(first.locator(slot("database-view-dirty"))).toBeHidden(SETTLE);
-  await expect(second.locator(slot("board-settings-trigger"))).toBeVisible(SETTLE);
-  return { ...seed!, first, second };
-}
-
-function lane(block: Locator, name: string) {
-  return block.locator(slot("board-lane")).filter({ has: block.page().getByTitle(name, { exact: true }) });
-}
-
-function cards(block: Locator, name: string) {
-  return lane(block, name).locator(slot("board-card"));
-}
+import { SETTLE, editorContext, expectStays } from "./helpers";
+import { cards, lane, openBoard, slot } from "./helpers/database-board";
 
 async function snapshot(page: Page, tableId: string, titleId: string, statusId: string) {
   return page.evaluate(
