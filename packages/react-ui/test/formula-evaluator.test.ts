@@ -3,9 +3,8 @@
  * the fixture is the oracle — the static rejection's reason and the
  * evaluated value / error stand over the agreed registry-1 descriptors.
  */
-import { describe, expect, it } from "vitest";
-
 import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 
 import type { Expr, FormulaScalarType } from "../src/database/bridge/extensions/formulas";
 import { FORMULA_REGISTRY_1, evaluateFormula, validateFormula } from "../src/formula";
@@ -16,8 +15,7 @@ interface X09Case {
   given: { registryVersion: string; expr: Expr; fields?: { id: string; name: string; type: FormulaScalarType }[] };
   when: { action: string };
   then:
-    | { rejected: string }
-    | { resultType: FormulaScalarType; value: string | boolean | null; error?: { code: string } };
+    { rejected: string } | { resultType: FormulaScalarType; value: string | boolean | null; error?: { code: string } };
 }
 
 interface X09Vector {

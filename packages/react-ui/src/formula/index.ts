@@ -15,17 +15,21 @@ import type {
 
 import type { FormulaFieldSpec, FormulaSampleResult } from "./models";
 import { FORMULA_REGISTRY_1 } from "./registry-1";
+
 import { evaluateFormulaExpr } from "./evaluate";
-import { validateFormulaExpr } from "./validate";
-import { compareScalars as compareScalarsOf, isCanonicalInteger as isCanonicalIntegerOf, isCanonicalNumeric as isCanonicalNumericOf } from "./scalar";
+import {
+  compareScalars as compareScalarsOf,
+  isCanonicalInteger as isCanonicalIntegerOf,
+  isCanonicalNumeric as isCanonicalNumericOf,
+} from "./scalar";
 import { isCanonicalDate as isCanonicalDateOf, normalizeTimestamptz as normalizeTimestamptzOf } from "./temporal";
+import { validateFormulaExpr } from "./validate";
 
 /** A formula definition's static check over the registry's descriptors. */
-function validateFormula(input: {
-  expr: Expr;
-  registry: FormulaRegistry;
-  fields: readonly FormulaFieldSpec[];
-}): { resultType: FormulaScalarType | null; diagnostics: FormulaDiagnostic[] } {
+function validateFormula(input: { expr: Expr; registry: FormulaRegistry; fields: readonly FormulaFieldSpec[] }): {
+  resultType: FormulaScalarType | null;
+  diagnostics: FormulaDiagnostic[];
+} {
   return validateFormulaExpr(input);
 }
 
@@ -41,5 +45,11 @@ function evaluateFormula(input: {
 }
 
 export { FORMULA_REGISTRY_1, evaluateFormula, validateFormula };
-export { compareScalarsOf as compareScalars, isCanonicalDateOf as isCanonicalDate, isCanonicalIntegerOf as isCanonicalInteger, isCanonicalNumericOf as isCanonicalNumeric, normalizeTimestamptzOf as normalizeTimestamptz };
+export {
+  compareScalarsOf as compareScalars,
+  isCanonicalDateOf as isCanonicalDate,
+  isCanonicalIntegerOf as isCanonicalInteger,
+  isCanonicalNumericOf as isCanonicalNumeric,
+  normalizeTimestamptzOf as normalizeTimestamptz,
+};
 export type { FormulaFieldSpec, FormulaSampleResult };

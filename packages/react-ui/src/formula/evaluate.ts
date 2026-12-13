@@ -10,7 +10,6 @@
  * An evaluated child's error propagates through any function.
  */
 import type { Expr, FormulaRegistry, FormulaScalarType } from "../database/bridge/extensions/formulas";
-
 import type { FormulaFieldSpec, FormulaSampleResult } from "./models";
 import {
   compareDecimals,
@@ -85,10 +84,14 @@ function evaluateFormulaExpr(input: EvaluateFormulaInput): FormulaSampleResult {
     const raw = row[field.id];
     if (raw === undefined || raw === null) return { kind: field.type, value: null };
     if (field.type === "text") {
-      return typeof raw === "string" ? { kind: field.type, value: raw } : { kind: field.type, value: null, error: { code: "invalid_scalar" } };
+      return typeof raw === "string"
+        ? { kind: field.type, value: raw }
+        : { kind: field.type, value: null, error: { code: "invalid_scalar" } };
     }
     if (field.type === "boolean") {
-      return typeof raw === "boolean" ? { kind: field.type, value: raw } : { kind: field.type, value: null, error: { code: "invalid_scalar" } };
+      return typeof raw === "boolean"
+        ? { kind: field.type, value: raw }
+        : { kind: field.type, value: null, error: { code: "invalid_scalar" } };
     }
     const text = typeof raw === "string" ? raw : undefined;
     switch (field.type) {
@@ -230,13 +233,21 @@ function evaluateFormulaExpr(input: EvaluateFormulaInput): FormulaSampleResult {
       case "gte": {
         const [a, b] = [children[0]!, children[1]!];
         const comparison =
-          a.kind === b.kind
-            ? compareKinds(a.kind, values[0]!, values[1]!)
-            : compareScalars(values[0]!, values[1]!);
+          a.kind === b.kind ? compareKinds(a.kind, values[0]!, values[1]!) : compareScalars(values[0]!, values[1]!);
         const ordered = comparison < 0;
         const equal = comparison === 0;
         const matched =
-          descriptor.id === "eq" ? equal : descriptor.id === "ne" ? !equal : descriptor.id === "lt" ? ordered : descriptor.id === "lte" ? ordered || equal : descriptor.id === "gt" ? !ordered : !ordered || equal;
+          descriptor.id === "eq"
+            ? equal
+            : descriptor.id === "ne"
+              ? !equal
+              : descriptor.id === "lt"
+                ? ordered
+                : descriptor.id === "lte"
+                  ? ordered || equal
+                  : descriptor.id === "gt"
+                    ? !ordered
+                    : !ordered || equal;
         return { kind: "boolean", value: matched };
       }
       default:

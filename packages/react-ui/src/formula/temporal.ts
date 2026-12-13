@@ -15,7 +15,7 @@ const DATE_GRAMMAR = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The day's bounds per month (the February's leap stand). */
 function daysInMonth(year: number, month: number): number {
-  if (month === 2) return (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 29 : 28;
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
   return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
 }
 

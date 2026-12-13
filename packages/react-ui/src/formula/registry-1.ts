@@ -14,10 +14,7 @@ const FORMULA_REGISTRY_1: FormulaRegistry = {
     {
       id: "add",
       arity: { min: 2, max: 2 },
-      arguments: [
-        { types: ["integer", "numeric"] },
-        { types: ["integer", "numeric"], compatibleWith: 0 },
-      ],
+      arguments: [{ types: ["integer", "numeric"] }, { types: ["integer", "numeric"], compatibleWith: 0 }],
       result: { kind: "common", arguments: "all" },
       nullBehavior: { kind: "propagate" },
       errors: [{ code: "numeric_overflow" }],
@@ -25,10 +22,7 @@ const FORMULA_REGISTRY_1: FormulaRegistry = {
     {
       id: "sub",
       arity: { min: 2, max: 2 },
-      arguments: [
-        { types: ["integer", "numeric"] },
-        { types: ["integer", "numeric"], compatibleWith: 0 },
-      ],
+      arguments: [{ types: ["integer", "numeric"] }, { types: ["integer", "numeric"], compatibleWith: 0 }],
       result: { kind: "common", arguments: "all" },
       nullBehavior: { kind: "propagate" },
       errors: [{ code: "numeric_overflow" }],
@@ -36,10 +30,7 @@ const FORMULA_REGISTRY_1: FormulaRegistry = {
     {
       id: "mul",
       arity: { min: 2, max: 2 },
-      arguments: [
-        { types: ["integer", "numeric"] },
-        { types: ["integer", "numeric"], compatibleWith: 0 },
-      ],
+      arguments: [{ types: ["integer", "numeric"] }, { types: ["integer", "numeric"], compatibleWith: 0 }],
       result: { kind: "common", arguments: "all" },
       nullBehavior: { kind: "propagate" },
       errors: [{ code: "numeric_overflow" }],
@@ -47,10 +38,7 @@ const FORMULA_REGISTRY_1: FormulaRegistry = {
     {
       id: "div",
       arity: { min: 2, max: 2 },
-      arguments: [
-        { types: ["integer", "numeric"] },
-        { types: ["integer", "numeric"], compatibleWith: 0 },
-      ],
+      arguments: [{ types: ["integer", "numeric"] }, { types: ["integer", "numeric"], compatibleWith: 0 }],
       result: { kind: "fixed", type: "numeric" },
       nullBehavior: { kind: "propagate" },
       errors: [{ code: "division_by_zero" }, { code: "numeric_overflow" }],

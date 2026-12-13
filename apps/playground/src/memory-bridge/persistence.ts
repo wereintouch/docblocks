@@ -12,9 +12,7 @@ function captureSnapshot(tables: ReadonlyMap<string, MemoryTable>): Snapshot {
       const liveIds = new Set(columns.map((column) => column.id));
       // The computed column's stand is derived (never stored): the
       // snapshot keeps only the stored cells, no computed value / error.
-      const computedIds = new Set(
-        columns.filter((column) => column.formula !== undefined).map((column) => column.id)
-      );
+      const computedIds = new Set(columns.filter((column) => column.formula !== undefined).map((column) => column.id));
       const rows = liveRows(table).map((row) => {
         const wire = rowWireOf(table, row);
         for (const id of Object.keys(wire.cells)) {
@@ -63,9 +61,7 @@ function restoreTable(saved: unknown): MemoryTable {
   const columnIds = new Set(ids);
   // The computed column's stand is derived (never stored): a legacy
   // snapshot's computed cell (or error) is dropped on the restore.
-  const computedIds = new Set(
-    columns.filter((column) => column.formula !== undefined).map((column) => column.id)
-  );
+  const computedIds = new Set(columns.filter((column) => column.formula !== undefined).map((column) => column.id));
   const now = nowInstant();
   const rows = saved.rows.map((row) => {
     if (ids.has(row.id)) throw new Error("Duplicate saved row.");
