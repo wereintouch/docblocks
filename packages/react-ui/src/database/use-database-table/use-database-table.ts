@@ -15,6 +15,7 @@ import { getDatabaseExtension, toBridgeError } from "../bridge";
 import { createColumnOps } from "./column-ops";
 import type { CatalogApproval } from "./column-ops";
 import { useTableHistory } from "./history";
+import { createInsertTracker } from "./insert-tracker";
 import { createLoadMore } from "./load-more";
 import type { DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
 import { createRowBatchOps } from "./row-batch-ops";
@@ -52,14 +53,12 @@ function useDatabaseTableSession(
   canEdit = false,
   namedViews = false
 ) {
-  const { bridge, identity, sameIdentity, captureTail, sessionGenRef, streamAliveRef, readiness } = useTableScope(
-    source,
-    tableId,
-    expectedProjection
-  );
+  const scope = useTableScope(source, tableId, expectedProjection);
+  const { bridge, identity, sameIdentity, captureTail, sessionGenRef, streamAliveRef, readiness } = scope;
   const [phase, setPhase] = useState<DatabaseTablePhase>("loading");
   const [schema, setTable] = useState<GridSchemaSnapshot | null>(null);
   const { rows, rowsRef, setRows, pendingRow, pendingRowRef, setPendingRow } = useRowState();
+  const [inserts] = useState(createInsertTracker);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
@@ -122,6 +121,7 @@ function useDatabaseTableSession(
     namedViews,
     expectedProjection,
     readiness,
+    inserts,
     pageRef,
     descriptionRef,
     revisionsRef,
@@ -179,7 +179,6 @@ function useDatabaseTableSession(
   });
 
   const { revisionOf, casOf } = rowCas(revisionsRef, capabilitiesRef);
-
   const history = useTableHistory({
     enabled: !!extension,
     bridge,
@@ -196,6 +195,8 @@ function useDatabaseTableSession(
   const rowContext = (): RowOpsContext => ({
     bridge,
     tableId,
+    inserts,
+    pageRef,
     rowsRef,
     pendingRowRef,
     revisionsRef,

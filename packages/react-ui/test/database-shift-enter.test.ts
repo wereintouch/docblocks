@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { BridgeColumn } from "../src/database/bridge";
+import { cellKeyOf } from "../src/database/grid/cell-text";
 import { handleGridCellKeyDown } from "../src/database/grid/grid-cell-keyboard";
 import type { GridCellKeyboardContext } from "../src/database/grid/grid-cell-keyboard";
 import type { GridCellSelectionFrame } from "../src/database/grid/use-grid-cell-interaction";
@@ -47,7 +48,7 @@ function context(
     data: { insertRow } as unknown as UseDatabaseTable,
     selectionFrame,
     editingCell: null,
-    selectedCells: new Set(["r1\u0000c1"]),
+    selectedCells: new Set([cellKeyOf("r1", "c1")]),
     setSelectionFrame,
     setEditingCell: vi.fn(),
   } as unknown as GridCellKeyboardContext;

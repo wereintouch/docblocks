@@ -4,10 +4,11 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { useRef, useState } from "react";
 
+import { cellKeyOf } from "../src/database/grid/cell-text";
 import { useGridAnchor } from "../src/database/grid/use-grid-anchor";
 import type { GridAnchorMemory } from "../src/database/grid/use-grid-anchor";
 
-const key = (row: string) => `${row}\u0000c`;
+const key = (row: string) => cellKeyOf(row, "c");
 
 function Grid({ rows, memory, editing = false }: { rows: string[]; memory: GridAnchorMemory; editing?: boolean }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -114,6 +115,16 @@ it("restores a focused single selection after remount without stealing outside f
   expect(document.activeElement).toBe(outside);
   last.unmount();
   outside.remove();
+});
+
+it("restores a selected row whose identity contains a null character", () => {
+  const memory: GridAnchorMemory = {};
+  const view = render(<Grid rows={["a\u0000b", "a"]} memory={memory} />);
+  fireEvent.click(view.getByTestId("table").children[0]!);
+  expect(memory.selected).toEqual({ rowId: "a\u0000b", columnId: "c" });
+  view.unmount();
+  const again = render(<Grid rows={["a", "a\u0000b"]} memory={memory} />);
+  expect(again.getByTestId("table").children[1]!.getAttribute("data-selected")).toBe("true");
 });
 
 it("does not silently retarget a keyboard selection when its row disappears", () => {

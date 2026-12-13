@@ -3,7 +3,9 @@
  * over the paste's plain text. */
 
 /** The cell's selection/editing key (the row id + the column id). */
-const cellKeyOf = (rowId: string, colId: string) => `${rowId}\u0000${colId}`;
+const cellKeyOf = (rowId: string, colId: string) => JSON.stringify([rowId, colId]);
+
+const cellIdsOf = (key: string): [string, string] => JSON.parse(key) as [string, string];
 
 /** The cell's clipboard text: the TSV's flat stand (the tab / the
  *  newline stand the space — the TSV's shape stands; the row-link's array
@@ -25,4 +27,4 @@ function parseClipboardTsv(text: string): string[][] {
   return lines.map((line) => line.split("\t"));
 }
 
-export { cellKeyOf, cellTextOf, parseClipboardTsv };
+export { cellIdsOf, cellKeyOf, cellTextOf, parseClipboardTsv };

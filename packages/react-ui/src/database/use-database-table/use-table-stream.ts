@@ -54,10 +54,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
     state.streamAliveRef.current = true;
     if (!sameIdentity) {
       loadedIdentityRef.current = null;
-      state.resetRowStructure();
-      state.setTable(null);
-      state.setRows([]);
-      state.revisionsRef.current = new Map();
+      resetStreamState(state);
     }
     let disposed = false;
     let handle: SubscriptionHandle | null = null;
@@ -112,7 +109,6 @@ function useTableStream(ctx: TableStreamContext): boolean {
         state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
       }
     };
-
     const bootstrap = async (gap = false): Promise<void> => {
       if (gap && state.namedViews) readiness.recovery++;
       refresh.start();
@@ -146,6 +142,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
         });
         if (!current() || token !== loadTokenRef.current) return;
         let last = snapshot.page.asOfSeq;
+        state.inserts.baseline(last);
         let initial = true;
         const accept = () => {
           readiness.settle(true);
@@ -214,6 +211,11 @@ function useTableStream(ctx: TableStreamContext): boolean {
                 return;
               }
               last = envelope.seq;
+              state.inserts.observe(envelope, (rowId) => {
+                if (state.pendingRowRef.current?.rowId === rowId) state.setPendingRow(null);
+                if ((state.revisionsRef.current.get(rowId)?.asOfSeq ?? 0) <= last)
+                  state.revisionsRef.current.delete(rowId);
+              });
               state.noteBoardHead(last);
               observedRef.current = { bridge, tableId, seq: last };
               if (envelope.kind === "invalidate" || envelope.events.some((event) => event.type.startsWith("field."))) {
@@ -289,7 +291,6 @@ function useTableStream(ctx: TableStreamContext): boolean {
       unsubscribe();
     };
   }, [bridge, tableId, filterKey, sortKey, loadVersion, expectedProjection]);
-
   const loaded = loadedIdentityRef.current;
   return loaded?.bridge === bridge && loaded.tableId === tableId;
 }

@@ -6,6 +6,7 @@
  * (the inverse covers the edited keys only).
  */
 import { BridgeError, toBridgeError } from "../bridge";
+import { findInsertedRow } from "./insert-tracker";
 import type { RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
 import { recordReceiptRevisions, recordRowRevision } from "./row-revisions";
@@ -35,22 +36,47 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     let liveRowId: string;
     let createdCells: Record<string, unknown> = {};
     let createdRevision: RowRevision | undefined;
+    let committedSeq = 0;
+    let verifiedSeq = 0;
+    const context = newMutationContext();
+    const insert = ctx.inserts.begin(context.operationId);
     try {
-      const receipt = await bridge.batchRows(
-        tableId,
-        { ops: [{ op: "create", row: cells, beforeRowId }] },
-        newMutationContext()
-      );
+      const receipt = await bridge.batchRows(tableId, { ops: [{ op: "create", row: cells, beforeRowId }] }, context);
       const created = receipt.result.rows[0];
       if (created === undefined) {
         throw new BridgeError("unavailable", "The insert's receipt carries no created row.");
       }
       liveRowId = created.id;
+      committedSeq = receipt.committedSeq;
       // The superseded session's drop: the receipt of the previous table
       // or of the dead one (the fatal death, the retry's revival past it)
       // stands no revision seeding, no undo entry, no refetch over the
       // fresh / broken grid.
-      if (!tail()) return liveRowId;
+      if (!tail() || !insert.accept(liveRowId)) return liveRowId;
+      const pageSeq = ctx.pageRef.current.asOfSeq;
+      if (
+        pageSeq > receipt.committedSeq &&
+        !insert.covered(pageSeq) &&
+        insert.fresh(pageSeq) &&
+        !rowsRef.current.some((row) => row.rowId === liveRowId)
+      ) {
+        let found: boolean | undefined;
+        try {
+          found = await findInsertedRow(
+            bridge,
+            tableId,
+            liveRowId,
+            pageSeq,
+            () => tail() && insert.current() && insert.fresh(pageSeq) && ctx.pageRef.current.asOfSeq <= pageSeq
+          );
+        } catch (error) {
+          if (tail()) noteError(error);
+        }
+        if (!tail() || insert.deleted()) return liveRowId;
+        if (!insert.fresh(pageSeq) || ctx.pageRef.current.asOfSeq > pageSeq) found = undefined;
+        if (found === false) return liveRowId;
+        if (found === true) verifiedSeq = pageSeq;
+      }
       createdCells = { ...created.cells };
       recordReceiptRevisions(revisionsRef.current, receipt);
       recordRowRevision(revisionsRef.current, liveRowId, created.revision, receipt.committedSeq);
@@ -61,6 +87,8 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
       // broken grid's stand (the fatal error survives until the retry).
       if (tail()) noteError(operationError);
       throw toBridgeError(operationError); // the typed stand: the code stands the retry / the clear's decision
+    } finally {
+      insert.finish();
     }
     // The redo's attempt context: the retry of an ambiguous create (the
     // lost response) replays under the same operation id (the bridge's
@@ -86,11 +114,37 @@ function createRowWriteOps(ctx: RowOpsContext): RowWriteOps {
     );
     const insertedRowId = liveRowId;
     refresh((snapshot) => {
-      if (snapshot.page.rows.some((row) => row.id === insertedRowId)) return;
-      if (createdRevision !== undefined) {
-        recordRowRevision(revisionsRef.current, insertedRowId, createdRevision.revision, createdRevision.asOfSeq);
-      }
-      setPendingRow({ rowId: insertedRowId, cells: { ...createdCells } });
+      if (!insert.current() || snapshot.page.rows.some((row) => row.id === insertedRowId)) return;
+      const seq = snapshot.page.asOfSeq;
+      const publish = () => {
+        if (
+          !tail() ||
+          !insert.current() ||
+          !insert.fresh(Math.max(seq, committedSeq)) ||
+          ctx.pageRef.current.asOfSeq > seq
+        )
+          return;
+        if (createdRevision !== undefined) {
+          recordRowRevision(revisionsRef.current, insertedRowId, createdRevision.revision, createdRevision.asOfSeq);
+        }
+        setPendingRow({ rowId: insertedRowId, cells: { ...createdCells } });
+      };
+      if (!insert.fresh(Math.max(seq, committedSeq))) return;
+      if (seq <= committedSeq || seq <= verifiedSeq || insert.covered(seq)) return publish();
+      void findInsertedRow(
+        bridge,
+        tableId,
+        insertedRowId,
+        seq,
+        () => tail() && insert.current() && insert.fresh(seq) && ctx.pageRef.current.asOfSeq <= seq
+      ).then(
+        (found) => {
+          if (found) publish();
+        },
+        (error) => {
+          if (tail()) noteError(error);
+        }
+      );
     });
     return liveRowId;
   };

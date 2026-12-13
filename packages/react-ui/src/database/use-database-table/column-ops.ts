@@ -199,19 +199,27 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
         await ctx.reversible(`rename column ${columnId}`, (context) => formulas.saveFormula(tableId, input, context));
         return;
       }
-      await updateColumnWithCas(columnId, (column) => {
-        if (approval?.signal.aborted) return null;
-        if (approval && (column.reference?.kind !== "enum" || column.reference.tableId !== approval.tableId)) {
-          throw new BridgeError("conflict", "The column no longer uses this catalog.");
-        }
-        return { name };
-      });
+      let previousName = current.name;
+      const applyRename = (isRedo = false) =>
+        updateColumnWithCas(columnId, (column) => {
+          if (!isRedo && approval?.signal.aborted) return null;
+          if (
+            !isRedo &&
+            approval &&
+            (column.reference?.kind !== "enum" || column.reference.tableId !== approval.tableId)
+          ) {
+            throw new BridgeError("conflict", "The column no longer uses this catalog.");
+          }
+          previousName = column.name;
+          return { name };
+        });
+      await applyRename();
       if (tail() && !approval?.signal.aborted)
         pushUndo(
           {
             label: `rename column ${columnId}`,
-            forward: () => updateColumnWithCas(columnId, () => ({ name })),
-            inverse: () => updateColumnWithCas(columnId, () => ({ name: current.name })),
+            forward: () => applyRename(true),
+            inverse: () => updateColumnWithCas(columnId, () => ({ name: previousName })),
           },
           bridge,
           tableId

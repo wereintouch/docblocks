@@ -16,6 +16,7 @@ import type {
   TableDescription,
   TableSnapshot,
 } from "../bridge";
+import type { InsertTracker } from "./insert-tracker";
 import type { DatabaseTablePhase, DatabaseTableRow, RefCell, RowRevision } from "./models";
 import type { TableReadiness } from "./use-table-scope";
 import { descriptionToGrid, rowOfWire } from "./utils";
@@ -27,6 +28,7 @@ interface GridSchemaSnapshot {
 }
 
 interface TableStreamState {
+  inserts: InsertTracker;
   namedViews: boolean;
   expectedProjection?: DatabaseProjection;
   readiness: TableReadiness;

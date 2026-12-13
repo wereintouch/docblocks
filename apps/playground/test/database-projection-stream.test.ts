@@ -28,6 +28,39 @@ describe("subscription registration across profiles", () => {
     expect(observer.envelopes.map((event) => event.seq)).toEqual([1, 2]);
   });
 
+  it.each([false, true])(
+    "orders a commit from the first replay event after retained events (exact: %s)",
+    async (exact) => {
+      const classic = withFormulaProjection(createMemoryDatabaseBridge());
+      const handle = await classic.openProjection!(EXACT);
+      const reader = exact ? handle : classic;
+      const table = await handle.createTable({ name: "Initial" }, ctx());
+      await handle.renameTable(table.result.id, { name: "Retained" }, ctx());
+      const observer = recordingObserver();
+      let write: Promise<unknown> | undefined;
+      const watch = reader.subscribeTable(
+        table.result.id,
+        { afterSeq: 0 },
+        {
+          ...observer,
+          event(event) {
+            observer.event(event);
+            if (observer.envelopes.length === 1) write = handle.renameTable(table.result.id, { name: "Live" }, ctx());
+          },
+        }
+      );
+      expect(write).toBeDefined();
+      await write;
+      expect(observer.envelopes.map(({ seq, prevSeq }) => [seq, prevSeq])).toEqual([
+        [1, null],
+        [2, 1],
+        [3, 2],
+      ]);
+      expect(observer.statuses).toEqual(["connecting", "replaying", "live"]);
+      watch.unsubscribe();
+    }
+  );
+
   it("checks every restored row before committing a classic undelete", async () => {
     const classic = withFormulaProjection(createMemoryDatabaseBridge());
     const exact = await classic.openProjection!(EXACT);

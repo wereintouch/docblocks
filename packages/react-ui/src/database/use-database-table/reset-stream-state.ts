@@ -2,6 +2,7 @@ import type { TableStreamState } from "./table-stream-state";
 
 /** Clears the current baseline before a reset or fatal shutdown. */
 function resetStreamState(state: TableStreamState): void {
+  state.inserts.reset();
   state.resetRowStructure();
   state.setRows([]);
   state.setPendingRow(null);

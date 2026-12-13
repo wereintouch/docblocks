@@ -1,5 +1,6 @@
 import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
+import { cellIdsOf } from "./cell-text";
 
 /** Clears every selected cell in one bridge batch and one history entry;
  *  the system columns' cells stand read-only (the bridge owns their
@@ -8,8 +9,7 @@ function clearGridCells(selectedCells: Set<string>, data: UseDatabaseTable, colu
   const byRow = new Map<string, Record<string, unknown>>();
   const writable = new Set(columns.filter((column) => column.system === undefined).map((column) => column.id));
   selectedCells.forEach((key) => {
-    const [rowId, colId] = key.split("\u0000");
-    if (rowId === undefined || colId === undefined) return;
+    const [rowId, colId] = cellIdsOf(key);
     if (!writable.has(colId)) return;
     // Column ids are data; a null-prototype record keeps every id an own entry.
     const cells = byRow.get(rowId) ?? Object.create(null);
@@ -23,8 +23,8 @@ function clearGridCells(selectedCells: Set<string>, data: UseDatabaseTable, colu
 function selectedGridRowIds(selectedCells: Set<string>): string[] {
   const ids = new Set<string>();
   selectedCells.forEach((key) => {
-    const [rowId] = key.split("\u0000");
-    if (rowId !== undefined) ids.add(rowId);
+    const [rowId] = cellIdsOf(key);
+    ids.add(rowId);
   });
   return [...ids];
 }

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 
+import { cellIdsOf, cellKeyOf } from "./cell-text";
 import type { useGridCellInteraction } from "./use-grid-cell-interaction";
 
 interface GridAnchorMemory {
@@ -103,7 +104,7 @@ function useGridAnchor({
         pending.current = null;
         clearSelection();
       } else {
-        const key = `${selected.rowId}\u0000${selected.columnId}`;
+        const key = cellKeyOf(selected.rowId, selected.columnId);
         if (!selectedCells.has(key)) {
           pending.current = key;
           selectCell(selected.rowId, selected.columnId);
@@ -137,8 +138,8 @@ function useGridAnchor({
       return;
     }
     const key = selectedCells.values().next().value as string;
-    const separator = key.indexOf("\u0000");
-    if (separator >= 0) memory.selected = { rowId: key.slice(0, separator), columnId: key.slice(separator + 1) };
+    const [rowId, columnId] = cellIdsOf(key);
+    memory.selected = { rowId, columnId };
   });
 }
 

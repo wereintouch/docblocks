@@ -22,6 +22,7 @@ import type {
   TableDescription,
   TableSnapshot,
 } from "../bridge";
+import type { InsertTracker } from "./insert-tracker";
 import type { RunReversible } from "./reversible-operation";
 
 /** One loaded row: the row id (the pk value) + the cells + the row's
@@ -159,6 +160,8 @@ interface RowRevision {
  *  undo's push, the post-commit refetch, the error's note, the CAS's
  *  stand). */
 interface RowOpsContext {
+  inserts: InsertTracker;
+  pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   bridge: DatabaseBridge;
   tableId: string;
   rowsRef: RefCell<DatabaseTableRow[]>;
