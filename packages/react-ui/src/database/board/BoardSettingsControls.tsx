@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 
+import { useId } from "react";
+
 import { Button } from "../../shared/ui/Button";
 import { Checkbox } from "../../shared/ui/Checkbox";
 import { ChevronLeft, ChevronRight } from "../../shared/ui/icons";
@@ -15,6 +17,7 @@ interface BoardSettingsControlsProps {
 
 function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: BoardSettingsControlsProps) {
   const { t } = useTranslation("databaseBoard");
+  const visibleId = useId();
   const { board } = config;
   const orderedKeys = [
     ...new Set([
@@ -47,9 +50,17 @@ function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: B
   };
   return (
     <>
-      <div data-slot="docblocks/board-title">
+      <div role="group" aria-label={t("title")} data-slot="docblocks/board-title">
         <span>{t("title")}</span>
-        <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={setTitle(null)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          aria-pressed={board.titleColumnId === null}
+          className={board.titleColumnId === null ? "bg-accent text-accent-foreground" : undefined}
+          onClick={setTitle(null)}
+        >
           {t("untitled")}
         </Button>
         {columns.map((column) => (
@@ -60,13 +71,14 @@ function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: B
             size="sm"
             disabled={disabled}
             aria-pressed={board.titleColumnId === column.id}
+            className={board.titleColumnId === column.id ? "bg-accent text-accent-foreground" : undefined}
             onClick={setTitle(column.id)}
           >
             {column.name}
           </Button>
         ))}
       </div>
-      <div data-slot="docblocks/board-fields">
+      <div role="group" aria-label={t("fields")} data-slot="docblocks/board-fields">
         <span>{t("fields")}</span>
         {columns.map((column) => (
           <label key={column.id} className="flex items-center gap-2">
@@ -79,9 +91,9 @@ function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: B
           </label>
         ))}
       </div>
-      <div data-slot="docblocks/board-settings-lanes">
+      <div role="group" aria-label={t("lanes")} data-slot="docblocks/board-settings-lanes">
         <span>{t("lanes")}</span>
-        <span>{t("visible")}</span>
+        <span id={visibleId}>{t("visible")}</span>
         {orderedLanes.map((lane, index) => {
           const label = lane.key === null ? t("unassigned") : lane.label;
           return (
@@ -92,6 +104,7 @@ function BoardSettingsControls({ config, columns, lanes, onChange, disabled }: B
             >
               <Checkbox
                 aria-label={label}
+                aria-describedby={visibleId}
                 disabled={disabled}
                 checked={!board.hiddenLanes.includes(lane.key)}
                 onCheckedChange={toggleLane(lane.key)}

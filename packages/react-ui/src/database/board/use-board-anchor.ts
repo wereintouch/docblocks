@@ -3,6 +3,10 @@ import type { RefObject } from "react";
 
 type LaneAnchor = { top: number; offset: number; ids: string[]; index: number };
 type Saved = { left: number; lanes: Map<string, LaneAnchor>; focus?: string };
+interface BoardAnchorMemory {
+  saved?: Saved;
+  depths: Map<string | null, number>;
+}
 
 const laneSelector = '[data-slot="docblocks/board-lane"]';
 const scrollSelector = '[data-slot="docblocks/board-scroll"]';
@@ -43,13 +47,14 @@ function restore(scroll: HTMLElement, current: HTMLElement[], anchor: LaneAnchor
 
 /** Capture while the old cards are mounted. Layout-effect cleanup after a
  * refresh can already see an empty scroller, including a reset scrollLeft. */
-function useBoardAnchor(ref: RefObject<HTMLDivElement | null>, ready: boolean) {
-  const saved = useRef<Saved>({ left: 0, lanes: new Map() });
+function useBoardAnchor(ref: RefObject<HTMLDivElement | null>, ready: boolean, memory?: BoardAnchorMemory) {
+  const saved = useRef<Saved>(memory?.saved ?? { left: 0, lanes: new Map() });
   const pending = useRef<Saved | null>(null);
   const restoringLeft = useRef(false);
   useLayoutEffect(() => {
     const board = ref.current;
     if (!board) return;
+    if (memory) memory.saved = saved.current;
     const onFocus = (event: FocusEvent) => {
       const target = event.target;
       if (pending.current) pending.current.focus = undefined;
@@ -80,7 +85,7 @@ function useBoardAnchor(ref: RefObject<HTMLDivElement | null>, ready: boolean) {
       document.removeEventListener("focusin", onFocus);
       board.removeEventListener("scroll", onScroll, true);
     };
-  }, [ref]);
+  }, [ref, memory]);
   useLayoutEffect(() => {
     const board = ref.current;
     if (!board) return;
@@ -123,3 +128,4 @@ function useBoardAnchor(ref: RefObject<HTMLDivElement | null>, ready: boolean) {
 }
 
 export { useBoardAnchor };
+export type { BoardAnchorMemory };

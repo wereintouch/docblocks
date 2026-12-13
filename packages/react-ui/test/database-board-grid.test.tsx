@@ -104,8 +104,21 @@ it("sends exact operands for a legacy numeric filter, without rewriting the save
   expect(filter.conditions[0]?.value).toBe(1);
 });
 
-it("offers Undo when moving a card takes it out of the selected filter", async () => {
-  const { tableId, exact, views, config } = await setup();
+it("offers Undo when a filtered move advances to a nonconsecutive table sequence", async () => {
+  const { tableId, exact, views, config, board } = await setup();
+  const { snapshotBoard, readLane, moveCard } = board;
+  board.snapshotBoard = async (...args) => {
+    const snapshot = await snapshotBoard(...args);
+    return { ...snapshot, asOfSeq: snapshot.asOfSeq * 2 };
+  };
+  board.readLane = async (id, input) => {
+    const page = await readLane(id, { ...input, asOfSeq: input.asOfSeq / 2 });
+    return { ...page, asOfSeq: page.asOfSeq * 2 };
+  };
+  board.moveCard = async (id, input, context) => {
+    const receipt = await moveCard(id, { ...input, asOfSeq: input.asOfSeq / 2 }, context);
+    return { ...receipt, committedSeq: receipt.committedSeq * 2 };
+  };
   const { common } = await views.listViews(tableId);
   const filter = {
     logic: "and" as const,

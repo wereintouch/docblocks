@@ -52,7 +52,7 @@ import { buildBoardReads } from "./board/read";
 import { batchRows, undeleteRows } from "./bridge-rows";
 import { createColumn, deleteColumn, restoreDeletedColumn, updateColumn } from "./bridge-schema";
 import { queryNextPage, resolveRowDisplay, snapshotTable } from "./bridge-snapshot";
-import { gcTable, getOperationStatus, subscribeTable } from "./bridge-subscribe";
+import { gcTable, getOperationStatus, replayTable, subscribeTable } from "./bridge-subscribe";
 import { createTable, describeProtocol, describeTable, listTables, renameTable } from "./bridge-tables";
 import { buildConversions } from "./conversion-engine";
 import { buildCore } from "./core";
@@ -83,6 +83,7 @@ const demoExtensions = new WeakMap<
     viewerViews: ViewsExtension;
     board: BoardExtension;
     viewerBoard: BoardExtension;
+    replayTable: (tableId: string, afterSeq: number) => ReturnType<typeof replayTable>;
   }
 >();
 
@@ -128,6 +129,7 @@ function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDa
   const grants = { read: true, editData: true, saveCommonView: true, managePersonalViews: true };
   const viewer = { ...grants, editData: false, saveCommonView: false };
   demoExtensions.set(bridge, {
+    replayTable: (tableId, afterSeq) => replayTable(core, tableId, afterSeq),
     conversions: buildConversions(core, "demo"),
     board: { ...buildBoardReads(core, grants), moveCard: buildMoveCard(core, grants) },
     viewerBoard: { ...buildBoardReads(core, viewer), moveCard: buildMoveCard(core, viewer) },

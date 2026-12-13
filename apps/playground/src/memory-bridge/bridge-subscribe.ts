@@ -31,6 +31,18 @@ function replayEnvelope(core: MemoryBridgeCore, envelope: TableEvent): TableEven
   return clone(envelope);
 }
 
+function replayTable(core: MemoryBridgeCore, tableId: string, afterSeq: number) {
+  const table = core.tableOf(tableId);
+  return {
+    headSeq: table.headSeq,
+    protocol: core.descriptor,
+    expired: Number.isFinite(core.replayWindow) && afterSeq < table.headSeq - core.replayWindow,
+    events: table.envelopes
+      .filter((envelope) => envelope.seq > afterSeq)
+      .map((envelope) => replayEnvelope(core, envelope)),
+  };
+}
+
 function subscribeTable(
   core: MemoryBridgeCore,
   tableId: string,
@@ -76,16 +88,22 @@ function subscribeTable(
     },
   };
   set.add(observer);
-  observer.status("connecting");
-  observer.ready({ afterSeq: input.afterSeq, headSeq: table.headSeq, protocol: core.descriptor });
-  if (input.afterSeq < table.headSeq) {
-    observer.status("replaying");
-    for (const envelope of table.envelopes) {
-      if (envelope.seq > input.afterSeq) observer.event(replayEnvelope(core, envelope));
+  try {
+    observer.status("connecting");
+    observer.ready({ afterSeq: input.afterSeq, headSeq: table.headSeq, protocol: core.descriptor });
+    if (input.afterSeq < table.headSeq) {
+      observer.status("replaying");
+      for (const envelope of table.envelopes) {
+        if (envelope.seq > input.afterSeq) observer.event(replayEnvelope(core, envelope));
+      }
     }
+    if (!closed) observer.status("live");
+    return handle;
+  } catch (error) {
+    closed = true;
+    set.delete(observer);
+    throw error;
   }
-  if (!closed) observer.status("live");
-  return handle;
 }
 
 async function getOperationStatus(core: MemoryBridgeCore, operationId: string): Promise<OperationStatus> {
@@ -111,4 +129,4 @@ function gcTable(core: MemoryBridgeCore, tableId: string): void {
   // the safe `not_found`.
 }
 
-export { getOperationStatus, gcTable, subscribeTable };
+export { getOperationStatus, gcTable, replayTable, subscribeTable };

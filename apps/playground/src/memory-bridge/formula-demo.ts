@@ -2,10 +2,13 @@ import { BridgeError, DBX_REVISION } from "docblocks-react-ui";
 import type { DatabaseBridge, ProtocolDescriptor } from "docblocks-react-ui";
 
 import { type MemoryDatabaseBridge, extensionsForDemo } from "./memory-bridge";
+import { createSharedTableFeed } from "./shared-table-feed";
 
 /** A session-local formula fixture. Its seed and grid both supply exact strings;
  * it does not convert or expose the persistent classic playground data. */
 function withFormulaProjection(memory: MemoryDatabaseBridge, namedViews = false): MemoryDatabaseBridge {
+  const demo = extensionsForDemo(memory);
+  const shared = namedViews && demo ? createSharedTableFeed(memory, demo.replayTable) : undefined;
   const openProjection: NonNullable<DatabaseBridge["openProjection"]> = async function (
     this: DatabaseBridge,
     projection
@@ -13,7 +16,6 @@ function withFormulaProjection(memory: MemoryDatabaseBridge, namedViews = false)
     if (projection.revision !== DBX_REVISION || projection.scalarProfile !== "exact-v1") {
       throw new BridgeError("protocol_mismatch", "Unsupported formula demo projection.");
     }
-    const demo = extensionsForDemo(memory);
     const conversions = demo?.conversions;
     const views = namedViews ? demo?.views : undefined;
     const board = namedViews ? demo?.board : undefined;
@@ -32,7 +34,7 @@ function withFormulaProjection(memory: MemoryDatabaseBridge, namedViews = false)
       extensions: { ...memory.extensions, conversions, views, board },
       describeProtocol: async () => project(await this.describeProtocol()),
       subscribeTable: (id, input, observer) =>
-        this.subscribeTable(id, input, {
+        (shared ?? this.subscribeTable.bind(this))(id, input, {
           ...observer,
           ready: ({ protocol, ...info }) => observer.ready({ ...info, protocol: project(protocol) }),
         }),
@@ -42,7 +44,9 @@ function withFormulaProjection(memory: MemoryDatabaseBridge, namedViews = false)
 }
 
 function withViewerProjection(memory: MemoryDatabaseBridge): DatabaseBridge {
-  const views = extensionsForDemo(memory)?.viewerViews;
+  const demo = extensionsForDemo(memory);
+  const views = demo?.viewerViews;
+  const subscribe = demo ? createSharedTableFeed(memory, demo.replayTable) : memory.subscribeTable;
   const denied = async (): Promise<never> => {
     throw new BridgeError("forbidden", "Permission denied.");
   };
@@ -86,7 +90,7 @@ function withViewerProjection(memory: MemoryDatabaseBridge): DatabaseBridge {
         extensions: { views, board: extensionsForDemo(memory)?.viewerBoard },
         describeProtocol: async () => project(await memory.describeProtocol()),
         subscribeTable: (id, input, observer) =>
-          memory.subscribeTable(id, input, {
+          subscribe(id, input, {
             ...observer,
             ready: ({ protocol, ...info }) => observer.ready({ ...info, protocol: project(protocol) }),
           }),

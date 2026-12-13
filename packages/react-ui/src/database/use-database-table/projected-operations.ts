@@ -6,7 +6,7 @@ import type { TableReadiness } from "./use-table-scope";
  * needs the original handle to bootstrap the next generation. */
 function projectedOperations(
   source: DatabaseBridge,
-  readiness: TableReadiness,
+  readiness: Omit<TableReadiness, "recovery">,
   current: () => boolean
 ): DatabaseBridge {
   const check = () => {
@@ -77,6 +77,10 @@ function projectedOperations(
             if (active && current() && readiness.mounted && readiness.confirmed) callback();
           };
           try {
+            // A rebaseline can replace the table query in the same commit as the private watch.
+            while (current() && readiness.mounted && !readiness.confirmed) await readiness.wait();
+            if (!readiness.mounted)
+              throw new BridgeError("protocol_mismatch", "The database projection is not active.");
             await run(async () => {
               handle = await views.subscribePersonal(tableId, {
                 onInvalidate: () => void notify(observer.onInvalidate),

@@ -163,6 +163,95 @@ test("a menu move reveals an unloaded lane and inserts after its tenth card, bef
   }
 });
 
+test("an external update preserves the scrolled card anchor and keyboard focus", async ({ browser }) => {
+  const context = await editorContext(browser);
+  try {
+    const page = await context.newPage();
+    const { first, tableId, titleId, statusId } = await openBoard(page);
+    await page.evaluate(
+      async ({ tableId, titleId, statusId }) => {
+        const bridge = window.__bridge!;
+        const { page } = await bridge.snapshotTable(tableId, {});
+        const status = page.rows.find((row) => row.cells[titleId] === "Third task")!.cells[statusId];
+        await bridge.batchRows(
+          tableId,
+          {
+            ops: Array.from({ length: 15 }, (_, i) => ({
+              op: "create" as const,
+              row: { [titleId]: `Card ${i + 2}`, [statusId]: status },
+              beforeRowId: null,
+            })),
+          },
+          { issuedAt: new Date().toISOString(), operationId: crypto.randomUUID() }
+        );
+      },
+      { tableId, titleId, statusId }
+    );
+    const doing = lane(first, "doing");
+    const scroll = doing.locator(slot("board-scroll"));
+    await expect(doing.locator(slot("board-count"))).toHaveText("16", SETTLE);
+    await scroll.scrollIntoViewIfNeeded();
+    await scroll.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(cards(first, "doing")).toHaveCount(16, SETTLE);
+    expect(await scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    const anchorId = await scroll.evaluate((element) => {
+      const viewport = element.getBoundingClientRect();
+      const visible = Array.from(
+        element.querySelectorAll<HTMLButtonElement>("[data-slot='docblocks/board-card']")
+      ).find(
+        (card, index) =>
+          index > 0 &&
+          card.getBoundingClientRect().top >= viewport.top &&
+          card.getBoundingClientRect().bottom <= viewport.bottom
+      );
+      visible?.focus({ preventScroll: true });
+      return visible?.dataset.rowId;
+    });
+    expect(anchorId).toBeTruthy();
+    const anchor = doing.locator(`${slot("board-card")}[data-row-id='${anchorId}']`);
+    await expect(anchor).toBeFocused();
+    const top = await anchor.evaluate(
+      (element) =>
+        element.getBoundingClientRect().top -
+        element.closest("[data-slot='docblocks/board-scroll']")!.getBoundingClientRect().top
+    );
+    await page.evaluate(
+      async ({ tableId, titleId, anchorId }) => {
+        await window.__bridge!.batchRows(
+          tableId,
+          { ops: [{ op: "update", rowId: anchorId!, cells: { [titleId]: "Updated anchor" } }] },
+          { issuedAt: new Date().toISOString(), operationId: crypto.randomUUID() }
+        );
+      },
+      { tableId, titleId, anchorId }
+    );
+    await expect(anchor).toHaveText("Updated anchor", SETTLE);
+    await expect(doing.locator(slot("board-count"))).toHaveText("16", SETTLE);
+    await expect(cards(first, "doing")).toHaveCount(16, SETTLE);
+    await expect(anchor).toBeFocused(SETTLE);
+    await expect
+      .poll(
+        async () =>
+          anchor.evaluate(
+            (element) =>
+              element.getBoundingClientRect().top -
+              element.closest("[data-slot='docblocks/board-scroll']")!.getBoundingClientRect().top
+          ),
+        SETTLE
+      )
+      .toBeCloseTo(top, 0);
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Row details" });
+    await expect(dialog).toContainText("Updated anchor", SETTLE);
+    await page.keyboard.press("Escape");
+    await expectStays(async () => expect(dialog).toHaveCount(0));
+  } finally {
+    await context.close();
+  }
+});
+
 test("dragging a card between visible lanes moves it without opening details", async ({ browser }) => {
   const context = await editorContext(browser);
   try {

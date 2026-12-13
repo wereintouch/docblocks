@@ -40,7 +40,9 @@ interface TableStreamContext {
 function useTableStream(ctx: TableStreamContext): boolean {
   const { bridge, tableId, filter, sort, wireQuery, filterKey, sortKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef, expectedProjection, readiness } = state;
-  const currentView = (): BlockView => viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns);
+  const recovery = readiness.recovery;
+  const currentView = (): BlockView =>
+    recovery === readiness.recovery ? viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns) : {};
   const loadedIdentityRef = useRef<{ bridge: DatabaseBridge; tableId: string } | null>(null);
   const observedRef = useRef<{ bridge: DatabaseBridge; tableId: string; seq: number } | null>(null);
 
@@ -112,6 +114,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
     };
 
     const bootstrap = async (gap = false): Promise<void> => {
+      if (gap && state.namedViews) readiness.recovery++;
       refresh.start();
       const myGen = ++subGenRef.current;
       const current = () => !disposed && myGen === subGenRef.current;
@@ -120,8 +123,6 @@ function useTableStream(ctx: TableStreamContext): boolean {
       const clearInitialError = loadedIdentityRef.current === null;
       readiness.confirmed = !expectedProjection;
       unsubscribe();
-      // Classic view changes retain their rows. A projected view cannot be
-      // interactive until its registration echoes the selected codec.
       if (!sameIdentity || expectedProjection) state.setPhase("loading");
       try {
         const descriptor = await bridge.describeProtocol();
@@ -152,8 +153,6 @@ function useTableStream(ctx: TableStreamContext): boolean {
           if (!initial) {
             state.bumpBoardVersion();
             state.bumpViewVersion();
-            // Reconnect may have interrupted a page refresh. Replay alone
-            // need not repeat the frame that triggered that read.
             void refetch();
             return;
           }
@@ -229,6 +228,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
               } else if (status === "connecting" && readiness.confirmed) {
                 // Suspend the same session until its codec and capabilities are confirmed again.
                 // A fatal handshake or explicit reset still destroys the private history.
+                if (state.namedViews) readiness.recovery++;
                 resuming = true;
                 readiness.settle(false);
                 loadTokenRef.current++;
@@ -249,8 +249,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
             },
           }
         );
-        // Synchronous ready/error/reset callbacks can invalidate this attempt
-        // before subscribeTable returns its handle.
+        // Synchronous callbacks can invalidate the attempt before registration returns.
         if (!current()) next.unsubscribe();
         else {
           handle = next;
@@ -268,6 +267,7 @@ function useTableStream(ctx: TableStreamContext): boolean {
 
     const reset = (preserveSession = false) => {
       if (disposed || !state.streamAliveRef.current) return;
+      if (state.namedViews) readiness.recovery++;
       if (preserveSession) resetStreamState(state);
       else {
         invalidate();

@@ -32,6 +32,7 @@ function useBoardLanes({
   tableId,
   query,
   version,
+  previousDepths,
   visible,
   onRevoke,
 }: {
@@ -39,6 +40,7 @@ function useBoardLanes({
   tableId: string;
   query: BoardQuery;
   version: number | string;
+  previousDepths?: Map<BoardLaneKey, number>;
   visible: readonly BoardLaneKey[];
   onRevoke: () => void;
 }) {
@@ -46,7 +48,7 @@ function useBoardLanes({
   const visibleKey = JSON.stringify(visible);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ session: LaneSession; value: BoardState }>();
-  const depths = useRef(new Map<BoardLaneKey, number>());
+  const depths = useRef(previousDepths ?? new Map<BoardLaneKey, number>());
   const revoked = useRef(false);
   const expirations = useRef(new Set<BoardLaneKey>());
   const lastIdentity = useRef({ extension, tableId, queryKey });

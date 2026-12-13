@@ -2,6 +2,7 @@ import type { DatabaseTableGrants, MutationContext, NamedView, NamedViewList, Vi
 import { isBridgeError } from "../bridge/errors";
 
 type ViewState = {
+  verified?: ViewsExtension;
   list?: NamedViewList;
   draft?: NamedView;
   dirty: boolean;

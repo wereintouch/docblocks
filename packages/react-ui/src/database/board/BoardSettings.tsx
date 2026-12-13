@@ -36,6 +36,8 @@ function BoardSettings({ config, columns, lanes, onChange, disabled }: BoardSett
       size="sm"
       disabled={disabled}
       data-slot="docblocks/board-group-option"
+      aria-pressed={column.id === config.board.groupColumnId}
+      className={column.id === config.board.groupColumnId ? "bg-accent text-accent-foreground" : undefined}
       onClick={chooseGroup(column.id)}
     >
       {column.name}
@@ -51,6 +53,7 @@ function BoardSettings({ config, columns, lanes, onChange, disabled }: BoardSett
         data-slot="docblocks/board-grid"
         disabled={disabled}
         aria-pressed={config.kind === "grid"}
+        className={config.kind === "grid" ? "bg-accent text-accent-foreground" : undefined}
         onClick={setGrid}
       >
         {t("grid")}
@@ -62,6 +65,7 @@ function BoardSettings({ config, columns, lanes, onChange, disabled }: BoardSett
         data-slot="docblocks/board-kanban"
         disabled={disabled}
         aria-pressed={config.kind === "kanban"}
+        className={config.kind === "kanban" ? "bg-accent text-accent-foreground" : undefined}
         onClick={setKanban}
       >
         {t("kanban")}
@@ -90,7 +94,7 @@ function BoardSettings({ config, columns, lanes, onChange, disabled }: BoardSett
             className="max-h-(--radix-popover-content-available-height) w-72 space-y-3 overflow-y-auto"
             data-slot="docblocks/board-settings-popover"
           >
-            <div data-slot="docblocks/board-group">
+            <div role="group" aria-label={t("group")} data-slot="docblocks/board-group">
               <span>{t("group")}</span>
               {groupButtons}
             </div>

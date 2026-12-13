@@ -1,10 +1,14 @@
+import { useRef } from "react";
+
 import { Card } from "../../shared/ui/Card";
+import type { BoardAnchorMemory } from "../board/use-board-anchor";
 import { BridgeError } from "../bridge";
 import type { DatabaseBridge, DatabaseProjection } from "../bridge";
 import { useGridSession } from "../views/use-grid-session";
 import { GridContent } from "./GridContent";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
 import type { GridBodyProps } from "./models";
+import type { GridAnchorMemory } from "./use-grid-anchor";
 import { useGridProjection } from "./use-grid-projection";
 
 function GridBody(props: GridBodyProps) {
@@ -26,6 +30,18 @@ function GridSession({
   expected?: DatabaseProjection;
 }) {
   const { session, props: active, bar, viewId, clear, layout } = useGridSession(props, source, expected);
+  const viewport = useRef<{ key: string; grid: GridAnchorMemory; board: BoardAnchorMemory }>(undefined);
+  if (session.data.phase === "broken") viewport.current = undefined;
+  else if (session.data.phase === "ready" && viewId !== undefined) {
+    const key = JSON.stringify([
+      viewId,
+      layout?.config.kind,
+      layout?.config.board.groupColumnId,
+      active.filter,
+      active.sort,
+    ]);
+    if (viewport.current?.key !== key) viewport.current = { key, grid: {}, board: { depths: new Map() } };
+  }
   if (clear)
     return (
       <GridBrokenCard
@@ -48,7 +64,17 @@ function GridSession({
         {bar}
       </Card>
     );
-  return <GridContent key={viewId} {...active} session={session} bar={bar} layout={layout} expected={expected} />;
+  return (
+    <GridContent
+      key={viewId}
+      {...active}
+      session={session}
+      bar={bar}
+      viewport={viewport.current}
+      layout={layout}
+      expected={expected}
+    />
+  );
 }
 
 export { GridBody };

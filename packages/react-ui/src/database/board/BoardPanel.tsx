@@ -10,11 +10,12 @@ import { projectedFilter } from "../use-database-table/projected-filter";
 import { BoardLaneColumn } from "./BoardLaneColumn";
 import { BoardSettings } from "./BoardSettings";
 import { useBoardActions } from "./use-board-actions";
-import { useBoardAnchor } from "./use-board-anchor";
+import { type BoardAnchorMemory, useBoardAnchor } from "./use-board-anchor";
 import { useBoardLanes } from "./use-board-lanes";
 import { useVisibleLanes } from "./use-visible-lanes";
 
 interface PanelProps {
+  memory?: BoardAnchorMemory;
   tableId: string;
   config: NamedViewConfig;
   extension: BoardExtension;
@@ -45,6 +46,7 @@ function BoardPanel(props: PanelProps) {
 
 function ActiveBoard({
   config,
+  memory,
   tableId,
   columns,
   refs,
@@ -69,10 +71,11 @@ function ActiveBoard({
     query,
     visible: visible.filter((key) => !board.hiddenLanes.includes(key)),
     version,
+    previousDepths: memory?.depths,
     onRevoke: session.revokeBoard,
   });
   const { snapshot, refresh, error } = result;
-  useBoardAnchor(scrollerRef, !!snapshot);
+  useBoardAnchor(scrollerRef, !!snapshot, memory);
   const lanes = snapshot?.lanes ?? [];
   const order = [...new Set([...board.laneOrder, ...lanes.map((lane) => lane.key)])];
   const byKey = new Map(lanes.map((lane) => [lane.key, lane]));

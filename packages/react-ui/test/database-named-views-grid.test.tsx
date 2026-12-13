@@ -100,6 +100,41 @@ it.each([false, true])(
   }
 );
 
+it("rechecks the personal selection before restoring a view on reconnect", async () => {
+  const { exact, views, tableId, common } = await setup();
+  const protocol = await exact.describeProtocol();
+  let observer!: SubscriptionObserver;
+  const subscribe = exact.subscribeTable;
+  exact.subscribeTable = (id, args, current) => {
+    observer = current;
+    return subscribe(id, args, current);
+  };
+  const snapshot = vi.spyOn(exact, "snapshotTable");
+  render(<DatabaseTable bridge={exact} projection={offer} tableId={tableId} grants={grants} />);
+  await screen.findByText("Alice");
+  fireEvent.change(slots("view-name")[0]!, { target: { value: "Sensitive draft" } });
+  const ack = deferred();
+  const list = vi.spyOn(views, "listViews").mockImplementation(async () => {
+    await ack.gate;
+    return { common, personal: [], lastPersonalOrCommonId: common.id };
+  });
+  snapshot.mockClear();
+  act(() => observer.status("connecting"));
+  act(() => observer.ready({ protocol, headSeq: 0, afterSeq: 0 }));
+  await waitFor(() => expect(list).toHaveBeenCalled());
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(slots("grid")).toHaveLength(0);
+  expect(slots("view-select")).toHaveLength(0);
+  expect(snapshot.mock.calls.some(([, query]) => query.sort?.length)).toBe(false);
+  await act(async () => ack.release());
+  await screen.findByText("Alice");
+  expect(slots("view-select")[0]?.value).toBe(common.id);
+  expect(slots("view-dirty")).toHaveLength(0);
+  expect(screen.queryByText("Descending")).toBeNull();
+});
+
 it("does not resurrect missing fields when copying a saved view", async () => {
   const { exact, views, mine, tableId } = await setup();
   await views.saveView(

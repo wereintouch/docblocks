@@ -41,9 +41,7 @@ class NamedViewsState {
   readDraft = () => this.state.draft;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => void this.listeners.delete(listener);
   };
   snapshot = () => this.state;
   private update(patch: Partial<ViewState>) {
@@ -53,8 +51,7 @@ class NamedViewsState {
   start = () => {
     this.active = true;
     this.unlisten = listen(this.options.channel, this.options.tableId, this.refresh);
-    if (!this.options.views || !this.options.grants?.read) return;
-    void this.watch(++this.generation);
+    if (this.options.views && this.options.grants?.read) void this.watch(++this.generation);
   };
   stop = () => {
     this.active = false;
@@ -71,7 +68,12 @@ class NamedViewsState {
     try {
       const handle = await this.options.views!.subscribePersonal(this.options.tableId, {
         onInvalidate: this.refresh,
-        onReconnect: this.refresh,
+        onReconnect: () => {
+          if (generation !== this.generation) return;
+          this.epoch++;
+          this.update({ verified: undefined });
+          this.refresh();
+        },
       });
       if (!this.active || generation !== this.generation) {
         handle.unsubscribe();
@@ -103,6 +105,7 @@ class NamedViewsState {
           continue;
         }
         this.denied = false;
+        this.state = { ...this.state, verified: this.options.views };
         const previous = this.state.draft;
         const selected = previous
           ? findView(list, previous.id)
@@ -136,7 +139,7 @@ class NamedViewsState {
         if (["not_found", "forbidden"].includes(code(error) ?? "")) {
           this.denied = true;
           this.base = undefined;
-          this.update({ ...EMPTY, list: undefined, draft: undefined, error: message(error) });
+          this.update({ ...EMPTY, verified: undefined, list: undefined, draft: undefined, error: message(error) });
         } else this.update({ error: message(error) });
       }
     }
@@ -175,7 +178,7 @@ class NamedViewsState {
   };
   reload = () => {
     if (this.state.busy) return;
-    this.discard();
+    if (this.state.verified === this.options.views) this.discard();
     if (!this.handle && this.active && this.options.views && this.options.grants?.read)
       void this.watch(++this.generation);
     else this.refresh();

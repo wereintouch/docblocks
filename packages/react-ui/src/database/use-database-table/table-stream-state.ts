@@ -27,6 +27,7 @@ interface GridSchemaSnapshot {
 }
 
 interface TableStreamState {
+  namedViews: boolean;
   expectedProjection?: DatabaseProjection;
   readiness: TableReadiness;
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;

@@ -30,18 +30,28 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
     filter,
     sort,
     expected,
-    !props.readOnly && grants?.editData === true
+    !props.readOnly && grants?.editData === true,
+    eligible
   );
-  const { data, views, viewVersion } = session;
+  const { data, views, viewVersion, recovery } = session;
+  // Refresh private registration only after the table's replacement handshake.
+  // Ordinary filter/sort registrations retain the existing acknowledged watch.
+  const [resumed, setResumed] = useState(0);
+  if (eligible && data.phase === "ready" && resumed !== recovery) {
+    setResumed(recovery);
+    if (query.filter || query.sort) setQuery({});
+  }
+  const watch = useMemo(() => (eligible && views ? { ...views } : undefined), [eligible, views, resumed]);
   const revoked = data.phase === "broken" && (data.errorCode === "forbidden" || data.errorCode === "not_found");
-  const controller = useNamedViews({
+  const state = useNamedViews({
     tableId,
-    views: (eligible && views) || undefined,
+    views: resumed === recovery ? watch : undefined,
     grants: revoked ? undefined : grants,
     embedded: blockId !== undefined,
     channel: props.bridge,
     version: viewVersion,
   });
+  const controller = watch && state.verified !== watch ? { ...state, list: undefined, draft: undefined } : state;
   const { draft, readDraft, patch, dirty } = controller;
   const columns = data.table?.columns;
   const config = useMemo(
@@ -57,7 +67,7 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
     // must establish access before using any personal settings again.
     return { session: { ...session, data: { ...data, retry: () => setQuery({}) } }, props };
   }
-  if (eligible && data.phase === "ready" && (!named || attrs)) {
+  if (eligible && data.phase === "ready" && resumed === recovery && (!named || attrs)) {
     const next = named ? queryOf(attrs ?? {}) : props;
     if (JSON.stringify([query.filter, query.sort]) !== JSON.stringify([next.filter, next.sort])) {
       setQuery({ filter: next.filter, sort: next.sort });
@@ -108,7 +118,12 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
     viewId: draft?.id,
     layout:
       config && session.board
-        ? { config, extension: session.board, onChange: patch, disabled: controller.busy }
+        ? {
+            config,
+            extension: session.board,
+            onChange: patch,
+            disabled: controller.busy,
+          }
         : undefined,
     props: {
       ...props,

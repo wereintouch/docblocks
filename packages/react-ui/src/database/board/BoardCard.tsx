@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
@@ -35,12 +35,14 @@ function BoardCard({
 }: BoardCardProps) {
   const { t } = useTranslation("databaseBoard");
   const reducedMotion = useReducedMotion();
+  const cardId = useId();
   const cardRef = useRef<HTMLButtonElement>(null);
   const dragContext = useRef<string | null>(null);
   const current = useRef({ context, canMove });
   current.current = { context, canMove };
   const suppressClick = useRef(false);
   const [menuContext, setMenuContext] = useState<string | null>(null);
+  const [neighbors, setNeighbors] = useState({ up: false, down: false });
   const menuOpen = canMove && menuContext === context;
 
   function move(to: BoardLaneKey, placement: BoardCardPlacement) {
@@ -66,16 +68,19 @@ function BoardCard({
     >
       <motion.button
         ref={cardRef}
+        id={cardId}
         type="button"
         data-slot="docblocks/board-card"
         data-row-id={row.id}
         drag={canMove}
         dragMomentum={false}
+        dragElastic={reducedMotion ? false : undefined}
         dragSnapToOrigin
-        style={{ touchAction: canMove ? "none" : undefined }}
+        style={{ touchAction: canMove ? "pan-x pan-y" : undefined }}
         transition={reducedMotion ? { duration: 0 } : undefined}
         aria-description={canMove ? t("drag") : undefined}
-        onDragStart={() => {
+        onDragStart={(event) => {
+          if (event && "pointerType" in event && event.pointerType !== "mouse") return;
           dragContext.current = context;
           suppressClick.current = true;
         }}
@@ -103,32 +108,52 @@ function BoardCard({
           }
           onOpen();
         }}
-        onPointerDown={() => {
+        onPointerDownCapture={(event) => {
           suppressClick.current = false;
+          if (event.pointerType !== "mouse") event.stopPropagation();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") suppressClick.current = false;
         }}
         className="block w-full text-left wrap-anywhere"
       >
         {children}
       </motion.button>
       {canMove && (
-        <Popover open={menuOpen} onOpenChange={(open) => setMenuContext(open ? context : null)}>
+        <Popover
+          open={menuOpen}
+          onOpenChange={(open) => {
+            if (open && cardRef.current) {
+              const lane = boardLaneElement(cardRef.current, laneKey);
+              const cards = lane ? boardLaneCards(lane, "") : [];
+              const index = cards.indexOf(cardRef.current);
+              setNeighbors({ up: index > 0, down: index >= 0 && index < cards.length - 1 });
+            }
+            setMenuContext(open ? context : null);
+          }}
+        >
           <PopoverTrigger asChild>
             <button
               data-slot="docblocks/board-move"
               className="mt-2 text-xs text-muted-foreground hover:underline"
               type="button"
               aria-label={t("move")}
+              aria-describedby={cardId}
             >
               {t("move")}
             </button>
           </PopoverTrigger>
-          <PopoverContent aria-label={t("move")} className="flex max-h-80 w-48 flex-col gap-1 overflow-y-auto p-2">
+          <PopoverContent
+            aria-label={t("move")}
+            aria-describedby={cardId}
+            className="flex max-h-80 w-48 flex-col gap-1 overflow-y-auto p-2"
+          >
             {!sorted && (
               <>
-                <button type="button" onClick={() => moveAdjacent(-1)}>
+                <button type="button" disabled={!neighbors.up} onClick={() => moveAdjacent(-1)}>
                   {t("moveUp")}
                 </button>
-                <button type="button" onClick={() => moveAdjacent(1)}>
+                <button type="button" disabled={!neighbors.down} onClick={() => moveAdjacent(1)}>
                   {t("moveDown")}
                 </button>
               </>

@@ -71,6 +71,14 @@ With `namedViewsV1`, `kanbanV1` and the complete `board` extension, either grid 
 
 Data editors can create a card in a lane. Moving also requires reversible history. Drag a card or use **Move to…**. Without sorting, place the card relative to a loaded row: after card ten means before card eleven even when the latter has not loaded. An empty destination preserves physical order. With sorting, only cross-lane moves are available, and only the enum value changes. Validate the row revision, query fingerprint, head and placement atomically. Reject stale moves without changing data and return a private inverse through the history extension. Undo and Redo use the same history as the grid.
 
+## Live delivery and recovery
+
+Each mounted grid registers its own logical subscription after its snapshot. The adapter multiplexes those listeners over one physical feed per transport, projection and table. Keep authorization scopes separate. A late listener needs its own `ready` and ordered replay from its own `afterSeq`; reusing the first listener’s cursor can lose updates. Remove a logical listener on unsubscribe and close the feed when its last listener leaves. Never open a socket per lane. The in-memory playground demonstrates this arrangement for named views.
+
+Match `prevSeq` to the last applied sequence, not to an assumed increment of one. A duplicate does not reapply a write. Gaps trigger a fresh snapshot. During reconnect, suspend delivery until the projection is confirmed again. Recheck the private selection before restoring the draft; an inaccessible selection falls back to the common view. An adapter must settle or reject pending private registrations on disconnect or access loss, including registrations that have not yet returned a handle. The client releases a late handle if its registration is obsolete. A `permission_lost` reset clears the affected table and stops automatic recovery. Published articles still receive only their document snapshot, while independently authorized tables can update live.
+
+A refresh restores visible lane depth and scroll position by row ID, with a neighboring loaded card as fallback. The grid preserves a single selected cell by row and column ID rather than retargeting its previous index. Card details open with Enter and close with Escape. Touch users can scroll on a card and use its move menu instead of dragging.
+
 ## Reversible edits
 
 Pass `grants={grants}` to `DatabaseTable` or `databaseTableGrants={tableId => grantsById.get(tableId)}` to `EditorProvider`. A configured resolver returning no grant, or a grant with `read: false`, withholds that grid. `editData: false` disables data edits even in an editable document. Omitting grants preserves baseline editing but does not authorize reversible operations. The bridge must still check access on every request.

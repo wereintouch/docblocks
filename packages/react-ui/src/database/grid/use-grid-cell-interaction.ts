@@ -269,6 +269,7 @@ function useGridCellInteraction({
   }
 
   return {
+    clearSelection: () => updateSelectionFrame(null),
     selectCell,
     editingCell,
     setEditingCell: updateEditingCell,

@@ -24,7 +24,7 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
   const { t } = useTranslation("databaseBoard");
   const { run, busy } = session.reversible;
   const [notice, setNotice] = useState("");
-  const [expected, setExpected] = useState<{ head: number; total: number }>();
+  const [expected, setExpected] = useState<{ head: number; total: number; committed?: number }>();
   const current = useRef<BoardSnapshot | undefined>(undefined);
   const live = useRef(false);
   const latestRefresh = useRef(refresh);
@@ -40,12 +40,14 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
   const total = snapshot?.lanes.reduce((sum, lane) => sum + lane.count, 0) ?? 0;
   useLayoutEffect(() => {
     if (snapshot && expected && snapshot.asOfSeq > expected.head) {
-      if (total < expected.total && snapshot.asOfSeq === expected.head + 1) setHiddenAt(snapshot.asOfSeq);
+      if (expected.committed !== undefined && snapshot.asOfSeq < expected.committed) return;
+      if (total < expected.total && (expected.committed === undefined || snapshot.asOfSeq === expected.committed))
+        setHiddenAt(snapshot.asOfSeq);
       setExpected(undefined);
     }
   }, [expected, snapshot, total]);
   const context = JSON.stringify([snapshot?.asOfSeq, snapshot?.queryFingerprint]);
-  async function act(write: () => Promise<unknown>, delta: number) {
+  async function act(write: () => Promise<number | undefined>, delta: number) {
     if (!snapshot || current.current !== snapshot || active.current) return;
     active.current = true;
     setTarget(undefined);
@@ -53,8 +55,9 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
     setHiddenAt(undefined);
     const valid = session.captureTail();
     try {
-      await write();
-      if (live.current && valid() && query.filter) setExpected({ head: snapshot.asOfSeq, total: total + delta });
+      const committed = await write();
+      if (live.current && valid() && query.filter && committed !== snapshot.asOfSeq)
+        setExpected({ head: snapshot.asOfSeq, total: total + delta, committed });
     } catch (error) {
       if (!live.current || !valid()) return;
       const failure = toBridgeError(error);
@@ -78,11 +81,22 @@ function useBoardActions({ extension, query, tableId, result, session, readOnly 
       toLane,
       placement,
     };
-    void act(() => run("moveCard", (ctx) => extension.moveCard(tableId, input, ctx)), 0);
+    void act(async () => {
+      let committed: number | undefined;
+      await run("moveCard", async (ctx) => {
+        const receipt = await extension.moveCard(tableId, input, ctx);
+        committed = receipt.committedSeq;
+        return receipt;
+      });
+      return committed;
+    }, 0);
   }
   function add(key: BoardLaneKey) {
     if (readOnly || busy) return;
-    void act(() => session.data.insertRow({ [query.groupColumnId]: key }), 1);
+    void act(async () => {
+      await session.data.insertRow({ [query.groupColumnId]: key });
+      return undefined;
+    }, 1);
   }
   function reveal(row: RowWire, key: BoardLaneKey) {
     if (snapshot && current.current === snapshot) setTarget({ snapshot, row, key });

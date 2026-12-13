@@ -9,6 +9,7 @@ function createReadiness() {
   const pending = new Set<() => void>();
   return {
     confirmed: false,
+    recovery: 0,
     mounted: false,
     wait() {
       return new Promise<void>((resolve) => pending.add(resolve));

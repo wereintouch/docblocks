@@ -49,7 +49,8 @@ function useDatabaseTableSession(
   filter?: DatabaseFilterPayload,
   sort?: DatabaseSortKey[],
   expectedProjection?: DatabaseProjection,
-  canEdit = false
+  canEdit = false,
+  namedViews = false
 ) {
   const { bridge, identity, sameIdentity, captureTail, sessionGenRef, streamAliveRef, readiness } = useTableScope(
     source,
@@ -92,9 +93,7 @@ function useDatabaseTableSession(
   const pageRef = useRef<{ asOfSeq: number; fingerprint: string }>({ asOfSeq: 0, fingerprint: "" });
   const capabilitiesRef = useRef<readonly ProtocolCapability[]>([]);
   capabilitiesRef.current = capabilities;
-  // Only the most recent snapshot request can replace the grid.
   const loadTokenRef = useRef(0);
-  // A new subscription invalidates the previous one’s deliveries.
   const subGenRef = useRef(0);
   const projection = useRowProjection(identity, pageRef, rows, pendingRow);
 
@@ -120,6 +119,7 @@ function useDatabaseTableSession(
   };
 
   const streamState = {
+    namedViews,
     expectedProjection,
     readiness,
     pageRef,
@@ -291,7 +291,8 @@ function useDatabaseTableSession(
     schemaRevision: hasCurrentTable ? (schema?.schemaRevision ?? null) : null,
     normalizedView,
   };
-  return { data, captureTail, bridge, reversible, views, viewVersion, board, boardVersion, revokeBoard };
+  const recovery = readiness.recovery;
+  return { data, captureTail, bridge, reversible, views, viewVersion, board, boardVersion, revokeBoard, recovery };
 }
 
 export { useDatabaseTable, useDatabaseTableSession };

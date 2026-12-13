@@ -6,6 +6,7 @@ import { useMemo, useRef } from "react";
 import { Card, CardContent } from "../../shared/ui/Card";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
 import { BoardPanel } from "../board/BoardPanel";
+import type { BoardAnchorMemory } from "../board/use-board-anchor";
 import type { DatabaseProjection } from "../bridge";
 import { projectedFilter } from "../use-database-table";
 import type { useGridSession } from "../views/use-grid-session";
@@ -24,6 +25,7 @@ import { absentSystemRoles } from "./system-columns";
 import { useColumnForm } from "./use-column-form";
 import { useDatabaseBlockHeight } from "./use-database-block-height";
 import { useFormulaFilters } from "./use-formula-filters";
+import { type GridAnchorMemory, useGridAnchor } from "./use-grid-anchor";
 import { useGridCellInteraction } from "./use-grid-cell-interaction";
 import { useGridColumns } from "./use-grid-columns";
 import { useGridPendingRow } from "./use-grid-pending-row";
@@ -35,6 +37,7 @@ function GridContent({
   session,
   bar,
   layout,
+  viewport,
   expected,
   tableId,
   filter,
@@ -57,7 +60,10 @@ function GridContent({
   readView,
   readOnly = false,
 }: GridBodyProps &
-  Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout"> & { expected?: DatabaseProjection }) {
+  Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout"> & {
+    expected?: DatabaseProjection;
+    viewport?: { grid: GridAnchorMemory; board: BoardAnchorMemory };
+  }) {
   const { i18n } = useTranslation("database");
   const { data, captureTail, bridge, reversible } = session;
   const board = layout?.config.kind === "kanban";
@@ -123,24 +129,15 @@ function GridContent({
     onCommit: onHeightChange,
   });
 
-  // The inserted row's temporary visibility (the `pendingRow` over the
-  // filtered page's rows).
   const pendingRow =
     data.pendingRow !== null && !data.rows.some((row) => row.rowId === data.pendingRow?.rowId) ? data.pendingRow : null;
   const rows = pendingRow === null ? data.rows : [...data.rows, pendingRow];
 
-  const {
-    selectCell,
-    editingCell,
-    setEditingCell,
-    pasteRange,
-    selectedCells,
-    booleanPressRef,
-    onCellPointerDown,
-    onTableKeyDown,
-    onTablePaste,
-    rangeMenu,
-  } = useGridCellInteraction({ tableId, refTableData, rows, columns, locale: i18n.language, data, tableRef, readOnly });
+  const cellContext = { tableId, refTableData, rows, columns, locale: i18n.language, data, tableRef, readOnly };
+  const interaction = useGridCellInteraction(cellContext);
+  const ready = !board && data.phase === "ready";
+  useGridAnchor({ scrollerRef, tableRef, memory: viewport?.grid, ready, ...interaction });
+  const { selectCell, setEditingCell, rangeMenu } = interaction;
 
   const conversion = useGridConversion({ session, tableId, readView, tableRef, selectCell, beginTypeChange });
   const { pendingRowId, onTableBlur } = useGridPendingRow({ pendingRow, data, columns, tableRef, setEditingCell });
@@ -175,7 +172,6 @@ function GridContent({
       data-block-type="database"
       data-block-id={blockId}
       data-state="ready"
-      // The grid owns focus, selection and keyboard handling inside the editor.
       contentEditable={false}
       style={
         board ? { height: blockHeight.currentHeight ?? (blockId ? 480 : "100%"), minHeight: 320 } : blockHeight.style
@@ -216,6 +212,7 @@ function GridContent({
         {layout && (
           <BoardPanel
             {...layout}
+            memory={viewport?.board}
             tableId={tableId}
             session={session}
             columns={data.table.columns}
@@ -243,12 +240,12 @@ function GridContent({
               onViewChange={updateView}
               data={data}
               rows={rows}
-              selectedCells={selectedCells}
-              pasteRange={pasteRange}
-              editingCell={editingCell}
+              selectedCells={interaction.selectedCells}
+              pasteRange={interaction.pasteRange}
+              editingCell={interaction.editingCell}
               setEditingCell={setEditingCell}
-              onCellPointerDown={onCellPointerDown}
-              booleanPressRef={booleanPressRef}
+              onCellPointerDown={interaction.onCellPointerDown}
+              booleanPressRef={interaction.booleanPressRef}
               pendingRowId={pendingRowId}
               refTableData={refTableData}
               filter={effectiveFilter}
@@ -259,8 +256,8 @@ function GridContent({
               onHeaderHeightReset={onHeaderHeightReset}
               tableRef={tableRef}
               scrollerRef={scrollerRef}
-              onTableKeyDown={onTableKeyDown}
-              onTablePaste={onTablePaste}
+              onTableKeyDown={interaction.onTableKeyDown}
+              onTablePaste={interaction.onTablePaste}
               onTableContextMenu={rangeMenu.onTableContextMenu}
               onTableBlur={onTableBlur}
               form={form}
