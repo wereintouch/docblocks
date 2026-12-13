@@ -1,5 +1,11 @@
 # docblocks-core
 
+## 0.19.1
+
+### Patch Changes
+
+- 8b36fc9: Preserve concurrently inserted table columns, widths and cell content when a peer removes the last known column. If someone typed into the resulting paragraph, it stays editable alongside the surviving table. Reject foreign column IDs on sparse rows before writing. Notify canvas observers when a change to the surface order shifts a figure's derived z-index.
+
 ## 0.19.0
 
 ### Minor Changes

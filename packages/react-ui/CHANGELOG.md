@@ -1,5 +1,19 @@
 # docblocks-react-ui
 
+## 0.42.0
+
+### Minor Changes
+
+- ea9b295: Keep headers visible, render a window of rows in large database grids and avoid rerendering unchanged cells on selection and edits. Preserve loaded board lanes and scroll positions when switching layouts. Drag cards from their full surface, reorder board lanes by dragging and open new cards for editing. Configure the fields on board cards and in their row dialogs independently. Automatically save field changes in the shared grid and board row dialog. Lock view controls in read-only documents and tables. Add formula completion and column menu actions, and update board settings and named views.
+
+### Patch Changes
+
+- 8c9324f: Adapt the import wizard to narrow screens, keep wide previews scrollable and group import totals and recent jobs.
+- f8ee851: Preserve arbitrary cell IDs, undo a retried column rename to the last confirmed name, and reset query state when switching tables or bridges. Reconcile late insert receipts without restoring deleted rows. Unknown bridge failures now report a generic `unavailable` error without exposing the original message or cause.
+- ae0e751: Respect read-only and published copy settings in table menus, Mermaid controls and code blocks. Omit invalid colors from clipboard HTML. Recover when a failing renderer is replaced, refresh structural state on subscription and warn when the PDF worker returns an unsuccessful HTTP status.
+- Updated dependencies [8b36fc9]
+  - docblocks-core@0.19.1
+
 ## 0.41.1
 
 ### Patch Changes
