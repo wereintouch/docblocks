@@ -39,7 +39,7 @@ function RenderErrorPlaceholder({ type }: { type: BlockType }) {
 }
 
 class BlockErrorBoundary extends Component<
-  { version: unknown; type: BlockType; children: ReactNode },
+  { version: unknown; renderer?: unknown; type: BlockType; children: ReactNode },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -48,10 +48,9 @@ class BlockErrorBoundary extends Component<
     return { failed: true };
   }
 
-  componentDidUpdate(prev: { version: unknown }): void {
-    // The data changed over the failed state: reset and retry — a remote
-    // edit that fixed the anomalous block renders over the retry.
-    if (this.state.failed && prev.version !== this.props.version) {
+  componentDidUpdate(prev: { version: unknown; renderer?: unknown }): void {
+    // Retry a failed render when its data or renderer changes.
+    if (this.state.failed && (prev.version !== this.props.version || prev.renderer !== this.props.renderer)) {
       this.setState({ failed: false });
     }
   }

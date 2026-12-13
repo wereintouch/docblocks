@@ -62,9 +62,13 @@ class PdfBinaryDataFactory {
 // The degradation's stand: the worker file must be emitted with the consumer
 // bundle. An unreachable asset degrades the preview to the native viewer.
 if (typeof window !== "undefined") {
-  fetch(WORKER_URL, { method: "HEAD" }).catch(() => {
-    console.warn("docblocks: the pdf worker asset is unreachable; the preview will use the native viewer fallback.");
-  });
+  fetch(WORKER_URL, { method: "HEAD" })
+    .then((response) => {
+      if (!response.ok) throw new URIError(`Unable to load PDF asset: ${WORKER_URL}`);
+    })
+    .catch(() => {
+      console.warn("docblocks: the pdf worker asset is unreachable; the preview will use the native viewer fallback.");
+    });
 }
 
 export { PdfBinaryDataFactory, WASM_URL, directoryUrl };
