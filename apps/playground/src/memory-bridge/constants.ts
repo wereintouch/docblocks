@@ -49,8 +49,6 @@ const PROTOCOL_CAPABILITIES: readonly ProtocolCapability[] = [
   "columnSettingsReset",
   "serverSort",
   "mixedBatch",
-  "formulaV1",
-  "reversibleEditsV1",
 ];
 
 export {

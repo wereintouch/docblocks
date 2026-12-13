@@ -2,7 +2,7 @@ import { DBX_REVISION } from "docblocks-react-ui";
 import type { SubscriptionObserver } from "docblocks-react-ui";
 import { describe, expect, it, vi } from "vitest";
 
-import { createMemoryDatabaseBridge } from "../src/memory-bridge";
+import { type MemoryBridgeOptions, createMemoryDatabaseBridge } from "../src/memory-bridge";
 import { withFormulaProjection, withViewerProjection } from "../src/memory-bridge/formula-demo";
 import { ctx } from "./database-bridge-helpers";
 
@@ -18,11 +18,16 @@ function observer() {
   } satisfies SubscriptionObserver;
 }
 
+async function setup(options: MemoryBridgeOptions = {}) {
+  const physical = vi.fn<NonNullable<MemoryBridgeOptions["onSubscribe"]>>();
+  const memory = createMemoryDatabaseBridge({ ...options, onSubscribe: physical });
+  const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
+  return { memory, tableId, physical };
+}
+
 describe("projected table fan-out", () => {
   it("shares one physical subscription across projection handles and releases it after the last observer", async () => {
-    const memory = createMemoryDatabaseBridge();
-    const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
-    const physical = vi.spyOn(memory, "subscribeTable");
+    const { memory, tableId, physical } = await setup();
     const bridge = withFormulaProjection(memory, true);
     const first = await bridge.openProjection!(offer);
     const second = await bridge.openProjection!(offer);
@@ -45,9 +50,7 @@ describe("projected table fan-out", () => {
   });
 
   it("replays a covered older snapshot and filters a higher snapshot baseline", async () => {
-    const memory = createMemoryDatabaseBridge();
-    const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
-    const physical = vi.spyOn(memory, "subscribeTable");
+    const { memory, tableId, physical } = await setup();
     const bridge = withFormulaProjection(memory, true);
     const projected = await bridge.openProjection!(offer);
     const baseline = (await memory.snapshotTable(tableId, {})).page.asOfSeq;
@@ -74,9 +77,7 @@ describe("projected table fan-out", () => {
   });
 
   it("defers reentrant live events until replay completes and reopens after the last unsubscribe", async () => {
-    const memory = createMemoryDatabaseBridge();
-    const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
-    const physical = vi.spyOn(memory, "subscribeTable");
+    const { memory, tableId, physical } = await setup();
     const bridge = await withFormulaProjection(memory, true).openProjection!(offer);
     const baseline = (await memory.snapshotTable(tableId, {})).page.asOfSeq;
     const first = bridge.subscribeTable(tableId, { afterSeq: baseline }, observer());
@@ -96,9 +97,7 @@ describe("projected table fan-out", () => {
   });
 
   it("resets only an expired late observer without opening a physical feed", async () => {
-    const memory = createMemoryDatabaseBridge({ replayWindow: 1 });
-    const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
-    const physical = vi.spyOn(memory, "subscribeTable");
+    const { memory, tableId, physical } = await setup({ replayWindow: 1 });
     const bridge = await withFormulaProjection(memory, true).openProjection!(offer);
     const baseline = (await memory.snapshotTable(tableId, {})).page.asOfSeq;
     const current = observer();
@@ -137,9 +136,7 @@ describe("projected table fan-out", () => {
   });
 
   it("closes every observer on a terminal reset and allows a new feed", async () => {
-    const memory = createMemoryDatabaseBridge();
-    const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
-    const physical = vi.spyOn(memory, "subscribeTable");
+    const { memory, tableId, physical } = await setup();
     const bridge = await withViewerProjection(memory).openProjection!(offer);
     const baseline = (await memory.snapshotTable(tableId, {})).page.asOfSeq;
     const a = observer();
@@ -157,9 +154,7 @@ describe("projected table fan-out", () => {
   });
 
   it("keeps viewer and editor physical feeds separate", async () => {
-    const memory = createMemoryDatabaseBridge();
-    const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
-    const physical = vi.spyOn(memory, "subscribeTable");
+    const { memory, tableId, physical } = await setup();
     const editor = await withFormulaProjection(memory, true).openProjection!(offer);
     const viewer = await withViewerProjection(memory).openProjection!(offer);
     const afterSeq = (await memory.snapshotTable(tableId, {})).page.asOfSeq;

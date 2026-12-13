@@ -2,7 +2,7 @@ import { DBX_REVISION } from "docblocks-react-ui";
 import type { SubscriptionObserver } from "docblocks-react-ui";
 import { describe, expect, it, vi } from "vitest";
 
-import { createMemoryDatabaseBridge } from "../src/memory-bridge";
+import { type MemoryBridgeOptions, createMemoryDatabaseBridge } from "../src/memory-bridge";
 import { withFormulaProjection } from "../src/memory-bridge/formula-demo";
 import { ctx } from "./database-bridge-helpers";
 
@@ -19,9 +19,9 @@ function observer() {
 }
 
 async function setup() {
-  const memory = createMemoryDatabaseBridge();
+  const physical = vi.fn<NonNullable<MemoryBridgeOptions["onSubscribe"]>>();
+  const memory = createMemoryDatabaseBridge({ onSubscribe: physical });
   const tableId = (await memory.createTable({ name: "Tasks" }, ctx())).result.id;
-  const physical = vi.spyOn(memory, "subscribeTable");
   const projected = await withFormulaProjection(memory, true).openProjection!(offer);
   const baseline = (await memory.snapshotTable(tableId, {})).page.asOfSeq;
   return { memory, tableId, physical, projected, baseline };

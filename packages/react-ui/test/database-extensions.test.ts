@@ -64,6 +64,24 @@ describe("optional database extensions", () => {
     expect(getDatabaseExtension({ history }, capabilities, "history")).toBe(history);
   });
 
+  it("normalizes transport hints without retaining the private response", () => {
+    const response = {
+      code: "validation",
+      message: "The request failed.",
+      status: 422,
+      details: { reason: "invalid_value", path: "ops.0.cells.label", retryAfter: 2, context: "private" },
+    };
+    const error = toBridgeError(response);
+    expect(error).toMatchObject({ path: "ops.0.cells.label", retryAfter: 2, details: { reason: "invalid_value" } });
+    expect(error).not.toHaveProperty("cause");
+    expect(error).not.toHaveProperty("status");
+    expect(error.details).not.toHaveProperty("context");
+    expect(toBridgeError({ ...response, path: "label", retryAfter: 0 })).toMatchObject({
+      path: "label",
+      retryAfter: 0,
+    });
+  });
+
   it("preserves a safe reason code but does not copy other fields into error details", () => {
     const error = toBridgeError({
       code: "validation",

@@ -113,17 +113,20 @@ function toBridgeError(error: unknown): BridgeError {
       message?: unknown;
       retryAfter?: unknown;
       path?: unknown;
-      details?: { reason?: unknown } | null;
+      details?: { reason?: unknown; retryAfter?: unknown; path?: unknown } | null;
     };
     if (isBridgeErrorCode(candidate.code)) {
+      // Transport hints may be nested. Copy only public fields: the raw
+      // response can contain private context even in a non-enumerable cause.
+      const retryAfter = candidate.retryAfter ?? candidate.details?.retryAfter;
+      const path = candidate.path ?? candidate.details?.path;
       return new BridgeError(
         candidate.code,
         typeof candidate.message === "string" ? candidate.message : "The request failed.",
         {
-          retryAfter: typeof candidate.retryAfter === "number" ? candidate.retryAfter : undefined,
-          path: typeof candidate.path === "string" ? candidate.path : undefined,
+          retryAfter: typeof retryAfter === "number" ? retryAfter : undefined,
+          path: typeof path === "string" ? path : undefined,
           details: typeof candidate.details?.reason === "string" ? { reason: candidate.details.reason } : undefined,
-          cause: error,
         }
       );
     }

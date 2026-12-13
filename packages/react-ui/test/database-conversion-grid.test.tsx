@@ -89,7 +89,7 @@ it("gates conversion on an explicit edit grant and complete conversion extension
 });
 
 it("recovers a lost conversion reply and reverses exact values and the local filter without losing sort", async () => {
-  const { bridge, handle, tableId, code, label } = await setup();
+  const { handle, tableId, code, label } = await setup();
   const conversions = handle.extensions!.conversions!;
   const apply = conversions.applyConversion.bind(conversions);
   const write = vi.spyOn(conversions, "applyConversion").mockImplementationOnce(async (...args) => {
@@ -125,12 +125,12 @@ it("recovers a lost conversion reply and reverses exact values and the local fil
   expect(inverse).toHaveBeenCalledWith(tableId, { operationId });
   await waitFor(() => expect(changed).toHaveBeenCalledWith({ filter: { logic: "and", conditions: [] } }));
   await waitFor(() => expect(cellOf(code)?.textContent).toBe("1"));
-  expect((await bridge.snapshotTable(tableId, {})).page.rows[0]!.cells[code]).toBe("1");
+  expect((await handle.snapshotTable(tableId, {})).page.rows[0]!.cells[code]).toBe("1");
   fireEvent.click(button("undo"));
   await waitFor(() => expect(button("redo")?.disabled).toBe(false));
   await waitFor(() => expect(cellOf(code)?.textContent).toBe("001"));
   expect(changed).toHaveBeenLastCalledWith({ filter });
-  expect((await bridge.snapshotTable(tableId, {})).page.rows[0]!.cells[code]).toBe("001");
+  expect((await handle.snapshotTable(tableId, {})).page.rows[0]!.cells[code]).toBe("001");
   fireEvent.click(button("redo"));
   await waitFor(() => expect(cellOf(code)?.textContent).toBe("1"));
   expect(changed).toHaveBeenLastCalledWith({ filter: { logic: "and", conditions: [] } });

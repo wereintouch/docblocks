@@ -1,23 +1,14 @@
-/** The in-memory reference bridge's conformance — the formulas extension
- *  (the registry-1 reference stand over the `formulaV1` capability): the
- *  registry's surface, the preview's stand, the saveFormula's create /
- *  replace, the computed cell's read-only gate, the `formula_error`'s
- *  filter's match, and the error's sort's stand. */
+import type { Expr, FormulaFunctionId } from "docblocks-react-ui";
 import { describe, expect, it } from "vitest";
 
-import type { Expr, FormulaFunctionId } from "docblocks-react-ui";
-
-import { createMemoryDatabaseBridge } from "../src/memory-bridge";
 import type { MemoryDatabaseBridge } from "../src/memory-bridge";
 import { codeOf, ctx } from "./database-bridge-helpers";
+import { exactBridge } from "./database-exact-helpers";
 
 const field = (columnId: string): Expr => ({ kind: "field", columnId });
 const literal = (type: "integer" | "numeric" | "text", value: string): Expr => ({ kind: "literal", type, value });
 const call = (fn: FormulaFunctionId, ...args: Expr[]): Expr => ({ kind: "call", fn, args });
 
-/** Seeds the formula's stand table: the numeric's a / b columns + the
- *  text's label + the three rows (the value's / the zero's / the null's
- *  stands). */
 async function seedFormulaTable(bridge: MemoryDatabaseBridge) {
   const tableReceipt = await bridge.createTable({ name: "Formula Table" }, ctx());
   const tableId = tableReceipt.result.id;
@@ -52,7 +43,7 @@ async function seedFormulaTable(bridge: MemoryDatabaseBridge) {
 
 describe("the formulas extension (the registry-1's reference stand)", () => {
   it("advertises the capability and the registry's surface", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const protocol = await bridge.describeProtocol();
     expect(protocol.capabilities).toContain("formulaV1");
     const formulas = bridge.extensions!.formulas!;
@@ -61,15 +52,28 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
     expect(registry.version).toBe("registry-1");
     expect(registry.functions.map((descriptor) => descriptor.id).sort()).toEqual(
       [
-        "add", "sub", "mul", "div", "round", "eq", "ne", "lt", "lte", "gt", "gte",
-        "if", "concat", "is_empty", "coalesce",
+        "add",
+        "sub",
+        "mul",
+        "div",
+        "round",
+        "eq",
+        "ne",
+        "lt",
+        "lte",
+        "gt",
+        "gte",
+        "if",
+        "concat",
+        "is_empty",
+        "coalesce",
       ].sort()
     );
     expect(registry.limits).toEqual({ maxDepth: 32, maxNodes: 256, maxLiteralBytes: 4096 });
   });
 
   it("the preview stands the result's type, the samples and the diagnostics", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, a, b } = await seedFormulaTable(bridge);
     const formulas = bridge.extensions!.formulas!;
     const preview = await formulas.previewFormula(tableId, {
@@ -84,7 +88,6 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
       "division_by_zero",
       null,
     ]);
-    // The static rejection stands the diagnostic + the null's result type.
     const rejected = await formulas!.previewFormula(tableId, {
       expr: call("add", field(a), literal("text", "x")),
       registryVersion: "registry-1",
@@ -95,7 +98,7 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
   });
 
   it("the saveFormula's create stands the computed column over the wire", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, a, b } = await seedFormulaTable(bridge);
     const describe = await bridge.describeTable(tableId);
     const formulas = bridge.extensions!.formulas!;
@@ -121,7 +124,7 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
   });
 
   it("the computed cell's write rejects computed_column_read_only", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, a, b } = await seedFormulaTable(bridge);
     const describe = await bridge.describeTable(tableId);
     const save = await bridge.extensions!.formulas!.saveFormula(
@@ -139,19 +142,22 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
     const rejected = await bridge
       .batchRows(
         tableId,
-        { ops: [{ op: "update", rowId: firstRow.id, expectedRevision: firstRow.revision, cells: { [computedId]: "99" } }] },
+        {
+          ops: [
+            { op: "update", rowId: firstRow.id, expectedRevision: firstRow.revision, cells: { [computedId]: "99" } },
+          ],
+        },
         ctx()
       )
       .catch((operationError: unknown) => operationError);
     expect(codeOf(rejected)).toBe("validation");
     expect((rejected as { details?: { reason?: string } }).details?.reason).toBe("computed_column_read_only");
-    // The cell keeps its computed stand (the write's no-effect).
     const after = (await bridge.snapshotTable(tableId, {})).page.rows[0]!;
     expect(after.cells[computedId]).toBe("2");
   });
 
   it("the formula_error's filter matches the errored cell (the empty's non-match)", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, a, b } = await seedFormulaTable(bridge);
     const describe = await bridge.describeTable(tableId);
     const save = await bridge.extensions!.formulas!.saveFormula(
@@ -170,14 +176,12 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
     });
     expect(errored.page.rows).toHaveLength(1);
     expect(errored.page.rows[0]!.cellErrors?.[computedId]?.code).toBe("division_by_zero");
-    // The `empty` matches the null's row, never the errored's.
     const empty = await bridge.snapshotTable(tableId, {
       filter: { logic: "and", conditions: [{ columnId: computedId, op: "empty" }] },
     });
     expect(empty.page.rows).toHaveLength(1);
     expect(empty.page.rows[0]!.cells[computedId]).toBeNull();
     expect(empty.page.rows[0]!.cellErrors?.[computedId]).toBeUndefined();
-    // The operator over the plain column rejects (the declared catalog's stand).
     const invalid = await bridge
       .snapshotTable(tableId, { filter: { logic: "and", conditions: [{ columnId: a, op: "formula_error" }] } })
       .catch((operationError: unknown) => operationError);
@@ -185,7 +189,7 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
   });
 
   it("the errored stand trails the values and the null in both directions", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, a, b } = await seedFormulaTable(bridge);
     const describe = await bridge.describeTable(tableId);
     const save = await bridge.extensions!.formulas!.saveFormula(
@@ -217,7 +221,7 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
   });
 
   it("the saveFormula's replace stands the type change (the column's own stand)", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, a, b, label } = await seedFormulaTable(bridge);
     const describe = await bridge.describeTable(tableId);
     const formulas = bridge.extensions!.formulas!;
@@ -252,7 +256,6 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
     const snapshot = await bridge.snapshotTable(tableId, {});
     const cells = snapshot.page.rows.map((row) => row.cells[computedId]);
     expect(cells).toEqual(["one!", "two!", null]);
-    // The stale schema revision's CAS rejects the replace.
     const stale = await formulas!
       .saveFormula(
         tableId,
@@ -270,7 +273,7 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
   });
 
   it("the snapshot's capture keeps no computed cell (the restore's stand)", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, a, b } = await seedFormulaTable(bridge);
     const describe = await bridge.describeTable(tableId);
     await bridge.extensions!.formulas!.saveFormula(
@@ -283,7 +286,7 @@ describe("the formulas extension (the registry-1's reference stand)", () => {
       },
       ctx()
     );
-    const snapshot = (bridge as MemoryDatabaseBridge).captureSnapshot();
+    const snapshot = bridge.captureSnapshot();
     const table = snapshot.tables.find((entry) => entry.id === tableId)!;
     expect(table.columns.some((column) => column.formula !== undefined)).toBe(true);
     for (const row of table.rows) {

@@ -49,7 +49,7 @@ function recordingObserver() {
 /** Seeds a table over the bridge: the schema (the name / age columns) +
  *  the rows in the given order. Returns the table id + the row ids in the
  *  creation order. */
-async function seedTable(bridge: ReturnType<typeof createMemoryDatabaseBridge>) {
+async function seedTable(bridge: ReturnType<typeof createMemoryDatabaseBridge>, exact = false) {
   const tableReceipt = await bridge.createTable({ name: "People" }, ctx());
   const tableId = tableReceipt.result.id;
   const nameColumn = await bridge.createColumn(
@@ -77,7 +77,10 @@ async function seedTable(bridge: ReturnType<typeof createMemoryDatabaseBridge>) 
         ops: [
           {
             op: "create",
-            row: { [nameColumn.result.id]: person.name, [ageColumn.result.id]: person.age },
+            row: {
+              [nameColumn.result.id]: person.name,
+              [ageColumn.result.id]: exact && person.age !== null ? String(person.age) : person.age,
+            },
             beforeRowId: null,
           },
         ],

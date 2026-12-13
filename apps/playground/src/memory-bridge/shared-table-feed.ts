@@ -1,7 +1,7 @@
 import { BridgeError } from "docblocks-react-ui";
 import type { DatabaseBridge, SubscriptionHandle, SubscriptionObserver, TableEvent } from "docblocks-react-ui";
 
-import type { MemoryDatabaseBridge, extensionsForDemo } from "./memory-bridge";
+import type { extensionsForDemo } from "./memory-bridge";
 import { clone } from "./utils";
 
 type Replay = NonNullable<ReturnType<typeof extensionsForDemo>>["replayTable"];
@@ -23,7 +23,10 @@ type Feed = {
   delivering: boolean;
 };
 
-function createSharedTableFeed(memory: MemoryDatabaseBridge, replay: Replay): DatabaseBridge["subscribeTable"] {
+function createSharedTableFeed(
+  memory: Pick<DatabaseBridge, "subscribeTable">,
+  replay: Replay
+): DatabaseBridge["subscribeTable"] {
   const feeds = new Map<string, Feed>();
   return (tableId, input, observer) => {
     const noop = { unsubscribe(): void {} };

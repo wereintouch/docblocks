@@ -37,7 +37,7 @@ function seed(values: unknown[], type = "text", options?: MemoryBridgeOptions) {
     rows,
     addColumn,
     batch,
-    read: () => snapshotTable(core, tableId, {}),
+    read: () => snapshotTable(core, tableId, {}, true),
     rename: (name: string) => updateColumn(core, tableId, column, { name }, ctx()),
     options: (columnId = column) => conversions.getConversionOptions(tableId, columnId),
     preview: (type: ConversionTarget["type"], timezone?: string, columnId = column) =>
@@ -56,7 +56,7 @@ describe("memory bridge scalar conversions", () => {
     const before = await h.read();
     const observer = recordingObserver();
     const start = { afterSeq: before.page.asOfSeq };
-    const subscription = subscribeTable(h.core, h.tableId, start, observer);
+    const subscription = subscribeTable(h.core, h.tableId, start, observer, true);
     const invalid = await h.preview("integer");
     expect(invalid).toMatchObject({
       columnRevision: before.columns[1]?.revision,
@@ -94,7 +94,7 @@ describe("memory bridge scalar conversions", () => {
     await h.reverse((await h.inverse(undone.operationId)).token);
     expect((await h.read()).page.rows[0]?.cells[h.column]).toBe("1");
     const replay = recordingObserver();
-    subscribeTable(h.core, h.tableId, start, replay).unsubscribe();
+    subscribeTable(h.core, h.tableId, start, replay, true).unsubscribe();
     expect(replay.envelopes).toEqual(observer.envelopes);
     expect(observer.envelopes.filter(({ operationId }) => operationId === applied.operationId)).toHaveLength(1);
     const conversionEnvelope = replay.envelopes.find(({ operationId }) => operationId === applied.operationId);

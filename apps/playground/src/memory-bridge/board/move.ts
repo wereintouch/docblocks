@@ -21,7 +21,8 @@ import { boardState } from "./read";
 
 function buildMoveCard(core: MemoryBridgeCore, grants: DatabaseTableGrants): BoardExtension["moveCard"] {
   return async (tableId, input, ctx) => {
-    if (!grants.read || !grants.editData)
+    if (!grants.read) throw new BridgeError("not_found", "Table not found.");
+    if (!grants.editData)
       throw new BridgeError("forbidden", "Permission denied.", { details: { reason: "permission_denied" } });
     const fingerprint = core.fingerprintOf("moveCard", { tableId, input });
     return core.idempotent(ctx, fingerprint, (stageCommit) => {

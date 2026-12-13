@@ -89,7 +89,8 @@ test("creates and edits a read-only formula and removes its error filter only on
     // The bridge's stand: the wire's cell (the value or the null) + the
     // cellErrors' entry distinguishes the error from the empty.
     const wire = await a.evaluate(async (tableId) => {
-      const snapshot = await window.__bridge!.snapshotTable(tableId, {});
+      const handle = await window.__bridge!.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
+      const snapshot = await handle.snapshotTable(tableId, {});
       const column = snapshot.columns.find((entry) => entry.name === "Twice");
       if (column === undefined) return null;
       return {
@@ -151,10 +152,10 @@ test("creates and edits a read-only formula and removes its error filter only on
     await expect(editor).toBeHidden(SETTLE);
     await expect(computedCells).toHaveCount(3, SETTLE);
     expect(await readFilter()).toEqual({ logic: "and", conditions: [] });
-    const columns = await a.evaluate(
-      async (tableId) => (await window.__bridge!.describeTable(tableId)).columns,
-      demo.id
-    );
+    const columns = await a.evaluate(async (tableId) => {
+      const handle = await window.__bridge!.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
+      return (await handle.describeTable(tableId)).columns;
+    }, demo.id);
     expect(columns.filter((column) => column.formula !== undefined)).toMatchObject([
       { name: "Twice", type: "boolean" },
     ]);

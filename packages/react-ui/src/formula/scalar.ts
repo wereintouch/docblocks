@@ -76,14 +76,14 @@ function parseDecimal(value: string): Decimal | undefined {
 
 /** A canonical integer string's check: the grammar + the BIGINT's bounds. */
 function isCanonicalInteger(value: string): boolean {
-  if (value.length > 20 || !INTEGER_GRAMMAR.test(value)) return false;
+  if (typeof value !== "string" || value.length > 20 || !INTEGER_GRAMMAR.test(value)) return false;
   const magnitude = BigInt(value);
   return magnitude >= INTEGER_MIN && magnitude <= INTEGER_MAX;
 }
 
 /** A canonical numeric string's check: the grammar + the digit budgets. */
 function isCanonicalNumeric(value: string): boolean {
-  if (!NUMERIC_GRAMMAR.test(value)) return false;
+  if (typeof value !== "string" || !NUMERIC_GRAMMAR.test(value)) return false;
   const body = value.startsWith("-") ? value.slice(1) : value;
   const [integerPart = "", fractionPart = ""] = body.split(".");
   const digits = integerPart.length + fractionPart.length;

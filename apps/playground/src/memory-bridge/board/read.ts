@@ -5,6 +5,7 @@ import { MAX_REQUEST_BYTES } from "../constants";
 import type { MemoryBridgeCore } from "../core";
 import { queryFingerprintOf, signCursor, verifyCursor } from "../cursor";
 import type { MemoryRow } from "../models";
+import { projectRow, projectionSchema } from "../projection";
 import { orderedQueryRows, semanticsOf, validateQuery } from "../query";
 import { liveRows, rowWireOf } from "../rows";
 import { jsonSizeOf } from "../utils";
@@ -24,7 +25,7 @@ function boardState(
   if (jsonSizeOf(query ?? null) > MAX_REQUEST_BYTES)
     throw new BridgeError("payload_too_large", "The query is too large.");
   if (typeof query !== "object" || query === null || typeof query.groupColumnId !== "string") invalidBoard();
-  validateQuery(table, { filter: query.filter, sort: query.sort });
+  validateQuery(table, { filter: query.filter, sort: query.sort }, true);
   const column = table.columns.find((item) => item.id === query.groupColumnId);
   if (
     !column ||
@@ -73,7 +74,7 @@ function boardState(
     };
   });
   if (column.nullable) lanes.push({ key: null, label: "No value", count: 0 });
-  const rows = orderedQueryRows(table, query.filter, query.sort);
+  const rows = orderedQueryRows(table, query.filter, query.sort, true);
   for (const row of rows) {
     const value = row.cells[column.id] ?? null;
     const lane = lanes.find((entry) => entry.key === value);
@@ -102,8 +103,7 @@ function buildBoardReads(
   grants: DatabaseTableGrants
 ): Pick<BoardExtension, "snapshotBoard" | "readLane"> {
   function checkRead(): void {
-    if (!grants.read)
-      throw new BridgeError("forbidden", "Permission denied.", { details: { reason: "permission_denied" } });
+    if (!grants.read) throw new BridgeError("not_found", "Table not found.");
   }
   function expired(): never {
     throw new BridgeError("cursor_expired", "The board cursor is stale or invalid.");
@@ -163,12 +163,12 @@ function buildBoardReads(
           : null;
       const table = core.tableOf(tableId);
       return {
-        rows: page.map((row) => rowWireOf(table, row)),
+        rows: page.map((row) => projectRow(projectionSchema(table), rowWireOf(table, row), true)),
         nextCursor,
         asOfSeq: input.asOfSeq,
         schemaRevision: table.schemaRevision,
         queryFingerprint: input.queryFingerprint,
-        semantics: semanticsOf(table),
+        semantics: semanticsOf(table, true),
       };
     },
   };

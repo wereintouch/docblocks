@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createMemoryDatabaseBridge } from "../src/memory-bridge";
 import { ctx, recordingObserver, seedTable } from "./database-bridge-helpers";
+import { exactBridge } from "./database-exact-helpers";
 
 async function setupFormulaHistory() {
-  const bridge = createMemoryDatabaseBridge();
-  const { tableId } = await seedTable(bridge);
+  const bridge = await exactBridge();
+  const { tableId } = await seedTable(bridge, true);
   const { formulas, history } = bridge.extensions!;
   const describeTable = () => bridge.describeTable(tableId);
   return {

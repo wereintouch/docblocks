@@ -51,7 +51,8 @@ function conversionCells(grid: Locator, columnId: string) {
 async function readConversionColumn(page: Page, tableId: string, columnId: string) {
   return page.evaluate(
     async ({ tableId, columnId }) => {
-      const snapshot = await window.__bridge!.snapshotTable(tableId, {});
+      const handle = await window.__bridge!.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
+      const snapshot = await handle.snapshotTable(tableId, {});
       const column = snapshot.columns.find(({ id }) => id === columnId);
       return {
         type: column?.type,

@@ -1,14 +1,14 @@
 import type { Expr, FormulasExtension } from "docblocks-react-ui";
 import { describe, expect, it } from "vitest";
 
-import { createMemoryDatabaseBridge, withFormulaProjection } from "../src/memory-bridge";
 import { ctx, recordingObserver, seedTable } from "./database-bridge-helpers";
+import { exactBridge } from "./database-exact-helpers";
 
 type SaveInput = Parameters<FormulasExtension["saveFormula"]>[1];
 
 async function setup() {
-  const bridge = createMemoryDatabaseBridge();
-  const { tableId, ageColumnId, nameColumnId } = await seedTable(bridge);
+  const bridge = await exactBridge();
+  const { tableId, ageColumnId, nameColumnId } = await seedTable(bridge, true);
   const { formulas, history } = bridge.extensions!;
   const describeTable = () => bridge.describeTable(tableId);
   const snapshot = () => bridge.snapshotTable(tableId, {});
@@ -92,10 +92,7 @@ describe("formula history regressions", () => {
     const created = await save(request);
     const [columnId] = Object.keys(created.revisions);
     const start = { afterSeq: (await snapshot()).page.asOfSeq };
-    const projected = await withFormulaProjection(bridge).openProjection!({
-      revision: "DBX/1",
-      scalarProfile: "exact-v1",
-    });
+    const projected = bridge;
     const live = recordingObserver();
     const handle = projected.subscribeTable(tableId, start, live);
     const { token } = await key(created.operationId);

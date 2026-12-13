@@ -12,26 +12,34 @@ import { BridgeError, TEXT_TYPES } from "docblocks-react-ui";
 import { DEFAULT_LIMIT, MAX_REQUEST_BYTES } from "./constants";
 import type { MemoryBridgeCore } from "./core";
 import { verifyCursor } from "./cursor";
+import { projectRow, projectionSchema, requireCompatible } from "./projection";
 import { buildCursor, orderedQueryRows, queryFingerprint, semanticsOf, validateQuery } from "./query";
 import { formatCellDisplay, liveRowOf, rowWireOf, tableRefOf } from "./rows";
 import { clone, jsonSizeOf } from "./utils";
 
-async function snapshotTable(core: MemoryBridgeCore, tableId: string, query: PageQuery): Promise<TableSnapshot> {
+async function snapshotTable(
+  core: MemoryBridgeCore,
+  tableId: string,
+  query: PageQuery,
+  exact = false
+): Promise<TableSnapshot> {
   const table = core.tableOf(tableId);
+  requireCompatible(table, exact);
+  const schema = projectionSchema(table);
   if (jsonSizeOf(query ?? null) > MAX_REQUEST_BYTES) {
     throw new BridgeError("payload_too_large", `The query exceeds the request limit of ${MAX_REQUEST_BYTES} bytes.`);
   }
-  validateQuery(table, query);
+  validateQuery(table, query, exact);
   const limit = query.limit ?? DEFAULT_LIMIT;
   const R = table.headSeq;
-  const rows = orderedQueryRows(table, query.filter, query.sort);
+  const rows = orderedQueryRows(table, query.filter, query.sort, exact);
   const pageRows = rows.slice(0, limit);
   return {
     table: tableRefOf(table),
     columns: clone(table.columns),
     schemaRevision: table.schemaRevision,
     page: {
-      rows: pageRows.map((row) => rowWireOf(table, row)),
+      rows: pageRows.map((row) => projectRow(schema, rowWireOf(table, row), exact)),
       nextCursor:
         pageRows.length > 0 && pageRows.length < rows.length
           ? buildCursor(core.cursorKey, table, R, query.filter, query.sort, limit, pageRows[pageRows.length - 1]!)
@@ -39,7 +47,7 @@ async function snapshotTable(core: MemoryBridgeCore, tableId: string, query: Pag
       asOfSeq: R,
       schemaRevision: table.schemaRevision,
       queryFingerprint: queryFingerprint(core.cursorKey, table, R, query.filter, query.sort, limit),
-      semantics: semanticsOf(table),
+      semantics: semanticsOf(table, exact),
     },
   };
 }
@@ -47,9 +55,12 @@ async function snapshotTable(core: MemoryBridgeCore, tableId: string, query: Pag
 async function queryNextPage(
   core: MemoryBridgeCore,
   tableId: string,
-  input: { cursor: string; asOfSeq: number; queryFingerprint: string }
+  input: { cursor: string; asOfSeq: number; queryFingerprint: string },
+  exact = false
 ): Promise<PageSnapshot> {
   const table = core.tableOf(tableId);
+  requireCompatible(table, exact);
+  const schema = projectionSchema(table);
   // The signature stands first: the tampered payload / the foreign key's
   // token rejects before the expiry / the fingerprint / the boundary
   // checks (the verified payload is the only trusted input).
@@ -75,7 +86,7 @@ async function queryNextPage(
       "The page cursor is stale, foreign, or bound to a different snapshot or query."
     );
   }
-  const rows = orderedQueryRows(table, cursor.filter ?? undefined, cursor.sort ?? undefined);
+  const rows = orderedQueryRows(table, cursor.filter ?? undefined, cursor.sort ?? undefined, exact);
   let start = 0;
   if (cursor.afterOrderKey !== null && cursor.afterRowId !== null) {
     const at = rows.findIndex((row) => row.orderKey === cursor.afterOrderKey && row.id === cursor.afterRowId);
@@ -84,7 +95,7 @@ async function queryNextPage(
   }
   const pageRows = rows.slice(start, start + cursor.limit);
   return {
-    rows: pageRows.map((row) => rowWireOf(table, row)),
+    rows: pageRows.map((row) => projectRow(schema, rowWireOf(table, row), exact)),
     nextCursor:
       pageRows.length > 0 && start + pageRows.length < rows.length
         ? buildCursor(
@@ -100,16 +111,18 @@ async function queryNextPage(
     asOfSeq: input.asOfSeq,
     schemaRevision: table.schemaRevision,
     queryFingerprint: input.queryFingerprint,
-    semantics: semanticsOf(table),
+    semantics: semanticsOf(table, exact),
   };
 }
 
 async function resolveRowDisplay(
   core: MemoryBridgeCore,
   tableId: string,
-  input: { rowIds: string[]; displayColumn?: string }
+  input: { rowIds: string[]; displayColumn?: string },
+  exact = false
 ): Promise<Record<string, string | null>> {
   const table = core.tableOf(tableId);
+  requireCompatible(table, exact);
   const rowIds = Array.isArray(input.rowIds) ? input.rowIds : [];
   let column: Column | undefined;
   if (input.displayColumn !== undefined) column = table.columns.find((entry) => entry.id === input.displayColumn);
@@ -119,7 +132,8 @@ async function resolveRowDisplay(
   const displays: Record<string, string | null> = {};
   for (const rowId of rowIds) {
     const row = liveRowOf(table, rowId);
-    displays[rowId] = row === undefined || column === undefined ? null : formatCellDisplay(row.cells[column.id]);
+    displays[rowId] =
+      row === undefined || column === undefined ? null : formatCellDisplay(rowWireOf(table, row).cells[column.id]);
   }
   return displays;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { buildMoveCard } from "../src/memory-bridge/board/move";
 import { boardState, buildBoardReads } from "../src/memory-bridge/board/read";
 import { createTable } from "../src/memory-bridge/bridge-tables";
 import { buildCore } from "../src/memory-bridge/core";
@@ -124,11 +125,61 @@ describe("memory board reads", () => {
     expect(page.rows[1]?.cells.derived).toBe("11");
   });
 
-  it("rejects revoked reads and invalid catalogs or grouping", async () => {
-    const { table, catalog, tableId, grants, reads, query } = setup();
+  it("counts and sorts exact decimal values in lanes", async () => {
+    const { table, tableId, reads } = setup();
+    table.columns.push({ id: "amount", name: "amount", type: "numeric", position: 2, nullable: true, revision: "1" });
+    table.rows.forEach((row) => {
+      row.cells.amount = "9007199254740992";
+    });
+    table.rows[0]!.cells.amount = "9007199254740992.000000000000000002";
+    table.rows[1]!.cells.amount = "9007199254740992.000000000000000001";
+    const query = {
+      groupColumnId: "lane",
+      filter: {
+        logic: "and" as const,
+        conditions: [{ columnId: "amount", op: ">=", value: "9007199254740992.000000000000000001" }],
+      },
+      sort: [{ fieldId: "amount", direction: "asc" as const }],
+    };
     const snapshot = await reads.snapshotBoard(tableId, query);
+    expect(snapshot.lanes[0]?.count).toBe(2);
+    const page = await reads.readLane(tableId, {
+      query,
+      key: "open",
+      asOfSeq: snapshot.asOfSeq,
+      queryFingerprint: snapshot.queryFingerprint,
+      cursor: null,
+    });
+    expect(page.rows.map((row) => row.id)).toEqual(["r2", "r1"]);
+  });
+
+  it("rejects revoked reads and invalid catalogs or grouping", async () => {
+    const { core, table, catalog, tableId, grants, reads, query } = setup();
+    const snapshot = await reads.snapshotBoard(tableId, query);
+    const move = buildMoveCard(core, grants);
+    await expect(
+      move(
+        tableId,
+        {
+          rowId: "r1",
+          expectedRowRevision: "1",
+          query,
+          queryFingerprint: snapshot.queryFingerprint,
+          asOfSeq: snapshot.asOfSeq,
+          toLane: "done",
+          placement: { mode: "emptyLane" },
+        },
+        { operationId: "move", issuedAt: "2026-01-01T00:00:00Z" }
+      )
+    ).rejects.toMatchObject({
+      code: "forbidden",
+      details: { reason: "permission_denied" },
+    });
     grants.read = false;
-    await expect(reads.snapshotBoard(tableId, query)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(reads.snapshotBoard(tableId, query)).rejects.toMatchObject({
+      code: "not_found",
+      message: "Table not found.",
+    });
     await expect(
       reads.readLane(tableId, {
         query,
@@ -137,7 +188,7 @@ describe("memory board reads", () => {
         queryFingerprint: snapshot.queryFingerprint,
         cursor: null,
       })
-    ).rejects.toMatchObject({ code: "forbidden" });
+    ).rejects.toMatchObject({ code: "not_found", message: "Table not found." });
     grants.read = true;
     table.columns[0]!.reference!.many = true;
     await expect(reads.snapshotBoard(tableId, query)).rejects.toMatchObject({ code: "validation" });

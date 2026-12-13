@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { createMemoryDatabaseBridge, withFormulaProjection, withViewerProjection } from "@playground/memory-bridge";
+import {
+  type MemoryBridgeOptions,
+  createMemoryDatabaseBridge,
+  withFormulaProjection,
+  withViewerProjection,
+} from "@playground/memory-bridge";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -16,7 +21,8 @@ const slots = (key: string) => document.querySelectorAll(`[data-slot='docblocks/
 afterEach(cleanup);
 
 it("shares a read-only published feed, updates both boards, then revokes both without a document write", async () => {
-  const memory = createMemoryDatabaseBridge();
+  const source = vi.fn<NonNullable<MemoryBridgeOptions["onSubscribe"]>>();
+  const memory = createMemoryDatabaseBridge({ onSubscribe: source });
   const { tableId, nameColumnId, rowIds } = await seed(memory);
   const { result: status } = await memory.createColumn(
     tableId,
@@ -36,9 +42,20 @@ it("shares a read-only published feed, updates both boards, then revokes both wi
   };
   await views.saveView(tableId, common.id, { name: common.name, config, expectedRevision: common.revision }, ctx());
   await views.createView(tableId, { name: "Editor only", config }, ctx());
-  const source = vi.spyOn(memory, "subscribeTable");
   const viewer = withViewerProjection(memory);
   const edits = vi.spyOn(memory, "batchRows");
+  const open = viewer.openProjection!;
+  const exactEdits = vi.fn();
+  vi.spyOn(viewer, "openProjection").mockImplementation(async (projection) => {
+    const handle = await open(projection);
+    return {
+      ...handle,
+      batchRows: (...args) => {
+        exactEdits(...args);
+        return handle.batchRows(...args);
+      },
+    };
+  });
   const snapshot = createDoc();
   snapshot.insertBlock("database", { tableId });
   snapshot.insertBlock("database", { tableId });
@@ -57,6 +74,7 @@ it("shares a read-only published feed, updates both boards, then revokes both wi
   expect(slots("board-move")).toHaveLength(0);
   expect(slots("database-undo")).toHaveLength(0);
   expect(edits).not.toHaveBeenCalled();
+  expect(exactEdits).not.toHaveBeenCalled();
   const update = async (name: string) => {
     await editor.batchRows(
       tableId,

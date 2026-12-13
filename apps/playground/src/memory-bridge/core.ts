@@ -28,6 +28,7 @@ import { createMemoryHistory } from "./history";
 import type { MemoryHistory } from "./history";
 import type { MemoryBridgeOptions, MemoryIdempotencyEntry, MemoryTable } from "./models";
 import { restoreTables } from "./persistence";
+import { projectionSchema } from "./projection";
 import { newTxId } from "./rows";
 import { clone } from "./utils";
 
@@ -57,21 +58,24 @@ interface MemoryBridgeCore {
   idempotent<T>(
     ctx: MutationContext,
     fingerprint: string,
-    execute: (stageCommit: StageCommit) => MutationReceipt<T>
+    execute: (stageCommit: StageCommit) => MutationReceipt<T>,
+    sessionId?: string
   ): MutationReceipt<T>;
   fingerprintOf(kind: string, payload: Record<string, unknown>): string;
 }
 
-/** The no-op mutation's receipt (no envelope, no head advance): the
- *  commit sequence stands the table's current head. */
+// A no-op has no outbox entry from which to recover its table at commit.
+const noopTables = new WeakMap<MutationReceipt<unknown>, MemoryTable>();
 function noOpReceipt<T>(ctx: MutationContext, table: MemoryTable, result: T): MutationReceipt<T> {
-  return {
+  const receipt = {
     operationId: ctx.operationId,
     txId: newTxId(),
     committedSeq: table.headSeq,
     result: clone(result),
     revisions: {},
   };
+  noopTables.set(receipt, table);
+  return receipt;
 }
 
 function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
@@ -81,9 +85,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
   const tombstoneRetentionMs = options.tombstoneRetentionMs ?? DEFAULT_TOMBSTONE_RETENTION_MS;
   const replayWindow = options.replayWindow ?? DEFAULT_REPLAY_WINDOW;
 
-  /** The cursor / fingerprint signature's key (the per-instance stand of
-   *  the consumer's server-side secret; the `cursorKey`'s absent stand is
-   *  the fresh CSPRNG key). */
+  /** Cursor signatures are local to the backing store. */
   const cursorKey: Uint8Array =
     options.cursorKey !== undefined ? new TextEncoder().encode(options.cursorKey) : randomKeyBytes();
 
@@ -117,7 +119,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
 
   function tableOf(tableId: string): MemoryTable {
     const table = tables.get(tableId);
-    if (table === undefined) throw new BridgeError("not_found", `The table "${tableId}" is unknown.`);
+    if (table === undefined) throw new BridgeError("not_found", "Table not found.");
     return table;
   }
 
@@ -206,10 +208,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     return receipt;
   }
 
-  /** The same operation id + the same canonical body → the stored receipt
-   *  (never a second effect); the same id with a different body →
-   *  `idempotency_conflict`; past the retention → `idempotency_expired`
-   *  (never re-executed). */
+  /** Retries must match the original body and remain within retention. */
   function replay<T>(ctx: MutationContext, fingerprint: string): MutationReceipt<T> | undefined {
     const entry = idempotency.get(ctx.operationId);
     if (entry !== undefined) {
@@ -237,7 +236,8 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
   function idempotent<T>(
     ctx: MutationContext,
     fingerprint: string,
-    execute: (stageCommit: StageCommit) => MutationReceipt<T>
+    execute: (stageCommit: StageCommit) => MutationReceipt<T>,
+    sessionId = originSessionId
   ): MutationReceipt<T> {
     const committed = replay<T>(ctx, fingerprint);
     if (committed !== undefined) return committed;
@@ -246,8 +246,13 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     pendingEnvelopes = envelopes;
     let receipt: MutationReceipt<T>;
     try {
-      receipt = execute((...args) => stageEnvelope(envelopes, ctx.operationId, ...args));
-      idempotency.set(ctx.operationId, { fingerprint, receipt, committedAt: Date.now() });
+      receipt = execute((table, result, revisions, events, rebalance, receiptless, origin = sessionId) =>
+        stageEnvelope(envelopes, ctx.operationId, table, result, revisions, events, rebalance, receiptless, origin)
+      );
+      const frame = envelopes.find((item) => item.txId === receipt.txId);
+      const table = frame ? tableOf(frame.tableId) : noopTables.get(receipt)!;
+      const schema = projectionSchema(table, frame?.events);
+      idempotency.set(ctx.operationId, { fingerprint, receipt, schema, committedAt: Date.now() });
     } finally {
       pendingEnvelopes = parent;
     }
@@ -265,9 +270,7 @@ function buildCore(options: MemoryBridgeOptions = {}): MemoryBridgeCore {
     return clone(receipt);
   }
 
-  /** The idempotency's body fingerprint (the keyed stand — the same
-   *  signature scheme as the query's, the collision stand over the
-   *  same `operationId` + the different body). */
+  /** The operation body is signed with the instance's cursor key. */
   function fingerprintOf(kind: string, payload: Record<string, unknown>): string {
     return queryFingerprintOf(cursorKey, { kind, ...payload });
   }

@@ -16,7 +16,6 @@ import type {
   FormulaRegistry,
   FormulaScalarType,
 } from "../database/bridge/extensions/formulas";
-
 import type { FormulaFieldSpec } from "./models";
 import { checkIntegerLiteral, checkNumericLiteral } from "./scalar";
 import { isCanonicalDate, normalizeTimestamptz } from "./temporal";
@@ -57,9 +56,9 @@ function checkLiteral(node: { type: FormulaScalarType; value: unknown }): Formul
       if (typeof node.value !== "string") return null;
       return UTF8_ENCODER.encode(node.value).length > 4_096 ? null : node.type;
     case "integer":
-      return checkIntegerLiteral(node.value as string) === "ok" ? node.type : null;
+      return typeof node.value === "string" && checkIntegerLiteral(node.value) === "ok" ? node.type : null;
     case "numeric":
-      return checkNumericLiteral(node.value as string) === "ok" ? node.type : null;
+      return typeof node.value === "string" && checkNumericLiteral(node.value) === "ok" ? node.type : null;
     case "boolean":
       return typeof node.value === "boolean" ? node.type : null;
     case "date":
@@ -122,7 +121,10 @@ function validateFormulaExpr(input: ValidateFormulaInput): ValidateFormulaResult
     }
   }
 
-  function argumentSpec(descriptor: FormulaFunctionDescriptor, index: number): { types: readonly FormulaScalarType[]; compatibleWith?: number } {
+  function argumentSpec(
+    descriptor: FormulaFunctionDescriptor,
+    index: number
+  ): { types: readonly FormulaScalarType[]; compatibleWith?: number } {
     return index < descriptor.arguments.length
       ? descriptor.arguments[index]!
       : (descriptor.restArgument ?? descriptor.arguments[descriptor.arguments.length - 1]!);

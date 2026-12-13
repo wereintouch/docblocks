@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createMemoryDatabaseBridge, withFormulaProjection } from "../src/memory-bridge";
+import { createMemoryDatabaseBridge } from "../src/memory-bridge";
+import type { MemoryDatabaseBridge } from "../src/memory-bridge";
 import { ctx, recordingObserver, seedTable } from "./database-bridge-helpers";
+import { exactBridge } from "./database-exact-helpers";
 
 const NOT_FOUND = { code: "not_found", message: "Operation not found." };
 
-async function seedHistory(bridge = createMemoryDatabaseBridge()) {
-  const { tableId, ageColumnId, nameColumnId } = await seedTable(bridge);
+async function seedHistory(bridge: MemoryDatabaseBridge) {
+  const { tableId, ageColumnId, nameColumnId } = await seedTable(bridge, true);
   const formulas = bridge.extensions!.formulas!;
   const save = async (fieldId: string, columnId?: string, mutation = ctx(), schemaRevision?: string) => {
     const expectedSchemaRevision = schemaRevision ?? (await bridge.describeTable(tableId)).schemaRevision;
@@ -36,14 +38,15 @@ async function seedHistory(bridge = createMemoryDatabaseBridge()) {
 describe("private reversible bridge history", () => {
   it("recovers after a lost reply and keeps the key out of status, live receipts, replay, and snapshots", async () => {
     let dropReply = false;
-    const bridge = createMemoryDatabaseBridge({
-      onCommit: () => {
-        if (dropReply) throw new Error("Reply lost");
-      },
-    });
+    const bridge = await exactBridge(
+      createMemoryDatabaseBridge({
+        onCommit: () => {
+          if (dropReply) throw new Error("Reply lost");
+        },
+      })
+    );
     const { tableId, ageColumnId, save, key } = await seedHistory(bridge);
-    const profile = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
-    const projected = await withFormulaProjection(bridge).openProjection!(profile);
+    const projected = bridge;
     const { page } = await projected.snapshotTable(tableId, {});
     const start = { afterSeq: page.asOfSeq };
     const protocols: unknown[] = [];
@@ -78,12 +81,12 @@ describe("private reversible bridge history", () => {
   });
 
   it("makes unknown, wrong-table, and foreign-session credentials indistinguishable", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, ageColumnId, save, key, reverse } = await seedHistory(bridge);
     const receipt = await save(ageColumnId);
     const { token } = await key(receipt.operationId);
     const otherTable = (await bridge.createTable({ name: "Other" }, ctx())).result.id;
-    const other = createMemoryDatabaseBridge({ snapshot: bridge.captureSnapshot() });
+    const other = await exactBridge(createMemoryDatabaseBridge({ snapshot: bridge.captureSnapshot() }));
     const ownHistory = bridge.extensions!.history!;
     const otherHistory = other.extensions!.history!;
     const lookup = { operationId: receipt.operationId };
@@ -98,7 +101,7 @@ describe("private reversible bridge history", () => {
   it("expires an owned key without changing the table or emitting an envelope", async () => {
     vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
     try {
-      const bridge = createMemoryDatabaseBridge();
+      const bridge = await exactBridge();
       const { tableId, ageColumnId, save, key, reverse } = await seedHistory(bridge);
       const receipt = await save(ageColumnId);
       const { token, expiresAt } = await key(receipt.operationId);
@@ -119,7 +122,7 @@ describe("private reversible bridge history", () => {
   });
 
   it("undoes and redoes a formula creation with the same column ID and current rows", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, ageColumnId, save, key, reverse } = await seedHistory(bridge);
     const created = await save(ageColumnId);
     const [columnId] = Object.keys(created.revisions);
@@ -137,7 +140,7 @@ describe("private reversible bridge history", () => {
   });
 
   it("reverses a formula type change once, preserving unrelated schema and row edits", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, ageColumnId, nameColumnId, save, key, reverse } = await seedHistory(bridge);
     const created = await save(ageColumnId);
     const columnId = Object.keys(created.revisions)[0]!;
@@ -183,7 +186,7 @@ describe("private reversible bridge history", () => {
   });
 
   it("keeps an identical save and its reversal free of schema writes and events", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, ageColumnId, save, key, reverse } = await seedHistory(bridge);
     const created = await save(ageColumnId);
     const columnId = Object.keys(created.revisions)[0]!;
@@ -199,7 +202,7 @@ describe("private reversible bridge history", () => {
   });
 
   it("rejects a stale affected-column revision without writes or delivery", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, ageColumnId, save, key, reverse } = await seedHistory(bridge);
     const created = await save(ageColumnId);
     const columnId = Object.keys(created.revisions)[0]!;
@@ -214,7 +217,7 @@ describe("private reversible bridge history", () => {
   });
 
   it("protects active formula sources and rejects redo if its source was removed after undo", async () => {
-    const bridge = createMemoryDatabaseBridge();
+    const bridge = await exactBridge();
     const { tableId, ageColumnId, save, key, reverse } = await seedHistory(bridge);
     const created = await save(ageColumnId);
     const before = await bridge.snapshotTable(tableId, {});

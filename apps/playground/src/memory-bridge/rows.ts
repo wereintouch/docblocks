@@ -10,6 +10,7 @@
 import type { BridgeErrorCode, RowWire, TableRef } from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
+import { validateExactNumber } from "./exact-number";
 import { computedCellStands } from "./formulas";
 import type { MemoryRow, MemoryTable } from "./models";
 import { clone, physicalCompare } from "./utils";
@@ -70,9 +71,9 @@ function newTxId(): string {
   return `tx-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-/** The order key allocation: the normative candidate for the (left,
- *  right) bounds — the right bound − 1 for the head, the mean for the
- *  middle, the left bound + 1 for the tail. The bounds read over the
+/** At the head, classic uses right − 1; exact bisects a positive gap
+ *  from zero when possible. Both use the mean for the middle and
+ *  left + 1 for the tail. The bounds read over the
  *  RETAINED rows (a tombstone between two live rows keeps its key), the
  *  anchor is a live row. A collapse / occupancy triggers the full
  *  baseline rebalance: the retained sequence is rewritten to the dense
@@ -82,7 +83,8 @@ function allocateOrderKey(
   table: MemoryTable,
   beforeRowId: string | null,
   movingRowId: string | undefined,
-  fail: (code: BridgeErrorCode, message: string) => never
+  fail: (code: BridgeErrorCode, message: string) => never,
+  exact = false
 ): { key: number; rebalanced: boolean } {
   const bounds = (retained: MemoryRow[]): { left: MemoryRow | undefined; right: MemoryRow | undefined } => {
     const live = retained.filter((row) => row.deletedAt === null);
@@ -99,7 +101,9 @@ function allocateOrderKey(
     right === undefined
       ? (left?.orderKey ?? 0) + 1
       : left === undefined
-        ? right.orderKey - 1
+        ? exact && right.orderKey > 0 && right.orderKey / 2 > 0
+          ? right.orderKey / 2
+          : right.orderKey - 1
         : left.orderKey + (right.orderKey - left.orderKey) / 2;
   const valid = (
     key: number,
@@ -164,7 +168,8 @@ function stripUndefinedCells(cells: Record<string, unknown>): Record<string, unk
 function validateCells(
   table: MemoryTable,
   cells: Record<string, unknown>,
-  fail: (code: BridgeErrorCode, message: string) => never
+  fail: (code: BridgeErrorCode, message: string) => never,
+  exact = false
 ): void {
   for (const [fieldId, value] of Object.entries(cells)) {
     const column = table.columns.find((entry) => entry.id === fieldId);
@@ -179,6 +184,21 @@ function validateCells(
       throw new BridgeError("validation", `The column "${column.name}" is a computed column and takes no cell write.`, {
         details: { reason: "computed_column_read_only" },
       });
+    }
+    if (
+      value !== null &&
+      value !== undefined &&
+      column.reference === undefined &&
+      (column.type === "integer" || column.type === "numeric")
+    ) {
+      if (exact) validateExactNumber(column.type, value, "validation");
+      else {
+        // Classic callers can supply decimal text, but a committed cell
+        // must be encodable as a finite JSON number in their receipt.
+        const number =
+          typeof value === "string" && /^[-+]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value) ? Number(value) : value;
+        if (!Number.isFinite(number)) fail("validation", "A classic numeric cell must be finite.");
+      }
     }
     if (value === null && !column.nullable) fail("validation", `The column "${column.name}" is not nullable.`);
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {

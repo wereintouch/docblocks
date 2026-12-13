@@ -19,14 +19,13 @@ import {
   FORMULA_REGISTRY_1,
   evaluateFormula,
   isCanonicalDate,
-  isCanonicalInteger,
-  isCanonicalNumeric,
   normalizeTimestamptz,
   validateFormula,
 } from "docblocks-react-ui/formula";
 import type { FormulaSampleResult } from "docblocks-react-ui/formula";
 
 import type { MemoryBridgeCore } from "./core";
+import { exactNumberText, validateExactNumber } from "./exact-number";
 import { coerceDefinition, formulaColumns, formulaFieldSpecs, usedFieldIds } from "./formula-fields";
 import type { MemoryRow, MemoryTable } from "./models";
 import { liveRows } from "./rows";
@@ -59,26 +58,14 @@ function cellToFieldStand(
     const normalized = typeof raw === "string" ? normalizeTimestamptz(raw) : undefined;
     return normalized !== undefined ? { value: normalized } : { value: null, error: "invalid_scalar" };
   }
-  // The integer / the numeric: the stored stand is the canonical string
-  // (the JSON number's canonicalization — the number's exponent form stands
-  // out of the exact domain).
-  let text: string | undefined;
-  if (typeof raw === "string") text = raw;
-  else if (typeof raw === "number" && Number.isFinite(raw)) {
-    if (type === "integer") {
-      text = Number.isInteger(raw) && Math.abs(raw) <= Number.MAX_SAFE_INTEGER ? String(BigInt(raw)) : undefined;
-    } else {
-      const shortest = String(raw);
-      text = /[eE]/.test(shortest) ? undefined : shortest;
-    }
+  try {
+    if (typeof raw === "number") return { value: exactNumberText(type, raw) };
+    validateExactNumber(type, raw, "validation");
+    return { value: raw as string };
+  } catch (error) {
+    const overflow = error instanceof BridgeError && error.details?.reason === "numeric_overflow";
+    return { value: null, error: overflow ? "numeric_overflow" : "invalid_scalar" };
   }
-  if (text === undefined) return { value: null, error: "invalid_scalar" };
-  if (type === "integer") {
-    if (!/^[+-]?\d+$/.test(text)) return { value: null, error: "invalid_scalar" };
-    return isCanonicalInteger(text) ? { value: text } : { value: null, error: "numeric_overflow" };
-  }
-  if (!/^[+-]?\d+(\.\d+)?$/.test(text)) return { value: null, error: "invalid_scalar" };
-  return isCanonicalNumeric(text) ? { value: text } : { value: null, error: "numeric_overflow" };
 }
 
 /** One computed cell's stand over the row: the canonical value or the null

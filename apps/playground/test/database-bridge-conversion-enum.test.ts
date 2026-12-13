@@ -56,7 +56,7 @@ function seed(values: unknown[], options?: { many: boolean }) {
       },
     }))
   ).result.rows;
-  const read = () => snapshotTable(core, tableId, {});
+  const read = () => snapshotTable(core, tableId, {}, true);
   const history = core.history.extension;
   return {
     core,

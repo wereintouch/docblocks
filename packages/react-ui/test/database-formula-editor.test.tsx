@@ -8,7 +8,7 @@ import type { DatabaseBlock } from "docblocks-core";
 import { BridgeError } from "../src/database/bridge";
 import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
 import type { DatabaseTableProps } from "../src/database/standalone/DatabaseTable";
-import { ctx, deferred, seed, wrapMemoryBridge } from "./database-stream-recovery.helpers";
+import { ctx, deferred, seed } from "./database-stream-recovery.helpers";
 import { renderGrid, stubPointerApi } from "./database-system-columns.helpers";
 
 const EDIT_GRANTS = { read: true, editData: true, saveCommonView: false, managePersonalViews: false };
@@ -41,26 +41,28 @@ function edit(text: string) {
 }
 
 async function setup() {
-  const bridge = withFormulaProjection(createMemoryDatabaseBridge());
-  const { tableId, nameColumnId } = await seed(bridge);
-  const formulas = bridge.extensions!.formulas!;
-  const { schemaRevision } = await bridge.describeTable(tableId);
+  const wrapper = withFormulaProjection(createMemoryDatabaseBridge());
+  const { tableId, nameColumnId } = await seed(wrapper);
+  const handle = await wrapper.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
+  const bridge = { ...wrapper, openProjection: async () => handle };
+  const formulas = handle.extensions!.formulas!;
+  const { schemaRevision } = await handle.describeTable(tableId);
   const expr = { kind: "literal", type: "integer", value: "2" } as const;
   await formulas.saveFormula(
     tableId,
     { name: "Total", expr, registryVersion: "registry-1", expectedSchemaRevision: schemaRevision },
     ctx()
   );
-  const schema = await bridge.describeTable(tableId);
+  const schema = await handle.describeTable(tableId);
   const columnId = schema.columns.find((column) => column.name === "Total")!.id;
   const commit = formulas.saveFormula.bind(formulas);
   const save = vi.spyOn(formulas, "saveFormula");
   const preview = vi.spyOn(formulas, "previewFormula");
-  return { bridge, tableId, nameColumnId, columnId, formulas, commit, save, preview, schema, expr };
+  return { bridge, handle, tableId, nameColumnId, columnId, formulas, commit, save, preview, schema, expr };
 }
 
 it("reopens a typed formula and saves it without changing its name, AST or schema revision", async () => {
-  const { bridge, tableId, columnId, preview, save, schema, expr } = await setup();
+  const { bridge, handle, tableId, columnId, preview, save, schema, expr } = await setup();
   renderTable({ bridge, tableId });
   await openEditor();
   expect((slot("expression") as HTMLTextAreaElement).value).toBe("2");
@@ -73,7 +75,7 @@ it("reopens a typed formula and saves it without changing its name, AST or schem
     { columnId, name: "Total", expr, registryVersion: "registry-1", expectedSchemaRevision: schema.schemaRevision },
     expect.anything()
   );
-  expect(await bridge.describeTable(tableId)).toEqual(schema);
+  expect(await handle.describeTable(tableId)).toEqual(schema);
 });
 
 it("requires the current preview, ignores superseded failures and blocks a rejected draft", async () => {
@@ -119,7 +121,7 @@ it("uses only advertised functions and refuses to reinterpret a stored formula u
 });
 
 it("ignores a late result for another target even when both expressions are identical", async () => {
-  const { bridge, tableId, preview, save } = await setup();
+  const { bridge, handle, tableId, preview, save } = await setup();
   const { gate, release } = deferred();
   preview.mockImplementationOnce(async () => {
     await gate;
@@ -140,7 +142,7 @@ it("ignores a late result for another target even when both expressions are iden
   fireEvent.click(saveButton());
   await waitFor(() => expect(slot("editor")).toBeNull());
   expect(save.mock.calls[0]?.[1]).not.toHaveProperty("columnId");
-  expect((await bridge.describeTable(tableId)).columns.map(({ name }) => name)).toEqual(["Name", "Total", "Second"]);
+  expect((await handle.describeTable(tableId)).columns.map(({ name }) => name)).toEqual(["Name", "Total", "Second"]);
 });
 
 it("removes obsolete nested conditions but preserves a concurrent edit to another column", async () => {
@@ -216,16 +218,16 @@ it.each(["new", "re-added", "duplicate"])(
 );
 
 it("drops a receipt that arrives in the same turn as a fatal stream error", async () => {
-  const { bridge, tableId, columnId, commit, save } = await setup();
-  const wrapped = wrapMemoryBridge(bridge, () => undefined);
+  const { bridge, handle, tableId, columnId, commit, save } = await setup();
+  const subscribe = vi.spyOn(handle, "subscribeTable");
   const changed = vi.fn();
   const filter = { logic: "and" as const, conditions: [{ columnId, op: "formula_error" }] };
   save.mockImplementationOnce(async (...args) => {
     const receipt = await commit(...args);
-    wrapped.observers.at(-1)!.error(new BridgeError("forbidden", "Access revoked"));
+    subscribe.mock.calls.at(-1)![2].error(new BridgeError("forbidden", "Access revoked"));
     return receipt;
   });
-  renderTable({ bridge: wrapped.bridge, tableId, view: { filter }, onViewChange: changed });
+  renderTable({ bridge, tableId, view: { filter }, onViewChange: changed });
   await openEditor();
   edit("true");
   await waitFor(() => expect(slot("type-warning")).not.toBeNull());
@@ -280,13 +282,13 @@ it("does not remove nested conditions or retry automatically after a save confli
 });
 
 it("keeps an edited draft pinned to its schema even when the bridge delivers a new revision", async () => {
-  const { bridge, tableId, nameColumnId, save } = await setup();
+  const { bridge, handle, tableId, nameColumnId, save } = await setup();
   renderTable({ bridge, tableId });
   await openEditor();
   edit("3");
   await waitFor(() => expect(slot("preview")?.textContent).toContain("integer"));
   await act(async () => {
-    await bridge.updateColumn(tableId, nameColumnId, { name: "Label" }, ctx());
+    await handle.updateColumn(tableId, nameColumnId, { name: "Label" }, ctx());
   });
   await waitFor(() => expect(saveButton().disabled).toBe(true));
   expect((slot("expression") as HTMLTextAreaElement).value).toBe("3");

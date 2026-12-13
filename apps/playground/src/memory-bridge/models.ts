@@ -1,9 +1,10 @@
 /** The in-memory bridge's internal shapes: the table (the schema + the
  *  rows + the envelope outbox), the factory options, and the idempotency
  *  store's entry. */
-import type { Column, MutationReceipt, TableEvent } from "docblocks-react-ui";
+import type { Column, DatabaseBridge, MutationReceipt, TableEvent } from "docblocks-react-ui";
 
 import type { SnapshotInput } from "../bridge-snapshot";
+import type { ProjectionSchema } from "./projection";
 
 /** A row entry: the cells (the `cells` map is the single source of truth) +
  *  the order key + the tombstone. The order is NOT the array position — the
@@ -14,7 +15,7 @@ interface MemoryRow {
   /** The float order key (the head = 1, the middle = the mean of the
    *  neighbours, the tail = the left bound + 1). */
   orderKey: number;
-  /** The row's current revision (bumped on every value write / restore). */
+  /** The row's current revision changes on edits, moves and restores. */
   revision: string;
   /** columnId → the raw value (the absent key = an unset cell). */
   cells: Record<string, unknown>;
@@ -73,6 +74,8 @@ interface MemoryBridgeOptions {
   onRestoreError?: () => void;
   /** Fires once per outer state-changing commit, before live delivery. */
   onCommit?: () => void;
+  /** Observe physical feed registrations below logical fan-out. */
+  onSubscribe?: (...args: Parameters<DatabaseBridge["subscribeTable"]>) => void;
   /** The idempotency retention horizon (seconds, the default 7 days). */
   operationRetentionSeconds?: number;
   /** The retry horizon the descriptor advertises (seconds, the default
@@ -93,6 +96,7 @@ interface MemoryBridgeOptions {
  *  The `receipt: null` stand is the expired tombstone: the id is never
  *  re-executed past the horizon (the entry stands, the receipt drops). */
 interface MemoryIdempotencyEntry {
+  schema: ProjectionSchema;
   /** The canonical body's hash (the same-id conflict's discriminator). */
   fingerprint: string;
   /** The commit's receipt (the replay's stand; null = the expired tombstone). */

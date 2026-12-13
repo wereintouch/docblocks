@@ -14,16 +14,16 @@ const button = (name: string) => document.querySelector<HTMLButtonElement>(`[dat
 async function setup() {
   const bridge = withFormulaProjection(createMemoryDatabaseBridge());
   const { tableId } = await seed(bridge);
-  const history = bridge.extensions!.history!;
-  const formulas = bridge.extensions!.formulas!;
+  const offer = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
+  const handle = await bridge.openProjection!(offer);
+  const history = handle.extensions!.history!;
+  const formulas = handle.extensions!.formulas!;
   const commit = formulas.saveFormula.bind(formulas);
   const revert = history.reverse.bind(history);
   const lookup = history.getInverse.bind(history);
   const save = vi.spyOn(formulas, "saveFormula");
   const inverse = vi.spyOn(history, "getInverse");
   const reverse = vi.spyOn(history, "reverse");
-  const offer = { revision: "DBX/1", scalarProfile: "exact-v1" } as const;
-  const handle = await bridge.openProjection!(offer);
   const status = vi.spyOn(handle, "getOperationStatus");
   const subscribe = vi.spyOn(handle, "subscribeTable");
   const grants = { read: true, editData: true, saveCommonView: false, managePersonalViews: false };

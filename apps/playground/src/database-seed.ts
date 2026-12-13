@@ -28,7 +28,13 @@ const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number |
     ? withFormulaProjection(demoMemory, viewsDemo)
     : persistentDatabaseBridge;
 const viewerDatabaseBridge = viewsDemo && demoMemory ? withViewerProjection(demoMemory) : databaseBridge;
-void seedDemoTables(databaseBridge, formulaDemo);
+if (formulaDemo) {
+  void databaseBridge.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" }).then((handle) =>
+    seedDemoTables(handle, true)
+  );
+} else {
+  void seedDemoTables(databaseBridge);
+}
 
 /** The database seed the harness inserts (harness convenience; the user edits it in the block): the v1 inline form's contract (the rows and the columns stand in the document — the current model's types live in the bridge's external form, the catalog's stand over it). */
 const DATABASE_COLUMNS: DatabaseAttrs["columns"] = [

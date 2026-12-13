@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
+import { createMemoryDatabaseBridge, withFormulaProjection } from "@playground/memory-bridge";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -13,7 +13,26 @@ afterEach(cleanup);
 it("does not offer formula writes on a classic connection even with a complete section and capability", async () => {
   const base = createMemoryDatabaseBridge();
   const { tableId } = await seed(base);
-  render(<DatabaseTable bridge={base} tableId={tableId} />);
+  const handle = await withFormulaProjection(base).openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
+  const classicProtocol = async () => ({
+    ...(await base.describeProtocol()),
+    capabilities: [...(await base.describeProtocol()).capabilities, "formulaV1" as const],
+  });
+  const bridge: DatabaseBridge = {
+    ...base,
+    extensions: handle.extensions,
+    describeProtocol: classicProtocol,
+    subscribeTable: (id, input, observer) =>
+      base.subscribeTable(id, input, {
+        ...observer,
+        ready: (info) =>
+          observer.ready({
+            ...info,
+            protocol: { ...info.protocol, capabilities: [...info.protocol.capabilities, "formulaV1"] },
+          }),
+      }),
+  };
+  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
   await waitFor(() => expect(document.body.textContent).toContain("Alice"));
   expect(document.querySelector('[data-slot="docblocks/database-formula"]')).toBeNull();
 });
@@ -21,8 +40,9 @@ it("does not offer formula writes on a classic connection even with a complete s
 it("rejects a classic snapshot containing a computed column before publishing any rows", async () => {
   const base = createMemoryDatabaseBridge();
   const { tableId } = await seed(base);
-  const { schemaRevision } = await base.describeTable(tableId);
-  await base.extensions!.formulas!.saveFormula(
+  const handle = await withFormulaProjection(base).openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
+  const { schemaRevision } = await handle.describeTable(tableId);
+  await handle.extensions!.formulas!.saveFormula(
     tableId,
     {
       name: "computed",
@@ -32,7 +52,12 @@ it("rejects a classic snapshot containing a computed column before publishing an
     },
     ctx()
   );
-  render(<DatabaseTable bridge={base} tableId={tableId} />);
+  const bridge: DatabaseBridge = {
+    ...base,
+    describeTable: handle.describeTable,
+    snapshotTable: handle.snapshotTable,
+  };
+  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
   await waitFor(() => expect(document.querySelector('[data-slot="docblocks/database-broken"]')).not.toBeNull());
   expect(document.body.textContent).not.toContain("Alice");
 });
