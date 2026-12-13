@@ -1,5 +1,11 @@
 # docblocks-react-ui
 
+## 0.41.1
+
+### Patch Changes
+
+- d35f54e: Keep the open **Move to…** menu when the grouping catalog finishes loading and confirms the same board snapshot. A move requested during the check waits for confirmation and is discarded if the board changes or editing access is lost.
+
 ## 0.41.0
 
 ### Minor Changes
