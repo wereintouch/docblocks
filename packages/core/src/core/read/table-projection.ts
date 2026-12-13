@@ -1,7 +1,9 @@
 import type * as Y from "yjs";
 
 import { effectiveAttr } from "../commands/legacy-attrs";
+import { effectiveBlockType } from "../layout/column-order";
 import { columnRemovalOf } from "../layout/column-removals";
+import { hiddenParagraph } from "../layout/converted-paragraph";
 import { blockOwnerId, ownedChildIds, rawBlockMap, rawChildOrder } from "../layout/owned-children";
 
 function cellColumnBinding(cell: Y.Map<unknown>): string | null {
@@ -12,9 +14,9 @@ function cellColumnBinding(cell: Y.Map<unknown>): string | null {
 /** A converted table retains the row sequence so undo can reattach concurrent rows. */
 function isConvertedTableRow(ydoc: Y.Doc, id: string, row: Y.Map<unknown>, tableId: string): boolean {
   const table = rawBlockMap(ydoc, tableId);
-  if (table === null || table.get("type") === "table") return false;
+  if (table === null || effectiveBlockType(table) === "table") return false;
   const cells = ownedChildIds(ydoc, id, row);
-  if (cells.length === 0) return false;
+  if (cells.length === 0) return table.has("columnOrder") && rawChildOrder(ydoc, tableId, table).includes(id);
   let converted = false;
   for (const cellId of cells) {
     const cell = rawBlockMap(ydoc, cellId);
@@ -36,7 +38,7 @@ function isRemovedColumnCell(ydoc: Y.Doc, id: string, cell: Y.Map<unknown>, rowI
   const table = rawBlockMap(ydoc, tableId);
   return (
     table !== null &&
-    table.get("type") === "table" &&
+    effectiveBlockType(table) === "table" &&
     rawChildOrder(ydoc, tableId, table).includes(rowId) &&
     rawChildOrder(ydoc, rowId, row).includes(id)
   );
@@ -44,6 +46,7 @@ function isRemovedColumnCell(ydoc: Y.Doc, id: string, cell: Y.Map<unknown>, rowI
 
 /** Only explicit deletion provenance hides a block. Unrecognized column IDs remain visible to validation. */
 function isProjectedOut(ydoc: Y.Doc, id: string, block: Y.Map<unknown>): boolean {
+  if (hiddenParagraph(ydoc, id)) return true;
   const chain = new Map<string, Y.Map<unknown>>();
   let currentId = id;
   let current: Y.Map<unknown> | null = block;

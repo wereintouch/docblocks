@@ -3,8 +3,9 @@ import * as Y from "yjs";
 import type { Block, BlockId } from "@docblocks-core/schema";
 
 import { findParent } from "./commands";
+import { attachCanvasChanges } from "./events-canvas";
 import { attachLegacyAttrsAux } from "./events-legacy-attrs";
-import { attachColumnRemovalChanges } from "./events-table-columns";
+import { attachColumnRemovalChanges, reportConvertedBlocks } from "./events-table-columns";
 import { attachWidthsAux } from "./events-widths";
 import { rootBlockIdOf } from "./layout";
 import { readBlock, readText } from "./read";
@@ -49,6 +50,7 @@ interface Observers {
   widthsAux: () => void;
   legacyAttrs: () => void;
   columnRemovals: () => void;
+  canvas: () => void;
   afterTransaction: (transaction: Y.Transaction) => void;
 }
 
@@ -137,6 +139,7 @@ function emitPending(ydoc: Y.Doc, hub: Hub, isRemote: boolean): void {
   const pending = hub.pending;
   hub.pending = null;
   if (pending === null || (pending.blockIds.size === 0 && !pending.metaChanged)) return;
+  reportConvertedBlocks(ydoc, pending.blockIds);
   emitChange(ydoc, { blockIds: [...pending.blockIds], metaChanged: pending.metaChanged }, isRemote);
 }
 
@@ -191,9 +194,8 @@ function attach(ydoc: Y.Doc, hub: Hub): void {
     widthsAux: () => {},
     legacyAttrs: () => {},
     columnRemovals: () => {},
-    // The transaction's origin stands the remote feed: the wire's apply
-    // (and the escaped `raw` commit) stand no origin, the local commands
-    // and the undo manager stand their own symbols.
+    canvas: () => {},
+    // Remote updates have no local command or undo origin.
     afterTransaction: (transaction) => emitPending(ydoc, hub, transaction.origin == null),
   };
   hub.observers = observers;
@@ -206,6 +208,7 @@ function attach(ydoc: Y.Doc, hub: Hub): void {
   observers.widthsAux = attachWidthsAux(ydoc, reportBlock);
   observers.legacyAttrs = attachLegacyAttrsAux(ydoc, reportBlock);
   observers.columnRemovals = attachColumnRemovalChanges(ydoc, reportBlock);
+  observers.canvas = attachCanvasChanges(ydoc, reportBlock);
   ydoc.on("afterTransaction", observers.afterTransaction);
 }
 
@@ -224,6 +227,7 @@ function release(ydoc: Y.Doc, hub: Hub): void {
     observers.widthsAux();
     observers.legacyAttrs();
     observers.columnRemovals();
+    observers.canvas();
     ydoc.off("afterTransaction", observers.afterTransaction);
     hub.observers = null;
   }

@@ -16,4 +16,12 @@ function columnIdsOf(order: unknown): string[] {
   return [...ids];
 }
 
-export { columnIdsOf };
+/** Last-column conversion retains the shared order. A concurrent insert
+ * into that order keeps the block a table without a repair transaction. */
+function effectiveBlockType(block: Y.Map<unknown>): unknown {
+  const type = block.get("type");
+  if (type !== "paragraph" && typeof block.get("content") !== "string") return type;
+  return columnIdsOf(block.get("columnOrder")).length ? "table" : type;
+}
+
+export { columnIdsOf, effectiveBlockType };

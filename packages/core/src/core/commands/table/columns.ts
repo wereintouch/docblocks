@@ -36,6 +36,7 @@ import {
   assertGeneratedId,
   assertIndex,
   assertInsertIndex,
+  clearBlockChildren,
   collectSubtree,
   columnOrderOf,
   convertLastColumnToParagraph,
@@ -114,9 +115,9 @@ function insertTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: strin
  * in every row). The LAST column converts the table into a plain paragraph
  * (the block id and the indent stand).
  */
-function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
+function removeTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: string, index: number): void {
   const table = tableOf(ydoc, tableId);
-  const rows = rowsOf(table, tableId);
+  rowsOf(table, tableId);
   const columnOrder = columnOrderOf(table, tableId);
   const columnIds = columnIdsOf(columnOrder);
   assertIndex(index, columnIds.length, "Column");
@@ -130,14 +131,21 @@ function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
       `Column ${index} carries a merged region's cell (row ${regions.blocking.row}, columns ${regions.blocking.col}-${regions.blocking.col + regions.blocking.colspan - 1}); split the region before removing the column.`
     );
   }
+  const lastColumn = columnIds.length === 1;
+  const paragraphId = lastColumn ? generateId() : undefined;
+  if (paragraphId !== undefined) {
+    assertGeneratedId(paragraphId, "block");
+    if (!paragraphId || getBlocks(ydoc).has(paragraphId))
+      throw new InvalidOperationError("Expected a fresh paragraph ID.");
+  }
   localTransact(ydoc, () => {
     const blocks = getBlocks(ydoc);
     for (const region of regions.shrink) shrinkColumnSpan(ydoc, region);
-    const lastColumn = columnIds.length === 1;
     for (const rowId of rowIds) {
       if (lastColumn) {
-        for (const id of collectSubtree(ydoc, rowId)) blocks.delete(id);
-        deleteOrderEntries(rows, rowId);
+        // Keep the row and its sequence as anchors for cells concurrently
+        // inserted into a new column. Only the known cells are removed.
+        clearBlockChildren(ydoc, rowId);
         continue;
       }
       const row = getBlockMap(ydoc, rowId);
@@ -160,7 +168,7 @@ function removeTableColumn(ydoc: Y.Doc, tableId: string, index: number): void {
     // die with their column id in both storages.
     deleteWidthEntry(ydoc, tableId, table, columnId);
     recordColumnRemoval(ydoc, tableId, columnId, lastColumn);
-    if (lastColumn) convertLastColumnToParagraph(ydoc, table);
+    if (paragraphId !== undefined) convertLastColumnToParagraph(ydoc, table, tableId, paragraphId);
   });
 }
 

@@ -13,6 +13,8 @@ import { derivedZIndex } from "../commands";
 import { readAttrStand } from "../commands/legacy-attrs";
 import { readWidthEntry } from "../commands/table/widths";
 import { LAYOUT_BLOCK_KEYS, columnIdsOf } from "../layout";
+import { effectiveBlockType } from "../layout/column-order";
+import { bodyOf } from "../layout/converted-paragraph";
 import { normalizeRuns } from "../normalize";
 import { attrsToMarkSet } from "../text-model";
 import type { TextDeltaOp } from "../text-model";
@@ -34,7 +36,7 @@ import { dedupeOrder, isKnownBlockType, readPlainValue } from "./values";
 function readBlock(ydoc: Y.Doc, id: string): Block | null {
   const yblock = visibleBlockMap(ydoc, id);
   if (!yblock) return null;
-  const type = yblock.get("type");
+  const type = effectiveBlockType(yblock);
   // The typed accessor: an unknown type (a future minor's data) is not a
   // Block the reader can type, so it returns null (the full export —
   // readBlockSnapshot — preserves it as opaque data; the cross-minor stand).
@@ -45,7 +47,8 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
 
   const columnIds = spec.columnOrder ? columnIdsOf(yblock.get("columnOrder")) : [];
   if (spec.attrs) {
-    const attrs = yblock.get("attrs");
+    const body = bodyOf(ydoc, yblock);
+    const attrs = body.get("attrs");
     const entries: Array<[string, unknown]> = [];
     if (attrs instanceof Y.Map) {
       // Sorted keys: the Y.Map iteration order is process-dependent (the
@@ -57,12 +60,12 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
         // columnOrder below, not read as an attr value. An empty map is the
         // widthless stand: it never materializes the attr (nor an empty
         // attrs record — the export drops an empty attrs stand).
-        if (spec.columnOrder && key === "columnWidths" && value instanceof Y.Map) return;
+        if (yblock.has("columnOrder") && key === "columnWidths" && value instanceof Y.Map) return;
         entries.push([key, readPlainValue(value)]);
       });
     }
     // Recover keys orphaned by concurrent map creation on legacy snapshots.
-    for (const [key, value] of readAttrStand(ydoc, yblock)) {
+    for (const [key, value] of readAttrStand(ydoc, body)) {
       entries.push([key, readPlainValue(value)]);
     }
     // Derive widths before sorting so both the attrs object and its keys

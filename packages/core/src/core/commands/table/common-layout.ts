@@ -77,17 +77,7 @@ function cellsOf(row: Y.Map<unknown>, tableId: string, rowId: string): Y.Array<s
   return cells as Y.Array<string>;
 }
 
-/**
- * The table cell's column binding (the strict validator's doc-level
- * invariant, the `validateTableInvariants`'s stand): over a FULL row (cell
- * count === the table's columnOrder count) the cell's `columnId` must stand
- * the column at the cell's position in the columnOrder. The short / overfull
- * rows and the corrupt parent chain / columnOrder stand the validator's
- * skip-stands (those conditions are the validator's report, not the
- * commands'). The generic attr's path (updateBlock / removeBlockAttr) keeps
- * the live document valid over the binding — like the database's patch
- * check against its rows.
- */
+/** Sparse rows may omit a binding, but explicit IDs always belong to the table. */
 function assertValidCellColumnBinding(ydoc: Y.Doc, cellId: string, columnId: unknown): void {
   const rowId = findParent(ydoc, cellId);
   if (rowId === null || blockTypeOf(ydoc, rowId) !== "table-row") return;
@@ -97,7 +87,12 @@ function assertValidCellColumnBinding(ydoc: Y.Doc, cellId: string, columnId: unk
   const position = cellIds.indexOf(cellId);
   if (position === -1) return;
   const columnIds = columnIdsOf(getBlockMap(ydoc, tableId)?.get("columnOrder"));
-  if (cellIds.length !== columnIds.length) return; // the short / overfull row's validator stand
+  if (cellIds.length !== columnIds.length) {
+    if (typeof columnId === "string" && !columnIds.includes(columnId)) {
+      throw new InvalidAttrsError(`Invalid attrs for block "${cellId}": unknown columnId ${JSON.stringify(columnId)}.`);
+    }
+    return;
+  }
   const expected = columnIds[position];
   if (columnId !== expected) {
     throw new InvalidAttrsError(

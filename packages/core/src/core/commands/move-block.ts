@@ -16,6 +16,7 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { localTransact } from "../layout";
+import { bodyOf, paragraphIdOf, rawIndex, visibleOrder } from "../layout/converted-paragraph";
 import { attrStandHas, effectiveAttr } from "./legacy-attrs";
 import {
   blockTypeOf,
@@ -67,13 +68,15 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
     throw new InvalidOperationError(`Blocks "${fromParent}" and "${toParent}" must have children.`);
   }
 
-  const fromIndex = fromChildren.toArray().indexOf(id);
+  const fromIds = visibleOrder(ydoc, fromChildren);
+  const fromIndex = fromIds.indexOf(id);
   if (fromIndex === -1) {
     // An orphan may still name this parent. Without a source slot, a move
     // could remove an unrelated sibling instead.
     throw new InvalidOperationError(`Block "${id}" is not in the children of its parent "${fromParent}".`);
   }
-  const toLength = toChildren.toArray().length;
+  const toIds = visibleOrder(ydoc, toChildren);
+  const toLength = toIds.length;
   if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex > toLength) {
     throw new InvalidRangeError(`toIndex must be an integer in [0, ${toLength}] (got ${toIndex}).`);
   }
@@ -89,7 +92,7 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
   // any transaction on the doc is in flight, null otherwise.)
   const inBatch = (ydoc as unknown as { _transaction?: unknown })._transaction !== null;
   if (parentSpec.sequence) {
-    const post = toChildren.toArray().filter((child) => child !== id);
+    const post = toIds.filter((child) => child !== id);
     post.splice(insertAt, 0, id);
     const violation = indentJumpViolation(ydoc, post, insertAt, indentOfBlock(ydoc, id));
     if (violation !== null) {
@@ -132,7 +135,6 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
   // The check runs over the post-move from-sequence at the first
   // follower's landing.
   if (!inBatch && isPageSequence(ydoc, fromParent)) {
-    const fromIds = fromChildren.toArray();
     const ownIndent = indentOfBlock(ydoc, id);
     let segmentEnd = fromIndex + 1;
     for (let i = fromIndex + 1; i < fromIds.length; i += 1) {
@@ -200,13 +202,19 @@ function moveBlock(ydoc: Y.Doc, id: string, toParent: string, toIndex: number): 
   }
 
   localTransact(ydoc, () => {
-    fromChildren.delete(fromIndex, 1);
-    toChildren.insert(insertAt, [id]);
+    const blockMap = getBlockMap(ydoc, id);
+    const draftId = blockMap && bodyOf(ydoc, blockMap) !== blockMap ? paragraphIdOf(blockMap) : undefined;
+    fromChildren.delete(rawIndex(ydoc, fromChildren, fromIndex), 1);
+    const pairedIndex = draftId ? fromChildren.toArray().indexOf(draftId) : -1;
+    if (draftId && pairedIndex >= 0) {
+      fromChildren.delete(pairedIndex, 1);
+      getBlockMap(ydoc, draftId)?.set("parent", toParent);
+    }
+    toChildren.insert(rawIndex(ydoc, toChildren, insertAt), draftId && pairedIndex >= 0 ? [id, draftId] : [id]);
     // The owner parent: the single CRDT-resolved ownership stand. A
     // concurrent move of the same block into a different container resolves
     // to one owner (the field) instead of a duplicate reference in two
     // arrays.
-    const blockMap = getBlockMap(ydoc, id);
     if (blockMap !== null) blockMap.set("parent", toParent);
     // The canvas z-order mirror: a surface move reorders the canvas elements
     // (the children order is the z-order) — refresh the dense zIndex in the

@@ -1,7 +1,8 @@
 import type * as Y from "yjs";
 
 import { columnRemovalsOf, parseColumnRemovalKey } from "./layout/column-removals";
-import { collectOwnedSubtree, ownedChildIds, rawBlockMap } from "./layout/owned-children";
+import { paragraphIdOf, paragraphSource } from "./layout/converted-paragraph";
+import { blockOwnerId, collectOwnedSubtree, ownedChildIds, rawBlockMap } from "./layout/owned-children";
 import { cellColumnBinding } from "./read/table-projection";
 
 /** Invalidate projected snapshots only in tables whose removal markers changed. */
@@ -46,4 +47,19 @@ function attachColumnRemovalChanges(ydoc: Y.Doc, report: (id: string) => void): 
   return () => removals.unobserve(observe);
 }
 
-export { attachColumnRemovalChanges };
+/** A column order or text change may switch which ID owns the visible text. */
+function reportConvertedBlocks(ydoc: Y.Doc, ids: Set<string>): void {
+  for (const id of ids) {
+    const block = rawBlockMap(ydoc, id);
+    if (!block) continue;
+    const source = paragraphSource(ydoc, id);
+    const draft = paragraphIdOf(block);
+    if (!source && !draft) continue;
+    if (source) ids.add(source);
+    if (draft) ids.add(draft);
+    const parent = blockOwnerId(block);
+    if (parent) ids.add(parent);
+  }
+}
+
+export { attachColumnRemovalChanges, reportConvertedBlocks };

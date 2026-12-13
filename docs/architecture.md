@@ -45,8 +45,10 @@ string[] | MentionRef | TypedAttributeValue` — `InvalidAttributeError`), `last
   - table row/column: `insertTableRow` / `removeTableRow` (the last row
     converts the table into a paragraph in place) / `moveTableRow` /
     `duplicateTableRow` / `clearTableRow` / `setTableRowColor`, and
-    `insertTableColumn` / `removeTableColumn` (the last column converts the
-    table into a paragraph) / `moveTableColumn` / `duplicateTableColumn` /
+    `insertTableColumn` / `removeTableColumn` (the last known column converts
+    the table into a paragraph at the same ID; a surviving concurrent column
+    keeps the table and exposes any typed paragraph beside it) /
+    `moveTableColumn` / `duplicateTableColumn` /
     `clearTableColumn` / `setTableColumnColor` / `setTableColumnWidth`;
     the cell merge/split: `mergeTableCells` (the rectangle's top-left cell
     becomes the anchor, the covered cells and their content drop) and

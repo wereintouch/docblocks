@@ -8,6 +8,7 @@ import * as Y from "yjs";
 import { InvalidOperationError, UnknownBlockError } from "../errors";
 import { localTransact } from "../layout";
 import { clearColumnRemovals } from "../layout/column-removals";
+import { hiddenParagraph, paragraphIdOf, paragraphSource, unlinkParagraph } from "../layout/converted-paragraph";
 import { collectOwnedSubtree } from "../layout/owned-children";
 import { readChildren } from "../read";
 import { clearBlockStand } from "./legacy-attrs";
@@ -51,6 +52,11 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
 
   const subtree = collectOwnedSubtree(ydoc, [id, ...segment], (childId) => findParent(ydoc, childId));
 
+  for (const ownerId of subtree) {
+    const block = getBlockMap(ydoc, ownerId);
+    const draft = block && paragraphIdOf(block);
+    if (draft && paragraphSource(ydoc, draft) === ownerId && hiddenParagraph(ydoc, draft)) subtree.add(draft);
+  }
   const parentChildren = parentId === null ? null : childrenOf(ydoc, parentId);
 
   // A full row cannot drop a cell (it would leave a valid doc invalid); an
@@ -98,6 +104,7 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
         clearBlockStand(ydoc, blockMap);
         if (blockMap.get("columnOrder") instanceof Y.Array) tableIds.add(blockId);
       }
+      unlinkParagraph(ydoc, blockId);
       blocks.delete(blockId);
     }
     clearColumnRemovals(ydoc, tableIds);

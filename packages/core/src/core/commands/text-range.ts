@@ -38,6 +38,7 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { localTransact, rootBlockIdOf } from "../layout";
+import { contentOf } from "../layout/converted-paragraph";
 import { readChildren, readText } from "../read";
 import { visibleBlockMap } from "../read/table-projection";
 import { linearize } from "../selection";
@@ -73,7 +74,7 @@ function requireTextPoint(ydoc: Y.Doc, point: TextPoint, label: string): ValidPo
   if (type === null) throw new UnknownBlockError(`Unknown block "${point.blockId}".`);
   const noText = new InvalidOperationError(`Block "${point.blockId}" (type "${type}") has no text content.`);
   if (!BLOCK_REGISTRY[type].content) throw noText;
-  const content = block.get("content");
+  const content = contentOf(ydoc, block);
   if (!(content instanceof Y.Text)) throw noText;
   const length = contentTextLength(content);
   if (!Number.isInteger(point.offset) || point.offset < 0 || point.offset > length) {
@@ -221,7 +222,7 @@ function setMarkRange(ydoc: Y.Doc, from: TextPoint, to: TextPoint, mark: MarkInp
 /** The stored text length of a block (the middle segment boundary). */
 function contentTextLengthOf(ydoc: Y.Doc, blockId: BlockId): number {
   const block = getBlockMap(ydoc, blockId);
-  const content = block?.get("content");
+  const content = block && contentOf(ydoc, block);
   return content instanceof Y.Text ? contentTextLength(content) : 0;
 }
 

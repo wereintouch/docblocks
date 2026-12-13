@@ -234,5 +234,5 @@ function refreshSurfaceZIndex(ydoc: Y.Doc, surfaceId: string): void {
   }
 }
 
-export { CANVAS_ZORDER_TYPES, derivedZIndex, refreshSurfaceZIndex, setZOrder, writeZIndexAttr };
+export { CANVAS_ZORDER_TYPES, deriveSurfaceZIndex, derivedZIndex, refreshSurfaceZIndex, setZOrder, writeZIndexAttr };
 export type { ZOrderAction };

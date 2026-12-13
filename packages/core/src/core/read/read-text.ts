@@ -8,6 +8,8 @@ import * as Y from "yjs";
 import { BLOCK_REGISTRY } from "@docblocks-core/schema";
 import type { BlockId, TextRun } from "@docblocks-core/schema";
 
+import { effectiveBlockType } from "../layout/column-order";
+import { contentOf, hiddenParagraph } from "../layout/converted-paragraph";
 import { ownedChildIds } from "../layout/owned-children";
 import { normalizeRuns } from "../normalize";
 import { attrsToMarkSet } from "../text-model";
@@ -19,9 +21,9 @@ import { isKnownBlockType } from "./values";
 function readRuns(ydoc: Y.Doc, blockId: string): TextRun[] {
   const yblock = visibleBlockMap(ydoc, blockId);
   if (!yblock) return [];
-  const type = yblock.get("type");
+  const type = effectiveBlockType(yblock);
   if (!isKnownBlockType(type) || !BLOCK_REGISTRY[type].content) return [];
-  const content = yblock.get("content");
+  const content = contentOf(ydoc, yblock);
   if (!(content instanceof Y.Text)) return [];
   // The runs stand the Y.Text's delta: each insert op is a span carrying its
   // marks as the character attributes.
@@ -37,9 +39,12 @@ function readRuns(ydoc: Y.Doc, blockId: string): TextRun[] {
 function readChildren(ydoc: Y.Doc, id: string): BlockId[] {
   const yblock = visibleBlockMap(ydoc, id);
   if (yblock === null) return [];
-  const type = yblock.get("type");
+  const type = effectiveBlockType(yblock);
   if (!isKnownBlockType(type) || !BLOCK_REGISTRY[type].children) return [];
-  if (type !== "table-row") return ownedChildIds(ydoc, id, yblock);
+  if (type !== "table-row") {
+    const ids = ownedChildIds(ydoc, id, yblock);
+    return type === "root" || type === "table-cell" ? ids.filter((child) => !hiddenParagraph(ydoc, child)) : ids;
+  }
   return ownedChildIds(ydoc, id, yblock).filter((childId) => visibleBlockMap(ydoc, childId) !== null);
 }
 

@@ -26,6 +26,7 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { assertOpenedStateArrived, columnIdsOf, localTransact } from "../layout";
+import { rawIndex, visibleOrder } from "../layout/converted-paragraph";
 import { readMeta } from "../read";
 import { isPlainObject, writeNewBlock } from "./block-write";
 import type { InsertBlockPosition } from "./block-write";
@@ -140,7 +141,7 @@ function insertBlock(
   if (children === null) {
     throw new InvalidOperationError(`Block "${parentId}" (type "${parentType}") has no children.`);
   }
-  const childIds = children.toArray();
+  const childIds = parentSpec.sequence ? visibleOrder(ydoc, children) : children.toArray();
   let index = childIds.length;
   if (at?.after !== undefined) {
     const afterIndex = childIds.indexOf(at.after);
@@ -214,7 +215,8 @@ function insertBlock(
     // one block and one slot.
     const blocks = getBlocks(ydoc);
     if (!(blocks.get(id) instanceof Y.Map)) writeNewBlock(blocks, id, type, tableAttrs);
-    if (!children.toArray().includes(id)) children.insert(index, [id]);
+    if (!children.toArray().includes(id))
+      children.insert(parentSpec.sequence ? rawIndex(ydoc, children, index) : index, [id]);
     // The owner parent (the single CRDT-resolved ownership stand): set on
     // the entry so a concurrent move/insert of the same id resolves to one
     // owner, not a duplicate reference.

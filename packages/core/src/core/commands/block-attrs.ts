@@ -16,6 +16,7 @@ import type { BlockAttrsPatch, BlockType } from "@docblocks-core/schema";
 
 import { InvalidAttrsError, UnknownBlockError, formatValidationErrors } from "../errors";
 import { columnIdsOf, localTransact } from "../layout";
+import { bodyOf, markParagraphUsed, visibleOrder } from "../layout/converted-paragraph";
 import { readBlock } from "../read";
 import { assertValidDatabasePatch } from "./database";
 import { attrStandHas, removeAttrStand, writeAttrStand } from "./legacy-attrs";
@@ -149,7 +150,7 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
     const parent = findParent(ydoc, id);
     if (parent !== null && isPageSequence(ydoc, parent)) {
       const seq = childrenOf(ydoc, parent);
-      const childIds = seq !== null ? seq.toArray() : [];
+      const childIds = seq !== null ? visibleOrder(ydoc, seq) : [];
       const index = childIds.indexOf(id);
       const newIndent = merged.indent as number;
       const violation = indentJumpViolation(ydoc, childIds, index, newIndent);
@@ -164,8 +165,10 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
   }
 
   return () => {
-    const block = getBlockMap(ydoc, id);
-    if (block === null) return;
+    const owner = getBlockMap(ydoc, id);
+    if (owner === null) return;
+    const block = bodyOf(ydoc, owner);
+    markParagraphUsed(ydoc, block);
     for (const [key, value] of entries) {
       // Positional widths are stored by column identity.
       if (key === "columnWidths" && tableColumnIds !== null && isNumberArray(value)) {
@@ -198,8 +201,9 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
   if (BLOCK_REGISTRY[type].attrs === undefined) {
     throw new InvalidAttrsError(`Block type "${type}" has no attributes.`);
   }
-  const block = getBlockMap(ydoc, id);
-  if (block === null) throw new UnknownBlockError(`Unknown block "${id}".`);
+  const owner = getBlockMap(ydoc, id);
+  if (owner === null) throw new UnknownBlockError(`Unknown block "${id}".`);
+  const block = bodyOf(ydoc, owner);
   // The columnWidths removal stands only on a REAL entry (the widthless
   // removal is a zero-update, zero-undo no-op); the other keys stand the
   // canonical OR the aux entry (the legacy stand's no-op guard).
@@ -245,7 +249,7 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
     const parent = findParent(ydoc, id);
     if (parent !== null && isPageSequence(ydoc, parent)) {
       const seq = childrenOf(ydoc, parent);
-      const childIds = seq !== null ? seq.toArray() : [];
+      const childIds = seq !== null ? visibleOrder(ydoc, seq) : [];
       assertNoOutdentStranding(ydoc, id, childIds, childIds.indexOf(id), 0);
     }
   }
@@ -255,6 +259,7 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
       clearWidthStore(ydoc, id, block as Y.Map<unknown>);
       return;
     }
+    markParagraphUsed(ydoc, block);
     removeAttrStand(ydoc, block as Y.Map<unknown>, key);
   });
 }

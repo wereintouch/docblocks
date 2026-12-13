@@ -13,10 +13,11 @@ import { UnknownBlockError } from "../../errors";
 import { writeBlock } from "../../layout";
 import type { WritableBlock } from "../../layout";
 import { clearColumnRemovals } from "../../layout/column-removals";
+import { linkParagraph } from "../../layout/converted-paragraph";
 import { collectOwnedSubtree } from "../../layout/owned-children";
 import { readBlock } from "../../read";
-import { clearBlockStand, effectiveAttr } from "../legacy-attrs";
-import { findParent, getBlockMap, getBlocks } from "../structure";
+import { effectiveAttr } from "../legacy-attrs";
+import { childrenOf, findParent, getBlockMap, getBlocks } from "../structure";
 import { changeBlockType } from "../types";
 
 /** The raw owned subtree, including residue that must be removed with its owner. */
@@ -51,14 +52,23 @@ function convertToParagraph(ydoc: Y.Doc, tableId: string): void {
   clearColumnRemovals(ydoc, new Set([tableId]));
 }
 
-/** Keeps the sequence to retain concurrent insertions and let undo restore their order. */
-function convertLastColumnToParagraph(ydoc: Y.Doc, table: Y.Map<unknown>): void {
-  const indent = effectiveAttr(table, "indent");
+/** Keep both shared sequences and the width map for concurrent column inserts. */
+function convertLastColumnToParagraph(ydoc: Y.Doc, table: Y.Map<unknown>, tableId: string, id: string): void {
+  const owner = findParent(ydoc, tableId);
+  const order = owner === null ? null : childrenOf(ydoc, owner);
+  const index = order?.toArray().indexOf(tableId) ?? -1;
   table.set("type", "paragraph");
-  table.set("content", new Y.Text());
-  if (indent === undefined) table.delete("attrs");
-  else table.set("attrs", new Y.Map([["indent", indent]]));
-  clearBlockStand(ydoc, table);
+  if (order === null || owner === null || index < 0) {
+    table.set("content", new Y.Text());
+    return;
+  }
+  const indent = effectiveAttr(table, "indent");
+  const attrs = typeof indent === "number" ? { indent } : undefined;
+  writeBlock(getBlocks(ydoc), id, { type: "paragraph", attrs }, owner);
+  linkParagraph(ydoc, tableId, id);
+  order.insert(index + 1, [id]);
+  // Keep the order slot separate from subsequent inserts in the same batch.
+  table.set("content", id);
 }
 
 /**

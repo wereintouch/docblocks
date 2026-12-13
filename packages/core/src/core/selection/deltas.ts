@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import type { BlockId } from "@docblocks-core/schema";
 
 import { getBlockMap } from "../commands";
+import { contentOf, paragraphSource } from "../layout/converted-paragraph";
 
 /**
  * Per-block flattened text deltas.
@@ -42,7 +43,7 @@ const REGION_CELL_CAP = 1_000_000;
 function getContent(ydoc: Y.Doc, blockId: BlockId): Y.Text | null {
   const block = getBlockMap(ydoc, blockId);
   if (block === null) return null;
-  const content = block.get("content");
+  const content = contentOf(ydoc, block);
   return content instanceof Y.Text ? content : null;
 }
 
@@ -70,7 +71,9 @@ function trackBlockText(ydoc: Y.Doc, blockId: BlockId, fn: (deltas: BlockTextDel
     let relevant = false;
     for (const event of events) {
       const path = event.path;
-      if (path[0] === blockId && path[1] !== "attrs" && path[1] !== "children" && path[1] !== "type") {
+      const owner = path[0];
+      if (typeof owner !== "string" || (owner !== blockId && paragraphSource(ydoc, owner) !== blockId)) continue;
+      if (path[1] !== "attrs" && path[1] !== "children" && path[1] !== "type") {
         relevant = true;
         break;
       }

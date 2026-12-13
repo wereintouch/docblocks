@@ -182,7 +182,7 @@ class Doc {
     table.insertTableColumn(this.#ydoc, this.#generateId, tableId, at);
   }
   removeTableColumn(tableId: BlockId, index: number): void {
-    table.removeTableColumn(this.#ydoc, tableId, index);
+    table.removeTableColumn(this.#ydoc, this.#generateId, tableId, index);
   }
   moveTableColumn(tableId: BlockId, fromIndex: number, toIndex: number): void {
     table.moveTableColumn(this.#ydoc, tableId, fromIndex, toIndex);
