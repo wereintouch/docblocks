@@ -3,7 +3,7 @@
  * segments, and the pieces' join. The clipboard's two flavors stand the
  * piece: the plain text and its html.
  */
-import { isSafeLinkHref } from "docblocks-core";
+import { isHexColor, isSafeLinkHref } from "docblocks-core";
 import type { Block, TextRun } from "docblocks-core";
 
 /** One clipboard piece: the same block's plain text and its html stand. */
@@ -32,8 +32,9 @@ function wrapRun(text: string, marks: TextRun["marks"]): string {
   if (marks.italic === true) out = `<em>${out}</em>`;
   if (marks.bold === true) out = `<strong>${out}</strong>`;
   if (marks.code === true) out = `<code>${out}</code>`;
-  if (marks.color !== undefined) out = `<span style="color: ${escapeHtml(marks.color.value)}">${out}</span>`;
-  if (marks.highlight?.value !== undefined)
+  if (marks.color !== undefined && isHexColor(marks.color.value))
+    out = `<span style="color: ${escapeHtml(marks.color.value)}">${out}</span>`;
+  if (marks.highlight?.value !== undefined && isHexColor(marks.highlight.value))
     out = `<span style="background-color: ${escapeHtml(marks.highlight.value)}">${out}</span>`;
   if (marks.link !== undefined && isSafeLinkHref(marks.link.href))
     out = `<a href="${escapeHtml(marks.link.href)}">${out}</a>`;

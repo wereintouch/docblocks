@@ -51,12 +51,21 @@ interface CodeHeaderActionsProps {
 
 function CodeHeaderActions({ id, block, open, onOpenChange }: CodeHeaderActionsProps) {
   const { t } = useTranslation("blocks");
-  const { doc, store, viewMode } = useEditorContext();
+  const { doc, store, viewMode, mode, publishedCopyable } = useEditorContext();
+  const canCopy = mode !== "published" || publishedCopyable;
 
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<number | null>(null);
+  const copyGrant = useRef(0);
+  useEffect(() => {
+    if (canCopy) return;
+    copyGrant.current++;
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    setCopied(false);
+  }, [canCopy]);
   useEffect(
     () => () => {
+      copyGrant.current++;
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
     },
     []
@@ -71,6 +80,8 @@ function CodeHeaderActions({ id, block, open, onOpenChange }: CodeHeaderActionsP
    * stands, no line numbers — the numbers are a rendered affordance, not
    * text). */
   const onCopy = (): void => {
+    if (!canCopy) return;
+    const grant = copyGrant.current;
     void (async () => {
       try {
         const text = textOf(block.content);
@@ -86,6 +97,7 @@ function CodeHeaderActions({ id, block, open, onOpenChange }: CodeHeaderActionsP
           // plain payload only (the old behavior's stand).
           await navigator.clipboard.writeText(text);
         }
+        if (grant !== copyGrant.current) return;
         setCopied(true);
         if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
         copyTimer.current = window.setTimeout(() => setCopied(false), COPY_RESET_MS);
@@ -120,19 +132,21 @@ function CodeHeaderActions({ id, block, open, onOpenChange }: CodeHeaderActionsP
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        data-slot="docblocks/code-copy"
-        data-copied={copied ? "true" : undefined}
-        aria-label={t("code.copy")}
-        title={t("common:copy")}
-        className="size-7 text-[length:inherit]"
-        onClick={onCopy}
-      >
-        {copied ? <CircleCheck className="size-4" /> : <Copy className="size-4" />}
-      </Button>
+      {canCopy && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-slot="docblocks/code-copy"
+          data-copied={copied ? "true" : undefined}
+          aria-label={t("code.copy")}
+          title={t("common:copy")}
+          className="size-7 text-[length:inherit]"
+          onClick={onCopy}
+        >
+          {copied ? <CircleCheck className="size-4" /> : <Copy className="size-4" />}
+        </Button>
+      )}
       {viewMode ? null : (
         <>
           <Button

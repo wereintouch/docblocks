@@ -50,18 +50,15 @@ describe("crossRangeClipboardContent", () => {
     expect(payload?.html).toBe(`<div><a href="https://x.dev/?a=1&amp;b=2">world</a></div><div>an</div>`);
   });
 
-  it("escapes the mark's values over the clipboard's attributes (the hostile remote data's stand)", () => {
-    // A value written over the CRDT's raw (no command's validation) stands
-    // the hostile attribute break over the third-party paste target — the
-    // escape closes it (the local paste re-parses through the whitelist).
+  it("omits invalid colors and escapes mention attributes from remote data", () => {
     const hostile = '" onmouseover="alert(1)';
     const runs: TextRun[] = [
       { text: "world", marks: { color: { value: hostile }, highlight: { value: hostile } } },
       { text: "mention", marks: { mention: { kind: hostile, id: "u1", label: "x" } as never } },
     ];
     const { html } = segmentOf(runs, 0, 13);
-    expect(html).toContain(`color: &quot; onmouseover=&quot;alert(1)`);
-    expect(html).toContain(`background-color: &quot; onmouseover=&quot;alert(1)`);
+    expect(html).not.toContain("color:");
+    expect(html).not.toContain("background-color:");
     expect(html).toContain('data-mention="&quot; onmouseover=&quot;alert(1)"');
     // The unescaped quote never stands an attribute's break.
     expect(html).not.toContain(`color: " onmouseover="`);

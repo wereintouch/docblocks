@@ -22,17 +22,17 @@ import { MermaidDiagram } from "./MermaidDiagram";
 import { MermaidViewport } from "./MermaidViewport";
 
 function MermaidModeSelector({ id, block }: { id: BlockId; block: CodeBlock }) {
-  const { doc } = useEditorContext();
+  const { doc, viewMode } = useEditorContext();
   const mode = block.attrs?.mermaidMode ?? "code";
   const pick = (next: "code" | "preview"): void => {
-    if (next === mode) return;
+    if (viewMode || next === mode) return;
     doc.updateBlock(id, { mermaidMode: next });
   };
   return (
     <SegmentSelector
       options={[
-        { value: "code", label: "Show the code", icon: <CodeXml className="size-4" /> },
-        { value: "preview", label: "Show the diagram preview", icon: <Eye className="size-4" /> },
+        { value: "code", label: "Show the code", icon: <CodeXml className="size-4" />, disabled: viewMode },
+        { value: "preview", label: "Show the diagram preview", icon: <Eye className="size-4" />, disabled: viewMode },
       ]}
       value={mode}
       onChange={pick}
