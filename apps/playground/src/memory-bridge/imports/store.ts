@@ -37,6 +37,7 @@ function createImportStore(core: MemoryBridgeCore, options: MemoryBridgeOptions)
         throw new BridgeError("forbidden", "Permission denied.", { details: { reason: "permission_denied" } });
     }
     function lookup(id: string) {
+      store.recent.get(id);
       const entry = jobs.get(id) ?? missing();
       authorize();
       return entry;
@@ -45,11 +46,13 @@ function createImportStore(core: MemoryBridgeCore, options: MemoryBridgeOptions)
       async stageImport(file, requestId) {
         authorize();
         if (!requestId) fail("invalid_request");
-        const existing = uploads.get(requestId);
-        const saved = sources.get(requests.get(requestId) ?? "");
-        const pending = existing ? existing.then((source) => stageSource(file, source)) : stageSource(file, saved);
-        if (!existing) uploads.set(requestId, pending);
+        store.acquireUpload();
+        let pending: Promise<Awaited<ReturnType<typeof stageSource>>> | undefined;
         try {
+          const existing = uploads.get(requestId);
+          const saved = sources.get(requests.get(requestId) ?? "");
+          pending = existing ? existing.then((source) => stageSource(file, source)) : stageSource(file, saved);
+          if (!existing) uploads.set(requestId, pending);
           const source = await pending;
           authorize();
           if (!sources.get(source.staged.sourceId)) sources.set(source.staged.sourceId, source);
@@ -58,7 +61,8 @@ function createImportStore(core: MemoryBridgeCore, options: MemoryBridgeOptions)
         } catch (error) {
           return invalid(error);
         } finally {
-          if (uploads.get(requestId) === pending) uploads.delete(requestId);
+          if (pending && uploads.get(requestId) === pending) uploads.delete(requestId);
+          store.releaseUpload();
         }
       },
       async previewImport(sourceId, settings) {
@@ -81,8 +85,15 @@ function createImportStore(core: MemoryBridgeCore, options: MemoryBridgeOptions)
       async startImport({ jobId, name, previewId }, ctx) {
         const plan = previews.get(previewId);
         const fingerprint = core.fingerprintOf("startImport", { jobId, name, previewId });
+        store.recent.get(jobId);
         const existing = jobs.get(jobId);
-        if (!plan && !store.expiredPreviews.has(previewId) && existing?.fingerprint !== fingerprint) missing();
+        if (
+          !plan &&
+          !store.expiredPreviews.has(previewId) &&
+          !store.retired.has(jobId) &&
+          existing?.fingerprint !== fingerprint
+        )
+          missing();
         authorize();
         if (store.retired.has(jobId)) throw new BridgeError("idempotency_expired", "Import history has expired.");
         if (existing) {
@@ -96,7 +107,7 @@ function createImportStore(core: MemoryBridgeCore, options: MemoryBridgeOptions)
           });
         if (!jobId || typeof name !== "string" || !name.trim() || !plan.preview.columns.some((field) => !field.skip))
           fail("invalid_import");
-        store.remember(ctx, fingerprint);
+        store.remember(ctx, fingerprint, jobId);
         const job: ImportJob = {
           jobId,
           state: "queued",
@@ -107,7 +118,11 @@ function createImportStore(core: MemoryBridgeCore, options: MemoryBridgeOptions)
         const entry: JobEntry = { job, fingerprint, issues: plan.issues, cursors: new Map() };
         jobs.set(jobId, entry);
         setTimeout(
-          () => void runImport(core, options, entry, name, plan, allowed).finally(() => store.recent.set(jobId, true)),
+          () =>
+            void runImport(core, options, entry, name, plan, allowed).finally(() => {
+              store.release(jobId);
+              store.recent.set(jobId, true);
+            }),
           0
         );
         return clone(job);
@@ -117,11 +132,12 @@ function createImportStore(core: MemoryBridgeCore, options: MemoryBridgeOptions)
       },
       async listImports() {
         authorize();
+        for (const id of jobs.keys()) store.recent.get(id);
         return Array.from(jobs.values(), (entry) => clone(entry.job)).reverse();
       },
       async cancelImport(jobId, ctx) {
         const entry = lookup(jobId);
-        store.remember(ctx, core.fingerprintOf("cancelImport", { jobId }));
+        store.remember(ctx, core.fingerprintOf("cancelImport", { jobId }), undefined, jobId);
         if (entry.job.state === "queued" || entry.job.state === "running")
           entry.job = { ...entry.job, state: "cancelled" };
         return clone(entry.job);

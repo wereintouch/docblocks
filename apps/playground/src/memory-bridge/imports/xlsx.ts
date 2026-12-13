@@ -2,6 +2,7 @@ import { BridgeError } from "docblocks-react-ui";
 
 import { LIMITS, UNCACHED } from "./constants";
 import type { GridRecord, SourceCell } from "./models";
+import { dateStyles, dateValue } from "./xlsx-dates";
 import { readZip } from "./zip";
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -60,7 +61,14 @@ function targetPath(target: string): string {
   return parts.join("/");
 }
 
-function readSheet(doc: Document, shared: string[], budget: { text: number; cells: number }): GridRecord[] {
+function readSheet(
+  doc: Document,
+  shared: string[],
+  budget: { text: number; cells: number },
+  styles: Set<number>,
+  date1904: boolean,
+  collect: boolean
+): GridRecord[] {
   const merges = elements(doc, "mergeCell").map((el) => {
     const refs = (el.getAttribute("ref") ?? "").split(":");
     if (refs.length !== 2 || !refs[0] || !refs[1]) return invalid();
@@ -74,6 +82,7 @@ function readSheet(doc: Document, shared: string[], budget: { text: number; cell
   if (budget.cells > 2 * LIMITS.maxCells) limit("max_cells");
   if (merges.length * cells.length > MAX_MERGE_CHECKS) return limit("max_cells");
   const rows = new Map<number, SourceCell[]>();
+  const dates = new Map<number, Set<number>>();
   const seen = new Set<string>();
   for (const cell of cells) {
     const [row, col] = coordinate(cell.getAttribute("r") ?? "");
@@ -105,20 +114,41 @@ function readSheet(doc: Document, shared: string[], budget: { text: number; cell
     } else if (type === "s") {
       if (!/^(0|[1-9][0-9]*)$/.test(value) || Number(value) >= shared.length) return invalid();
       parsed = shared[Number(value)];
-    } else if (type === "n" || type === "str" || type === "e" || type === "d") parsed = value;
-    else return invalid();
+    } else if (type === "n" || type === "str" || type === "e" || type === "d") {
+      const style = cell.getAttribute("s");
+      parsed =
+        type === "n" && style !== null && /^(0|[1-9][0-9]*)$/.test(style) && styles.has(Number(style))
+          ? dateValue(value, date1904)
+          : value;
+      if (collect && parsed !== value) {
+        const columns = dates.get(row) ?? new Set<number>();
+        columns.add(col);
+        dates.set(row, columns);
+      }
+    } else return invalid();
     if (typeof parsed === "string") {
       budget.text += parsed.length;
       if (budget.text > LIMITS.maxExpandedBytes) return limit("max_cells");
     }
+    if (!collect) continue;
     const record = rows.get(row) ?? [];
     record[col] = parsed;
     rows.set(row, record);
   }
-  return [...rows].sort(([a], [b]) => a - b).map(([row, cells]) => ({ row, cells }));
+  return [...rows]
+    .sort(([a], [b]) => a - b)
+    .map(([row, cells]) => {
+      const dateColumns = dates.get(row);
+      return dateColumns ? { row, cells, dateColumns } : { row, cells };
+    });
 }
 
-async function readWorkbook(bytes: Uint8Array<ArrayBuffer>): Promise<Map<string, GridRecord[]>> {
+interface Workbook {
+  keys(): IterableIterator<string>;
+  get(name: string): GridRecord[] | undefined;
+}
+
+async function readWorkbook(bytes: Uint8Array<ArrayBuffer>): Promise<Workbook> {
   const files = await readZip(bytes);
   const workbook = documentAt(files, "xl/workbook.xml");
   const rels = documentAt(files, "xl/_rels/workbook.xml.rels");
@@ -137,7 +167,9 @@ async function readWorkbook(bytes: Uint8Array<ArrayBuffer>): Promise<Map<string,
           .join("")
       )
     : [];
-  const result = new Map<string, GridRecord[]>();
+  const styles = dateStyles(files.has("xl/styles.xml") ? documentAt(files, "xl/styles.xml") : undefined);
+  const date1904 = /^(1|true)$/.test(elements(workbook, "workbookPr")[0]?.getAttribute("date1904") ?? "");
+  const result = new Map<string, Uint8Array<ArrayBuffer>>();
   const budget = { text: 0, cells: 0 };
   const usedPaths = new Set<string>();
   for (const sheet of elements(workbook, "sheet")) {
@@ -146,10 +178,35 @@ async function readWorkbook(bytes: Uint8Array<ArrayBuffer>): Promise<Map<string,
     const path = id && relationships.get(id);
     if (!name || !path || result.has(name) || usedPaths.has(path)) return invalid();
     usedPaths.add(path);
-    result.set(name, readSheet(documentAt(files, path), shared, budget));
+    readSheet(documentAt(files, path), shared, budget, styles, date1904, false);
+    result.set(name, files.get(path)!);
   }
   if (!result.size) return invalid();
-  return result;
+  return stagedWorkbook(result, shared, styles, date1904);
+}
+
+function stagedWorkbook(
+  result: Map<string, Uint8Array<ArrayBuffer>>,
+  shared: string[],
+  styles: Set<number>,
+  date1904: boolean
+): Workbook {
+  return {
+    keys: () => result.keys(),
+    get(name) {
+      const data = result.get(name);
+      if (!data) return undefined;
+      return readSheet(
+        documentAt(new Map([[name, data]]), name),
+        shared,
+        { text: 0, cells: 0 },
+        styles,
+        date1904,
+        true
+      );
+    },
+  };
 }
 
 export { readWorkbook };
+export type { Workbook };

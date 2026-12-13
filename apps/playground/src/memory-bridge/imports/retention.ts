@@ -6,6 +6,8 @@ import { fail } from "./selection-helpers";
 import type { Source } from "./source";
 
 const MINUTE = 60_000;
+const HISTORY_CAPACITY = 4096;
+const UPLOAD_CAPACITY = 4;
 
 interface JobEntry {
   job: ImportJob;
@@ -36,6 +38,8 @@ function cache<T>(capacity: number, minutes: number, onRemove?: (key: string) =>
       remove(key);
     },
     set(key: string, value: T) {
+      for (const [id, entry] of entries) if (entry.expires <= Date.now()) remove(id);
+      if (entries.has(key)) remove(key);
       if (entries.size >= capacity) remove(entries.keys().next().value!);
       const timer = setTimeout(() => remove(key), minutes * MINUTE);
       timer.unref?.();
@@ -46,7 +50,9 @@ function cache<T>(capacity: number, minutes: number, onRemove?: (key: string) =>
 
 function ownerStore() {
   // Compact tombstones prevent duplicate publication after the payload is gone.
+  let activeUploads = 0;
   const operations = new Map<string, string>();
+  const reservations = new Set<string>();
   const requests = new Map<string, string>();
   const expiredPreviews = new Set<string>();
   const jobs = new Map<string, JobEntry>();
@@ -70,11 +76,27 @@ function ownerStore() {
     jobs,
     retired,
     recent,
-    remember(ctx: MutationContext, fingerprint: string) {
+    acquireUpload() {
+      if (activeUploads >= UPLOAD_CAPACITY) fail("max_active_uploads", true);
+      activeUploads++;
+    },
+    releaseUpload() {
+      activeUploads--;
+    },
+    release(jobId: string) {
+      reservations.delete(jobId);
+    },
+    remember(ctx: MutationContext, fingerprint: string, reserve?: string, cancel?: string) {
       if (!ctx.operationId) fail("invalid_operation");
       const existing = operations.get(ctx.operationId);
       if (existing !== undefined && existing !== fingerprint) conflict();
+      const consuming = cancel !== undefined && reservations.has(cancel);
+      const needed = (existing === undefined ? 1 : 0) + (reserve === undefined ? 0 : 1) - (consuming ? 1 : 0);
+      if (operations.size + reservations.size + needed > HISTORY_CAPACITY) fail("import_history", true);
+      if (reserve !== undefined && jobs.size + retired.size >= HISTORY_CAPACITY) fail("import_history", true);
       operations.set(ctx.operationId, fingerprint);
+      if (reserve !== undefined) reservations.add(reserve);
+      if (consuming) reservations.delete(cancel!);
     },
   };
 }

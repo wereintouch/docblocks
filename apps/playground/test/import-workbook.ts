@@ -3,6 +3,8 @@ import { crc32, deflateRawSync } from "node:zlib";
 
 interface WorkbookFixture {
   sheets: Record<string, { cells: Record<string, unknown>; mergedRanges?: string[] }>;
+  date1904?: boolean;
+  formats?: number[];
 }
 
 function xml(value: string): string {
@@ -22,12 +24,18 @@ function workbookFile(workbook: WorkbookFixture, expandedBytes?: number, fileByt
   );
   files.set(
     "xl/workbook.xml",
-    `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(([name], i) => `<sheet name="${xml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`
+    `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr date1904="${workbook.date1904 ? 1 : 0}"/><sheets>${sheets.map(([name], i) => `<sheet name="${xml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`
   );
   files.set(
     "xl/_rels/workbook.xml.rels",
     `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>`
   );
+  if (workbook.formats) {
+    files.set(
+      "xl/styles.xml",
+      `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs>${workbook.formats.map((id) => `<xf numFmtId="${id}"/>`).join("")}</cellXfs></styleSheet>`
+    );
+  }
   sheets.forEach(([, sheet], i) => {
     const rows = new Map<number, string[]>();
     Object.entries(sheet.cells).forEach(([ref, input]) => {
@@ -44,10 +52,14 @@ function workbookFile(workbook: WorkbookFixture, expandedBytes?: number, fileByt
                 ? undefined
                 : input;
         const f = formula ? `<f>${xml(String(formula.formula).replace(/^=/, ""))}</f>` : "";
+        const style = typeof input === "object" && input !== null && "style" in input ? ` s="${input.style}"` : "";
+        if (!formula && typeof input === "object" && input !== null && "value" in input) {
+          return `<c r="${ref}"${style}><v>${xml(String(input.value))}</v></c>`;
+        }
         if (value === null && formula) return `<c r="${ref}">${f}<v/></c>`;
         if (value === undefined || value === null) return `<c r="${ref}">${f}</c>`;
         if (typeof value === "boolean") return `<c r="${ref}" t="b">${f}<v>${value ? 1 : 0}</v></c>`;
-        if (typeof value === "number") return `<c r="${ref}">${f}<v>${value}</v></c>`;
+        if (typeof value === "number") return `<c r="${ref}"${style}>${f}<v>${value}</v></c>`;
         return `<c r="${ref}" t="inlineStr">${f}<is><t xml:space="preserve">${xml(String(value))}</t></is></c>`;
       })();
       const cells = rows.get(row) ?? [];

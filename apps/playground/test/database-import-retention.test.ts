@@ -44,6 +44,49 @@ it("expires idle uploads and old preview plans without recreating an accepted jo
   }
 });
 
+it("expires completed results on access when timers have not run", async () => {
+  vi.useFakeTimers();
+  try {
+    const imports = await open();
+    const source = await imports.stageImport(file, "file");
+    const preview = await imports.previewImport(source.sourceId, source.defaults);
+    const input = { previewId: preview.previewId, jobId: "completed", name: "Completed" };
+    const operation = ctx();
+    await imports.startImport(input, operation);
+    for (const jobId of ["get", "issues", "cancel", "list"]) {
+      await imports.startImport({ ...input, jobId }, ctx());
+    }
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await imports.getImport(input.jobId)).state).toBe("succeeded");
+    vi.setSystemTime(Date.now() + 61 * 60 * 1000);
+    await expect(imports.getImport("get")).rejects.toMatchObject({ code: "not_found" });
+    await expect(imports.readImportIssues("issues")).rejects.toMatchObject({ code: "not_found" });
+    await expect(imports.cancelImport("cancel", ctx())).rejects.toMatchObject({ code: "not_found" });
+    await expect(imports.startImport(input, operation)).rejects.toMatchObject({ code: "idempotency_expired" });
+    expect(await imports.listImports()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps job identity after result eviction", async () => {
+  vi.useFakeTimers();
+  try {
+    const imports = await open();
+    const source = await imports.stageImport(file, "file");
+    const preview = await imports.previewImport(source.sourceId, source.defaults);
+    const first = { previewId: preview.previewId, jobId: "first", name: "First" };
+    const operation = ctx();
+    await imports.startImport(first, operation);
+    for (let i = 0; i < 12; i++) await imports.startImport({ ...first, jobId: `job-${i}` }, ctx());
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(imports.getImport(first.jobId)).rejects.toMatchObject({ code: "not_found" });
+    await expect(imports.startImport(first, operation)).rejects.toMatchObject({ code: "idempotency_expired" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("rechecks the owner's grant on the original handle before publication", async () => {
   let granted = true;
   const memory = createMemoryDatabaseBridge({

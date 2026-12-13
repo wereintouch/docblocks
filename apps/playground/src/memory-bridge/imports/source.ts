@@ -2,14 +2,15 @@ import { BridgeError } from "docblocks-react-ui";
 import type { ImportSettings, StagedImport } from "docblocks-react-ui";
 
 import { LIMITS } from "./constants";
-import type { GridRecord, ImportSelection } from "./models";
+import type { ImportSelection } from "./models";
 import { fail, readCsv, selectGrid, selectJson } from "./select";
 import { readWorkbook } from "./xlsx";
+import type { Workbook } from "./xlsx";
 
 interface Source {
   staged: StagedImport;
   bytes: Uint8Array<ArrayBuffer>;
-  workbook?: Map<string, GridRecord[]>;
+  workbook?: Workbook;
 }
 
 function checkSize(size: number) {

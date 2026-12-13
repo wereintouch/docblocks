@@ -45,7 +45,8 @@ function columnsFor(selection: ImportSelection, settings: ImportSettings): Impor
       override?.type ??
       inferImportType(
         selection.records.map(({ cells }) => cells[index]),
-        settings
+        settings,
+        selection.records.map(({ dateColumns }) => dateColumns?.has(index) ?? false)
       );
     const column: ImportColumn = {
       sourceKey: field.key,
@@ -105,7 +106,7 @@ function buildImportPlan(
         cells[column.sourceKey] = null;
         return;
       }
-      const result = castImportValue(raw, column.type, settings);
+      const result = castImportValue(raw, column.type, settings, record.dateColumns?.has(index));
       if ("value" in result) cells[column.sourceKey] = result.value;
       else {
         rowIssues.push({

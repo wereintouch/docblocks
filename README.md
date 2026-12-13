@@ -90,14 +90,21 @@ Query flags (combined freely):
 | `?attrDemo=1`  | Wire the consumer's attributes customization over the editor provider (the `renderAttribute` / `createdBy` / `attributeTypePicker`'s demo)     |
 
 The import demo accepts UTF-8 or Windows-1251 CSV, JSON arrays of objects, and a
-subset of XLSX (stored or deflated parts, cached formula values only, no
-style-based interpretation of date serials). It validates
-the selected range before creating a table. Closing the wizard does not cancel a
-job: reopen it in the same page to check progress. Reloading the page discards
-the in-memory store. Each owner retains up to four uploads for 30 minutes,
-four previews for 10 minutes and 12 completed jobs for one hour. A production
-adapter owns file parsing, authorization,
-durable jobs and atomic publication; the UI package does not parse workbooks.
+subset of XLSX (stored or deflated parts, cached formula values only). Staging
+checks the expanded archive and validates one sheet at a time. A preview parses
+the selected sheet again. Built-in date formats 14–17 convert whole Excel day
+serials in the 1900 and 1904 systems. The fictitious 1900 leap day, fractional
+serials, time-only and custom formats retain their source values.
+
+Closing the wizard does not cancel a job: reopen it on the same page to check
+progress. Per owner, the demo allows four concurrent uploads and retains four
+uploads for 30 minutes, four previews for 10 minutes and 12 completed jobs for
+one hour. Each owner has 4,096 operation slots, including one cancellation
+reservation per active job, and at most 4,096 job IDs. At capacity, new work
+fails with `limit_exceeded`; recorded retries, status reads and cancellation
+of active jobs remain available. Reloading discards this in-memory history.
+A production adapter owns file parsing, authorization, durable jobs and atomic
+publication; the UI package does not parse workbooks.
 
 `docblocks-react-ui` is consumed by the playground from its built `dist/`
 (consumer view): rebuild the packages first after a source change, or the

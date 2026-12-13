@@ -22,7 +22,7 @@ function selectGrid(
   if (!range || !range.header || (settings.format === "xlsx" && !settings.sheet)) fail("invalid_settings");
   const positive = (value: number | undefined) => value === undefined || (Number.isSafeInteger(value) && value > 0);
   const first = records[0];
-  const looksLikeHeader = first?.cells.some(isHeaderText);
+  const looksLikeHeader = first?.cells.some((cell, index) => !first.dateColumns?.has(index) && isHeaderText(cell));
   const header =
     range.header.kind === "auto"
       ? looksLikeHeader
@@ -80,6 +80,13 @@ function selectGrid(
     records: selected.map((record) => ({
       location: { kind: "grid", sheet: sheet?.id ?? null, row: record.row },
       cells: Array.from({ length: count }, (_, index) => record.cells[firstColumn - 1 + index]),
+      dateColumns:
+        record.dateColumns &&
+        new Set(
+          [...record.dateColumns]
+            .filter((column) => column >= firstColumn - 1 && column < lastColumn)
+            .map((column) => column - firstColumn + 1)
+        ),
     })),
   };
 }

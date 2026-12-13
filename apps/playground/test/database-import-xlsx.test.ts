@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { UNCACHED } from "../src/memory-bridge/imports/constants";
+import { LIMITS, UNCACHED } from "../src/memory-bridge/imports/constants";
+import { selectSource, stageSource } from "../src/memory-bridge/imports/source";
 import { readWorkbook } from "../src/memory-bridge/imports/xlsx";
 import { workbookFile } from "./import-workbook";
 
@@ -54,6 +55,37 @@ describe("XLSX workbook import", () => {
   it.each(["XFE1", "A1048577"])("rejects the out-of-bounds address %s", async (ref) => {
     const file = workbookFile({ sheets: { Data: { cells: { [ref]: "bad" } } } });
     await expect(readWorkbook(await bytes(file))).rejects.toMatchObject({ code: "validation" });
+  });
+
+  it("validates every sheet during staging and selects sheets repeatedly", async () => {
+    await expect(
+      stageSource(workbookFile({ sheets: { Good: { cells: { A1: "ok" } }, Bad: { cells: { XFE1: "bad" } } } }))
+    ).rejects.toMatchObject({ code: "validation" });
+    const source = await stageSource(
+      workbookFile({ sheets: { First: { cells: { A1: "one" } }, Second: { cells: { A1: "two" } } } })
+    );
+    expect(source.staged.sheets.map((sheet) => sheet.name)).toEqual(["First", "Second"]);
+    expect(source.workbook!.get("First")).not.toBe(source.workbook!.get("First"));
+    for (const [sheet, value] of [
+      ["Second", "two"],
+      ["First", "one"],
+      ["Second", "two"],
+    ]) {
+      const selection = selectSource(source, {
+        format: "xlsx",
+        sheet: sheet!,
+        range: { header: { kind: "noHeader", firstDataRow: 1 } },
+      });
+      expect(selection.records[0]?.cells).toEqual([value]);
+    }
+  });
+
+  it("counts unused entries toward the expanded archive budget", async () => {
+    const file = workbookFile({ sheets: { Data: { cells: { A1: "ok" } } } }, LIMITS.maxExpandedBytes + 1);
+    await expect(stageSource(file)).rejects.toMatchObject({
+      code: "payload_too_large",
+      details: { reason: "max_expanded_bytes" },
+    });
   });
 
   it("rejects malformed archives", async () => {

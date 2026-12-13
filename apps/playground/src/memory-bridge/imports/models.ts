@@ -16,13 +16,19 @@ interface GridRecord {
   row: number;
   /** Zero-based physical column positions, including sparse cells. */
   cells: SourceCell[];
+  dateColumns?: ReadonlySet<number>;
 }
 
 interface ImportSelection {
   sheet: ImportSheet | null;
   range: ImportPreviewRange;
   fields: { key: string; label: string }[];
-  records: { location: ImportLocation; cells: SourceCell[]; nativeNumbers?: ReadonlyMap<string, number> }[];
+  records: {
+    location: ImportLocation;
+    cells: SourceCell[];
+    nativeNumbers?: ReadonlyMap<string, number>;
+    dateColumns?: ReadonlySet<number>;
+  }[];
 }
 
 interface ImportPlan {
