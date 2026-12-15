@@ -36,7 +36,7 @@ function BoardRowDialog(props: Props) {
   });
   const shown = title ? [title, ...visible] : visible;
   const hidden = props.columns.filter((column) => !shown.some((item) => item.id === column.id));
-  const [edit, setEdit] = useState<{ id: string; revision: string | undefined } | null>(() => {
+  const [edit, setEdit] = useState<{ id: string; revision: string | undefined; toggle?: boolean } | null>(() => {
     if (!props.autoEdit || !props.onSave) return null;
     const first = [...shown, ...hidden].find(editable);
     return first ? { id: first.id, revision: props.row.revision } : null;
@@ -50,7 +50,11 @@ function BoardRowDialog(props: Props) {
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.open = true;
     dialog.scrollTop = 0;
-    dialog.querySelector<HTMLElement>("form input, form select")?.focus();
+    const editor = dialog.querySelector<HTMLElement>(
+      "[data-slot='docblocks/card-editor'] :is(textarea, input, [role=checkbox], [data-day] button[tabindex='0'])"
+    );
+    if (editor) editor.focus();
+    else dialog.querySelector("h2")?.focus({ preventScroll: true });
     return () => {
       if (typeof dialog.close === "function") dialog.close();
       else dialog.open = false;
@@ -61,7 +65,11 @@ function BoardRowDialog(props: Props) {
   }
   async function switchField(column: BridgeColumn) {
     if (editorRef.current && !(await editorRef.current.flush())) return;
-    setEdit({ id: column.id, revision: latestRevision.current });
+    setEdit({
+      id: column.id,
+      revision: latestRevision.current,
+      toggle: columnAnnotation(column).valueInput === "boolean",
+    });
   }
   function cancel(event: SyntheticEvent<HTMLDialogElement>) {
     event.preventDefault();
@@ -85,8 +93,7 @@ function BoardRowDialog(props: Props) {
         column={column}
         row={props.row}
         refs={props.refs}
-        editing={edit?.id === column.id}
-        revision={edit ? edit.revision : props.row.revision}
+        edit={edit?.id === column.id ? edit : undefined}
         onSave={
           props.onSave
             ? async (columnId, value, revision) => {
@@ -98,8 +105,7 @@ function BoardRowDialog(props: Props) {
         }
         editorRef={editorRef}
         onCancel={() => {
-          latestRevision.current = props.row.revision;
-          setEdit(null);
+          setEdit((active) => (active?.id === column.id ? null : active));
         }}
         onEdit={
           props.onSave && editable(column)
@@ -126,7 +132,7 @@ function BoardRowDialog(props: Props) {
       "
     >
       <header className="flex items-center justify-between gap-4">
-        <h2 id={id} className="text-base font-medium">
+        <h2 id={id} tabIndex={-1} className="text-base font-medium outline-none">
           {t("rowDetails")}
         </h2>
         <Button

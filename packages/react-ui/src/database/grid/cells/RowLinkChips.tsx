@@ -9,7 +9,7 @@ interface Props {
   column: BridgeColumn;
   data?: RefTableData;
   value: unknown;
-  lines?: number;
+  lines?: number | "all";
   fallback?: string;
 }
 

@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 
 import { cn } from "../../../shared/ui/cn";
-import { TriangleAlert } from "../../../shared/ui/icons";
 import { columnAnnotation } from "../../bridge";
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
 import { parseCellDateTime } from "../cell-datetime";
@@ -20,6 +19,7 @@ import {
 import { columnDragStyle } from "../drag-style";
 import type { DatabaseRowHeight } from "../row-height";
 import type { RefTableData } from "../use-ref-tables";
+import { CellError } from "./CellError";
 import { DatabaseCellContent } from "./DatabaseCellContent";
 import { DatabaseCellText } from "./DatabaseCellText";
 import { useCellEditSession } from "./use-cell-edit-session";
@@ -175,22 +175,7 @@ function DatabaseCell({
   // The errored cell's stand: the error's note over the value's stand
   // (the computed column's `cellErrors` entry — the error is not an
   // empty, and the cell renders the note, not the typed editor).
-  const display =
-    errorText !== null ? (
-      <span
-        data-slot="docblocks/database-cell-error"
-        title={errorText}
-        className="
-          flex h-full w-full items-center gap-1 overflow-hidden px-2 py-1 text-xs whitespace-nowrap
-          text-muted-foreground
-        "
-      >
-        <TriangleAlert aria-hidden className="size-3 shrink-0" />
-        {errorText}
-      </span>
-    ) : (
-      content
-    );
+  const display = errorText !== null ? <CellError text={errorText} /> : content;
 
   const onCellClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (annotation.valueInput !== "enum") return;

@@ -27,7 +27,7 @@ function RefValueChips({
   /** The display's line count (the row-height preset's stand): 1 = the
    *  single-line train with the right fade, 2 / 4 = the wrapped chips
    *  clamped at the preset's line count. */
-  lines?: number;
+  lines?: number | "all";
   /** The ref table's first load: the chips stand the skeletons (never the
    *  raw row ids). */
   loading?: boolean;
@@ -41,7 +41,7 @@ function RefValueChips({
   // (the medium / large presets) flows the chips onto lines and clamps the
   // container's height at the preset's line count.
   if (values.length === 0) return null;
-  const wrap = lines > 1;
+  const wrap = lines === "all" || lines > 1;
   return (
     <span
       data-slot="docblocks/database-ref-chips"
@@ -51,7 +51,7 @@ function RefValueChips({
         "flex w-full items-center gap-1 overflow-hidden px-1 text-(length:--docblocks-font-size)",
         wrap ? "flex-wrap content-start" : "flex-nowrap"
       )}
-      style={wrap ? { maxHeight: `${lines * DATABASE_CHIP_LINE_HEIGHT_PX}px` } : undefined}
+      style={wrap && lines !== "all" ? { maxHeight: `${lines * DATABASE_CHIP_LINE_HEIGHT_PX}px` } : undefined}
     >
       {values.map((value) => {
         if (loading) {

@@ -94,6 +94,13 @@ test("row links keep their IDs when the display changes and open above the curre
     await page.keyboard.press("Escape");
     await expect(dialogs).toHaveCount(1);
     await expect(dialogs).toContainText("First task");
+    await dialogs.getByRole("button", { name: "Contacts: Ada Lovelace" }).click();
+    const choice = dialogs.getByRole("checkbox", { name: "Ada Lovelace" });
+    await expect(choice).toBeChecked();
+    await choice.press("Space");
+    await expect(choice).not.toBeChecked();
+    await choice.press("Space");
+    await expect(choice).toBeChecked();
   } finally {
     await context.close();
   }

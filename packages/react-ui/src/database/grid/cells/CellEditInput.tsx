@@ -28,6 +28,7 @@ import type { NumberInputRules } from "./number-input";
 import { allowsNumberCharAt, hasInsertableNumber, normalizeNumberDraft, sanitizeNumberFragment } from "./number-input";
 
 interface CellEditInputProps {
+  label?: string;
   draft: string;
   /** The number column's rules (the minus / the dot / the fraction's cap). */
   rules: NumberInputRules;
@@ -38,9 +39,9 @@ interface CellEditInputProps {
   /** The blur / the Enter — the session's end (the cell commits the draft). */
   onEnd: () => void;
   /** The Escape — the draft's cancel (the session closes, no write). */
-  onCancel: () => void;
+  onCancel?: () => void;
 }
-function CellEditInput({ draft, rules, alignRight, onDraftChange, onEnd, onCancel }: CellEditInputProps) {
+function CellEditInput({ label, draft, rules, alignRight, onDraftChange, onEnd, onCancel }: CellEditInputProps) {
   const onInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const input = event.target;
     // For classic drafts, non-typed changes that do not fit restore the field.
@@ -54,8 +55,9 @@ function CellEditInput({ draft, rules, alignRight, onDraftChange, onEnd, onCance
   };
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-    if (event.key === "Escape") onCancel();
+    if (event.key === "Escape") onCancel?.();
     if (rules.exactNumber !== undefined) return;
     // The shortcuts (Ctrl/Meta + a letter) stay the browser's; an AltGr
     // letter is a character and stands the filter.
@@ -93,6 +95,7 @@ function CellEditInput({ draft, rules, alignRight, onDraftChange, onEnd, onCance
     <Input
       size="sm"
       type="text"
+      aria-label={label}
       inputMode="decimal"
       autoFocus
       data-slot="docblocks/database-cell-input"

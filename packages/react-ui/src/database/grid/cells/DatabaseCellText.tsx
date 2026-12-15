@@ -8,8 +8,8 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/Popover";
-import { Textarea } from "../../../shared/ui/Textarea";
 import { preventDefault } from "../../../shared/utils";
+import { CellTextarea } from "./CellTextarea";
 
 interface DatabaseCellTextProps {
   /** The cell's box (the popover's trigger's child). */
@@ -99,16 +99,8 @@ function DatabaseCellText({
         onEscapeKeyDown={preventDefault}
         className="w-(--radix-popover-trigger-width) rounded-md border border-border bg-popover p-0 shadow-md ring-0"
       >
-        <Textarea
-          data-slot="docblocks/database-cell-multiline"
+        <CellTextarea
           ref={multiLineRefCallback}
-          rows={6}
-          className="
-            resize-none scrollbar-thin [scrollbar-color:var(--border)_transparent] overflow-y-auto border-border
-            bg-transparent px-2.75 py-1.75 shadow-none select-text
-            focus-visible:ring-0
-            md:text-base
-          "
           value={textDraft ?? ""}
           onChange={onMultiChange}
           onBlur={onEditEnd}

@@ -96,7 +96,7 @@ async function openMenu(page: Page, sorted: boolean) {
   );
   const block = page.locator(`[data-block-id='${id}']`);
   const card = cards(block, "todo").first();
-  await expect(card).toContainText("Unavailable", SETTLE);
+  await expect(card.locator(slot("database-ref-chip-loading"))).toBeVisible(SETTLE);
   await expect(cards(block, "doing")).toHaveCount(10, SETTLE);
   const anchorRowId = await cards(block, "doing").last().getAttribute("data-row-id");
   const rowId = await card.getAttribute("data-row-id");
@@ -107,6 +107,7 @@ async function openMenu(page: Page, sorted: boolean) {
   await page.evaluate(() => window.__menuGate!.releaseCatalog());
   await expect.poll(() => page.evaluate(() => window.__menuGate!.checking), SETTLE).toBe(true);
   await expect(destination).toBeVisible();
+  await expect(card.locator(slot("database-ref-chip"))).toHaveText("todo", SETTLE);
   await expect(card).toContainText("Status: todo");
   await expect(card).toHaveAttribute("id", cardId!);
   return { ...seed, destination, block, card, cardId, rowId, anchorRowId };

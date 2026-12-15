@@ -1,28 +1,27 @@
 import { useTranslation } from "react-i18next";
 
-import type { Ref } from "react";
+import { type Ref, useRef } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import type { BridgeColumn } from "../bridge";
-import { RowLinkChips } from "../grid/cells/RowLinkChips";
 import { columnDisplayName } from "../grid/system-columns";
 import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
 import { BoardFieldEditor } from "./BoardFieldEditor";
+import { CardValue } from "./CardValue";
 import { type CardRow, cardValue } from "./card-display";
 
 interface Props {
   row: CardRow;
   column: BridgeColumn;
   refs: RefTableDataMap;
-  editing: boolean;
-  revision: string | undefined;
+  edit?: { revision: string | undefined; toggle?: boolean };
   onEdit?: () => void;
   onSave?: (columnId: string, value: unknown, revision: string) => Promise<string | undefined>;
   onCancel: () => void;
   editorRef: Ref<{ flush: () => Promise<boolean> }>;
 }
-function BoardField({ row, column, refs, editing, revision, onEdit, onSave, onCancel, editorRef }: Props) {
+function BoardField({ row, column, refs, edit, onEdit, onSave, onCancel, editorRef }: Props) {
   const { t, i18n } = useTranslation("databaseBoard");
   const { t: databaseT } = useTranslation("database");
   const label = columnDisplayName(column, databaseT);
@@ -32,39 +31,56 @@ function BoardField({ row, column, refs, editing, revision, onEdit, onSave, onCa
   const display = error ? t("formulaError") : cardValue(row, column, refs, i18n.language, t) || t("empty");
   const value = row.cells[column.id];
   const populated = Array.isArray(value) ? value.length > 0 : !!value;
-  const linked = column.refKind === "row" && !error && !editing && data?.target && populated;
+  const linked = column.refKind === "row" && data?.target && populated;
+  const content = <CardValue row={row} column={column} refs={refs} />;
+  const fieldRef = useRef<HTMLElement>(null);
+  const restore = useRef(false);
+  function endEdit() {
+    const active = document.activeElement;
+    restore.current = active === document.body || !!fieldRef.current?.contains(active);
+    onCancel();
+  }
+  function attachTrigger(button: HTMLButtonElement | null) {
+    if (!button || !restore.current) return;
+    restore.current = false;
+    button.focus({ preventScroll: true });
+  }
+  function field() {
+    if (edit && onSave)
+      return (
+        <BoardFieldEditor
+          column={column}
+          toggle={edit.toggle}
+          value={value}
+          revision={edit.revision}
+          label={label}
+          refs={data}
+          onSave={onSave}
+          onCancel={endEdit}
+          editorRef={editorRef}
+        />
+      );
+    if (!onEdit || data?.denied || error) return content;
+    return (
+      <>
+        {linked && content}
+        <Button
+          ref={attachTrigger}
+          type="button"
+          variant="ghost"
+          aria-label={`${label}: ${display}`}
+          onClick={onEdit}
+          className="h-auto min-h-8 w-full justify-start p-1 text-left font-normal wrap-anywhere whitespace-pre-wrap"
+        >
+          {linked ? databaseT("header.editReference") : content}
+        </Button>
+      </>
+    );
+  }
   return (
     <div className="space-y-1">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd>
-        {linked && (
-          <RowLinkChips column={column} data={data} value={row.cells[column.id]} fallback={t("unavailable")} />
-        )}
-        {editing && onSave ? (
-          <BoardFieldEditor
-            column={column}
-            value={row.cells[column.id]}
-            revision={revision}
-            label={label}
-            refs={data}
-            onSave={onSave}
-            onCancel={onCancel}
-            editorRef={editorRef}
-          />
-        ) : onEdit && !data?.denied ? (
-          <Button
-            type="button"
-            variant="ghost"
-            aria-label={`${label}: ${display}`}
-            onClick={onEdit}
-            className="h-auto w-full justify-start p-1 text-left wrap-anywhere whitespace-pre-wrap"
-          >
-            {linked ? databaseT("header.editReference") : display}
-          </Button>
-        ) : linked ? null : (
-          <span role={error ? "alert" : undefined}>{display}</span>
-        )}
-      </dd>
+      <dd ref={fieldRef}>{field()}</dd>
     </div>
   );
 }

@@ -45,7 +45,7 @@ it("renders chosen fields with exact values, resolved labels and formula errors 
   expect(screen.getByText("Task")).toBeTruthy();
   expect(screen.getByText("9007199254740993.123456789")).toBeTruthy();
   expect(screen.getByText("Alice")).toBeTruthy();
-  expect(screen.getByText("no")).toBeTruthy();
+  expect(container.querySelector('[data-slot="checkbox"]')?.getAttribute("data-state")).toBe("unchecked");
   expect(screen.getByRole("alert").textContent).toContain("formulaError");
   expect(container.textContent).not.toContain("secret-id");
   expect(container.querySelectorAll("button")).toHaveLength(1);
@@ -60,7 +60,7 @@ it("uses a fallback for an errored title and never exposes unresolved reference 
   expect(document.body.textContent).not.toContain("secret-id");
 });
 
-it("preserves fractional seconds when applying an unchanged timestamp", () => {
+it("preserves fractional seconds on a no-op and when changing only the day", async () => {
   const onSave = vi.fn();
   const instant = "2026-01-01T12:00:00.500Z";
   render(
@@ -74,9 +74,16 @@ it("preserves fractional seconds when applying an unchanged timestamp", () => {
       autoEdit
     />
   );
-  expect((screen.getByLabelText("Time") as HTMLInputElement).value).toMatch(/\.50*$/);
-  fireEvent.blur(screen.getByLabelText("Time"));
+  const picker = screen.getByRole("group", { name: "Time" });
+  expect(picker.querySelector('[data-slot="time-segments"]')).toBeTruthy();
+  expect(picker.querySelector('[type="datetime-local"]')).toBeNull();
+  fireEvent.blur(picker);
   expect(onSave).not.toHaveBeenCalled();
+  fireEvent.click(within(picker).getByRole("button", { name: /January 15/ }));
+  fireEvent.blur(picker);
+  const expected = new Date(instant);
+  expected.setDate(15);
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith("title", expected.toISOString(), "1"));
 });
 
 it("edits a field using the revision captured at edit start", async () => {
@@ -103,7 +110,11 @@ it("edits a field using the revision captured at edit start", async () => {
       onSave={onSave}
     />
   );
-  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Updated" } });
+  const input = screen.getByRole("textbox", { name: "Title" });
+  fireEvent.change(input, { target: { value: "編" } });
+  expect(fireEvent.keyDown(input, { key: "Enter", isComposing: true })).toBe(true);
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: "Updated" } });
   fireEvent.blur(screen.getByRole("textbox", { name: "Title" }));
   await waitFor(() => expect(onSave).toHaveBeenCalledWith("title", "Updated", "1"));
 });
@@ -145,18 +156,17 @@ it("selects reference values and reports save failures without leaking errors", 
     />
   );
   fireEvent.click(screen.getByRole("button", { name: /Owner/ }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Owner" }), { target: { value: "" } });
-  fireEvent.blur(screen.getByRole("combobox", { name: "Owner" }));
+  fireEvent.click(screen.getByRole("button", { name: "—" }));
   await waitFor(() => expect(onSave).toHaveBeenCalledWith("owner", null, "1"));
   expect(await screen.findByText("fieldError")).toBeTruthy();
   expect(document.body.textContent).not.toContain("secret");
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "Owner" }), { key: "Enter" });
+  fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
   fireEvent.click(screen.getByRole("button", { name: "close" }));
   await act(async () => {});
   expect(onSave).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("combobox", { name: "Owner" })).toBeTruthy();
+  expect(screen.getByRole("searchbox")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "cancel" }));
-  expect(screen.queryByRole("combobox", { name: "Owner" })).toBeNull();
+  expect(screen.queryByRole("searchbox")).toBeNull();
 });
 
 it("saves multiple reference selections with Enter", async () => {
@@ -176,10 +186,11 @@ it("saves multiple reference selections with Enter", async () => {
     />
   );
   fireEvent.click(screen.getByRole("button", { name: /Owner/ }));
-  const select = screen.getByRole("listbox", { name: "Owner" }) as HTMLSelectElement;
-  for (const option of select.options) option.selected = true;
-  fireEvent.change(select);
-  fireEvent.keyDown(select, { key: "Enter" });
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "Bo" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Bob" }));
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.keyDown(search, { key: "Enter" });
   await waitFor(() => expect(onSave).toHaveBeenCalledWith("owner", ["secret-id", "other"], "1"));
 });
 
@@ -266,6 +277,7 @@ it("shows a named read-only modal and closes through its button and cancel event
   const onClose = vi.fn();
   render(<BoardRowDialog row={row} columns={columns} preferences={preferences} refs={refs} onClose={onClose} />);
   const dialog = screen.getByRole("dialog", { name: "rowDetails" });
+  expect(document.activeElement).toBe(within(dialog).getByRole("heading"));
   expect(within(dialog).getByText("Task")).toBeTruthy();
   expect(within(dialog).queryAllByRole("textbox")).toHaveLength(0);
   fireEvent.click(within(dialog).getByRole("button", { name: "close" }));

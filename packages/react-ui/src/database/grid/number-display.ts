@@ -2,7 +2,7 @@
  * the display's format attributes (the explicit digits' fixed format; the
  * float types without the explicit digits stand the RAW value). */
 import type { BridgeColumn } from "../bridge";
-import type { NumberFormatAttrs } from "../number-format";
+import { type NumberFormatAttrs, formatExactNumberValue, formatNumberValue } from "../number-format";
 
 /** The integer column types (the exact digits; the float types stand the
  *  fractional stand unless the explicit `decimals` says otherwise). */
@@ -23,4 +23,10 @@ function numberDisplayAttrs(column: BridgeColumn): NumberFormatAttrs {
   };
 }
 
-export { INTEGER_NUMBER_TYPES, numberDisplayAttrs };
+function numberCellDisplay(column: BridgeColumn, raw: string): string {
+  if (column.exactNumber !== undefined) return formatExactNumberValue(raw, column.exactNumber, column);
+  const numeric = raw === "" ? null : Number(raw);
+  return numeric !== null && Number.isFinite(numeric) ? formatNumberValue(numeric, numberDisplayAttrs(column)) : raw;
+}
+
+export { INTEGER_NUMBER_TYPES, numberCellDisplay, numberDisplayAttrs };

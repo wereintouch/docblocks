@@ -12,10 +12,9 @@ import { Separator } from "../../../shared/ui/Separator";
 import { TimeSegments } from "../../../shared/ui/TimeSegments";
 import { cn } from "../../../shared/ui/cn";
 import type { BridgeColumn } from "../../bridge";
-import { formatExactNumberValue, formatNumberValue } from "../../number-format";
 import { dateCellLabel, dateTimeCellLabel } from "../cell-datetime";
 import { PICKER_SIDE_OFFSET_PX } from "../constants";
-import { numberDisplayAttrs } from "../number-display";
+import { numberCellDisplay } from "../number-display";
 import { columnDisplayName } from "../system-columns";
 import { CellDisplay } from "./CellDisplay";
 import { CellEditInput } from "./CellEditInput";
@@ -30,12 +29,6 @@ interface NumberCellProps {
   setTextDraft: (draft: string) => void;
   onEnd: () => void;
   onCancel: () => void;
-}
-
-function numberCellDisplay(column: BridgeColumn, raw: string): string {
-  if (column.exactNumber !== undefined) return formatExactNumberValue(raw, column.exactNumber, column);
-  const numeric = raw === "" ? null : Number(raw);
-  return numeric !== null && Number.isFinite(numeric) ? formatNumberValue(numeric, numberDisplayAttrs(column)) : raw;
 }
 
 function NumberCell({ column, empty, editing, rawValue, textDraft, setTextDraft, onEnd, onCancel }: NumberCellProps) {
