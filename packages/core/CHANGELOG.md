@@ -1,5 +1,11 @@
 # docblocks-core
 
+## 0.19.2
+
+### Patch Changes
+
+- 63c4c2e: Persist the selected view and board settings of linked database blocks in the document. Document editors can switch between the common table view and an independent block view. Personal views and named view saves are available only in the standalone table.
+
 ## 0.19.1
 
 ### Patch Changes

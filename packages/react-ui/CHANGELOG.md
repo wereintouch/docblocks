@@ -1,5 +1,18 @@
 # docblocks-react-ui
 
+## 0.43.0
+
+### Minor Changes
+
+- 63c4c2e: Persist the selected view and board settings of linked database blocks in the document. Document editors can switch between the common table view and an independent block view. Personal views and named view saves are available only in the standalone table.
+- cd78ddd: Choose a display column when creating or editing row links. Open linked rows from grid cells, board cards and row details without closing the current card.
+
+### Patch Changes
+
+- 53c0a17: Use the grid’s field styles and editors in row details and on board cards, including calendars, time segments, checkboxes and searchable reference choices. Opening row details now focuses the heading instead of the close button unless editing starts immediately.
+- Updated dependencies [63c4c2e]
+  - docblocks-core@0.19.2
+
 ## 0.42.0
 
 ### Minor Changes
