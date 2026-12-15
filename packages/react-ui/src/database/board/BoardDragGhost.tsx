@@ -13,6 +13,7 @@ function BoardDragGhost({ rect, children, reducedMotion, background }: BoardDrag
   return createPortal(
     <div
       aria-hidden="true"
+      inert
       data-slot="docblocks/board-drag-ghost"
       className="
         pointer-events-none fixed z-modal rounded-md border border-border bg-muted p-3 pb-9 text-left shadow-lg

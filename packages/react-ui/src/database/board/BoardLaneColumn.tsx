@@ -38,6 +38,10 @@ function BoardLaneColumn({ lane, lanes, sorted, result, actions, columns, prefer
   const label = lane.key === null ? t("unassigned") : lane.label;
   const more = () => result.loadMore(lane.key);
   const display = { columns, preferences, refs };
+  const interactiveFace = columns.some(
+    (column) =>
+      column.refKind === "row" && (column.id === preferences.titleColumnId || preferences.fieldIds.includes(column.id))
+  );
   return (
     <section
       aria-label={label}
@@ -71,6 +75,7 @@ function BoardLaneColumn({ lane, lanes, sorted, result, actions, columns, prefer
           <BoardCard
             key={row.id}
             context={actions.context}
+            interactiveFace={interactiveFace}
             row={row}
             laneKey={lane.key}
             lanes={lanes}

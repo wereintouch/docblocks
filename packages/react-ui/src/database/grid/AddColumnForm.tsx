@@ -22,7 +22,8 @@ import { Label } from "../../shared/ui/Label";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../shared/ui/Select";
 import { preventDefault } from "../../shared/utils";
-import type { TableRef } from "../bridge";
+import type { Column, TableRef } from "../bridge";
+import { RefDisplayColumnSelect } from "./RefDisplayColumnSelect";
 import { NEW_TABLE_PICK, PICKER_SIDE_OFFSET_PX, REF_NONE_PICK } from "./constants";
 import type { AddColumnFormDraft, EnumOptionDraft } from "./models";
 
@@ -35,6 +36,8 @@ interface AddColumnFormProps {
   /** The commit's failure (the form stays open with the cause over its error line). */
   error: string | null;
   bridgeTables: TableRef[];
+  displayColumns: Column[] | null | undefined;
+  onDisplayChange: (value: string) => void;
   OptionsEditor: ComponentType<{ options: EnumOptionDraft[]; onChange: (next: EnumOptionDraft[]) => void }>;
   onCommit: () => void;
   onNameChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -56,6 +59,8 @@ function AddColumnForm({
   formRef,
   error,
   bridgeTables,
+  displayColumns,
+  onDisplayChange,
   OptionsEditor,
   onCommit,
   onNameChange,
@@ -189,6 +194,7 @@ function AddColumnForm({
                 <Select
                   value={form === null || form.refPick === "" ? REF_NONE_PICK : form.refPick}
                   onValueChange={onRefPickChange}
+                  disabled={form.editColumnId !== undefined}
                 >
                   <SelectTrigger
                     data-slot="docblocks/database-add-column-ref"
@@ -207,6 +213,13 @@ function AddColumnForm({
                   </SelectContent>
                 </Select>
               </Label>
+              {form.refPick !== "" && form.refPick !== NEW_TABLE_PICK && (
+                <RefDisplayColumnSelect
+                  columns={displayColumns}
+                  value={form.refDisplayColumn}
+                  onChange={onDisplayChange}
+                />
+              )}
               {(form?.refPick ?? "") === NEW_TABLE_PICK && (
                 <Label>
                   {t("form.name")}

@@ -86,6 +86,8 @@ function AddColumnControl({ form, systemRoles, OptionsEditor, className, withLab
         formRef={form.columnFormRef}
         error={form.columnFormError}
         bridgeTables={form.bridgeTables}
+        displayColumns={form.displayColumns}
+        onDisplayChange={form.onColumnDisplayChange}
         OptionsEditor={OptionsEditor}
         onCommit={form.commitColumnForm}
         onNameChange={form.onColumnNameChange}

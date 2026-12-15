@@ -85,7 +85,7 @@ function columnPatchOf(current: Column, patch: ColumnSettingsPatch): ColumnUpdat
     patch.refKind !== undefined ||
     patch.refTableId !== undefined ||
     patch.refMany !== undefined ||
-    patch.refDisplayColumn !== undefined ||
+    Object.hasOwn(patch, "refDisplayColumn") ||
     patch.refColorColumn !== undefined ||
     patch.refJunctionTable !== undefined
   ) {
@@ -98,6 +98,9 @@ function columnPatchOf(current: Column, patch: ColumnSettingsPatch): ColumnUpdat
       ...(patch.refColorColumn !== undefined ? { colorColumnId: patch.refColorColumn } : {}),
       ...(patch.refJunctionTable !== undefined ? { junctionTableId: patch.refJunctionTable } : {}),
     };
+    if (Object.hasOwn(patch, "refDisplayColumn") && patch.refDisplayColumn === undefined) {
+      delete wirePatch.reference.displayColumnId;
+    }
   }
   const numberDisplay = overlayNumberDisplay(current.numberDisplay, patch);
   if (numberDisplay !== undefined) wirePatch.numberDisplay = numberDisplay;
@@ -125,7 +128,7 @@ function columnInverseOf(
   const values: ColumnSettingsPatch = {};
   const absent = new Set<ColumnSettingKey>();
   const capture = <Key extends ColumnSettingKey>(key: Key) => {
-    if (patch[key] === undefined) return;
+    if (patch[key] === undefined && !(key === "refDisplayColumn" && Object.hasOwn(patch, key))) return;
     const value = previous[key];
     if (value === undefined) absent.add(key);
     else values[key] = value;

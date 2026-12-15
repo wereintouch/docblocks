@@ -6,4 +6,4 @@ export type { RunReversible } from "./reversible-operation";
 export { projectedFilter } from "./projected-filter";
 export { useDatabaseTable, useDatabaseTableSession } from "./use-database-table";
 export type { DatabaseTablePhase, DatabaseTableRow, InverseOp, UseDatabaseTable } from "./models";
-export { cellValueEqual, newMutationContext } from "./utils";
+export { cellValueEqual, columnToGrid, newMutationContext } from "./utils";

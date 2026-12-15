@@ -71,6 +71,8 @@ async function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddCo
       column.refKind = draft.refKind;
       if (draft.refMany) column.refMany = true;
       if (refTableId !== undefined) column.refTableId = refTableId;
+      if (draft.refKind === "row" && draft.refDisplayColumn !== undefined)
+        column.refDisplayColumn = draft.refDisplayColumn;
     }
     try {
       const liveColumnId = await data.addColumn(column, enumOptions);

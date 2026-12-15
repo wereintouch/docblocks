@@ -783,6 +783,8 @@ commits the draft as the view's `filter` attr (the block's write stand);
 new snapshot arrives; loading and empty states remain limited to the initial
 load and the arrived result.
 
+When creating a single or multiple row link, select a table and optionally a **Display column**. Choose **Edit link** in the column menu to change the label or restore the bridge default. The column reference stores `displayColumnId`; cells still store row IDs. The host scopes the catalog and enforces read access to each target. Select a linked chip in the grid, on a board or in row details to inspect the target row in a read-only dialog. Closing it returns to the previous card. A missing or inaccessible row cannot be opened.
+
 Enum and row-link labels resolve from the referenced table (the option
 dictionary / the linked table), loaded separately from the grid's own page.
 Until that first load lands, the ref cells and the filter's value trigger

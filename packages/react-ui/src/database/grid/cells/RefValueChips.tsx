@@ -1,7 +1,9 @@
 /** The many value's chips stand (the multi-enum / the row-links): the train
  * of the option labels over the cell. */
+import { Button } from "../../../shared/ui/Button";
 import { Skeleton } from "../../../shared/ui/Skeleton";
 import { cn } from "../../../shared/ui/cn";
+import { stopPropagation } from "../../../shared/utils";
 import { OPTION_CHIP_INK } from "./constants";
 import type { RefOption } from "./models";
 
@@ -14,12 +16,14 @@ function RefValueChips({
   values,
   options,
   fade,
+  link,
   lines = 1,
   loading = false,
 }: {
   values: string[];
   options: RefOption[];
   fade?: boolean;
+  link?: (value: string) => (() => void) | undefined;
   /** The display's line count (the row-height preset's stand): 1 = the
    *  single-line train with the right fade, 2 / 4 = the wrapped chips
    *  clamped at the preset's line count. */
@@ -60,6 +64,36 @@ function RefValueChips({
           );
         }
         const option = options.find((entry) => entry.value === value);
+        const open = link?.(value);
+        if (open)
+          return (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant="secondary"
+              aria-haspopup="dialog"
+              data-slot="docblocks/database-ref-chip"
+              data-option-value={value}
+              className={cn(
+                `
+                  pointer-events-auto relative h-5 max-w-full rounded-lg border border-border/50 bg-accent px-1.5
+                  font-normal
+                  hover:underline
+                `,
+                fade && !wrap && "shrink-0"
+              )}
+              onPointerDown={stopPropagation}
+              onDoubleClick={stopPropagation}
+              onKeyDown={stopPropagation}
+              onClick={(event) => {
+                event.stopPropagation();
+                open();
+              }}
+            >
+              <span className="truncate">{option?.label ?? value}</span>
+            </Button>
+          );
         return (
           <span
             key={value}

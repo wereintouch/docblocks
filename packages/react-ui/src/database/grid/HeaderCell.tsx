@@ -40,7 +40,7 @@ interface HeaderCellProps {
   menuOpen: boolean;
   onMenuChange: (open: boolean) => void;
   onRename: (name: string) => void;
-  /** Edit the options of an enum column. */
+  /** Edit enum options or the display column of a row link. */
   onEditOptions?: () => void;
   onConvert?: () => void;
   /** The pin / unpin's commit (the header's menu — the same write as the
@@ -246,7 +246,7 @@ function HeaderCell({
               )}
               {onEditOptions !== undefined && !isSystem && (
                 <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
-                  {t("header.editOptions")}
+                  {t(column.refKind === "row" ? "header.editReference" : "header.editOptions")}
                 </DropdownMenuItem>
               )}
               {!lockView && (

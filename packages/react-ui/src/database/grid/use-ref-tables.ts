@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ENUM_OPTION_COLOR_COLUMN, isBridgeError } from "../bridge";
 import type { BridgeColumn, Column, DatabaseBridge, DatabaseProjection, RowWire } from "../bridge";
+import { columnToGrid } from "../use-database-table";
 import { subscribeRefTable } from "./ref-subscription";
 
 /** Bounds full catalog reads under repeated cursor expiry. */
@@ -70,10 +71,14 @@ async function loadFullPages(bridge: DatabaseBridge, tableId: string, signal?: A
  *  marks catalogs whose choices must not be used, including unconfirmed
  *  projected catalogs. Classic read failures retain the raw ID fallback. */
 interface RefTableData {
+  /** Target data is available only for the lifetime of the confirmed reference catalog. */
+  target?: { columns: BridgeColumn[]; rows: ReadonlyMap<string, RowWire> };
   rowIds: string[];
   displays: Record<string, string>;
   colors: Record<string, string>;
   loading?: boolean;
+  /** Keep pickers blocked but show the stored row ID instead of a permanent skeleton. */
+  denied?: boolean;
   /** Revoked synchronously when the projected catalog can no longer authorize edits. */
   approval?: AbortSignal;
 }
@@ -81,6 +86,7 @@ interface RefTableData {
 const EMPTY_REF_TABLE: RefTableData = { rowIds: [], displays: {}, colors: {} };
 /** Unavailable catalogs use the picker placeholder, not the editable empty catalog. */
 const LOADING_REF_TABLE: RefTableData = { ...EMPTY_REF_TABLE, loading: true };
+const DENIED_REF_TABLE: RefTableData = { ...LOADING_REF_TABLE, denied: true };
 /** The ref entry (the table + the column's declared display / color
  *  columns — the reference's `displayColumnId` / `colorColumnId`; an
  *  absent display stands the bridge's default resolution, an absent color
@@ -136,7 +142,11 @@ async function readRefCatalog(
     const color = colorColumnId !== undefined ? row.cells[colorColumnId] : undefined;
     if (typeof color === "string" && color !== "") colors[row.id] = color;
   }
-  return { rowIds, displays, colors };
+  const target = {
+    columns: columns.map((column) => columnToGrid(column)),
+    rows: new Map(rows.map((row) => [row.id, row])),
+  };
+  return { rowIds, displays, colors, target };
 }
 
 /** Loads distinct reference catalogs and keeps each current over its own subscription. */
@@ -173,8 +183,8 @@ function useRefTables(
           loaded.set(entryKey, approval === undefined ? catalog : { ...catalog, approval });
           publish();
         },
-        unavailable: (blocking) => {
-          const unavailable = blocking ? LOADING_REF_TABLE : EMPTY_REF_TABLE;
+        unavailable: (blocking, denied) => {
+          const unavailable = denied ? DENIED_REF_TABLE : blocking ? LOADING_REF_TABLE : EMPTY_REF_TABLE;
           if (loaded.get(entryKey) === unavailable) return;
           loaded.set(entryKey, unavailable);
           publish();
@@ -188,13 +198,12 @@ function useRefTables(
 
   return useMemo(() => {
     if (key === "") return {};
-    // Never render another projected session's catalogs while effects are switching scopes.
-    const classic = !projected && data?.source.projection === undefined;
-    const values = classic || data?.source === source ? data?.values : undefined;
+    // Never expose another bridge's rows while switching scopes.
+    const values = data?.source === source ? data.values : undefined;
     const view: RefTableDataMap = {};
     for (const entryKey of key.split("\u0001")) view[entryKey] = values?.[entryKey] ?? LOADING_REF_TABLE;
     return view;
-  }, [data, key, projected, source]);
+  }, [data, key, source]);
 }
 
 export { loadFullPages, refEntryKey, refEntryOf, useRefTables };

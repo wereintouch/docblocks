@@ -59,6 +59,7 @@ interface AddColumnFormDraft {
   refMany?: boolean;
   /** The ref pick ("" = none, the `NEW_TABLE_PICK` stand, or a table id). */
   refPick: string;
+  refDisplayColumn?: string;
   /** The new ref table's name (the "new table" entry's creation stand). */
   newTableName: string;
   /** The enum's options' draft (the create / the edit's stand — the order

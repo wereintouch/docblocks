@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
 
 import type { BoardViewPreferences, BridgeColumn, RowWire } from "../bridge";
+import { RowLinkChips } from "../grid/cells/RowLinkChips";
 import { columnDisplayName } from "../grid/system-columns";
+import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
 import { BoardRowDialog } from "./BoardRowDialog";
 import { cardValue } from "./card-display";
@@ -23,9 +25,18 @@ function BoardCardFace({ row, columns, preferences, refs }: CardProps) {
     const column = columns.find((item) => item.id === id);
     return column === undefined || column.id === title?.id ? [] : [column];
   });
+  function links(column: BridgeColumn) {
+    if (column.refKind !== "row" || row.cellErrors?.[column.id]) return;
+    const entry = refEntryOf(column);
+    const data = entry && refs[refEntryKey(entry)];
+    const value = row.cells[column.id];
+    if (!data?.target || !value || (Array.isArray(value) && !value.length)) return;
+    return <RowLinkChips column={column} data={data} value={value} fallback={t("unavailable")} />;
+  }
+  const heading = title && links(title);
   return (
     <>
-      <span className="block font-medium">{titleText || t("untitled")}</span>
+      <span className="block font-medium">{heading || titleText || t("untitled")}</span>
       {titleError && (
         <span role="alert" className="block text-destructive">
           {t("formulaError")}
@@ -39,9 +50,11 @@ function BoardCardFace({ row, columns, preferences, refs }: CardProps) {
               {t("formulaError")}
             </span>
           ) : (
-            <span className="inline-block rounded-md border border-border bg-muted px-1.5 py-0.5">
-              {cardValue(row, column, refs, i18n.language, t) || t("empty")}
-            </span>
+            (links(column) ?? (
+              <span className="inline-block rounded-md border border-border bg-muted px-1.5 py-0.5">
+                {cardValue(row, column, refs, i18n.language, t) || t("empty")}
+              </span>
+            ))
           )}
         </span>
       ))}

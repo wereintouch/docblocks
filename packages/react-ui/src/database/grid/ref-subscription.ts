@@ -3,18 +3,15 @@ import type { DatabaseBridge, DatabaseProjection, SubscriptionHandle } from "../
 
 interface RefCatalogRefresh {
   read: (signal: AbortSignal, approval?: AbortSignal) => Promise<void>;
-  unavailable: (blocking: boolean) => void;
+  unavailable: (blocking: boolean, denied?: boolean) => void;
 }
 
 function isProtocolMismatch(error: unknown): boolean {
   return isBridgeError(error) && error.code === "protocol_mismatch";
 }
 
-function isTerminalRefError(error: unknown, projected: boolean): boolean {
-  return (
-    isProtocolMismatch(error) ||
-    (projected && isBridgeError(error) && (error.code === "not_found" || error.code === "forbidden"))
-  );
+function denied(error: unknown): boolean {
+  return isBridgeError(error) && (error.code === "not_found" || error.code === "forbidden");
 }
 
 /** Keeps one reference catalog live over its own snapshot and replay cursor. */
@@ -26,15 +23,15 @@ function subscribeRefTable(
 ): () => void {
   const projected = expectedProjection !== undefined;
   let live = true;
-  let stop: ((blocking?: boolean) => void) | undefined;
+  let stop: ((blocking?: boolean, inaccessible?: boolean) => void) | undefined;
   let inFlight: { controller: AbortController; pending: boolean } | undefined;
   let approval: AbortController | undefined;
 
-  function blockCatalog() {
+  function blockCatalog(inaccessible = false) {
     // Revoke approval before publishing state: async edits may resume before React renders.
     approval?.abort();
     approval = undefined;
-    if (live) catalog.unavailable(true);
+    if (live) catalog.unavailable(true, inaccessible);
   }
 
   function cancelLoad() {
@@ -59,11 +56,11 @@ function subscribeRefTable(
           await catalog.read(signal, approval?.signal);
         } catch (error) {
           if (signal.aborted) return;
-          if (isTerminalRefError(error, projected)) {
-            if (stop) stop(true);
+          if (isProtocolMismatch(error) || denied(error)) {
+            if (stop) stop(true, denied(error));
             else {
               cancelLoad();
-              blockCatalog();
+              blockCatalog(denied(error));
             }
             return;
           }
@@ -80,16 +77,16 @@ function subscribeRefTable(
     let stopped = false;
     let confirmed = !projected;
     const active = () => live && !stopped;
-    const pause = () => {
+    const pause = (inaccessible = false) => {
       confirmed = false;
       cancelLoad();
-      blockCatalog();
+      blockCatalog(inaccessible);
     };
-    const close = (blocking = projected) => {
+    const close = (blocking = projected, inaccessible = false) => {
       if (stopped) return;
       stopped = true;
       stop = undefined;
-      if (blocking) pause();
+      if (blocking) pause(inaccessible);
       handle?.unsubscribe();
     };
     stop = close;
@@ -122,12 +119,13 @@ function subscribeRefTable(
             if (active() && projected && (status === "connecting" || status === "closed")) pause();
           },
           error: (error) => {
-            if (active() && (isTerminalRefError(error, projected) || (projected && handle === undefined))) {
-              close(true);
+            if (active() && (denied(error) || isProtocolMismatch(error) || (projected && handle === undefined))) {
+              close(true, denied(error));
             }
           },
-          reset: () => {
+          reset: ({ code }) => {
             if (!active()) return;
+            if (code === "permission_lost") return close(true, true);
             close();
             void open();
           },
@@ -135,7 +133,7 @@ function subscribeRefTable(
       );
     } catch (error) {
       // Classic reads are independent of bootstrap unless the protocol is incompatible.
-      close(projected || isProtocolMismatch(error));
+      close(projected || isProtocolMismatch(error) || denied(error), denied(error));
       return;
     }
     // Synchronous observer callbacks may have already stopped this attempt.

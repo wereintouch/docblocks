@@ -21,6 +21,7 @@ interface ColumnFormEditContext {
   data: {
     table: { columns: readonly BridgeColumn[] } | null;
     renameColumn(columnId: string, name: string, approval?: CatalogApproval): Promise<void>;
+    updateColumn(columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>): Promise<void>;
     capabilities: readonly string[];
   };
   bumpCatalogRefresh: () => void;
@@ -40,6 +41,18 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
   const refTableId = draft.refPick;
   const column = data.table?.columns.find((entry) => entry.id === columnId);
   if (columnId === undefined || refTableId === "" || column === undefined) return Promise.resolve();
+  if (draft.refKind === "row") {
+    return (async () => {
+      try {
+        if (column.refDisplayColumn !== draft.refDisplayColumn)
+          await data.updateColumn(columnId, { refDisplayColumn: draft.refDisplayColumn });
+        if (column.name !== draft.name.trim()) await data.renameColumn(columnId, draft.name.trim());
+        close();
+      } catch (error) {
+        onError(toBridgeError(error).message);
+      }
+    })();
+  }
   const sendBatch = (ops: BatchOp[]) => {
     refApproval?.throwIfAborted();
     return bridge.batchRows(refTableId, { ops }, newMutationContext());

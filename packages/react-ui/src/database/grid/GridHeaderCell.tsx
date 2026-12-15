@@ -20,7 +20,7 @@ type Props = Omit<ComponentProps<typeof HeaderCell>, `on${string}` | "first"> & 
 
 const GridHeaderCell = memo(function GridHeaderCell({ actions, canConvert, canReset, ...props }: Props) {
   const { column, colIndex, readOnly } = props;
-  const enumOptions = column.refKind === "enum" && column.refTableId !== undefined;
+  const referenceOptions = column.refKind !== undefined && column.refTableId !== undefined;
   return (
     <HeaderCell
       {...props}
@@ -30,7 +30,7 @@ const GridHeaderCell = memo(function GridHeaderCell({ actions, canConvert, canRe
         if (!readOnly) actions.current?.columnMenuChange(column)(open);
       }}
       onRename={(name) => actions.current?.columnRename(column)(name)}
-      onEditOptions={enumOptions ? () => actions.current?.columnEditOptions(column)?.() : undefined}
+      onEditOptions={referenceOptions ? () => actions.current?.columnEditOptions(column)?.() : undefined}
       onConvert={canConvert ? () => actions.current?.convertColumn?.(column)?.() : undefined}
       onPinToggle={() => actions.current?.columnPinToggle(column)()}
       onHide={() => actions.current?.columnHide(column)()}

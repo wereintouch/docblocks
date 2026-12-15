@@ -78,6 +78,10 @@
     "allowNegative": "Allow negative",
     "table": "Table",
     "selectTable": "— Select a table —",
+    "displayColumn": "Display column",
+    "loadingColumns": "Loading columns…",
+    "columnsFailed": "Could not load the target columns.",
+    "displayColumnDefault": "Default",
     "newTableName": "New table name",
     "save": "Save",
     "addColumn": "Add column"
@@ -91,6 +95,7 @@
   },
   "header": {
     "editOptions": "Edit options",
+    "editReference": "Edit link",
     "show": "Show column",
     "pin": "Pin column",
     "unpin": "Unpin column",

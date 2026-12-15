@@ -28,7 +28,10 @@ function cardValue(
   if (column.refKind !== undefined) {
     const entry = refEntryOf(column);
     const data = entry === undefined ? undefined : refs[refEntryKey(entry)];
-    const display = (id: unknown) => data?.displays[String(id)] || t("unavailable");
+    const display = (id: unknown) => {
+      if (column.refKind === "row" && data?.denied) return String(id);
+      return data?.displays[String(id)] || t("unavailable");
+    };
     return Array.isArray(value) ? value.map(display).join(", ") : display(value);
   }
   if (column.system !== undefined) return systemCellText(column, value, locale);

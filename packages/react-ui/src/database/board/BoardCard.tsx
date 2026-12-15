@@ -21,6 +21,7 @@ interface BoardCardProps {
   onMove: (to: BoardLaneKey, placement: BoardCardPlacement) => void;
   onOpen: () => void;
   onReveal?: (key: BoardLaneKey) => void;
+  interactiveFace?: boolean;
   children: ReactNode;
 }
 
@@ -35,6 +36,7 @@ function BoardCard({
   onMove,
   onOpen,
   onReveal,
+  interactiveFace,
   children,
 }: BoardCardProps) {
   const { t } = useTranslation("databaseBoard");
@@ -94,7 +96,8 @@ function BoardCard({
     >
       <motion.button
         ref={cardRef}
-        id={cardId}
+        id={interactiveFace ? undefined : cardId}
+        aria-labelledby={interactiveFace ? cardId : undefined}
         type="button"
         data-slot="docblocks/board-card"
         data-row-id={row.id}
@@ -194,13 +197,19 @@ function BoardCard({
           if (event.key === "Enter" || event.key === " ") suppressClick.current = false;
         }}
         className={cn(
-          "block w-full rounded-md p-3 text-left wrap-anywhere",
-          showMove && "pb-9",
+          "block w-full rounded-md text-left wrap-anywhere",
+          interactiveFace ? "absolute inset-0" : "p-3",
+          !interactiveFace && showMove && "pb-9",
           canMove && "cursor-grab active:cursor-grabbing"
         )}
       >
-        {children}
+        {!interactiveFace && children}
       </motion.button>
+      {interactiveFace && (
+        <div id={cardId} className={cn("pointer-events-none relative p-3 wrap-anywhere", showMove && "pb-9")}>
+          {children}
+        </div>
+      )}
       {ghost && dragContext.current === context && canMove && (
         <BoardDragGhost rect={ghost} background={ghost.background} reducedMotion={!!reducedMotion}>
           {children}
