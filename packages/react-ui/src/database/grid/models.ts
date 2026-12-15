@@ -11,7 +11,7 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 
-import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { BlockId, DatabaseAttrs, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { CardWrites } from "../board/use-row-details";
 import type { BridgeColumn, DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
@@ -137,6 +137,7 @@ interface GridHeaderResizeSession {
  * cells / the add-column's chip / the data rows over the grid's shared
  * pointer model). */
 interface GridTableProps {
+  lockView?: boolean;
   cards: CardWrites;
   columns: BridgeColumn[];
   /** The full column set (the drag's order's stand includes hidden). */
@@ -204,6 +205,7 @@ interface GridTableProps {
  *  block's view attrs — the standalone's stand: the internal state's
  *  merge + the consumer's `onViewChange` persistence hook). */
 interface GridBodyProps {
+  blockAttrs?: DatabaseAttrs;
   /** Document viewing and explicit read-only hosts also lock personal layout controls. */
   lockView?: boolean;
   /** The block id's structural hook (the data attribute's stand — the

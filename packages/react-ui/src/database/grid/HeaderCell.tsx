@@ -20,6 +20,7 @@ import { columnDisplayName } from "./system-columns";
 interface HeaderCellProps {
   /** The read-only stand renders the column label without editing affordances. */
   readOnly?: boolean;
+  lockView?: boolean;
   /** The double-click's reset commit (the default height's return) — the
    *  editable's stand only; the menu's / the seam's double click stands
    *  the propagation's stop (the controls' own gestures). */
@@ -39,8 +40,7 @@ interface HeaderCellProps {
   menuOpen: boolean;
   onMenuChange: (open: boolean) => void;
   onRename: (name: string) => void;
-  /** The enum's options' edit (the form's edit mode's open — the enum's
-   *  columns only; the absent stand stands no menu entry). */
+  /** Edit the options of an enum column. */
   onEditOptions?: () => void;
   onConvert?: () => void;
   /** The pin / unpin's commit (the header's menu — the same write as the
@@ -60,6 +60,7 @@ interface HeaderCellProps {
 }
 function HeaderCell({
   readOnly = false,
+  lockView = readOnly,
   onDoubleClickReset,
   column,
   colIndex,
@@ -89,17 +90,11 @@ function HeaderCell({
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
   const openFormula = useGridFormula();
-  // The system column's stand (the consumer's id / created / updated): the
-  // definition stands read-only (the rename / the type change are the
-  // consumer's), the order / the visibility / the delete behave as a plain
-  // column's.
+  // The host owns system column definitions, not their layout.
   const isSystem = column.system !== undefined;
   // The header's label (the system column's stands the package's localized
   // label — the consumer's wire name is the schema's identity).
   const label = columnDisplayName(column, t);
-  // The header's name stands next to the type's icon (the uniform gap over
-  // all the column's types — the align's stand is the value's, the header's
-  // label stands off the icon, not the value's edge).
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
   const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const commitRename = (value: string): void => {
@@ -152,13 +147,13 @@ function HeaderCell({
           border-(--docblocks-table-border-color) bg-(--docblocks-database-header-bg) px-2 py-1 select-none
         `,
         frozen && "bg-muted",
-        !readOnly && "cursor-grab active:cursor-grabbing",
+        !lockView && "cursor-grab active:cursor-grabbing",
         first && "rounded-tl-(--docblocks-radius)",
         !first && "border-l-(length:--docblocks-table-border-width)"
       )}
-      onPointerDown={readOnly ? undefined : onPointerDown}
-      onPointerMove={readOnly ? undefined : onPointerMove}
-      onPointerUp={readOnly ? undefined : onPointerUp}
+      onPointerDown={lockView ? undefined : onPointerDown}
+      onPointerMove={lockView ? undefined : onPointerMove}
+      onPointerUp={lockView ? undefined : onPointerUp}
       onDoubleClick={onDoubleClickReset}
     >
       <ColumnIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -254,12 +249,16 @@ function HeaderCell({
                   {t("header.editOptions")}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem data-slot="docblocks/database-column-pin-toggle" onClick={onPinPress}>
-                {frozen ? t("header.unpin") : t("header.pin")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={hidden ? onShow : onHide}>
-                {hidden ? t("header.show") : t("header.hide")}
-              </DropdownMenuItem>
+              {!lockView && (
+                <DropdownMenuItem data-slot="docblocks/database-column-pin-toggle" onClick={onPinPress}>
+                  {frozen ? t("header.unpin") : t("header.pin")}
+                </DropdownMenuItem>
+              )}
+              {!lockView && (
+                <DropdownMenuItem onClick={hidden ? onShow : onHide}>
+                  {hidden ? t("header.show") : t("header.hide")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem data-destructive onClick={onDeletePress}>
                 {t("header.delete")}
               </DropdownMenuItem>
@@ -267,7 +266,7 @@ function HeaderCell({
           </DropdownMenu>
         </div>
       )}
-      {!readOnly && (
+      {!lockView && (
         <div
           data-slot="docblocks/database-col-resize"
           data-index={colIndex}

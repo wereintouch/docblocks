@@ -98,7 +98,9 @@ class NamedViewsState {
       const epoch = this.epoch;
       const generation = this.generation;
       try {
-        const list = await this.options.views!.listViews(this.options.tableId);
+        const result = await this.options.views!.listViews(this.options.tableId);
+        const { common } = result;
+        const list = this.options.embedded ? { common, personal: [], lastPersonalOrCommonId: common.id } : result;
         if (!this.active || generation !== this.generation) break;
         if (epoch !== this.epoch) {
           this.pending = true;
@@ -107,9 +109,7 @@ class NamedViewsState {
         this.denied = false;
         this.state = { ...this.state, verified: this.options.views };
         const previous = this.state.draft;
-        const selected = previous
-          ? findView(list, previous.id)
-          : findView(list, this.options.embedded ? list.common.id : list.lastPersonalOrCommonId);
+        const selected = findView(list, previous?.id ?? list.lastPersonalOrCommonId);
         if (
           previous &&
           this.awaitingView?.id === previous.id &&

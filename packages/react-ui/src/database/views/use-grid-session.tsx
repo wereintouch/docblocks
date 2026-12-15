@@ -4,7 +4,9 @@ import type { DatabaseBridge, DatabaseProjection } from "../bridge";
 import type { GridBodyProps } from "../grid/models";
 import type { GridViewAttrs } from "../grid/view-state";
 import { useDatabaseTableSession } from "../use-database-table";
+import { BlockViewBar } from "./BlockViewBar";
 import { NamedViewBar } from "./NamedViewBar";
+import { blockLayoutPatch, blockPreferences } from "./block-preferences";
 import { gridPreferences, patchPreferences, prunePreferences } from "./preferences";
 import { useNamedViews } from "./use-named-views";
 
@@ -22,7 +24,7 @@ function queryOf({ filter, sort }: Query): Query {
 function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?: DatabaseProjection) {
   const { tableId, grants, blockId } = props;
   const eligible = !!expected && !!grants?.read && !!source.extensions?.views;
-  const [query, setQuery] = useState<Query>({});
+  const [query, setQuery] = useState<Query & { local?: boolean }>({});
   const { filter, sort } = eligible ? query : props;
   const session = useDatabaseTableSession(
     source,
@@ -54,10 +56,12 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
   const controller = watch && state.verified !== watch ? { ...state, list: undefined, draft: undefined } : state;
   const { draft, readDraft, patch, dirty } = controller;
   const columns = data.table?.columns;
-  const config = useMemo(
-    () => (draft && columns ? prunePreferences(draft.config, columns) : draft?.config),
-    [draft, columns]
-  );
+  const block = props.blockAttrs;
+  const local = block?.viewSource === "block";
+  const config = useMemo(() => {
+    const selected = local ? blockPreferences(block) : draft?.config;
+    return selected && columns ? prunePreferences(selected, columns) : selected;
+  }, [block, local, draft, columns]);
   const attrs = useMemo(() => config && gridPreferences(config), [config]);
   const named = eligible && !!views;
   // During a reset, keep the query stable. Changing it would restart a terminal
@@ -70,25 +74,74 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
   if (eligible && data.phase === "ready" && resumed === recovery && (!named || attrs)) {
     const next = named ? queryOf(attrs ?? {}) : props;
     if (JSON.stringify([query.filter, query.sort]) !== JSON.stringify([next.filter, next.sort])) {
-      setQuery({ filter: next.filter, sort: next.sort });
+      setQuery({ filter: next.filter, sort: next.sort, local });
     }
   }
+  const blockBar =
+    block && !(props.lockView && config) ? (
+      <BlockViewBar
+        local={local}
+        locked={props.lockView}
+        commonName={draft?.name}
+        error={controller.error}
+        reload={controller.reload}
+        onChange={props.onViewChange}
+      />
+    ) : undefined;
   if (
     eligible &&
-    draft &&
+    (local || draft) &&
     query.filter &&
     data.phase === "broken" &&
     (data.errorCode === "invalid_filter" || data.errorCode === "invalid_operator")
   ) {
-    // The failed bootstrap has revoked bridge operations. Only edit the local draft;
-    // the fresh unfiltered query must pass negotiation again before any save.
+    // A local or remote source switch leaves the rejected query behind.
+    if (block && query.local !== local) setQuery({});
+    // A rejected common filter must never clear the dormant block filter.
     const clear = () => {
-      patch({ filter: { logic: "and", conditions: [] } });
+      const filter = { logic: "and" as const, conditions: [] };
+      if (local) props.onViewChange({ filter });
+      else if (!block) patch({ filter });
       setQuery({ sort: query.sort });
     };
-    return { session, props, clear };
+    return {
+      session,
+      props,
+      clear: block && !local ? undefined : clear,
+      filterBar: blockBar,
+      retryCommon: block && !local ? () => setQuery({}) : undefined,
+    };
   }
   if (!named || !grants) return { session, props };
+  if (block) {
+    const locked = !local || !!props.lockView;
+    const changeLayout = (change: Partial<NonNullable<typeof config>>) => {
+      if (!locked && config) props.onViewChange(blockLayoutPatch(config, change));
+    };
+    const readView = () => (local ? props.readView() : attrs);
+    return {
+      session,
+      bar: blockBar,
+      viewId: config ? (local ? "block" : "common") : undefined,
+      layout:
+        config && session.board
+          ? {
+              config,
+              extension: session.board,
+              onChange: locked ? undefined : changeLayout,
+              disabled: false,
+            }
+          : undefined,
+      props: {
+        ...props,
+        ...attrs,
+        rowHeight: local ? props.rowHeight : undefined,
+        lockView: locked,
+        readView,
+        readColumnOrder: () => readView()?.columnOrder,
+      },
+    };
+  }
   const readConfig = () => {
     const current = readDraft();
     if (!current || current.id !== draft?.id) return;

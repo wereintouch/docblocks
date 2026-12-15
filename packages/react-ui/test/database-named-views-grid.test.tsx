@@ -196,48 +196,95 @@ it("waits for the private watch before reading, keeps sort null placement and ne
   expect(onViewChange).not.toHaveBeenCalled();
 });
 
-it("keeps two embedded selections independent, refreshes sibling choices and never edits the article", async () => {
-  const { bridge, views, common, mine, tableId } = await setup();
+it("offers only common and block views and restores the block's own hidden columns", async () => {
+  const { exact, views, common, tableId, nameColumnId } = await setup();
   const last = vi.spyOn(views, "setLastView");
   const doc = createDoc();
-  const id = doc.insertBlock("database", { tableId });
+  const id = doc.insertBlock("database", { tableId, hiddenColumns: [nameColumnId] });
   doc.insertBlock("database", { tableId });
-  const before = doc.getBlock(id);
   render(
-    <EditorProvider doc={doc} databaseBridge={bridge} databaseTableGrants={() => grants}>
+    <EditorProvider doc={doc} databaseBridge={exact} databaseProjection={offer} databaseTableGrants={() => grants}>
       <Editor />
     </EditorProvider>
   );
   const selections = () => slots("view-select").map(({ textContent }) => textContent);
   await waitFor(() => expect(selections()).toEqual([common.name, common.name]));
   fireEvent.keyDown(slots("view-select")[0]!, { key: "ArrowDown" });
-  fireEvent.click(screen.getByRole("option", { name: mine.name }));
-  await waitFor(() => expect(selections()).toEqual([mine.name, common.name]));
-  fireEvent.change(slots("view-name")[0]!, { target: { value: "Renamed" } });
-  fireEvent.click(slots("view-save")[0]!);
-  await waitFor(() => expect(selections()).toEqual(["Renamed", common.name]));
-  fireEvent.keyDown(slots("view-select")[1]!, { key: "ArrowDown" });
-  expect(await screen.findByRole("option", { name: "Renamed" })).toBeTruthy();
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("option", { name: "Block view" }));
+  await waitFor(() => expect(selections()).toEqual(["Block view", common.name]));
+  expect(slots("filter")).toHaveLength(1);
+  expect(slots("view-copy")).toHaveLength(0);
+  expect(screen.getAllByText("Alice")).toHaveLength(1);
   expect(last).not.toHaveBeenCalled();
-  expect(doc.getBlock(id)).toEqual(before);
+  expect(doc.getBlock(id)).toMatchObject({ attrs: { viewSource: "block", hiddenColumns: [nameColumnId] } });
   expect(slots("add-column-trigger")).toHaveLength(0);
 });
 
-it("refreshes the common view from public invalidation without replacing a dirty sibling", async () => {
-  const { exact, tableId } = await setup();
+it("keeps tall rows local to the block across view switches", async () => {
+  const { exact, tableId, common } = await setup();
   const doc = createDoc();
-  doc.insertBlock("database", { tableId });
-  doc.insertBlock("database", { tableId });
+  doc.insertBlock("database", { tableId, viewSource: "block", rowHeight: "medium" });
   render(
-    <EditorProvider
-      doc={doc}
-      databaseBridge={exact}
-      databaseProjection={offer}
-      databaseTableGrants={() => ({ ...grants, saveCommonView: true })}
-    >
+    <EditorProvider doc={doc} databaseBridge={exact} databaseProjection={offer} databaseTableGrants={() => grants}>
       <Editor />
     </EditorProvider>
+  );
+  await screen.findByText("Alice");
+  const display = () => slots("cell-display")[0]?.className;
+  expect(display()).toContain("line-clamp-2");
+  for (const [name, style, height] of [
+    [common.name, "truncate", "var(--docblocks-database-row-height)"],
+    ["Block view", "line-clamp-2", "59px"],
+  ] as const) {
+    fireEvent.keyDown(slots("view-select")[0]!, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name }));
+    await waitFor(() => expect(display()).toContain(style));
+    await waitFor(() => expect(slots("table")[0]?.style.gridAutoRows).toBe(height));
+  }
+});
+
+it("can leave a rejected common filter without clearing the block's own filter", async () => {
+  const { exact, tableId, nameColumnId, common, views } = await setup();
+  const stale = { logic: "and" as const, conditions: [{ columnId: nameColumnId, op: "obsolete", value: "unknown" }] };
+  await views.saveView(
+    tableId,
+    common.id,
+    { name: common.name, expectedRevision: common.revision, config: { ...common.config, filter: stale } },
+    ctx()
+  );
+  const snapshot = exact.snapshotTable;
+  exact.snapshotTable = async (id, query) => {
+    if (query.filter?.conditions[0]?.op === "obsolete") throw new BridgeError("invalid_operator", "Retired");
+    return snapshot(id, query);
+  };
+  const doc = createDoc();
+  const filter = { logic: "and" as const, conditions: [{ columnId: nameColumnId, op: "is", value: "Alice" }] };
+  const id = doc.insertBlock("database", { tableId, filter });
+  render(
+    <EditorProvider doc={doc} databaseBridge={exact} databaseProjection={offer} databaseTableGrants={() => grants}>
+      <Editor />
+    </EditorProvider>
+  );
+  await waitFor(() => expect(slots("broken")).toHaveLength(1));
+  expect(slots("clear-filter")).toHaveLength(0);
+  fireEvent.keyDown(slots("view-select")[0]!, { key: "ArrowDown" });
+  fireEvent.click(screen.getByRole("option", { name: "Block view" }));
+  await screen.findByText("Alice");
+  await waitFor(() => expect(screen.queryByText("Bob")).toBeNull());
+  expect(doc.getBlock(id)).toMatchObject({ attrs: { viewSource: "block", filter } });
+  expect((await views.listViews(tableId)).common.config.filter).toEqual(stale);
+});
+
+it("refreshes the common view from public invalidation without replacing a dirty sibling", async () => {
+  const { exact, tableId, views, common } = await setup();
+  await views.setLastView(tableId, common.id, ctx());
+  const props = { bridge: exact, tableId, projection: offer, grants: { ...grants, saveCommonView: true } };
+  render(
+    <>
+      <DatabaseTable {...props} />
+      <DatabaseTable {...props} />
+    </>
   );
   await waitFor(() => expect(slots("view-name")).toHaveLength(2));
   fireEvent.change(slots("view-name")[1]!, { target: { value: "Local" } });

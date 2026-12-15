@@ -40,19 +40,18 @@ async function openBoard(page: Page, prepare?: (seed: BoardSeed) => Promise<void
     const doc = window.__paneDocs!.a!;
     return [doc.insertBlock("database", { tableId }), doc.insertBlock("database", { tableId })];
   }, seed.tableId);
-  const first = page.locator(`[data-block-id='${ids[0]}']`);
-  const second = page.locator(`[data-block-id='${ids[1]}']`);
-  await expect(first.locator(slot("board-kanban"))).toBeVisible(SETTLE);
-  await expect(second.locator(slot("board-kanban"))).toBeVisible(SETTLE);
-  await first.locator(slot("board-kanban")).click();
-  await first.locator(slot("board-group-option")).getByText("Status", { exact: true }).click();
-  await first.locator(slot("board-settings-trigger")).click();
-  await page.locator(slot("board-title")).getByRole("button", { name: "Title", exact: true }).click();
-  await page.locator(slot("board-detail-fields")).getByRole("checkbox", { name: "Title", exact: true }).check();
-  await page.locator(slot("board-settings-popover")).getByRole("button", { name: "Apply" }).click();
-  await first.locator(slot("database-view-save")).click();
-  await expect(first.locator(slot("database-view-dirty"))).toBeHidden(SETTLE);
-  await expect(second.locator(slot("board-settings-trigger"))).toBeVisible(SETTLE);
+  const first = page.locator(`${slot("block")}[data-block-id='${ids[0]}']`);
+  const second = page.locator(`${slot("block")}[data-block-id='${ids[1]}']`);
+  for (const block of [first, second]) {
+    await block.locator(slot("database-view-select")).click();
+    await page.getByRole("option", { name: "Block view", exact: true }).click();
+    await block.locator(slot("board-kanban")).click();
+    await block.locator(slot("board-group-option")).getByText("Status", { exact: true }).click();
+    await block.locator(slot("board-settings-trigger")).click();
+    await page.locator(slot("board-title")).getByRole("button", { name: "Title", exact: true }).click();
+    await page.locator(slot("board-detail-fields")).getByRole("checkbox", { name: "Title", exact: true }).check();
+    await page.locator(slot("board-settings-popover")).getByRole("button", { name: "Apply" }).click();
+  }
   return { ...seed, first, second };
 }
 

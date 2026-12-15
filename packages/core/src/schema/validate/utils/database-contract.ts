@@ -149,4 +149,25 @@ function checkDatabaseSort(value: unknown, path: string, errors: ValidationError
   });
 }
 
-export { checkDatabaseCellValue, checkDatabaseFilter, checkDatabaseSort, isKnownDatabaseColumnType };
+function checkDatabaseLanes(attrs: Record<string, unknown>, path: string, errors: ValidationError[]): void {
+  for (const key of ["boardLaneOrder", "boardHiddenLanes"]) {
+    const lanes = attrs[key];
+    if (!Array.isArray(lanes)) continue;
+    lanes.forEach((lane, index) => {
+      if (lane !== null && (typeof lane !== "string" || lane.length === 0)) {
+        errors.push({
+          path: `${path}.${key}[${index}]`,
+          message: `A lane must be null or a non-empty string (got ${show(lane)}).`,
+        });
+      }
+    });
+  }
+}
+
+export {
+  checkDatabaseCellValue,
+  checkDatabaseFilter,
+  checkDatabaseLanes,
+  checkDatabaseSort,
+  isKnownDatabaseColumnType,
+};

@@ -69,30 +69,42 @@ test("card fields, the focused create editor and a single dialog survive live up
   }
 });
 
-test("a saved personal board restores the card and dialog selections independently", async ({ browser }) => {
+test("block board restores card and dialog selections after switching views", async ({ browser }) => {
   const context = await editorContext(browser);
   try {
     const page = await context.newPage();
-    const { first } = await openBoard(page);
+    const { first, second, statusId, titleId } = await openBoard(page);
+    const id = (await first.getAttribute("data-block-id"))!;
+    const secondId = (await second.getAttribute("data-block-id"))!;
+    const readAttrs = (blockId: string) =>
+      page.evaluate((key) => window.__paneDocs!.a!.toJSON().blocks[key]?.attrs, blockId);
+    const secondBefore = await readAttrs(secondId);
     const select = first.locator(slot("database-view-select"));
-    const common = (await select.innerText()).trim();
     await first.locator(slot("board-settings-trigger")).click();
     await page.locator(slot("board-fields")).getByRole("checkbox", { name: "Count" }).click();
     await page.locator(slot("board-detail-fields")).getByRole("checkbox", { name: "Done" }).click();
     await page.locator(slot("board-settings-popover")).getByRole("button", { name: "Apply" }).click();
-    await first.locator(slot("database-view-copy")).click();
-    const form = page.locator(slot("database-view-copy-form"));
-    await form.locator("input").fill("Review board");
-    await form.locator("button[type=submit]").click();
-    await expect(select).toHaveText("Review board", SETTLE);
+    await expect
+      .poll(() => readAttrs(id), SETTLE)
+      .toMatchObject({
+        viewSource: "block",
+        viewType: "kanban",
+        boardGroupColumnId: statusId,
+        boardTitleColumnId: titleId,
+      });
+    const saved = await readAttrs(id);
+    expect(saved).toHaveProperty("boardFieldIds");
+    expect(saved).toHaveProperty("boardDetailFieldIds");
+    expect(await readAttrs(secondId)).toEqual(secondBefore);
     const card = cards(first, "todo").first();
     await select.click();
-    await page.getByRole("option", { name: common, exact: true }).click();
-    await expect(card).toHaveText("First task", SETTLE);
+    await page.getByRole("option").filter({ hasNotText: "Block view" }).click();
+    await expect(first.locator(slot("database-grid"))).toBeVisible(SETTLE);
     await select.click();
-    await page.getByRole("option", { name: "Review board", exact: true }).click();
+    await page.getByRole("option", { name: "Block view", exact: true }).click();
     await expect(card).toContainText("Count: 1", SETTLE);
     await expect(card).not.toContainText("Done:");
+    expect(await readAttrs(id)).toMatchObject(saved!);
     await card.click();
     const dialog = page.getByRole("dialog", { name: "Row details" });
     await expect(dialog.getByRole("button", { name: "Done: No" })).toBeVisible();

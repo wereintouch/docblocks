@@ -56,7 +56,9 @@ function GridBrokenCard({
   checkStatus,
   invalidFilter,
   onClearFilter,
+  bar,
 }: {
+  bar?: ReactNode;
   invalidFilter?: boolean;
   onClearFilter?: () => void;
   blockId?: BlockId;
@@ -75,6 +77,7 @@ function GridBrokenCard({
         border-(--docblocks-table-border-color) outline-none
       "
     >
+      {bar}
       <CardContent
         data-slot="docblocks/database"
         data-state="broken"

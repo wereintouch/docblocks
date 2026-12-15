@@ -60,6 +60,7 @@ function GridContent({
   readColumnOrder,
   readView,
   readOnly = false,
+  lockView: locked,
 }: GridBodyProps &
   Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout"> & {
     expected?: DatabaseProjection;
@@ -67,21 +68,20 @@ function GridContent({
   }) {
   const { i18n } = useTranslation("database");
   const { data, captureTail, bridge, reversible } = session;
+  const lockView = !!locked || (readOnly && !bar);
   const board = layout?.config.kind === "kanban";
   const sectionRowCount = getRowCount?.(tableId);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  const { refTableData, OptionsEditor } = useGridRefTables(
-    bridge,
-    data.phase === "ready" ? data.table?.columns : undefined,
-    expected
-  );
+  const schema = data.phase === "ready" ? data.table?.columns : undefined;
+  const { refTableData, OptionsEditor } = useGridRefTables(bridge, schema, expected);
 
   const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
-  const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly: readOnly && !bar, onViewChange });
-  const repair = useGridViewChange({ blockId, bridge, tableId, readOnly, onViewChange: onFilterRepair });
+  const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly: lockView, onViewChange });
+  const repairScope = { blockId, bridge, tableId, readOnly: readOnly || lockView };
+  const repair = useGridViewChange({ ...repairScope, onViewChange: onFilterRepair });
   const beginTypeChange = useFormulaFilters({
     schemaRevision: data.schemaRevision,
     captureTail,
@@ -162,7 +162,7 @@ function GridContent({
         checkStatus={reversible.checkStatus}
         invalidFilter={invalidFilter}
         onClearFilter={
-          invalidFilter && !readOnly ? () => updateView({ filter: { logic: "and", conditions: [] } }) : undefined
+          invalidFilter && !lockView ? () => updateView({ filter: { logic: "and", conditions: [] } }) : undefined
         }
       />
     );
@@ -203,7 +203,8 @@ function GridContent({
       >
         {!layout && bar}
         <GridToolbar
-          namedViews={!!bar}
+          namedViews={!!bar && !blockId}
+          lockView={lockView}
           board={board}
           tableId={tableId}
           table={data.table}
@@ -248,6 +249,7 @@ function GridContent({
             >
               <GridTable
                 cards={session.cards}
+                lockView={blockId ? lockView : readOnly}
                 sorted={!!effectiveSort?.length}
                 columns={columns}
                 allColumns={data.table.columns}
@@ -281,15 +283,7 @@ function GridContent({
         onDelete={rangeMenu.deleteRows}
       />
       {blockId !== undefined && onHeightChange !== undefined && !readOnly && (
-        <DatabaseResizeHandle
-          height={blockHeight.currentHeight}
-          minHeight={blockHeight.minHeight}
-          onPointerDown={blockHeight.onPointerDown}
-          onPointerMove={blockHeight.onPointerMove}
-          onPointerUp={blockHeight.onPointerUp}
-          onPointerCancel={blockHeight.onPointerCancel}
-          onKeyDown={blockHeight.onKeyDown}
-        />
+        <DatabaseResizeHandle {...blockHeight} height={blockHeight.currentHeight} />
       )}
     </Card>
   );

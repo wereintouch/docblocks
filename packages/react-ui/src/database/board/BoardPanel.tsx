@@ -38,11 +38,13 @@ function BoardControls({
   disabled,
   lanes,
 }: PanelProps & { lanes: Parameters<typeof BoardSettings>[0]["lanes"] }) {
-  if (!onChange) return null;
+  if (!onChange && !bar) return null;
   return (
     <div data-slot="docblocks/database-views" className="flex flex-wrap items-center justify-between gap-1">
       {bar}
-      <BoardSettings config={config} columns={columns} lanes={lanes} onChange={onChange} disabled={disabled} />
+      {onChange && (
+        <BoardSettings config={config} columns={columns} lanes={lanes} onChange={onChange} disabled={disabled} />
+      )}
     </div>
   );
 }

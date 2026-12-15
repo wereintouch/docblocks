@@ -1,5 +1,6 @@
 {
   "view": "View",
+  "block": "Block view",
   "common": "Shared",
   "personal": "Personal",
   "failed": "Unable to update views.",

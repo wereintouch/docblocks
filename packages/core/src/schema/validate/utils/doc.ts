@@ -13,7 +13,7 @@ import type { ValidationError } from "../models";
 import { validateCanvasBlock, validateDatabaseBlock, validateGeometry } from "./blocks";
 import { isPlainObject, isSafeEmbedSrc, show } from "./common";
 import { validateAttrs, validateContent, validateMarks } from "./content";
-import { checkDatabaseFilter, checkDatabaseSort } from "./database-contract";
+import { checkDatabaseFilter, checkDatabaseLanes, checkDatabaseSort } from "./database-contract";
 import { validateMeta } from "./doc-meta";
 import {
   validateFrameContext,
@@ -267,6 +267,7 @@ function validateBlockAttrs(
   if (type === "database" && isPlainObject(attrs)) {
     if (attrs.filter !== undefined) checkDatabaseFilter(attrs.filter, "attrs.filter", errors);
     if (attrs.sort !== undefined) checkDatabaseSort(attrs.sort, "attrs.sort", errors);
+    checkDatabaseLanes(attrs, "attrs", errors);
   }
   return errors;
 }

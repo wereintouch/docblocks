@@ -56,7 +56,9 @@ test("lane drag edits only the settings draft until Apply", async ({ browser }) 
   const context = await editorContext(browser);
   try {
     const page = await context.newPage();
-    const { first } = await openBoard(page);
+    const { first, todo: todoKey, doing: doingKey } = await openBoard(page);
+    const blockId = (await first.getAttribute("data-block-id"))!;
+    const attrs = () => page.evaluate((id) => window.__paneDocs!.a!.toJSON().blocks[id]?.attrs, blockId);
     await first.locator(slot("board-settings-trigger")).click();
     const settings = page.locator(slot("board-settings-popover"));
     const items = settings.locator(slot("board-settings-lane"));
@@ -73,8 +75,17 @@ test("lane drag edits only the settings draft until Apply", async ({ browser }) 
     await expect.poll(order).toEqual(["doing", "todo"]);
     const left = async (name: string) => (await lane(first, name).boundingBox())!.x;
     expect(await left("todo")).toBeLessThan(await left("doing"));
+    await items.filter({ hasText: "todo" }).getByRole("checkbox", { name: "todo" }).uncheck();
     await settings.getByRole("button", { name: "Apply" }).click();
-    await expect.poll(async () => (await left("todo")) - (await left("doing"))).toBeGreaterThan(0);
+    await expect(lane(first, "todo")).toHaveCount(0, SETTLE);
+    await expect.poll(attrs, SETTLE).toMatchObject({ boardHiddenLanes: [todoKey] });
+    const saved = await attrs();
+    const orderSaved = saved?.boardLaneOrder;
+    expect(Array.isArray(orderSaved)).toBe(true);
+    if (!Array.isArray(orderSaved)) throw new Error("Missing board lane order");
+    expect(orderSaved).toContain(doingKey);
+    expect(orderSaved).toContain(todoKey);
+    expect(orderSaved.indexOf(doingKey)).toBeLessThan(orderSaved.indexOf(todoKey));
   } finally {
     await context.close();
   }

@@ -30,6 +30,7 @@ import type { BlockId, DatabaseBlock as DatabaseBlockType, DatabaseFilterPayload
 import { useEditorContext } from "../../editor-provider";
 import { Badge } from "../../shared/ui/Badge";
 import { Card, CardContent } from "../../shared/ui/Card";
+import { deepEqual } from "../../state";
 import { GridBody } from "./GridBody";
 import { gridSessionKey } from "./grid-session-key";
 import { storedFilter } from "./view-state";
@@ -85,11 +86,18 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
     return current?.type === "database" && current.attrs.tableId === tableId ? current : undefined;
   };
   const updateView = (patch: Record<string, unknown>) => {
-    if (readLinkedBlock() !== undefined) doc.updateBlock(id, patch);
+    const current = readLinkedBlock();
+    if (viewMode || !current || current.attrs.viewSource !== block.attrs.viewSource) return;
+    const attrs: Record<string, unknown> = { ...current.attrs };
+    const changes = Object.entries(patch).filter(
+      ([key, value]) => value !== undefined && !deepEqual(attrs[key], value)
+    );
+    if (changes.length) doc.updateBlock(id, Object.fromEntries(changes));
   };
   const repairFilter = (patch: Record<string, unknown>) => {
     const filter = patch.filter as DatabaseFilterPayload | undefined;
-    if (filter !== undefined && readLinkedBlock() !== undefined) {
+    const current = readLinkedBlock();
+    if (!viewMode && filter && current && current.attrs.viewSource === block.attrs.viewSource) {
       doc.applyMaintenancePatches([{ id, attrs: { filter: storedFilter(filter) } }]);
     }
   };
@@ -98,6 +106,7 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       key={gridSessionKey(databaseBridge, tableId, databaseProjection)}
       projection={databaseProjection}
       blockId={id}
+      blockAttrs={block.attrs}
       bridge={databaseBridge}
       tableId={tableId}
       grants={grants}

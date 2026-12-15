@@ -29,12 +29,22 @@ function GridSession({
   source: DatabaseBridge;
   expected?: DatabaseProjection;
 }) {
-  const { session, props: active, bar, viewId, clear, layout } = useGridSession(props, source, expected);
+  const {
+    session,
+    props: active,
+    bar,
+    viewId,
+    clear,
+    filterBar,
+    retryCommon,
+    layout,
+  } = useGridSession(props, source, expected);
   const viewport = useRef<{ key: string; grid: GridAnchorMemory; board: BoardAnchorMemory }>(undefined);
-  const displayed = useRef(false);
-  const waiting = session.refreshing && !displayed.current;
+  const displayed = useRef<string | null>(null);
+  const surface = props.blockId ? (viewId ?? "legacy") : "standalone";
+  const waiting = session.refreshing && displayed.current !== surface;
   useLayoutEffect(() => {
-    displayed.current = !waiting && session.data.phase === "ready" && (!bar || viewId !== undefined);
+    displayed.current = !waiting && session.data.phase === "ready" && (!bar || viewId !== undefined) ? surface : null;
   });
   if (waiting) return <GridLoadingCard blockId={props.blockId} />;
   if (session.data.phase === "broken") viewport.current = undefined;
@@ -42,15 +52,16 @@ function GridSession({
     const key = JSON.stringify([viewId, active.filter, active.sort]);
     if (viewport.current?.key !== key) viewport.current = { key, grid: {}, board: { depths: new Map() } };
   }
-  if (clear && !props.lockView)
+  if (retryCommon || (clear && !props.lockView))
     return (
       <GridBrokenCard
         blockId={props.blockId}
         tableId={props.tableId}
         error={session.data.error}
-        onRetry={session.data.retry}
+        onRetry={retryCommon ?? session.data.retry}
         invalidFilter
         onClearFilter={clear}
+        bar={filterBar}
       />
     );
   if (bar && viewId === undefined)
@@ -66,6 +77,7 @@ function GridSession({
     );
   return (
     <GridContent
+      key={props.blockId && viewId}
       {...active}
       session={session}
       bar={bar}

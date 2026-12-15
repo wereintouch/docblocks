@@ -66,6 +66,13 @@ const DATABASE_BLOCK_SPEC: BlockSpec = {
     frozenColumns: { kind: "array", items: { kind: "string", nonEmpty: true } },
     views: { kind: "array" },
     viewType: { kind: "enum", values: ["table", "kanban", "calendar"] },
+    viewSource: { kind: "enum", values: ["block", "common"] },
+    boardGroupColumnId: { kind: "string", nonEmpty: true },
+    boardTitleColumnId: { kind: "string" },
+    boardFieldIds: { kind: "array", items: { kind: "string", nonEmpty: true } },
+    boardDetailFieldIds: { kind: "array", items: { kind: "string", nonEmpty: true } },
+    boardLaneOrder: { kind: "array" },
+    boardHiddenLanes: { kind: "array" },
   },
 };
 

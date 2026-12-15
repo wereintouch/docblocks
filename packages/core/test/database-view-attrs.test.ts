@@ -41,6 +41,13 @@ describe("the view attrs (the external-form view state)", () => {
     const attrs = BLOCK_REGISTRY.database.attrs ?? {};
     expect(Object.keys(attrs).sort()).toEqual(
       [
+        "viewSource",
+        "boardGroupColumnId",
+        "boardTitleColumnId",
+        "boardFieldIds",
+        "boardDetailFieldIds",
+        "boardLaneOrder",
+        "boardHiddenLanes",
         "columnOrder",
         "columnWidths",
         "columns",

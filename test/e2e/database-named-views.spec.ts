@@ -24,13 +24,58 @@ async function openDemo(page: Page) {
       return seed;
     }, SETTLE)
     .not.toBeNull();
-  const ids = await page.evaluate((tableId) => {
+  const ids = await page.evaluate(async (tableId) => {
+    const bridge = window.__bridge!;
+    const projection = await bridge.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
+    const views = projection.extensions!.views!;
+    const { common } = await views.listViews(tableId);
+    await views.createView(
+      tableId,
+      { name: "Personal view", config: common.config },
+      {
+        issuedAt: new Date().toISOString(),
+        operationId: crypto.randomUUID(),
+      }
+    );
+    (window as unknown as { namedViewWrites: string[] }).namedViewWrites = [];
+    const open = bridge.openProjection!;
+    bridge.openProjection = async function (...args) {
+      const handle = await open.apply(this, args);
+      const extension = handle.extensions?.views;
+      if (!extension) return handle;
+      const writes = (window as unknown as { namedViewWrites: string[] }).namedViewWrites;
+      return {
+        ...handle,
+        extensions: {
+          ...handle.extensions,
+          views: {
+            ...extension,
+            createView: (...params) => {
+              writes.push("create");
+              return extension.createView(...params);
+            },
+            saveView: (...params) => {
+              writes.push("save");
+              return extension.saveView(...params);
+            },
+            deleteView: (...params) => {
+              writes.push("delete");
+              return extension.deleteView(...params);
+            },
+            setLastView: (...params) => {
+              writes.push("last");
+              return extension.setLastView(...params);
+            },
+          },
+        },
+      };
+    };
     const doc = window.__paneDocs!.a!;
     return [doc.insertBlock("database", { tableId }), doc.insertBlock("database", { tableId })];
   }, seed!.tableId);
   const blocks = ids.map((id) => page.locator(`[data-block-id='${id}']`));
   for (const block of blocks) await expect(block.locator(slot("database-view-select"))).toBeVisible(SETTLE);
-  return { ...seed!, first: blocks[0]!, second: blocks[1]! };
+  return { ...seed!, ids, room, first: blocks[0]!, second: blocks[1]! };
 }
 
 async function listViews(page: Page, tableId: string) {
@@ -38,6 +83,15 @@ async function listViews(page: Page, tableId: string) {
     const bridge = await window.__bridge!.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
     return bridge.extensions!.views!.listViews(id);
   }, tableId);
+}
+
+async function attrs(page: Page, id: string) {
+  return page.evaluate((blockId) => window.__paneDocs!.a!.toJSON().blocks[blockId]?.attrs, id);
+}
+
+async function selectView(page: Page, block: Locator, name: string) {
+  await block.locator(slot("database-view-select")).click();
+  await page.getByRole("option", { name, exact: true }).click();
 }
 
 async function sortDescending(page: Page, block: Locator, columnId: string) {
@@ -51,142 +105,88 @@ async function sortDescending(page: Page, block: Locator, columnId: string) {
   await popover.locator(slot("sort-apply")).click();
 }
 
-test("personal views are shared between embeds without document or last-selection writes", async ({ browser }) => {
-  const context = await editorContext(browser);
-  try {
-    const page = await context.newPage();
-    const { first, second, tableId, titleId, countId } = await openDemo(page);
-    const firstSelect = first.locator(slot("database-view-select"));
-    const secondSelect = second.locator(slot("database-view-select"));
-    const before = await listViews(page, tableId);
-    expect(before.personal).toHaveLength(0);
-    expect(before.lastPersonalOrCommonId).toBe(before.common.id);
-    const docBefore = await page.evaluate(() => {
-      const doc = window.__paneDocs!.a!;
-      const counter = { updates: 0 };
-      (window as unknown as { viewTestCounter: typeof counter }).viewTestCounter = counter;
-      doc.onChange(() => counter.updates++);
-      return doc.toJSON();
-    });
-
-    await first.locator(slot("database-view-copy")).click();
-    const copyForm = page.locator(slot("database-view-copy-form"));
-    await copyForm.locator("input").fill("Personal view");
-    await copyForm.locator("button[type='submit']").click();
-    await expect(copyForm).toBeHidden(SETTLE);
-    await expect.poll(async () => (await listViews(page, tableId)).personal.length, SETTLE).toBe(1);
-    const created = (await listViews(page, tableId)).personal[0]!;
-    await expect(firstSelect).toHaveText(created.name, SETTLE);
-    await expect(secondSelect).toHaveText(before.common.name);
-
-    await sortDescending(page, first, countId);
-    const firstTitles = first.locator(`${slot("database-cell")}[data-column-id='${titleId}']`);
-    const secondTitles = second.locator(`${slot("database-cell")}[data-column-id='${titleId}']`);
-    await expect(firstTitles).toHaveText(["Third task", "Second task", "First task"], SETTLE);
-    await first.locator(slot("database-filter")).click();
-    const filter = page.locator("[data-slot='popover-content']", { has: page.locator(slot("filter-builder")) });
-    await filter.locator(slot("filter-add-condition")).first().click();
-    const condition = filter.locator(slot("filter-condition")).first();
-    await condition.locator(slot("filter-column")).click();
-    await page.locator(`${slot("filter-column-option")}[data-column-id='${titleId}']`).click();
-    await condition.locator(slot("filter-operator")).click();
-    await page.locator(`${slot("filter-operator-option")}[data-operator='is']`).click();
-    await condition.locator(slot("filter-value")).fill("Second task");
-    await filter.locator(slot("filter-apply")).click();
-    await expect(firstTitles).toHaveText(["Second task"], SETTLE);
-    await expect(first.locator(slot("database-view-dirty"))).toBeVisible();
-    await first.locator(slot("database-view-save")).click();
-    await expect(first.locator(slot("database-view-dirty"))).toBeHidden(SETTLE);
-    await expect
-      .poll(async () => (await listViews(page, tableId)).personal[0]?.config.sort, SETTLE)
-      .toEqual([{ fieldId: countId, direction: "desc" }]);
-    await secondSelect.click();
-    await page.getByRole("option", { name: created.name, exact: true }).click();
-    await expect(secondTitles).toHaveText(["Second task"], SETTLE);
-    await expectStays(async () => {
-      expect((await listViews(page, tableId)).lastPersonalOrCommonId).toBe(before.common.id);
-      expect(await page.evaluate(() => window.__paneDocs!.a!.toJSON())).toEqual(docBefore);
-      expect(
-        await page.evaluate(
-          () => (window as unknown as { viewTestCounter: { updates: number } }).viewTestCounter.updates
-        )
-      ).toBe(0);
-    });
-
-    await first.locator(slot("database-view-delete")).click();
-    await first.locator(slot("database-view-delete-confirm")).locator("button").first().click();
-    await expect(firstSelect).toHaveText(before.common.name, SETTLE);
-    await expect(secondSelect).toHaveText(before.common.name, SETTLE);
-    await expect(secondTitles).toHaveText(["First task", "Second task", "Third task"], SETTLE);
-    await expectStays(async () => {
-      const list = await listViews(page, tableId);
-      expect(list.personal).toHaveLength(0);
-      expect(list.lastPersonalOrCommonId).toBe(before.common.id);
-      expect(
-        await page.evaluate(
-          () => (window as unknown as { viewTestCounter: { updates: number } }).viewTestCounter.updates
-        )
-      ).toBe(0);
-    });
-  } finally {
-    await context.close();
-  }
-});
-
-test("switch confirmation is modal and Escape keeps the unsaved draft", async ({ browser }) => {
+test("embedded common view is locked and offers only common and block views", async ({ browser }) => {
   const context = await editorContext(browser);
   try {
     const page = await context.newPage();
     const { first, tableId } = await openDemo(page);
-    await first.locator(slot("database-view-copy")).click();
-    const form = page.locator(slot("database-view-copy-form"));
-    await form.locator("input").fill("Personal view");
-    await form.locator("button[type='submit']").click();
-    await expect(form).toBeHidden(SETTLE);
     const before = await listViews(page, tableId);
-    await first.locator(slot("database-view-name")).fill("Unsaved name");
-    const bar = first.locator(slot("database-view-bar"));
-    const height = (await bar.boundingBox())!.height;
-    await first.locator(slot("database-view-select")).click();
-    await page.getByRole("option", { name: before.common.name, exact: true }).click();
-    const dialog = page.locator(slot("database-view-switch"));
-    await expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
-    expect((await bar.boundingBox())!.height).toBe(height);
+    const select = first.locator(slot("database-view-select"));
+    await expect(select).toHaveText(before.common.name);
+    for (const name of [
+      "database-view-copy",
+      "database-view-save",
+      "database-view-dirty",
+      "database-view-name",
+      "database-filter",
+      "database-sort",
+      "board-kanban",
+      "board-settings-trigger",
+    ]) {
+      await expect(first.locator(slot(name))).toHaveCount(0);
+    }
+    await select.click();
+    await expect(page.getByRole("option")).toHaveText([before.common.name, "Block view"]);
     await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect(first.locator(slot("database-view-name"))).toHaveValue("Unsaved name");
-    await expectStays(async () => expect(await listViews(page, tableId)).toEqual(before));
-    await first.locator(slot("database-view-select")).click();
-    await page.getByRole("option", { name: before.common.name, exact: true }).click();
-    await dialog.getByRole("button", { name: "Discard and switch" }).click();
-    await expect(first.locator(slot("database-view-select"))).toHaveText(before.common.name, SETTLE);
+    await expectStays(async () => {
+      expect(await listViews(page, tableId)).toEqual(before);
+      expect(await page.evaluate(() => (window as unknown as { namedViewWrites: string[] }).namedViewWrites)).toEqual(
+        []
+      );
+    });
   } finally {
     await context.close();
   }
 });
 
-test("a remote save preserves a dirty draft and exposes conflict recovery", async ({ browser }) => {
+test("block sort persists independently and never changes named views", async ({ browser }) => {
   const context = await editorContext(browser);
   try {
     const page = await context.newPage();
-    const { first, second, tableId } = await openDemo(page);
-    await first.locator(slot("database-view-copy")).click();
-    const form = page.locator(slot("database-view-copy-form"));
-    await form.locator("input").fill("Shared personal");
-    await form.locator("button[type='submit']").click();
-    await expect.poll(async () => (await listViews(page, tableId)).personal.length, SETTLE).toBe(1);
-    await second.locator(slot("database-view-select")).click();
-    await page.getByRole("option", { name: "Shared personal", exact: true }).click();
-    await first.locator(slot("database-view-name")).fill("Local draft");
-    await second.locator(slot("database-view-name")).fill("Saved remotely");
-    await second.locator(slot("database-view-save")).click();
-    await expect(first.locator(slot("database-view-conflict"))).toBeVisible(SETTLE);
-    await expect(first.locator(slot("database-view-name"))).toHaveValue("Local draft");
-    await expect(first.locator(slot("database-view-save"))).toBeDisabled();
-    await first.locator(slot("database-view-conflict")).locator("button").click();
-    await expect(first.locator(slot("database-view-name"))).toHaveValue("Saved remotely", SETTLE);
-    await expect(first.locator(slot("database-view-conflict"))).toBeHidden();
+    const { first, second, ids, room, tableId, titleId, countId } = await openDemo(page);
+    const before = await listViews(page, tableId);
+    const secondBefore = await attrs(page, ids[1]!);
+    await selectView(page, first, "Block view");
+    await expect.poll(() => attrs(page, ids[0]!), SETTLE).toMatchObject({ viewSource: "block" });
+    await sortDescending(page, first, countId);
+    const firstTitles = first.locator(`${slot("database-cell")}[data-column-id='${titleId}']`);
+    const secondTitles = second.locator(`${slot("database-cell")}[data-column-id='${titleId}']`);
+    await expect(firstTitles).toHaveText(["Third task", "Second task", "First task"], SETTLE);
+    await expect(secondTitles).toHaveText(["First task", "Second task", "Third task"], SETTLE);
+    await expect
+      .poll(() => attrs(page, ids[0]!), SETTLE)
+      .toMatchObject({
+        viewSource: "block",
+        sort: [{ columnId: countId, direction: "desc" }],
+      });
+    await selectView(page, first, before.common.name);
+    await expect(firstTitles).toHaveText(["First task", "Second task", "Third task"], SETTLE);
+    await selectView(page, first, "Block view");
+    await expect(firstTitles).toHaveText(["Third task", "Second task", "First task"], SETTLE);
+    const reopened = await context.newPage();
+    await openPane(reopened, "a", room, { url: `/?client=a&syncUrl=${RELAY}/${room}&views=1` });
+    await expect
+      .poll(() => attrs(reopened, ids[0]!), SETTLE)
+      .toMatchObject({
+        viewSource: "block",
+        sort: [{ columnId: countId, direction: "desc" }],
+      });
+    const reopenedBlock = reopened.locator(`[data-block-id='${ids[0]}']`);
+    await expect(reopenedBlock.locator(slot("database-view-select"))).toHaveText("Block view", SETTLE);
+    await expect(reopenedBlock.locator(`${slot("database-cell")}[data-column-id='${titleId}']`)).toHaveText(
+      ["Third task", "Second task", "First task"],
+      SETTLE
+    );
+    await expectStays(async () => {
+      expect(await attrs(page, ids[1]!)).toEqual(secondBefore);
+      expect(await listViews(page, tableId)).toEqual(before);
+      expect(await page.evaluate(() => (window as unknown as { namedViewWrites: string[] }).namedViewWrites)).toEqual(
+        []
+      );
+      for (const name of ["database-view-copy", "database-view-save", "database-view-dirty", "database-view-name"]) {
+        await expect(first.locator(slot(name))).toHaveCount(0);
+      }
+    });
   } finally {
     await context.close();
   }

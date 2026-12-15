@@ -23,8 +23,6 @@ async function openMenu(page: Page, sorted: boolean) {
       const bridge = window.__bridge!;
       const ctx = () => ({ issuedAt: new Date().toISOString(), operationId: crypto.randomUUID() });
       const exact = await bridge.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" });
-      const views = exact.extensions!.views!;
-      const { common } = await views.listViews(tableId);
       await exact.batchRows(
         tableId,
         {
@@ -33,21 +31,6 @@ async function openMenu(page: Page, sorted: boolean) {
             row: { [titleId]: `Card ${i + 2}`, [statusId]: doing },
             beforeRowId: null,
           })),
-        },
-        ctx()
-      );
-      await views.saveView(
-        tableId,
-        common.id,
-        {
-          expectedRevision: common.revision,
-          name: common.name,
-          config: {
-            ...common.config,
-            kind: "kanban",
-            sort: sorted ? [{ fieldId: titleId, direction: "asc" }] : [],
-            board: { ...common.config.board, titleColumnId: titleId, groupColumnId: statusId, fieldIds: [statusId] },
-          },
         },
         ctx()
       );
@@ -99,7 +82,15 @@ async function openMenu(page: Page, sorted: boolean) {
           },
         };
       };
-      return window.__paneDocs!.a!.insertBlock("database", { tableId });
+      return window.__paneDocs!.a!.insertBlock("database", {
+        tableId,
+        viewSource: "block",
+        viewType: "kanban",
+        sort: sorted ? [{ columnId: titleId, direction: "asc" }] : [],
+        boardTitleColumnId: titleId,
+        boardGroupColumnId: statusId,
+        boardFieldIds: [statusId],
+      });
     },
     { ...seed, sorted }
   );

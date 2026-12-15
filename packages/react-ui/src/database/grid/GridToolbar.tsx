@@ -57,6 +57,7 @@ interface GridToolbarProps {
   /** The read-only stand (the view / published's modes). */
   readOnly?: boolean;
   namedViews?: boolean;
+  lockView?: boolean;
   board?: boolean;
 }
 
@@ -79,6 +80,7 @@ function GridToolbar({
   showName,
   readOnly = false,
   namedViews = false,
+  lockView = readOnly && !namedViews,
   board = false,
 }: GridToolbarProps) {
   const { t } = useTranslation("database");
@@ -176,7 +178,7 @@ function GridToolbar({
         {readOnly ? null : (
           <GridHistoryButtons canUndo={data.canUndo} canRedo={data.canRedo} onUndo={undoStep} onRedo={redoStep} />
         )}
-        {board || (readOnly && !namedViews) ? null : (
+        {board || lockView ? null : (
           <ColumnManager
             columns={table.columns}
             columnOrder={columnOrder}
@@ -186,16 +188,16 @@ function GridToolbar({
             onViewChange={onViewChange}
           />
         )}
-        {readOnly && !namedViews ? null : (
+        {lockView ? null : (
           <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
         )}
-        {readOnly || namedViews ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
+        {lockView || namedViews ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
         {!readOnly && reversible.checkStatus && (
           <Button data-slot="docblocks/database-check-status" size="sm" onClick={reversible.checkStatus}>
             {t("history.pending")}
           </Button>
         )}
-        {readOnly && !namedViews ? null : (
+        {lockView ? null : (
           <Popover open={filterOpen} onOpenChange={onFilterOpenChange}>
             <PopoverTrigger asChild>
               <Button

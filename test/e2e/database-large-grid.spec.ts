@@ -122,6 +122,10 @@ for (const surface of ["tables", "document"] as const) {
         await expect(title.first()).toHaveCSS("height", "48px");
         await expect(grid.locator(`${slot("database-cell")}[data-row='151']`).first()).toBeInViewport();
       }
+      if (surface === "document") {
+        await page.locator(slot("database-view-select")).click();
+        await page.getByRole("option", { name: "Block view", exact: true }).click();
+      }
       const before = (await header.boundingBox())!.y;
       await grid.evaluate((element) => {
         element.scrollTop = element.scrollHeight;

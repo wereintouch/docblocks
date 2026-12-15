@@ -50,6 +50,7 @@ function GridTable({
   refTableData,
   filter,
   readOnly = false,
+  lockView: layoutLocked,
   sorted = false,
   headerHeight,
   rowHeight = "normal",
@@ -66,6 +67,7 @@ function GridTable({
   convertColumn,
   scrollerRef,
 }: GridTableProps) {
+  const lockView = layoutLocked ?? readOnly;
   const details = useGridRowDetails({ cards, rows, columns, allColumns, data, refTableData, readOnly });
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel } =
     useGridSeamResize({ columns, columnWidths, updateView: onViewChange });
@@ -90,7 +92,7 @@ function GridTable({
     hiddenColumns,
     columnWidths,
     frozenColumns,
-    readOnly,
+    readOnly: lockView,
     data,
     form,
     updateView: onViewChange,
@@ -197,6 +199,7 @@ function GridTable({
             key={column.id}
             actions={actions}
             readOnly={readOnly}
+            lockView={lockView}
             column={column}
             colIndex={index}
             frozen={index < frozenCount}
