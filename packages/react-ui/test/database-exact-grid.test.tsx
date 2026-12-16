@@ -115,7 +115,7 @@ it.each(["reject", "original", "descriptor"])("fails closed on %s and allows exp
   await waitFor(() => expect(projected.snapshotTable).toHaveBeenCalledTimes(1));
 });
 
-it.each(["early", "bad echo", "error"])(
+it.each(["early", "bad echo", "invalid horizon", "error"])(
   "closes a synchronous subscription on %s, ignoring late frames",
   async (mode) => {
     const { bridge, projected, tableId, seq, classic, observers, unsubscribe, ready } = await setup();
@@ -123,6 +123,7 @@ it.each(["early", "bad echo", "error"])(
       observers.push(observer);
       if (mode === "early") observer.event(invalidateOf(tableId, seq + 1, seq));
       if (mode === "bad echo") ready(classic);
+      if (mode === "invalid horizon") ready({ ...classic, projection: offer, retryHorizonSeconds: 0 });
       if (mode === "error") observer.error(new BridgeError("protocol_mismatch", "Mismatch"));
       return { unsubscribe };
     });
@@ -136,6 +137,18 @@ it.each(["early", "bad echo", "error"])(
     expect(document.body.textContent).not.toContain(value);
   }
 );
+
+it("rejects an invalid retry horizon on reconnect", async () => {
+  const { bridge, tableId, ready, subscribed, classic, observers, unsubscribe } = await setup();
+  render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  await subscribed();
+  act(() => ready());
+  act(() => observers[0]!.status("connecting"));
+  act(() => ready({ ...classic, projection: offer, retryHorizonSeconds: NaN }));
+  expect(broken()).not.toBeNull();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(document.body.textContent).not.toContain(value);
+});
 
 it("rechecks replay, reset and reconnect on the same handle and rejects a classic reconnect", async () => {
   const { bridge, projected, tableId, id, ready, subscribed, observers, unsubscribe, classic, seq } = await setup();

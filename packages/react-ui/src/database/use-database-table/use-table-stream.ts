@@ -124,8 +124,9 @@ function useTableStream(ctx: TableStreamContext) {
         let last = snapshot.page.asOfSeq;
         state.inserts.baseline(last);
         let initial = true;
+        // A pending attempt can survive a new watch. Never extend its original retry window.
+        readiness.retryHorizonSeconds = Math.min(readiness.retryHorizonSeconds, descriptor.retryHorizonSeconds);
         const accept = () => {
-          readiness.retryHorizonSeconds = descriptor.retryHorizonSeconds;
           readiness.settle(true);
           state.setCapabilities(descriptor.capabilities);
           if (!initial) {
@@ -156,8 +157,9 @@ function useTableStream(ctx: TableStreamContext) {
           tableId,
           { afterSeq: last },
           {
-            ready: ({ protocol }) => {
+            ready: (response) => {
               if (!current()) return;
+              const protocol = response?.protocol;
               try {
                 const confirmed = validateProtocolDescriptor(protocol, expectedProjection);
                 if (expectedProjection && descriptor.capabilities.some((capability) => !confirmed.has(capability))) {
@@ -170,6 +172,7 @@ function useTableStream(ctx: TableStreamContext) {
                 die(error);
                 return;
               }
+              readiness.retryHorizonSeconds = Math.min(readiness.retryHorizonSeconds, protocol.retryHorizonSeconds);
               if (!readiness.confirmed) {
                 accept();
                 finish();

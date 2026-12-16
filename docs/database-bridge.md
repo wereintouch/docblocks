@@ -50,8 +50,14 @@ in-repo reference implementation used by the playground harness.
 - `limits` holds finite, enforced ceilings: `maxFilterDepth`,
   `maxFilterTerms`, `maxPageSize`, `maxBatchOps`, `maxRequestBytes`,
   `maxFrameBytes`, `maxSubscriptions` (the server enforces them with
-  `limit_exceeded` / `payload_too_large`) — plus retention horizons
-  (`operationRetentionSeconds`, `retryHorizonSeconds`).
+  `limit_exceeded` / `payload_too_large`).
+- The descriptor's `retryHorizonSeconds` is a positive number of seconds
+  (fractions allowed) that stays finite when converted to milliseconds.
+  The finite `operationRetentionSeconds` must cover that entire window.
+  Invalid horizons fail negotiation with `protocol_mismatch`, including
+  on subscription readiness and reconnect. The grid uses the shortest
+  window confirmed in the current table session, so reconnects cannot
+  extend the lifetime of pending writes.
 - A version or baseline-capability mismatch is a `protocol_mismatch`, never
   a silent downgrade. `useTableList` negotiates before catalog reads and
   mutations. The grid enables its catalog and reference operations only

@@ -98,12 +98,12 @@ function subscribeRefTable(
         tableId,
         { afterSeq: snapshot.page.asOfSeq },
         {
-          ready: ({ protocol }) => {
-            if (!active() || !projected) return;
+          ready: (response) => {
+            if (!active()) return;
             try {
-              validateProtocolDescriptor(protocol, expectedProjection);
+              validateProtocolDescriptor(response?.protocol, expectedProjection);
             } catch {
-              close();
+              close(true);
               return;
             }
             if (confirmed) return;

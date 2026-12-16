@@ -214,23 +214,28 @@ describe("projected reference catalogs", () => {
     await waitFor(() => expect(result.current[key]?.displays[rowId]).toBe("Available"));
   });
 
-  it.each(["watch", "refresh"] as const)("clears classic choices on %s protocol mismatch", async (source) => {
-    const { bridge, event, key, mount, rowId, subscription } = await catalog();
-    const { result } = mount();
-    const { observer, unsubscribe } = await subscription();
-    await waitFor(() => expect(result.current[key]?.displays[rowId]).toBe("Available"));
-    const mismatch = new BridgeError("protocol_mismatch", "The catalog is incompatible");
-    act(() => {
-      if (source === "watch") observer.error(mismatch);
-      else {
-        bridge.resolveRowDisplay.mockRejectedValueOnce(mismatch);
-        observer.event(event);
-      }
-    });
-    await waitFor(() => expect(result.current[key]).toMatchObject({ loading: true, rowIds: [], displays: {} }));
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
-    const reads = bridge.resolveRowDisplay.mock.calls.length;
-    await act(async () => observer.event(event));
-    expect(bridge.resolveRowDisplay).toHaveBeenCalledTimes(reads);
-  });
+  it.each(["watch", "refresh", "ready", "missing payload"] as const)(
+    "clears classic choices on %s protocol mismatch",
+    async (source) => {
+      const { bridge, classic, event, key, mount, ready, rowId, subscription } = await catalog();
+      const { result } = mount();
+      const { observer, unsubscribe } = await subscription();
+      await waitFor(() => expect(result.current[key]?.displays[rowId]).toBe("Available"));
+      const mismatch = new BridgeError("protocol_mismatch", "The catalog is incompatible");
+      act(() => {
+        if (source === "watch") observer.error(mismatch);
+        else if (source === "missing payload") observer.ready(null as unknown as typeof ready);
+        else if (source === "ready") observer.ready({ ...ready, protocol: { ...classic, retryHorizonSeconds: NaN } });
+        else {
+          bridge.resolveRowDisplay.mockRejectedValueOnce(mismatch);
+          observer.event(event);
+        }
+      });
+      await waitFor(() => expect(result.current[key]).toMatchObject({ loading: true, rowIds: [], displays: {} }));
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+      const reads = bridge.resolveRowDisplay.mock.calls.length;
+      await act(async () => observer.event(event));
+      expect(bridge.resolveRowDisplay).toHaveBeenCalledTimes(reads);
+    }
+  );
 });

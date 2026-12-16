@@ -74,7 +74,9 @@ interface ProtocolDescriptor {
   projection?: DatabaseProjection;
   capabilities: readonly ProtocolCapability[];
   limits: ProtocolLimits;
+  /** Finite receipt retention, at least as long as the retry window. */
   operationRetentionSeconds: number;
+  /** Positive seconds, including fractions, convertible to finite milliseconds. */
   retryHorizonSeconds: number;
 }
 
