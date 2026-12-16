@@ -3,7 +3,7 @@
 // surfaces over the page view, the document canvas view + the page card).
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-import { RELAY, switchPaneView } from "./helpers";
+import { RELAY, openPane, switchPaneView } from "./helpers";
 
 // The catalog pane's settle stands the default 30s budget at its edge (the
 // 15s SETTLE + the page loads): the raised budget keeps the timeout class
@@ -12,11 +12,7 @@ test.setTimeout(45_000);
 
 async function openCatalogPane(page: Page): Promise<void> {
   const room = `vreg01s-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&catalog=1&syncUrl=${RELAY}/${room}`);
-  await expect(page.getByTestId("status-a")).toHaveText("connected");
-  // The harness loads dark by default; every pin in this spec is a light
-  // value, so clear the `.dark` class explicitly.
-  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  await openPane(page, "a", room, { url: `/?client=a&catalog=1&syncUrl=${RELAY}/${room}`, light: true });
   // The catalog is built locally on mount; the divider lands with it.
   await expect(page.locator('[data-slot="docblocks/divider"]')).toHaveCount(1);
 }
@@ -196,8 +192,7 @@ test("the canvas surfaces read the zone-4 tokens", async ({ page }) => {
 
 test("the document canvas view and the page card read the zone-4 tokens", async ({ page }) => {
   const room = `vreg04s-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&canvas=1&syncUrl=${RELAY}/${room}`);
-  await expect(page.getByTestId("status-a")).toHaveText("connected");
+  await openPane(page, "a", room, { url: `/?client=a&canvas=1&syncUrl=${RELAY}/${room}` });
 
   // The canvas view: the dotted grid (the image and the size read the
   // tokens; the height is the 100% token resolved against the container,

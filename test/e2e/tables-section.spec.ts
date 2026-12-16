@@ -10,6 +10,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { SETTLE } from "./helpers";
+import { loadPlayground } from "./helpers/load-playground";
 
 const SECTION_URL = "/?tables=1";
 
@@ -41,7 +42,7 @@ async function columnIdOf(page: Page, tableId: string, name: string): Promise<st
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(SECTION_URL);
+  await loadPlayground(page, SECTION_URL);
 });
 
 test("the catalog's list stands the harness's demo table (the seed's settle)", async ({ page }) => {

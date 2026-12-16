@@ -1,34 +1,9 @@
 // The slash menu's placement: the anchor's geometry at the "/" character (the below-line's
 // stand), the above's flip over the viewport's overrun (the bounded list's scroll), and the
 // page's no-scroll over the menu's open and the keyboard's walk.
-import { type Browser, type Page, expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
-import { RELAY, editorContext } from "./helpers";
-
-/**
- * A unique room per test: the relay keeps rooms for the dev server's
- * lifetime, so a fixed name would accumulate the content of failed attempts
- * across runs.
- */
-async function openPanes(browser: Browser, seed: string): Promise<{ a: Page; b: Page; close: () => Promise<void> }> {
-  const room = `${seed}-${Math.random().toString(36).slice(2, 8)}`;
-  const contextA = await editorContext(browser);
-  const contextB = await editorContext(browser);
-  const a = await contextA.newPage();
-  const b = await contextB.newPage();
-  await a.goto(`/?client=a&syncUrl=${RELAY}/${room}`);
-  await expect(a.getByTestId("status-a")).toHaveText("connected");
-  await b.goto(`/?client=b&syncUrl=${RELAY}/${room}`);
-  await expect(b.getByTestId("status-b")).toHaveText("connected");
-  return {
-    a,
-    b,
-    close: async () => {
-      await contextA.close();
-      await contextB.close();
-    },
-  };
-}
+import { twoPanes } from "./helpers";
 
 function inner(page: Page, client: "a" | "b") {
   return page.locator(`[data-testid="doc-${client}"] [data-slot="docblocks/block-content"]`).first();
@@ -66,7 +41,7 @@ async function slashRect(
 }
 
 test("the menu stands at the / — below the line at the character's left edge", async ({ browser }) => {
-  const { a, close } = await openPanes(browser, "slash-anchor");
+  const { a, close } = await twoPanes(browser, "slash-anchor");
   const target = inner(a, "a");
   await target.click();
   await a.keyboard.type("ab/");
@@ -89,7 +64,7 @@ test("the menu stands at the / — below the line at the character's left edge",
 test("the menu flips above the line when the below placement does not fit (the bounded list scrolls)", async ({
   browser,
 }) => {
-  const { a, close } = await openPanes(browser, "slash-flip");
+  const { a, close } = await twoPanes(browser, "slash-flip");
 
   // A tall page: the last block sits at the viewport's bottom once scrolled.
   const lastId = await a.evaluate(() => {
@@ -126,7 +101,7 @@ test("the menu flips above the line when the below placement does not fit (the b
 });
 
 test("the menu open does not scroll the page (the unpositioned first frame must not pull it)", async ({ browser }) => {
-  const { a, close } = await openPanes(browser, "slash-no-scroll");
+  const { a, close } = await twoPanes(browser, "slash-no-scroll");
 
   // A tall page; the caret at the middle (the below placement).
   const midId = await a.evaluate(() => {
