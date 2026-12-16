@@ -120,11 +120,12 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
   envelope of the same operation carries the same receipt.
 - **Lost responses**: `getOperationStatus(operationId)` returns the
   committed receipt or `pending` (lost-response reconciliation; an unknown
-  id NEVER triggers a new mutation). This surface is for **consumers**:
-  reconciliation is consumer-side (a BFF stack uses the surface for
-  lost-response handling). The package's own UI surfaces — the grid /
-  `useDatabaseTable` — never call the status branch: their convergence
-  relies on the next snapshot or envelope. The UI reuses the attempt's
+  id never triggers a new mutation). Grid writes check status under the
+  original ID on `idempotency_expired` or `operation_unknown`, or instead
+  of sending a retained attempt older than `retryHorizonSeconds`. A matching
+  committed receipt settles the write. Without confirmation the grid refreshes
+  the snapshot and discards the failed attempt and any affected undo/redo
+  history. Another edit requires explicit user action. The UI reuses the attempt's
   `operationId` when retrying an unconfirmed table rename (undo or redo),
   or a redo that creates a row, a column, or a batch of pasted rows. A
   confirmed attempt ends that retry cycle: the next undo or redo is a new
@@ -165,7 +166,7 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
   `enum.option.renamed`.
 - Client bootstrap (grid): snapshot → subscribe → replay → live; an
   `invalidate` triggers a page refetch over the LIVE subscription (no
-  re-subscribe); a failed undo entry stays retryable.
+  re-subscribe); a failed undo entry stays retryable unless its operation or inverse has expired or its status is unknown.
 
 ## 6. Catalog and schema
 

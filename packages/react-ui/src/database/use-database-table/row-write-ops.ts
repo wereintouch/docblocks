@@ -37,7 +37,11 @@ function createRowWriteOps(ctx: RowOpsContext) {
     const context = newMutationContext();
     const insert = ctx.inserts.begin(context.operationId);
     try {
-      const receipt = await bridge.batchRows(tableId, { ops: [{ op: "create", row: cells, beforeRowId }] }, context);
+      const receipt = await ctx.writes.batchRows(
+        tableId,
+        { ops: [{ op: "create", row: cells, beforeRowId }] },
+        context
+      );
       const created = receipt.result.rows[0];
       if (created === undefined) {
         throw new BridgeError("unavailable", "The insert's receipt carries no created row.");
@@ -97,13 +101,13 @@ function createRowWriteOps(ctx: RowOpsContext) {
         label: `insert row ${liveRowId}`,
         forward: async () => {
           const receipt = await attempts.run((context) =>
-            bridge.batchRows(tableId, { ops: [{ op: "create", row: cells, beforeRowId }] }, context)
+            ctx.writes.batchRows(tableId, { ops: [{ op: "create", row: cells, beforeRowId }] }, context)
           );
           const created = receipt.result.rows[0];
           if (created !== undefined) liveRowId = created.id;
         },
         inverse: async () => {
-          await bridge.batchRows(tableId, { ops: [{ op: "delete", rowId: liveRowId }] }, newMutationContext());
+          await ctx.writes.batchRows(tableId, { ops: [{ op: "delete", rowId: liveRowId }] }, newMutationContext());
         },
       },
       bridge,
@@ -175,7 +179,7 @@ function createRowWriteOps(ctx: RowOpsContext) {
     );
     const settle = applyOptimisticCells(ctx, patches);
     try {
-      const receipt = await bridge.batchRows(
+      const receipt = await ctx.writes.batchRows(
         tableId,
         // The pinned revision (the draft session's open stand) stands
         // the CAS over it — but only over a negotiated `cas` capability:
@@ -216,12 +220,16 @@ function createRowWriteOps(ctx: RowOpsContext) {
           {
             label: `update row ${rowId}`,
             forward: async () => {
-              await bridge.batchRows(tableId, { ops: [{ op: "update", rowId, cells: cleaned }] }, newMutationContext());
+              await ctx.writes.batchRows(
+                tableId,
+                { ops: [{ op: "update", rowId, cells: cleaned }] },
+                newMutationContext()
+              );
             },
             inverse: async () => {
               const [patch] = restore(committedSeq);
               if (patch !== undefined) {
-                await bridge.batchRows(tableId, { ops: [{ op: "update", ...patch }] }, newMutationContext());
+                await ctx.writes.batchRows(tableId, { ops: [{ op: "update", ...patch }] }, newMutationContext());
               }
             },
           },

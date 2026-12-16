@@ -30,7 +30,11 @@ function isAmbiguousImportOutcome(error: BridgeError): boolean {
   );
 }
 
-function createImportJobRequests(imports: ImportJobsExtension, publish: (view: UseImportJobs) => void) {
+function createImportJobRequests(
+  imports: ImportJobsExtension,
+  retryHorizonSeconds: number,
+  publish: (view: UseImportJobs) => void
+) {
   let state = EMPTY_IMPORT_JOBS;
   let active: ImportJobSelection | null = null;
   let listRequest: { updated: Map<string, ImportJob> } | null = null;
@@ -181,6 +185,14 @@ function createImportJobRequests(imports: ImportJobsExtension, publish: (view: U
   function cancel() {
     const selection = active;
     if (!selection || state.busy || !state.job || !isPendingImport(state.job)) return;
+    if (
+      selection.cancelContext &&
+      Date.now() - Date.parse(selection.cancelContext.issuedAt) > retryHorizonSeconds * 1000
+    ) {
+      selection.cancelContext = undefined;
+      void requestJob(selection, true, () => imports.getImport(selection.id));
+      return;
+    }
     const context = (selection.cancelContext ??= newMutationContext());
     // Cancellation supersedes an in-flight poll; even a succeeded reply is authoritative.
     void requestJob(selection, true, async (isCurrent) => {
@@ -190,7 +202,12 @@ function createImportJobRequests(imports: ImportJobsExtension, publish: (view: U
         return job;
       } catch (reason) {
         const error = toBridgeError(reason);
-        if (isCurrent() && !isAmbiguousImportOutcome(error)) selection.cancelContext = undefined;
+        if (!isCurrent()) throw error;
+        if (error.code === "operation_unknown" || error.code === "idempotency_expired") {
+          selection.cancelContext = undefined;
+          return imports.getImport(selection.id);
+        }
+        if (!isAmbiguousImportOutcome(error)) selection.cancelContext = undefined;
         throw error;
       }
     });

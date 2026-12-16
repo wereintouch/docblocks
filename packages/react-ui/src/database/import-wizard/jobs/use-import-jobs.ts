@@ -17,16 +17,24 @@ const INACTIVE_IMPORT_JOBS: UseImportJobs = {
   denySetupAccess: noop,
 };
 
-function useImportJobs(imports: ImportJobsExtension): UseImportJobs {
-  const [snapshot, setSnapshot] = useState<{ imports: ImportJobsExtension; value: UseImportJobs } | null>(null);
+function useImportJobs(imports: ImportJobsExtension, retryHorizonSeconds = Infinity): UseImportJobs {
+  const [snapshot, setSnapshot] = useState<{
+    imports: ImportJobsExtension;
+    retryHorizonSeconds: number;
+    value: UseImportJobs;
+  } | null>(null);
 
   useLayoutEffect(() => {
-    const session = createImportJobRequests(imports, (value) => setSnapshot({ imports, value }));
+    const session = createImportJobRequests(imports, retryHorizonSeconds, (value) =>
+      setSnapshot({ imports, retryHorizonSeconds, value })
+    );
     session.mount();
     return session.dispose;
-  }, [imports]);
+  }, [imports, retryHorizonSeconds]);
 
-  return snapshot?.imports === imports ? snapshot.value : INACTIVE_IMPORT_JOBS;
+  return snapshot?.imports === imports && snapshot.retryHorizonSeconds === retryHorizonSeconds
+    ? snapshot.value
+    : INACTIVE_IMPORT_JOBS;
 }
 
 export { useImportJobs };

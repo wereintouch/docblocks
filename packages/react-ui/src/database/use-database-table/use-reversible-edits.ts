@@ -45,6 +45,8 @@ function useReversibleEdits({ bridge, tableId, history, extension, refresh, note
   const run: RunReversible = async (label, write, transition, confirmed) => {
     const expired = i18n.t("database:history.expired");
     const unknown = i18n.t("database:history.unknown");
+    const terminal = (code: "operation_unknown" | "idempotency_expired") =>
+      new BridgeError(code, code === "idempotency_expired" ? i18n.t("database:history.stale") : unknown);
     let committed = false;
     const settle = (finish: ((ok: boolean) => void) | undefined, ok: boolean) => {
       try {
@@ -77,7 +79,7 @@ function useReversibleEdits({ bridge, tableId, history, extension, refresh, note
               if (failure.details?.reason === "inverse_expired")
                 throw new BridgeError("conflict", expired, { details: failure.details });
               if (failure.code === "operation_unknown" || failure.code === "idempotency_expired") {
-                throw new BridgeError(failure.code, unknown);
+                throw terminal(failure.code);
               }
               throw failure;
             }
@@ -88,7 +90,7 @@ function useReversibleEdits({ bridge, tableId, history, extension, refresh, note
       const failure = toBridgeError(error);
       if (scope.live && (failure.code === "operation_unknown" || failure.code === "idempotency_expired")) {
         history.reset();
-        const lost = new BridgeError(failure.code, unknown);
+        const lost = terminal(failure.code);
         noteError(lost);
         refresh();
         throw lost;

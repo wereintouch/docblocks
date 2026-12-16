@@ -46,7 +46,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
     const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
     try {
-      const receipt = await bridge.batchRows(
+      const receipt = await ctx.writes.batchRows(
         tableId,
         {
           ops: cleaned.map(({ rowId, cells }) => ({ op: "update", rowId, cells, ...casOf(rowId) })),
@@ -67,7 +67,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
           // touched row over the single undo, the forward stands the
           // batch again over the single redo.
           forward: async () => {
-            await bridge.batchRows(
+            await ctx.writes.batchRows(
               tableId,
               { ops: cleaned.map(({ rowId, cells }) => ({ op: "update", rowId, cells })) },
               newMutationContext()
@@ -76,7 +76,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
           inverse: async () => {
             const patches = restore(committedSeq);
             if (patches.length === 0) return;
-            await bridge.batchRows(
+            await ctx.writes.batchRows(
               tableId,
               { ops: patches.map(({ rowId, cells }) => ({ op: "update", rowId, cells })) },
               newMutationContext()
@@ -135,7 +135,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
         ...cleaned.map(({ rowId, cells }) => ({ op: "update" as const, rowId, cells, ...casOf(rowId) })),
         ...creates.map((row) => ({ op: "create" as const, row, beforeRowId })),
       ];
-      const receipt = await bridge.batchRows(tableId, { ops }, newMutationContext());
+      const receipt = await ctx.writes.batchRows(tableId, { ops }, newMutationContext());
       // The superseded session's drop: the commit of the previous table or
       // of the dead one — the created rows' ids, the revision map, the
       // entry and the refetch belong to it.
@@ -161,7 +161,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
           label: `paste (${cleaned.length} updates + ${creates.length} creates)`,
           forward: async () => {
             const redoReceipt = await attempts.run((context) =>
-              bridge.batchRows(
+              ctx.writes.batchRows(
                 tableId,
                 {
                   ops: [
@@ -182,7 +182,7 @@ function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string):
             if (creates.length > 0) ops.push(...liveRowIds.map((rowId) => ({ op: "delete", rowId }) as const));
             ops.push(...restore(committedSeq).map(({ rowId, cells }) => ({ op: "update", rowId, cells }) as const));
             if (ops.length === 0) return;
-            await bridge.batchRows(tableId, { ops }, newMutationContext());
+            await ctx.writes.batchRows(tableId, { ops }, newMutationContext());
           },
         },
         bridge,

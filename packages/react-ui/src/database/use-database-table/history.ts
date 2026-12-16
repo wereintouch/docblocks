@@ -17,6 +17,7 @@ import type { FinishHistoryBoundary, InverseOp, UndoRecorder } from "./models";
 
 interface TableHistoryContext {
   enabled?: boolean;
+  blocked?: () => boolean;
   bridge: DatabaseBridge;
   tableId: string;
   noteError: (operationError: unknown) => void;
@@ -41,6 +42,7 @@ interface TableHistory {
 
 function useTableHistory({
   enabled,
+  blocked,
   bridge,
   tableId,
   noteError,
@@ -77,6 +79,7 @@ function useTableHistory({
   // the public receipt is confirmed, but do not wait for the next private key.
   const busy = () => new BridgeError("conflict", "Another table edit is still in progress.");
   const edit = async <T>(action: () => Promise<T>) => {
+    if (blocked?.() || historyRef.current !== session) throw busy();
     if (session.exclusive) {
       const error = busy();
       noteError(error);
@@ -91,6 +94,7 @@ function useTableHistory({
   };
   const exclusive = async (action: () => Promise<void>, reversing: boolean) => {
     if (
+      blocked?.() ||
       historyRef.current !== session ||
       session.writes ||
       session.exclusive ||

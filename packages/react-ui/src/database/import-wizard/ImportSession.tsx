@@ -8,13 +8,15 @@ import { ImportSetup } from "./setup";
 
 function ImportSession({
   imports,
+  retryHorizonSeconds,
   onSelect,
 }: {
   imports: ImportJobsExtension;
+  retryHorizonSeconds: number;
   onSelect: DatabaseImportWizardProps["onSelect"];
 }) {
   const { t } = useTranslation("databaseImportReport");
-  const jobs = useImportJobs(imports);
+  const jobs = useImportJobs(imports, retryHorizonSeconds);
   const { activeId, job, busy, recent } = jobs;
   const error = activeId ? jobs.error : jobs.listError;
   if (jobs.accessDenied) {

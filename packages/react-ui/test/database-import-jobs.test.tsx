@@ -123,6 +123,45 @@ describe("useImportJobs", () => {
     expect(result.current.job).toEqual(succeeded("A"));
   });
 
+  it("reads the job instead of retrying an aged cancellation", async () => {
+    vi.useFakeTimers();
+    const imports = extension();
+    imports.getImport.mockResolvedValue(running("A"));
+    imports.cancelImport
+      .mockRejectedValueOnce(new BridgeError("timeout", "lost"))
+      .mockRejectedValueOnce(new BridgeError("timeout", "lost again"))
+      .mockResolvedValueOnce(succeeded("A"));
+    const { result } = renderHook(() => useImportJobs(imports, 30));
+    await run(() => result.current.open("A"));
+    await run(result.current.cancel);
+    await run(result.current.cancel);
+    expect(imports.cancelImport.mock.calls[1]![1]).toEqual(imports.cancelImport.mock.calls[0]![1]);
+    vi.setSystemTime(Date.now() + 31_000);
+    await run(result.current.cancel);
+    expect(imports.cancelImport).toHaveBeenCalledTimes(2);
+    expect(imports.getImport).toHaveBeenCalledTimes(2);
+    await run(result.current.cancel);
+    expect(imports.cancelImport.mock.calls[2]![1].operationId).not.toBe(
+      imports.cancelImport.mock.calls[0]![1].operationId
+    );
+    expect(result.current.job).toEqual(succeeded("A"));
+  });
+
+  it.each(["idempotency_expired", "operation_unknown"] as const)("retires a cancellation after %s", async (code) => {
+    const imports = extension();
+    imports.getImport.mockResolvedValue(running("A"));
+    imports.cancelImport.mockRejectedValueOnce(new BridgeError(code, "lost")).mockResolvedValueOnce(succeeded("A"));
+    const { result } = renderHook(() => useImportJobs(imports));
+    await run(() => result.current.open("A"));
+    await run(result.current.cancel);
+    expect(imports.getImport).toHaveBeenCalledTimes(2);
+    expect(imports.cancelImport).toHaveBeenCalledOnce();
+    await run(result.current.cancel);
+    const ids = imports.cancelImport.mock.calls.map(([, ctx]) => ctx.operationId);
+    expect(new Set(ids).size).toBe(2);
+    expect(result.current.job).toEqual(succeeded("A"));
+  });
+
   it("does not overlap polls and keeps the authoritative succeeded result of cancellation", async () => {
     vi.useFakeTimers();
     const imports = extension();

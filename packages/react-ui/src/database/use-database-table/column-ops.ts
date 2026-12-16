@@ -52,12 +52,12 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     const first = prepare(readFresh ? await readColumn() : columnOf(columnId));
     if (first === null) return;
     try {
-      await bridge.updateColumn(tableId, columnId, first.patch, first.context);
+      await ctx.writes.updateColumn(tableId, columnId, first.patch, first.context);
     } catch (operationError) {
       if (!cas || !isBridgeError(operationError) || operationError.code !== "conflict") throw operationError;
       // Keep the retry's schema local to this operation: the grid may have switched tables.
       const retry = prepare(await readColumn());
-      if (retry !== null) await bridge.updateColumn(tableId, columnId, retry.patch, retry.context);
+      if (retry !== null) await ctx.writes.updateColumn(tableId, columnId, retry.patch, retry.context);
     }
   };
 
@@ -70,7 +70,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     const spec = columnSpecOf(column, descriptionRef.current?.columns.length ?? 0);
     let columnId: string;
     try {
-      const receipt = await bridge.createColumn(
+      const receipt = await ctx.writes.createColumn(
         tableId,
         {
           column: spec,
@@ -155,7 +155,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     const target = descriptionRef.current?.columns.find((entry) => entry.id === columnId);
     if (target === undefined) return;
     try {
-      await bridge.deleteColumn(tableId, columnId, newMutationContext());
+      await ctx.writes.deleteColumn(tableId, columnId, newMutationContext());
       // Without the `columnRestore` capability the removal is NOT
       // undoable (the same stand as the row removal without the
       // `rowRestore`). A system role's delete stands the consumer's hide:
@@ -165,10 +165,10 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
           {
             label: `delete column ${columnId}`,
             forward: async () => {
-              await bridge.deleteColumn(tableId, columnId, newMutationContext());
+              await ctx.writes.deleteColumn(tableId, columnId, newMutationContext());
             },
             inverse: async () => {
-              await bridge.restoreDeletedColumn(tableId, columnId, newMutationContext());
+              await ctx.writes.restoreDeletedColumn(tableId, columnId, newMutationContext());
             },
           },
           bridge,
@@ -235,7 +235,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     const previous = descriptionRef.current?.table.name;
     if (previous === undefined || previous === name) return;
     try {
-      await bridge.renameTable(tableId, { name }, newMutationContext());
+      await ctx.writes.renameTable(tableId, { name }, newMutationContext());
       const forwardAttempt = createAttemptContext();
       const inverseAttempt = createAttemptContext();
       if (tail())
@@ -243,10 +243,10 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
           {
             label: `rename table to ${name}`,
             forward: async () => {
-              await forwardAttempt.run((context) => bridge.renameTable(tableId, { name }, context));
+              await forwardAttempt.run((context) => ctx.writes.renameTable(tableId, { name }, context));
             },
             inverse: async () => {
-              await inverseAttempt.run((context) => bridge.renameTable(tableId, { name: previous }, context));
+              await inverseAttempt.run((context) => ctx.writes.renameTable(tableId, { name: previous }, context));
             },
           },
           bridge,

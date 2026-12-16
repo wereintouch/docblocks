@@ -6,7 +6,7 @@ import type { TableReadiness } from "./use-table-scope";
  * needs the original handle to bootstrap the next generation. */
 function projectedOperations(
   source: DatabaseBridge,
-  readiness: Omit<TableReadiness, "recovery">,
+  readiness: Pick<TableReadiness, "confirmed" | "mounted" | "wait" | "settle">,
   current: () => boolean
 ): DatabaseBridge {
   const check = () => {

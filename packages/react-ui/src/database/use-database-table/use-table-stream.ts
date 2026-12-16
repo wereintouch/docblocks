@@ -125,6 +125,7 @@ function useTableStream(ctx: TableStreamContext) {
         state.inserts.baseline(last);
         let initial = true;
         const accept = () => {
+          readiness.retryHorizonSeconds = descriptor.retryHorizonSeconds;
           readiness.settle(true);
           state.setCapabilities(descriptor.capabilities);
           if (!initial) {

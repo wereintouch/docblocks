@@ -23,6 +23,7 @@ import type {
   TableSnapshot,
 } from "../bridge";
 import type { InsertTracker } from "./insert-tracker";
+import type { TableWrites } from "./mutation-recovery";
 import type { RunReversible } from "./reversible-operation";
 
 /** One loaded row: the row id (the pk value) + the cells + the row's
@@ -162,6 +163,7 @@ interface RowRevision {
  *  undo's push, the post-commit refetch, the error's note, the CAS's
  *  stand). */
 interface RowOpsContext {
+  writes: TableWrites;
   inserts: InsertTracker;
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   bridge: DatabaseBridge;
@@ -194,6 +196,7 @@ type TailCheck = () => boolean;
  *  read the current values from) + the capability gate + the write's
  *  plumbing. */
 interface ColumnOpsContext {
+  writes: TableWrites;
   bridge: DatabaseBridge;
   tableId: string;
   descriptionRef: RefCell<TableDescription | null>;

@@ -1,5 +1,6 @@
 import { BridgeError, toBridgeError } from "../bridge";
 import type { DatabaseBridge, HistoryExtension, MutationContext, MutationReceipt, Reversible } from "../bridge";
+import { retainedReceipt, terminalCode } from "./mutation-recovery";
 import { newMutationContext } from "./utils";
 
 type ReversibleWrite = (ctx: MutationContext) => Promise<MutationReceipt<Reversible>>;
@@ -47,14 +48,23 @@ async function confirm(scope: OperationScope, write: ReversibleWrite) {
   scope.check();
   const context = newMutationContext();
   const { operationId } = context;
+  let receipt: MutationReceipt<unknown>;
   try {
-    const receipt = await write(context);
-    scope.check();
-    validate(receipt, operationId, scope.unknown);
-    return receipt;
+    receipt = await write(context);
   } catch (error) {
-    if (!ambiguous(error)) throw error;
+    scope.check();
+    if (terminalCode(error)) {
+      receipt = await retainedReceipt(scope.bridge, operationId, toBridgeError(error));
+    } else if (ambiguous(error)) {
+      return checkPending(scope, operationId);
+    } else throw error;
   }
+  scope.check();
+  validate(receipt, operationId, scope.unknown);
+  return receipt;
+}
+
+async function checkPending(scope: OperationScope, operationId: string) {
   for (let attempt = 0; ; attempt++) {
     scope.check();
     if (attempt >= 2) await scope.waitForRetry();

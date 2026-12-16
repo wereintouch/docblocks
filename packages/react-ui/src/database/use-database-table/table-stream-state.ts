@@ -139,6 +139,7 @@ function applySnapshotState(
     setErrorCode(null);
   }
   state.noteBoardHead(asOfSeq, forceBoard);
+  state.readiness.rebaselining = false;
   setPhase("ready");
 }
 

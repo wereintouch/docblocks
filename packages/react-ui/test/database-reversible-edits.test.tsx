@@ -148,6 +148,24 @@ it("can check the pending operation when a reconnect snapshot rejects the obsole
   expect(save).toHaveBeenCalledOnce();
 });
 
+it("checks an expired reversal once, reports clock guidance and drops the stale step", async () => {
+  const { mount, add, reverse, inverse, status, handle } = await setup();
+  mount();
+  await add();
+  await waitFor(() => expect(inverse).toHaveBeenCalledOnce());
+  const snapshot = vi.spyOn(handle, "snapshotTable");
+  reverse.mockRejectedValueOnce(new BridgeError("idempotency_expired", "410"));
+  status.mockRejectedValueOnce(new BridgeError("operation_unknown", "unknown"));
+  fireEvent.click(button("undo"));
+  await waitFor(() => expect(button("error")?.dataset.code).toBe("idempotency_expired"));
+  expect(status.mock.calls).toEqual([[reverse.mock.calls[0]![2].operationId]]);
+  expect(button("error").textContent).toMatch(/device|устройств/i);
+  expect(button("undo").disabled).toBe(true);
+  expect(button("redo").disabled).toBe(true);
+  expect(snapshot).toHaveBeenCalled();
+  expect(reverse).toHaveBeenCalledOnce();
+});
+
 it("reports an unknown reversal and never reuses the step", async () => {
   const { mount, add, reverse, inverse, status } = await setup();
   mount();

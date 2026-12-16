@@ -14,6 +14,7 @@ import type {
   TableDescription,
 } from "../bridge";
 import type { DatabaseTableRow, RefCell } from "./models";
+import { terminalCode } from "./mutation-recovery";
 
 /** The cell-value equality (null / undefined stand as the empty cell).
  *  The composite value (the multi-select's array) stands the element-wise
@@ -113,7 +114,7 @@ function newMutationContext(): MutationContext {
 }
 
 /** The undo entry's forward-attempt context (the ambiguous write's stand):
- *  the first attempt stands a fresh `operationId`; a failed attempt KEEPS
+ *  the first attempt stands a fresh `operationId`; a retryable failure keeps
  *  it — the retry of the same ambiguous write (the create whose response
  *  was lost, the commit's fate unknown) replays under the same id, so the
  *  bridge's idempotent dedup stands one effect, never a duplicate; a
@@ -124,9 +125,14 @@ function createAttemptContext(): { run: <T>(write: (context: MutationContext) =>
   return {
     run: async (write) => {
       if (pending === undefined) pending = newMutationContext();
-      const result = await write(pending);
-      pending = undefined;
-      return result;
+      try {
+        const result = await write(pending);
+        pending = undefined;
+        return result;
+      } catch (error) {
+        if (terminalCode(error)) pending = undefined;
+        throw error;
+      }
     },
   };
 }

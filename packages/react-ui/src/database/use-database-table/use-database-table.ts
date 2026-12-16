@@ -3,20 +3,15 @@ import { useCallback, useRef, useState } from "react";
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import { useDocblocksI18n } from "../../i18n";
-import type {
-  BridgeErrorCode,
-  DatabaseBridge,
-  DatabaseProjection,
-  ProtocolCapability,
-  TableDescription,
-} from "../bridge";
-import { getDatabaseExtension, toBridgeError } from "../bridge";
+import type { DatabaseBridge, DatabaseProjection, ProtocolCapability, TableDescription } from "../bridge";
+import { getDatabaseExtension } from "../bridge";
 import { createColumnOps } from "./column-ops";
 import type { CatalogApproval } from "./column-ops";
 import { useTableHistory } from "./history";
 import { createInsertTracker } from "./insert-tracker";
 import { createLoadMore } from "./load-more";
 import type { DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
+import { tableWrites, terminalCode } from "./mutation-recovery";
 import { createRowBatchOps } from "./row-batch-ops";
 import { rowCas } from "./row-cas";
 import { useRowProjection } from "./row-projection";
@@ -27,10 +22,10 @@ import { useBoardSession } from "./use-board-session";
 import { useDismissPendingRow } from "./use-dismiss-pending-row";
 import { useReversibleEdits } from "./use-reversible-edits";
 import { useRowState } from "./use-row-state";
+import { useTableError } from "./use-table-error";
 import { useTableRefresh } from "./use-table-refresh";
 import { useTableScope } from "./use-table-scope";
 import { useTableStream } from "./use-table-stream";
-import { errorCodeOf } from "./utils";
 import { type BlockView, wireQuery } from "./view-over-schema";
 
 /** Composes one grid's negotiated stream, mutations, and independent undo history. */
@@ -59,9 +54,7 @@ function useDatabaseTableSession(
   const { rows, rowsRef, setRows, pendingRow, pendingRowRef, setPendingRow } = useRowState();
   const [inserts] = useState(createInsertTracker);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
-  const errorRef = useRef(0);
+  const { error, setError, errorCode, setErrorCode, errorRef, noteError, clearError } = useTableError();
   const readFailureRef = useRef<{ version: number; cursor: string | null } | null>(null);
   const controls = useRef<TableStreamContext["controls"]["current"]>(null);
   const resetHistoryRef = useRef<() => void>(() => undefined);
@@ -98,19 +91,6 @@ function useDatabaseTableSession(
     viewRef.current = { filterKey, sortKey };
   }
   const view = viewRef.current;
-
-  const noteError = (operationError: unknown) => {
-    const message = toBridgeError(operationError).message;
-    errorRef.current++;
-    setError(message);
-    setErrorCode(errorCodeOf(operationError));
-  };
-
-  const clearError = () => {
-    errorRef.current++;
-    setError(null);
-    setErrorCode(null);
-  };
 
   const streamState = {
     namedViews,
@@ -158,7 +138,7 @@ function useDatabaseTableSession(
     controls,
   });
 
-  const refresh = useTableRefresh({
+  const refreshTable = useTableRefresh({
     bridge: source,
     tableId,
     filter,
@@ -173,21 +153,38 @@ function useDatabaseTableSession(
     noteError,
   });
 
+  const refresh: RowOpsContext["refresh"] = (onApplied) => {
+    if (!readiness.rebaselining) refreshTable(onApplied);
+  };
+  const noteWriteError = (failure: unknown) => {
+    if (!sameIdentity() || !readiness.mounted) return;
+    if (terminalCode(failure) && !readiness.rebaselining) {
+      // Invalidate older receipts and undo entries before accepting another edit.
+      readiness.rebaselining = true;
+      controls.current?.reset();
+    }
+    noteError(failure);
+  };
   const { revisionOf, casOf } = rowCas(revisionsRef, capabilitiesRef);
   const history = useTableHistory({
     enabled: !!extension,
     bridge,
     tableId,
-    noteError,
+    noteError: noteWriteError,
+    blocked: () => readiness.rebaselining,
     clearError,
     refresh: () => refresh(),
     clearPendingRow: () => setPendingRow(null),
   });
 
   resetHistoryRef.current = history.reset;
-  const reversible = useReversibleEdits({ bridge, tableId, history, extension, refresh, noteError });
-  // Capture the history boundary when a write starts, not when the grid renders.
+  const reversible = useReversibleEdits({ bridge, tableId, history, extension, refresh, noteError: noteWriteError });
+  const i18n = useDocblocksI18n();
+  const writes = tableWrites(bridge, readiness, (code) =>
+    i18n.t(code === "idempotency_expired" ? "database:history.stale" : "database:history.unknown")
+  );
   const rowContext = (): RowOpsContext => ({
+    writes,
     bridge,
     tableId,
     inserts,
@@ -200,12 +197,11 @@ function useDatabaseTableSession(
     setPendingRow,
     pushUndo: history.captureUndoRecorder(),
     refresh,
-    noteError,
+    noteError: noteWriteError,
     casOf,
     captureTail,
   });
   const rowWrite = () => createRowWriteOps(rowContext());
-  const i18n = useDocblocksI18n();
   const rowBatch = () => createRowBatchOps(rowContext(), () => i18n.t("database:state.mixedPasteUnavailable"));
   const rowStructure = () =>
     createRowStructureOps({
@@ -217,6 +213,7 @@ function useDatabaseTableSession(
 
   const column = () =>
     createColumnOps({
+      writes,
       reversible: reversible.run,
       bridge,
       tableId,
@@ -224,7 +221,7 @@ function useDatabaseTableSession(
       capabilitiesRef,
       pushUndo: history.captureUndoRecorder(),
       beginHistoryBoundary: history.beginHistoryBoundary,
-      noteError,
+      noteError: noteWriteError,
       captureTail,
     });
 

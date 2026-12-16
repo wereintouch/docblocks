@@ -61,6 +61,7 @@ describe("pending insert verification", () => {
     const pageRef = { current: { asOfSeq: stage === "receipt" ? 2 : 0, fingerprint: "" } };
     const ctx: RowOpsContext = {
       bridge: wrapped,
+      writes: wrapped,
       tableId,
       inserts,
       pageRef,

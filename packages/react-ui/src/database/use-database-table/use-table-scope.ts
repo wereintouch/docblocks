@@ -8,6 +8,8 @@ import { projectedOperations } from "./projected-operations";
 function createReadiness() {
   const pending = new Set<() => void>();
   return {
+    retryHorizonSeconds: Infinity,
+    rebaselining: false,
     confirmed: false,
     recovery: 0,
     mounted: false,

@@ -13,7 +13,7 @@ const OFFER = { revision: DBX_REVISION, scalarProfile: "exact-v1" } as const;
 
 function NegotiatedImport({ bridge, onSelect }: Pick<DatabaseImportWizardProps, "bridge" | "onSelect">) {
   const { t } = useTranslation("databaseImportReport");
-  const [imports, setImports] = useState<ImportJobsExtension>();
+  const [session, setSession] = useState<{ imports: ImportJobsExtension; retryHorizonSeconds: number }>();
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let current = true;
@@ -21,8 +21,10 @@ function NegotiatedImport({ bridge, onSelect }: Pick<DatabaseImportWizardProps, 
       try {
         const projected = await bridge.openProjection?.(OFFER);
         if (!projected || !current || projected === bridge) return;
-        const capabilities = validateProtocolDescriptor(await projected.describeProtocol(), OFFER);
-        if (current) setImports(getDatabaseExtension(projected.extensions, capabilities, "imports"));
+        const descriptor = await projected.describeProtocol();
+        const capabilities = validateProtocolDescriptor(descriptor, OFFER);
+        const imports = getDatabaseExtension(projected.extensions, capabilities, "imports");
+        if (current && imports) setSession({ imports, retryHorizonSeconds: descriptor.retryHorizonSeconds });
       } catch {
         // Import negotiation is optional; the classic picker remains usable.
       }
@@ -33,7 +35,7 @@ function NegotiatedImport({ bridge, onSelect }: Pick<DatabaseImportWizardProps, 
     };
   }, [bridge]);
 
-  if (!imports) return null;
+  if (!session) return null;
   if (!open)
     return (
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
@@ -52,7 +54,7 @@ function NegotiatedImport({ bridge, onSelect }: Pick<DatabaseImportWizardProps, 
           {t("close")}
         </Button>
       </header>
-      <ImportSession imports={imports} onSelect={onSelect} />
+      <ImportSession imports={session.imports} retryHorizonSeconds={session.retryHorizonSeconds} onSelect={onSelect} />
     </section>
   );
 }
