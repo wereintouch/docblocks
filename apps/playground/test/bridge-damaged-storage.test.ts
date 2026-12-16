@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { STORAGE_KEY } from "../src/bridge-snapshot";
 import type { SnapshotTable } from "../src/bridge-snapshot";
+import { createPersistentDatabaseBridge, newMutationContext } from "../src/persistent-bridge";
 
 const BACKUP_KEY = `${STORAGE_KEY}-backup`;
 
@@ -15,10 +16,9 @@ function savedTable(id: string): SnapshotTable {
   };
 }
 
-async function openSavedBridge(raw: string, initialBackup?: string) {
-  vi.useFakeTimers();
-  vi.resetModules();
-  const { persistentDatabaseBridge: bridge, newMutationContext } = await import("../src/persistent-bridge");
+function openSavedBridge(raw: string, initialBackup?: string) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const bridge = createPersistentDatabaseBridge();
   const storage = new Map([[STORAGE_KEY, raw]]);
   if (initialBackup !== undefined) storage.set(BACKUP_KEY, initialBackup);
   const localStorage = {
@@ -73,7 +73,7 @@ describe("playground storage recovery", () => {
     const first = savedTable("table-first");
     const last = savedTable("table-last");
     const raw = ` ${JSON.stringify({ tables: [first, damagedTable, last] }, null, 2)}\n`;
-    const { bridge, addTable, storage, localStorage } = await openSavedBridge(raw);
+    const { bridge, addTable, storage, localStorage } = openSavedBridge(raw);
 
     await expect(bridge.listTables()).resolves.toMatchObject([{ id: first.id }, { id: last.id }]);
     await expect(bridge.snapshotTable(last.id, {})).resolves.toMatchObject({ page: { rows: last.rows } });
@@ -87,7 +87,7 @@ describe("playground storage recovery", () => {
   });
 
   it.each(["", "{", "[]", '{"tables":null}'])("can start fresh with a malformed root (%j)", async (raw) => {
-    const { bridge, addTable, storage } = await openSavedBridge(raw);
+    const { bridge, addTable, storage } = openSavedBridge(raw);
 
     await expect(bridge.listTables()).resolves.toEqual([]);
     const id = await addTable();
@@ -103,7 +103,7 @@ describe("playground storage recovery", () => {
       const retained = savedTable("table-keep");
       const raw = JSON.stringify({ tables: [retained, null] });
       const earlierBackup = "Earlier backup";
-      const { bridge, addTable, storage, localStorage } = await openSavedBridge(
+      const { bridge, addTable, storage, localStorage } = openSavedBridge(
         raw,
         failure === "already differs" ? earlierBackup : undefined
       );
@@ -131,7 +131,7 @@ describe("playground storage recovery", () => {
 
   it("can save when the exact original is already backed up", async () => {
     const raw = "{";
-    const { addTable, storage, localStorage } = await openSavedBridge(raw, raw);
+    const { addTable, storage, localStorage } = openSavedBridge(raw, raw);
     await addTable();
     expect(storage.get(BACKUP_KEY) === raw).toBe(true);
     expect(localStorage.setItem.mock.calls.map(([key]) => key)).toEqual([STORAGE_KEY]);
@@ -139,7 +139,7 @@ describe("playground storage recovery", () => {
 
   it("does not write when the source could not be read", async () => {
     const raw = '{"tables":[]}';
-    const { addTable, bridge, storage, localStorage } = await openSavedBridge(raw);
+    const { addTable, bridge, storage, localStorage } = openSavedBridge(raw);
     localStorage.getItem.mockImplementationOnce(() => {
       throw new Error("Storage unavailable");
     });
@@ -151,7 +151,7 @@ describe("playground storage recovery", () => {
   });
 
   it("does not replace a source that changed after a damaged snapshot was loaded", async () => {
-    const { addTable, bridge, storage, localStorage } = await openSavedBridge("{");
+    const { addTable, bridge, storage, localStorage } = openSavedBridge("{");
     await expect(bridge.listTables()).resolves.toEqual([]);
     const newerSource = JSON.stringify({ tables: [savedTable("table-newer")] });
     storage.set(STORAGE_KEY, newerSource);
@@ -183,7 +183,7 @@ describe("playground storage recovery", () => {
     target.rows = [];
     source.rows[0]!.cells = { [sourceColumn.id]: "old scalar", [source.columns[1]!.id]: ["old", "options"] };
     const raw = JSON.stringify({ tables: [source, target] });
-    const { bridge, addTable, storage, localStorage } = await openSavedBridge(raw);
+    const { bridge, addTable, storage, localStorage } = openSavedBridge(raw);
 
     await expect(bridge.snapshotTable(source.id, {})).resolves.toMatchObject({
       columns: source.columns,
@@ -197,7 +197,7 @@ describe("playground storage recovery", () => {
   });
 
   it("returns a rejecting promise when bridge initialization fails", async () => {
-    const { bridge } = await openSavedBridge('{"tables":[]}');
+    const { bridge } = openSavedBridge('{"tables":[]}');
     vi.spyOn(crypto, "getRandomValues").mockImplementation(() => {
       throw new Error("Randomness unavailable");
     });

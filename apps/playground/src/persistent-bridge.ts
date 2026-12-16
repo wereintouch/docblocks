@@ -7,11 +7,6 @@ import { createMemoryDatabaseBridge } from "./memory-bridge";
 import type { MemoryDatabaseBridge } from "./memory-bridge";
 
 const SAVE_DEBOUNCE_MS = 150;
-let memoryBridge: MemoryDatabaseBridge | null = null;
-
-function bridge(): MemoryDatabaseBridge {
-  return (memoryBridge ??= initializeBridge());
-}
 
 function initializeBridge(): MemoryDatabaseBridge {
   const stored = loadSnapshot();
@@ -52,24 +47,31 @@ interface PersistentDatabaseBridge extends DatabaseBridge {
   getRowCount(tableId: string): number | undefined;
 }
 
-const persistentDatabaseBridge: PersistentDatabaseBridge = {
-  describeProtocol: async () => bridge().describeProtocol(),
-  listTables: async () => bridge().listTables(),
-  createTable: async (input, ctx) => bridge().createTable(input, ctx),
-  renameTable: async (tableId, input, ctx) => bridge().renameTable(tableId, input, ctx),
-  describeTable: async (tableId) => bridge().describeTable(tableId),
-  snapshotTable: async (tableId, query) => bridge().snapshotTable(tableId, query),
-  queryNextPage: async (tableId, input) => bridge().queryNextPage(tableId, input),
-  createColumn: async (tableId, input, ctx) => bridge().createColumn(tableId, input, ctx),
-  updateColumn: async (tableId, columnId, patch, ctx) => bridge().updateColumn(tableId, columnId, patch, ctx),
-  deleteColumn: async (tableId, columnId, ctx) => bridge().deleteColumn(tableId, columnId, ctx),
-  restoreDeletedColumn: async (tableId, columnId, ctx) => bridge().restoreDeletedColumn(tableId, columnId, ctx),
-  resolveRowDisplay: async (tableId, input) => bridge().resolveRowDisplay(tableId, input),
-  batchRows: async (tableId, input, ctx) => bridge().batchRows(tableId, input, ctx),
-  undeleteRows: async (tableId, input, ctx) => bridge().undeleteRows(tableId, input, ctx),
-  subscribeTable: (tableId, input, observer) => bridge().subscribeTable(tableId, input, observer),
-  getRowCount: (tableId) => bridge().getRowCount(tableId),
-  getOperationStatus: async (operationId) => bridge().getOperationStatus(operationId),
-};
+/** Each tab session loads storage lazily and keeps its own receipts and save timer. */
+function createPersistentDatabaseBridge(): PersistentDatabaseBridge {
+  let memoryBridge: MemoryDatabaseBridge | null = null;
+  const bridge = () => (memoryBridge ??= initializeBridge());
+  return {
+    describeProtocol: async () => bridge().describeProtocol(),
+    listTables: async () => bridge().listTables(),
+    createTable: async (input, ctx) => bridge().createTable(input, ctx),
+    renameTable: async (tableId, input, ctx) => bridge().renameTable(tableId, input, ctx),
+    describeTable: async (tableId) => bridge().describeTable(tableId),
+    snapshotTable: async (tableId, query) => bridge().snapshotTable(tableId, query),
+    queryNextPage: async (tableId, input) => bridge().queryNextPage(tableId, input),
+    createColumn: async (tableId, input, ctx) => bridge().createColumn(tableId, input, ctx),
+    updateColumn: async (tableId, columnId, patch, ctx) => bridge().updateColumn(tableId, columnId, patch, ctx),
+    deleteColumn: async (tableId, columnId, ctx) => bridge().deleteColumn(tableId, columnId, ctx),
+    restoreDeletedColumn: async (tableId, columnId, ctx) => bridge().restoreDeletedColumn(tableId, columnId, ctx),
+    resolveRowDisplay: async (tableId, input) => bridge().resolveRowDisplay(tableId, input),
+    batchRows: async (tableId, input, ctx) => bridge().batchRows(tableId, input, ctx),
+    undeleteRows: async (tableId, input, ctx) => bridge().undeleteRows(tableId, input, ctx),
+    subscribeTable: (tableId, input, observer) => bridge().subscribeTable(tableId, input, observer),
+    getRowCount: (tableId) => bridge().getRowCount(tableId),
+    getOperationStatus: async (operationId) => bridge().getOperationStatus(operationId),
+  };
+}
 
-export { newMutationContext, persistentDatabaseBridge };
+const persistentDatabaseBridge = createPersistentDatabaseBridge();
+
+export { createPersistentDatabaseBridge, newMutationContext, persistentDatabaseBridge };
