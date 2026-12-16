@@ -60,6 +60,13 @@ interface CanvasRef {
   y?: number;
 }
 
+interface CanvasTextLink {
+  from: number;
+  to: number;
+  href: string;
+  text: string;
+}
+
 interface ShapeAttrs {
   /** The shape kind. */
   variant: "rect" | "rounded" | "ellipse" | "diamond" | "cylinder" | "cloud";
@@ -77,6 +84,8 @@ interface ShapeAttrs {
   /** The shape's text (a plain string, the soft breaks as \n — the shape
    * is not a text block: no runs / marks, the style is uniform). */
   text?: string;
+  bold?: boolean;
+  textLinks?: CanvasTextLink[];
   /** The text's font size in px (8–512; absent = the 16px stand). */
   fontSize?: number;
   /** The text's font family (the self-hosted set's name, or a
@@ -132,6 +141,8 @@ interface ConnectorAttrs {
   sectors?: ConnectorSector[];
   /** A label rendered at the midpoint. */
   label?: string;
+  bold?: boolean;
+  textLinks?: CanvasTextLink[];
   /** The line's shape (absent = "straight"). Pure rendering data: the
    * endpoints stay the block refs (the line re-derives from the blocks' geometry). */
   variant?: "straight" | "orthogonal" | "curved";
@@ -154,6 +165,7 @@ interface ConnectorAttrs {
 }
 
 interface CanvasTextAttrs {
+  bold?: boolean;
   fontSize?: number;
   fontFamily?: string;
   /** The text's color (CSS hex color). */
@@ -180,6 +192,9 @@ interface CanvasTextAttrs {
 interface GroupAttrs {
   /** The member block ids (weak refs to the group's surface siblings). */
   members: BlockId[];
+  bold?: boolean;
+  fontSize?: number;
+  textLinks?: CanvasTextLink[];
   /** The container's label (absent or the empty string = no title). */
   title?: string;
   /** The explicit z-order index (dense 1..N over the surface's canvas
@@ -220,6 +235,9 @@ interface ConnectorBlock {
  * validator; they are not expressible per-attr.
  */
 interface FrameAttrs {
+  bold?: boolean;
+  fontSize?: number;
+  textLinks?: CanvasTextLink[];
   /** The canvas frame's label (the surface context; the empty string = removed). */
   title?: string;
   /** The page-frame block's reference to a canvas frame (the root context). */

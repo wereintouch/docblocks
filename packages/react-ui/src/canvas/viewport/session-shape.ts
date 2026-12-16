@@ -179,7 +179,8 @@ function createShapeSessions(store: CanvasViewportStore, doc: Doc) {
         const block = doc.getBlock(id);
         if (block === null || block.type === "connector") continue;
         if (riders.has(id)) continue;
-        if (block.type !== "shape" && block.type !== "canvas-text" && block.type !== "group") continue;
+        if (block.type !== "shape" && block.type !== "canvas-text" && block.type !== "group" && block.type !== "image")
+          continue;
         const snap = session.snapshot[id];
         if (snap === undefined) continue;
         const finalBox = { x: snap.x + session.dx, y: snap.y + session.dy, w: snap.w, h: snap.h };

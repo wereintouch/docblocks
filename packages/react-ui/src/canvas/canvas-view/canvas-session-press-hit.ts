@@ -109,7 +109,7 @@ function beginItemPress(
 function surfacePress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDivElement>): boolean {
   const point = ctx.centerRelativePoint(event);
   const world = screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan);
-  const stack = hitStackAt(ctx.doc, world, ctx.viewport.zoom);
+  const stack = hitStackAt(ctx.doc, world, ctx.viewport.zoom, event.altKey);
   const sel = ctx.selection.view?.get() ?? null;
   const anchorId = sel?.kind === "blocks" ? sel.anchorId : null;
   const index = anchorId === null ? -1 : stack.findIndex((candidate) => candidate.id === anchorId);
@@ -119,7 +119,7 @@ function surfacePress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDi
   // steps only inside the session's radius / window, and only while the
   // current candidate still stands in the stack (a new object's press is a
   // plain select, never a step).
-  if (stack.length > 0 && !editorWins(ctx, event)) {
+  if (stack.length > 0 && (event.altKey || !editorWins(ctx, event))) {
     const cycle = ctx.viewport.cycle;
     const radius = event.pointerType === "touch" ? CYCLE_RADIUS_TOUCH_PX : CYCLE_RADIUS_PX;
     const sameSpot = cycle !== null && Math.hypot(point.x - cycle.anchor.x, point.y - cycle.anchor.y) <= radius;

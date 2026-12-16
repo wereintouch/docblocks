@@ -2,11 +2,20 @@
  * container's membership / the connector's endpoints stand the original ids;
  * the paste remaps them) and the clipboard's entries (the top-level ids'
  * order stands the paste's selection). Types only — no logic. */
-import type { BlockContent, BlockId, CanvasTextAttrs, ConnectorAttrs, Geometry, ShapeAttrs } from "docblocks-core";
+import type {
+  BlockContent,
+  BlockId,
+  CanvasTextAttrs,
+  ConnectorAttrs,
+  Geometry,
+  ImageAttrs,
+  ShapeAttrs,
+} from "docblocks-core";
 
 /** The one copied canvas item (the deep data; the ids stand the originals). */
 type ClipboardItem =
   | { type: "shape"; attrs?: ShapeAttrs; geometry?: Geometry }
+  | { type: "image"; attrs: ImageAttrs; geometry: Geometry }
   | { type: "connector"; attrs: ConnectorAttrs; geometry?: Geometry }
   | { type: "canvas-text"; attrs?: CanvasTextAttrs; content?: BlockContent; geometry?: Geometry }
   // The group's attrs stand the inline shape (the core's GroupAttrs is not

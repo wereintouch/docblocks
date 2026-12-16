@@ -259,10 +259,11 @@ function validateBlockAttrs(
   type: BlockType,
   attrs: unknown,
   lenient = false,
-  strictKeys?: ReadonlySet<string>
+  strictKeys?: ReadonlySet<string>,
+  previousAttrs?: unknown
 ): ValidationError[] {
   const errors: ValidationError[] = [];
-  validateAttrs(type, BLOCK_REGISTRY[type], attrs, "attrs", errors, lenient, strictKeys);
+  validateAttrs(type, BLOCK_REGISTRY[type], attrs, "attrs", errors, lenient, strictKeys, previousAttrs);
   // View payloads have constraints beyond the registry's object and array checks.
   if (type === "database" && isPlainObject(attrs)) {
     if (attrs.filter !== undefined) checkDatabaseFilter(attrs.filter, "attrs.filter", errors);

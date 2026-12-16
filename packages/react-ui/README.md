@@ -1140,7 +1140,21 @@ block with its child elements, each optionally carrying the `geometry`
 — `x` / `y` / `w` / `h`), created in the editor (the bottom dock's
 insert menu, the drag / resize / nudge / fit / draw sessions) or
 programmatically through the core's block commands. The viewport's zoom
-and pan are view state — they never reach the document.
+and pan are view state — they never reach the document. Drag with the right
+mouse button to pan without changing tools, including in read-only mode.
+
+Use **Image** in the dock to place a PNG, JPEG or WebP at the viewport
+center. The editor uses the configured blob store, fits the image inside its
+box and keeps the file ID when copying it. Drag the handles to resize it.
+
+Select a shape with text, canvas text, a container, a frame or a labeled
+connector to toggle **Bold**. Container and frame titles keep their screen
+font size when the box or zoom changes; set the size on the selection toolbar.
+Choose **Edit link**, select the fragment in the dialog and enter its address.
+Click the linked fragment to open it. For connectors, **Connector label**
+opens the editor even over another object's text. If a filled shape covers
+the line, Alt-click repeatedly on the line to select it. **Arrows at both ends**
+changes the markers together without changing the route.
 
 ### Localization
 

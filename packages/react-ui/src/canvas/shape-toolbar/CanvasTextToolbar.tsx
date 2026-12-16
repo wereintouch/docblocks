@@ -19,6 +19,7 @@ import type { BlockId } from "docblocks-core";
 import { useEditorContext } from "../../editor-provider";
 import { Separator } from "../../shared/ui/Separator";
 import { ZOrderMenu } from "../ZOrderMenu";
+import { CanvasLabelControls } from "../label-controls";
 import { ShapeTextControls } from "./ShapeTextControls";
 import { onToolbarBodyMouseDown } from "./utils";
 
@@ -84,6 +85,7 @@ function CanvasTextToolbar({
           bg-(--docblocks-formatbar-background) p-1 text-(--docblocks-text-color) shadow-(--docblocks-formatbar-shadow)
         "
       >
+        <CanvasLabelControls key={id} id={id} />
         <ShapeTextControls
           slotPrefix="docblocks/canvas-text-toolbar"
           sizeListId={sizeListId}

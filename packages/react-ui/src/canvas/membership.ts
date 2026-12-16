@@ -15,7 +15,8 @@ const CENTRE_SIZE = 0;
 
 function autoMembership(doc: Doc, id: BlockId, exclude?: ReadonlySet<BlockId>): void {
   const block = doc.getBlock(id);
-  if (block === null || (block.type !== "shape" && block.type !== "canvas-text")) return;
+  if (block === null || (block.type !== "shape" && block.type !== "canvas-text" && block.type !== "image")) return;
+  if (block.type === "image" && block.geometry === undefined) return;
   const box = effectiveGeometry(block);
   const centre = { x: box.x, y: box.y, w: CENTRE_SIZE, h: CENTRE_SIZE };
   let home: BlockId | null = null;

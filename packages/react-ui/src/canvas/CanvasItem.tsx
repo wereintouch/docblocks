@@ -12,6 +12,7 @@ import { useEditorContext } from "../editor-provider";
 import { useBlock } from "../hooks";
 import { useBlockContext } from "../shared/providers/block-context";
 import { cn } from "../shared/ui/cn";
+import { CanvasImage } from "./CanvasImage";
 import { CanvasSelectionRing } from "./CanvasSelectionRing";
 import { ConnectorLine } from "./ConnectorLine";
 import { FrameBlock } from "./FrameBlock";
@@ -28,6 +29,7 @@ import { EMPTY_MOVE_DELTA, useKbFocus, useMovePreviewDelta, useResizePreviewBox 
  * stands the type's string over the `item.other`'s interpolation). */
 const CANVAS_ITEM_LABEL_KEYS: Record<string, string> = {
   shape: "item.shape",
+  image: "dock.image",
   "canvas-text": "item.text",
   frame: "item.frame",
   group: "item.group",
@@ -130,6 +132,8 @@ const CanvasItem = memo(
         ) : block.type === "connector" ? (
           <ConnectorLine id={id} interactive={interactive} />
         ) : null;
+    } else if (block.type === "image" && block.geometry && !renderers.image) {
+      content = <CanvasImage id={id} block={block} />;
     } else {
       content = <BlockView id={id} />;
     }
@@ -182,7 +186,7 @@ const CanvasItem = memo(
       }
       if (attrs?.textColor !== undefined) style.color = attrs.textColor;
       const textStyle = textStyleOf(attrs?.textStyle);
-      style.fontWeight = textStyle.fontWeight;
+      style.fontWeight = attrs?.bold ? 700 : textStyle.fontWeight;
       if (textStyle.fontStyle !== undefined) style.fontStyle = textStyle.fontStyle;
       // The side insets from the box's edges (the shape's text's parity —
       // the rect's 8 px x): the wrapper's border box stands the item's

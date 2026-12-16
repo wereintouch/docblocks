@@ -28,6 +28,7 @@ import {
   Type,
 } from "../shared/ui/icons";
 import { preventDefault } from "../shared/utils";
+import { CanvasImageButton } from "./CanvasImageButton";
 import type { CanvasTool } from "./viewport";
 import type { CanvasViewportState } from "./viewport";
 
@@ -171,6 +172,7 @@ const CanvasDock = memo(
               </DropdownMenuContent>
             </DropdownMenu>
           </span>
+          <CanvasImageButton viewport={viewport} />
           {TOOL_GROUPS.map((group, index) => (
             <span key={group[0]!.id} className="flex items-center gap-0.5">
               {index > 0 && <Separator orientation="vertical" className="h-6" />}

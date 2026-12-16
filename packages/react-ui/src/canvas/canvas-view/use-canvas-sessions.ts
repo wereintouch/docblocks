@@ -33,6 +33,7 @@ import {
   toolPress,
 } from "./canvas-session-press-tools";
 import { createReleaseHandlers } from "./canvas-session-release";
+import { isRightPanTarget } from "./use-right-pan";
 import { isShapeTool } from "./utils";
 
 /** The container's pointerdown's orchestrator: the guards (the button, the
@@ -41,7 +42,7 @@ import { isShapeTool } from "./utils";
  * the items' press branches (the handles / the hit path / the items / the
  * card / the container's interior), and the marquee's fallback. */
 function onPointerDownOf(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDivElement>): void {
-  if (event.button !== 0) return;
+  if (event.button !== 0 && event.button !== 2) return;
   // The DOM containment guard: React's synthetic events bubble through
   // the FIBER tree, not the DOM tree — the portaled popover content
   // (the shape toolbar's palettes) stands in `document.body`, but its
@@ -50,6 +51,12 @@ function onPointerDownOf(ctx: CanvasSessionContext, event: ReactPointerEvent<HTM
   // DOM subtree belongs to the portal content, not to the canvas.
   if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
   if (ctx.isChrome(event.target)) return;
+  if (event.button === 2) {
+    if (isRightPanTarget(event.currentTarget, event.target) && event.buttons === 2 && ctx.sessionRef.current === null) {
+      panPress(ctx, event);
+    }
+    return;
+  }
   // The read-only stand (view / published): the sessions' stands off
   // (the selection / move / resize / place / connector's paths — the
   // pan's mode's and the space's hold's entries stand off with the
@@ -63,6 +70,8 @@ function onPointerDownOf(ctx: CanvasSessionContext, event: ReactPointerEvent<HTM
   if (penPress(ctx, event, point)) return;
   if (toolPress(ctx, event, point)) return;
   if (connectorToolPress(ctx, event, point)) return;
+  // Link activation needs the browser's mousedown rather than drag capture.
+  if (event.target instanceof Element && event.target.closest("a[href]") && !ctx.isPageCard(event.target)) return;
   if (editingSurfacePress(ctx, event)) return;
   if (handlePress(ctx, event)) return;
   if (surfacePress(ctx, event)) return;
@@ -83,7 +92,7 @@ function useCanvasSessions(deps: CanvasSessionDeps) {
     ctx.lastPointerRef.current = ctx.centerRelativePoint(event);
     const panSession = ctx.sessionRef.current;
     if (panSession?.kind === "pan") {
-      if ((event.buttons & 1) === 0) {
+      if ((event.buttons & panSession.buttonMask) === 0) {
         dropCanvasSessions();
       } else {
         ctx.viewport.setPan({

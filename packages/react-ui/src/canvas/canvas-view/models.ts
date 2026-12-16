@@ -20,9 +20,9 @@ interface PendingCycleStep {
   pointerType: string;
 }
 
-/** The in-flight canvas pointer session (the primary button only). */
+/** The in-flight canvas pointer session. */
 type CanvasPointerSession =
-  | { kind: "pan"; startClientX: number; startClientY: number; startPanX: number; startPanY: number }
+  | { kind: "pan"; buttonMask: 1 | 2; startClientX: number; startClientY: number; startPanX: number; startPanY: number }
   | { kind: "marquee"; additive: boolean }
   | { kind: "pen"; points: { x: number; y: number }[] }
   | {

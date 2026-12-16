@@ -58,7 +58,7 @@ function computeDropIndicators(
     if (riders.has(id)) continue; // the unit's member stands the box's delta
     // The membership's scope: the shapes, the canvas-text, and the
     // containers (the frame stands no membership).
-    if (type !== "shape" && type !== "canvas-text" && type !== "group") continue;
+    if (type !== "shape" && type !== "canvas-text" && type !== "group" && type !== "image") continue;
     const base = snapshot[id];
     if (base === undefined) continue;
     const figure = { x: base.x + dx, y: base.y + dy, w: base.w, h: base.h };

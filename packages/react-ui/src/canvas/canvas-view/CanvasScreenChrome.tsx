@@ -97,12 +97,13 @@ function CanvasScreenChrome({
   // line (the press stands off the canvas sessions and the text selection).
   const connectorId = connectorToolbarTarget?.id ?? null;
   const onEndpointPress = (which: "start" | "end", event: ReactPointerEvent<SVGCircleElement>) => {
-    if (connectorId === null) return;
+    if (connectorId === null || event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
     beginEndpointDrag(connectorId, which, event.pointerId, event.clientX, event.clientY);
   };
   const onWaypointPress = (id: BlockId, index: number, event: ReactPointerEvent<SVGCircleElement>) => {
+    if (event.button !== 0) return;
     event.stopPropagation();
     event.preventDefault();
     beginWaypointDrag(id, index, event.pointerId, event.clientX, event.clientY);
@@ -226,10 +227,6 @@ function CanvasScreenChrome({
             </CanvasToolbarAnchor>
           )}
           {arrangeToolbarTarget !== null && displayBox !== null && (
-            // The container's z-order toolbar (the single `group` / `frame`
-            // selection): the unified's arrange's stand over the shapes (the
-            // same position over the box's top edge; the menu is the bar's
-            // whole content).
             <CanvasToolbarAnchor
               centerX={boxCenterX(displayBox)}
               boxTop={boxTop(displayBox)}

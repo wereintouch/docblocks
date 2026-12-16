@@ -93,6 +93,7 @@ function CanvasTitleChips({
                 pointerEvents: "none",
               }}
               onPointerDown={(event) => {
+                if (event.button !== 0 || (event.target instanceof Element && event.target.closest("a[href]"))) return;
                 if (!panActive) onChipPress(childId, event);
               }}
               onDoubleClick={(event) => onChipDoubleClick(childId, event)}
@@ -105,6 +106,7 @@ function CanvasTitleChips({
                 ariaLabel={block.type === "group" ? t("titleChip.containerTitle") : t("titleChip.frameTitle")}
                 restBorderColor="var(--docblocks-canvas-group-border-color)"
                 interactive={!viewMode && !panActive}
+                linksActive={!panActive}
               />
             </div>
           );

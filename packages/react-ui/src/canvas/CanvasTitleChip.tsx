@@ -24,10 +24,12 @@ import { useEffect, useRef, useState } from "react";
 import type { BlockId } from "docblocks-core";
 
 import { useEditorContext } from "../editor-provider";
+import { useBlock } from "../hooks";
 import { Button } from "../shared/ui/Button";
 import { Input } from "../shared/ui/Input";
 import { stopPropagation } from "../shared/utils";
 import { useCanvasTextEdit } from "./canvas-text-edit-context";
+import { LinkedLabel } from "./label-controls";
 
 /** The title chip's left offset from the box's left edge (px). */
 const TITLE_LEFT_PX = 16;
@@ -59,6 +61,7 @@ function CanvasTitleChip({
   ariaLabel,
   restBorderColor,
   interactive = true,
+  linksActive = interactive,
 }: {
   id: BlockId;
   /** The committed title (the empty string = the removed stand). */
@@ -74,8 +77,13 @@ function CanvasTitleChip({
   /** The chip's press stand (the inert copies — the page frame's window
    *  mirror — render the chip transparent to the pointer). */
   interactive?: boolean;
+  /** Read-only canvas titles can open links; page mirrors cannot. */
+  linksActive?: boolean;
 }) {
   const { doc } = useEditorContext();
+  const block = useBlock(id);
+  const attrs = block?.type === "group" || block?.type === "frame" ? block.attrs : undefined;
+  const typography = { fontSize: attrs?.fontSize, fontWeight: attrs?.bold ? 700 : undefined, lineHeight: 1.25 };
   const hasTitle = title !== "";
   // The title's inline edit (the canvas's inline-edit session — the press's
   // pointer capture retargets the dblclick to the view's container, so the
@@ -132,13 +140,15 @@ function CanvasTitleChip({
           style={{
             ...TITLE_CHIP_STYLE,
             pointerEvents: pointerEventsOf(interactive),
-            maxWidth: "calc(100% - 32px)",
+            ...typography,
+            width: "max-content",
+            maxWidth: "min(32rem, 80vw)",
             background: "var(--docblocks-page-card-background)",
             border: `1px solid ${borderColor}`,
             color: "var(--docblocks-text-color)",
           }}
         >
-          {title}
+          <LinkedLabel text={title} links={linksActive ? attrs?.textLinks : undefined} />
         </div>
       )}
       {hasTitle && editing && (
@@ -162,7 +172,8 @@ function CanvasTitleChip({
           style={{
             ...TITLE_CHIP_STYLE,
             pointerEvents: pointerEventsOf(interactive),
-            width: 120,
+            ...typography,
+            width: "min(18em, 80vw)",
             boxSizing: "border-box",
             background: "var(--docblocks-page-card-background)",
             border: `1px solid ${selectedColor}`,

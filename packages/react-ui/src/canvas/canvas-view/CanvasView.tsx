@@ -24,6 +24,7 @@ import { useCanvasSessions } from "./use-canvas-sessions";
 import { useCanvasTargets } from "./use-canvas-targets";
 import { useCanvasWheel } from "./use-canvas-wheel";
 import { useGridNormalization } from "./use-grid-normalization";
+import { useRightPan } from "./use-right-pan";
 import { pageCardDisplayStyleOf } from "./utils";
 
 function CanvasView() {
@@ -82,6 +83,7 @@ function CanvasView() {
     viewportRef.current = viewport;
   });
   useCanvasWheel(containerRef, viewportRef);
+  useRightPan(containerRef);
   // The fit's stand + the entry's stand (the stored state's restore or
   // the fit's first visit).
   const onFit = useCanvasFit(doc, containerRef, storedViewport, viewport);

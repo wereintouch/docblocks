@@ -6,6 +6,7 @@
 import type { BlockType } from "../../block-union";
 import type { AttrSpec, BlockSpec } from "../../registry";
 import type { ValidationError } from "../models";
+import { validateCanvasTextLinks } from "./canvas-text-links";
 import { isHexColor, isPlainObject, show } from "./common";
 import { validateMarks } from "./content-marks";
 
@@ -167,7 +168,8 @@ function validateAttrs(
   path: string,
   errors: ValidationError[],
   lenient = false,
-  strictKeys?: ReadonlySet<string>
+  strictKeys?: ReadonlySet<string>,
+  previousAttrs?: unknown
 ): void {
   const attrSpecs = spec.attrs;
 
@@ -220,6 +222,10 @@ function validateAttrs(
       continue;
     }
     validateAttrValue(name, attrSpec, value, `${path}.${name}`, errors, keyLenient);
+    if (name === "textLinks") {
+      const previous = isPlainObject(previousAttrs) ? previousAttrs.textLinks : undefined;
+      validateCanvasTextLinks(value, `${path}.${name}`, errors, keyLenient, previous);
+    }
   }
 }
 

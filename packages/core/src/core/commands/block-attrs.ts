@@ -45,9 +45,10 @@ function assertValidEditedAttrs(
   id: string,
   type: BlockType,
   attrs: Record<string, unknown>,
-  strictKeys?: ReadonlySet<string>
+  strictKeys?: ReadonlySet<string>,
+  previousAttrs?: unknown
 ): void {
-  const errors = validateBlockAttrs(type, attrs, true, strictKeys);
+  const errors = validateBlockAttrs(type, attrs, true, strictKeys, previousAttrs);
   if (type === "frame") {
     const parent = findParent(ydoc, id);
     const parentType = parent === null ? null : blockTypeOf(ydoc, parent);
@@ -94,7 +95,7 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
   const merged: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(current ?? {})) setOwn(merged, key, value);
   for (const [key, value] of entries) setOwn(merged, key, value);
-  assertValidEditedAttrs(ydoc, id, type, merged, new Set(entries.map(([key]) => key)));
+  assertValidEditedAttrs(ydoc, id, type, merged, new Set(entries.map(([key]) => key)), current);
 
   if (spanTouched) assertValidSpanProjection(ydoc, id, merged);
 

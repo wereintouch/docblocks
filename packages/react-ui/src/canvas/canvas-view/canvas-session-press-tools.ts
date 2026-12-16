@@ -192,7 +192,7 @@ function connectorToolPress(
 
 /** The pan's press (the dock's hand, the held space) wins over the editing surfaces it lands on (the hand's contract: a grab anywhere pans — the press is prevented, so the drag stands no caret / text selection on the surface). */
 function panPress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDivElement>): boolean {
-  if (ctx.viewport.mode !== "pan" && !ctx.spacePan) return false;
+  if (event.button !== 2 && ctx.viewport.mode !== "pan" && !ctx.spacePan) return false;
   // The press stands the pan (the surfaces keep no caret / text
   // selection); the focus parks on the container (the preventDefault
   // drops the default focus change — the keydown reach stands).
@@ -200,6 +200,7 @@ function panPress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDivEle
   ctx.containerRef.current?.focus();
   ctx.sessionRef.current = {
     kind: "pan",
+    buttonMask: event.button === 2 ? 2 : 1,
     startClientX: event.clientX,
     startClientY: event.clientY,
     startPanX: ctx.viewport.pan.x,

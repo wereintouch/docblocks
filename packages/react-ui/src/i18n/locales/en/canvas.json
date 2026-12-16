@@ -12,6 +12,8 @@
     "frame": "Frame",
     "container": "Container",
     "connector": "Connector",
+    "image": "Image",
+    "imageFailed": "Could not add the image. Choose a PNG, JPEG or WebP file and try again.",
     "pen": "Pen"
   },
   "shapes": {
@@ -57,6 +59,7 @@
     "arrowheadArrow": "Arrow",
     "arrowheadCircle": "Circle",
     "arrowheadNone": "None",
+    "both": "Arrows at both ends",
     "arrange": "Arrange line"
   },
   "shape": {
@@ -96,6 +99,13 @@
     "color": "Text color",
     "style": "Text style",
     "fontSize": "Text font size",
+    "bold": "Bold",
+    "link": "Edit link",
+    "linkRange": "Select text to link",
+    "address": "Link address",
+    "apply": "Apply link",
+    "remove": "Remove link",
+    "invalidLink": "Enter a valid address.",
     "alignLeft": "Align left",
     "alignCenter": "Align center",
     "alignRight": "Align right"

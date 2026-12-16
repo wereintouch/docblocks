@@ -114,6 +114,7 @@ function CanvasConnectorChrome({
         arrowStart={target.arrowStart}
         zStand={target.zStand}
         onAddWaypoint={onAddWaypoint}
+        onEditLabel={() => viewport.setConnectorLabelEditing(target.id)}
         style={{
           left: `calc(50% + ${placement.x}px)`,
           top: `calc(50% + ${placement.y}px)`,
