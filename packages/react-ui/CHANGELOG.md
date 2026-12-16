@@ -1,5 +1,16 @@
 # docblocks-react-ui
 
+## 0.43.1
+
+### Patch Changes
+
+- 32797c3: Add canvas image placement, bold labels, adjustable title sizes, linked text fragments and right-button panning. Make connector bends accessible over container borders and provide direct controls for labels and two-ended arrows. The new label attributes are optional in JSON v1.
+- 802e83f: Reconcile expired table writes by operation ID instead of resending stale attempts. Refresh unconfirmed changes, retire affected history and show device clock guidance in English and Russian.
+- 519fd6b: Make file selection in the import wizard keyboard accessible with a highlighted button, selected filename, file size and a replacement action.
+- 4ddb76a: Reject invalid database retry windows during negotiation and reconnect. The retry horizon must be positive, finite in milliseconds and covered by operation retention.
+- Updated dependencies [32797c3]
+  - docblocks-core@0.19.3
+
 ## 0.43.0
 
 ### Minor Changes
