@@ -1,5 +1,7 @@
 {
   "file": "Choose file",
+  "replaceFile": "Replace file",
+  "fileSize": "{size} bytes",
   "fileHint": "CSV, XLSX or JSON",
   "name": "Table name",
   "sheet": "Sheet",

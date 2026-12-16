@@ -1,5 +1,7 @@
 {
   "file": "Выбрать файл",
+  "replaceFile": "Заменить файл",
+  "fileSize": "{size} байт",
   "fileHint": "CSV, XLSX или JSON",
   "name": "Название таблицы",
   "sheet": "Лист",

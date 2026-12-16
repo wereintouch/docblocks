@@ -35,13 +35,16 @@ test("the Database slash import creates a table and links it only when explicitl
 
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    picker.getByLabel("Choose file", { exact: true }).click(),
+    picker.getByRole("button", { name: "Choose file", exact: true }).click(),
   ]);
   await chooser.setFiles({
     name: IMPORT_FILE.name,
     mimeType: IMPORT_FILE.mimeType,
     buffer: Buffer.from(IMPORT_FILE.contents),
   });
+  await expect(picker.getByText(IMPORT_FILE.name, { exact: true })).toBeVisible();
+  await expect(picker.getByText(`${Buffer.byteLength(IMPORT_FILE.contents)} bytes`)).toBeVisible();
+  await expect(picker.getByRole("button", { name: "Replace file" })).toBeVisible();
   await expect(
     picker.getByRole("table", { name: "Sample rows" }).getByRole("cell", { name: IMPORT_SAMPLE })
   ).toBeVisible(SETTLE);

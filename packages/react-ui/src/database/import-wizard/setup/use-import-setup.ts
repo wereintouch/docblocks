@@ -29,7 +29,7 @@ function useImportSetup(
   const [draft, setDraft] = useState<SetupDraft | null>(null);
   const [status, setStatus] = useState<SetupStatus>({ kind: "idle" });
   const [name, setName] = useState("");
-  const [fileName, setFileName] = useState("");
+  const [file, setFile] = useState<Pick<File, "name" | "size"> | null>(null);
   const generation = useRef(0);
   const started = useRef(false);
 
@@ -73,7 +73,7 @@ function useImportSetup(
     const request = ++generation.current;
     setDraft(null);
     setStatus({ kind: "staging" });
-    setFileName(file.name);
+    setFile({ name: file.name, size: file.size });
     setName(file.name.replace(/\.[^.]+$/, "") || file.name);
     let source: StagedImport;
     try {
@@ -111,7 +111,7 @@ function useImportSetup(
     onStart(preview.previewId, name.trim());
   }
 
-  return { draft, invalid, name, fileName, setName, status, preview, stageFile, editSettings, refreshPreview, start };
+  return { draft, invalid, name, file, setName, status, preview, stageFile, editSettings, refreshPreview, start };
 }
 
 export { useImportSetup };
