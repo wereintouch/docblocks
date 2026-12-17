@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { RELAY, SETTLE, editorContext, expectStays, openPane } from "./helpers";
+import { loadPlayground } from "./helpers/load-playground";
 
 const slot = (name: string) => `[data-slot='docblocks/${name}']`;
 
@@ -36,6 +37,16 @@ async function openDemo(page: Page) {
         issuedAt: new Date().toISOString(),
         operationId: crypto.randomUUID(),
       }
+    );
+    await views.saveView(
+      tableId,
+      common.id,
+      {
+        name: common.name,
+        expectedRevision: common.revision,
+        config: { ...common.config, grid: { ...common.config.grid, rowHeight: "large" } },
+      },
+      { issuedAt: new Date().toISOString(), operationId: crypto.randomUUID() }
     );
     (window as unknown as { namedViewWrites: string[] }).namedViewWrites = [];
     const open = bridge.openProjection!;
@@ -89,8 +100,8 @@ async function attrs(page: Page, id: string) {
   return page.evaluate((blockId) => window.__paneDocs!.a!.toJSON().blocks[blockId]?.attrs, id);
 }
 
-async function selectView(page: Page, block: Locator, name: string) {
-  await block.locator(slot("database-view-select")).click();
+async function selectView(page: Page, scope: Locator, name: string) {
+  await scope.locator(slot("database-view-select")).click();
   await page.getByRole("option", { name, exact: true }).click();
 }
 
@@ -104,6 +115,46 @@ async function sortDescending(page: Page, block: Locator, columnId: string) {
   await row.locator(slot("sort-direction")).click();
   await popover.locator(slot("sort-apply")).click();
 }
+
+test("standalone grids restore each named view's saved row height", async ({ browser }) => {
+  const context = await editorContext(browser);
+  try {
+    const page = await context.newPage();
+    await loadPlayground(page, "/tables?views=1");
+    await page.getByTestId("tables-item-name").getByText("Demo", { exact: true }).click();
+    const bar = page.locator(slot("database-view-bar"));
+    const selector = bar.locator(slot("database-view-select"));
+    await expect(selector).toBeVisible(SETTLE);
+    const common = await selector.innerText();
+    const grid = page.locator(slot("database-table"));
+    const track = () => grid.evaluate((table) => parseFloat(getComputedStyle(table).gridAutoRows));
+    const pick = async (value: string) => {
+      await page.locator(slot("database-row-height")).click();
+      await page.locator(`${slot("database-row-height-option")}[data-value='${value}']`).click();
+    };
+    const normal = await track();
+    await pick("medium");
+    await expect.poll(track).toBeGreaterThan(normal);
+    const medium = await track();
+    await page.locator(slot("database-view-copy")).click();
+    const form = page.locator(slot("database-view-copy-form"));
+    await form.locator("input").fill("Tall rows");
+    await form.locator("button[type=submit]").click();
+    await expect(selector).toHaveText("Tall rows");
+    await expect.poll(track).toBe(medium);
+    await pick("large");
+    await expect.poll(track).toBeGreaterThan(medium);
+    const large = await track();
+    await page.locator(slot("database-view-save")).click();
+    await expect(page.locator(slot("database-view-dirty"))).toHaveCount(0);
+    await selectView(page, bar, common);
+    await expect.poll(track).toBe(normal);
+    await selectView(page, bar, "Tall rows");
+    await expect.poll(track).toBe(large);
+  } finally {
+    await context.close();
+  }
+});
 
 test("embedded common view is locked and offers only common and block views", async ({ browser }) => {
   const context = await editorContext(browser);
@@ -119,6 +170,7 @@ test("embedded common view is locked and offers only common and block views", as
       "database-view-dirty",
       "database-view-name",
       "database-filter",
+      "database-row-height",
       "database-sort",
       "board-kanban",
       "board-settings-trigger",
@@ -133,6 +185,36 @@ test("embedded common view is locked and offers only common and block views", as
       expect(await page.evaluate(() => (window as unknown as { namedViewWrites: string[] }).namedViewWrites)).toEqual(
         []
       );
+    });
+  } finally {
+    await context.close();
+  }
+});
+
+test("a block switches between its own row height and the saved common preset", async ({ browser }) => {
+  const context = await editorContext(browser);
+  try {
+    const page = await context.newPage();
+    const { first, tableId, ids } = await openDemo(page);
+    const before = await listViews(page, tableId);
+    const grid = first.locator(slot("database-table"));
+    const track = () => grid.evaluate((table) => parseFloat(getComputedStyle(table).gridAutoRows));
+    await expect.poll(track).toBeGreaterThan(32);
+    const large = await track();
+    await selectView(page, first, "Block view");
+    await expect.poll(track).toBe(32);
+    await first.locator(slot("database-row-height")).click();
+    await page.locator(`${slot("database-row-height-option")}[data-value='medium']`).click();
+    await expect.poll(track).toBeGreaterThan(32);
+    const medium = await track();
+    expect(medium).toBeLessThan(large);
+    await selectView(page, first, before.common.name);
+    await expect.poll(track).toBe(large);
+    await selectView(page, first, "Block view");
+    await expect.poll(track).toBe(medium);
+    await expectStays(async () => {
+      expect(await attrs(page, ids[0]!)).toMatchObject({ rowHeight: "medium" });
+      expect(await listViews(page, tableId)).toEqual(before);
     });
   } finally {
     await context.close();

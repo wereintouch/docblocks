@@ -4,7 +4,10 @@ import type { MutationContext, SubscriptionHandle } from "../event-types";
 import type { FilterInput, Id, Revision, SortInput } from "../wire-types";
 import type { BoardLaneKey } from "./board";
 
-type GridViewPreferences = Pick<DatabaseAttrs, "columnWidths" | "columnOrder" | "hiddenColumns" | "frozenColumns">;
+type GridViewPreferences = Pick<
+  DatabaseAttrs,
+  "columnWidths" | "columnOrder" | "hiddenColumns" | "frozenColumns" | "rowHeight"
+>;
 
 interface BoardViewPreferences {
   /** Null when the grouping field has not been configured or no longer exists. */

@@ -35,6 +35,8 @@ describe("named view validation", () => {
       { board: { ...common.config.board, detailFieldIds: [null] } },
       { grid: { columnWidths: ["wide"] } },
       { grid: { columnOrder: [null] } },
+      { grid: { rowHeight: "tall" } },
+      { grid: { rowHeight: null } },
       { kind: "calendar" },
     ];
     const before = await session.listViews(tableId);

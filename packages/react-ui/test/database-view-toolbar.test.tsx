@@ -55,13 +55,14 @@ describe("named view toolbar", () => {
     expect(slot("database-columns")).toBeNull();
     expect(slot("database-sort")).toBeNull();
     expect(slot("database-filter")).toBeNull();
+    expect(slot("database-row-height")).toBeNull();
     rerender(<GridToolbar {...base} readOnly namedViews />);
-    for (const name of ["database-columns", "database-sort", "database-filter"]) expect(slot(name)).not.toBeNull();
+    for (const name of ["database-columns", "database-sort", "database-filter", "database-row-height"])
+      expect(slot(name)).not.toBeNull();
     for (const name of [
       "database-add-row",
       "database-formula",
       "database-check-status",
-      "database-row-height",
       "database-undo",
       "database-redo",
     ])
@@ -69,11 +70,15 @@ describe("named view toolbar", () => {
     expect(slot("database-name")?.tagName).toBe("SPAN");
   });
 
-  it("hides row height in editable named mode but keeps data controls", () => {
+  it("offers row height for editable grids but not locked views or boards", () => {
     const base = props();
     const { rerender } = render(<GridToolbar {...base} namedViews />);
     expect(slot("database-add-row")).not.toBeNull();
     expect(slot("database-formula")).toBeNull();
+    expect(slot("database-row-height")).not.toBeNull();
+    rerender(<GridToolbar {...base} namedViews lockView />);
+    expect(slot("database-row-height")).toBeNull();
+    rerender(<GridToolbar {...base} namedViews board />);
     expect(slot("database-row-height")).toBeNull();
     rerender(<GridToolbar {...base} />);
     expect(slot("database-row-height")).not.toBeNull();

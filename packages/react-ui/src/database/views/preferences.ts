@@ -1,6 +1,7 @@
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { BridgeColumn, NamedViewConfig } from "../bridge";
+import { DATABASE_ROW_HEIGHT_LINES } from "../grid/row-height";
 import { type GridViewAttrs, storedFilter } from "../grid/view-state";
 
 function gridPreferences(config: NamedViewConfig): GridViewAttrs {
@@ -9,6 +10,7 @@ function gridPreferences(config: NamedViewConfig): GridViewAttrs {
     columnWidths: config.grid.columnWidths,
     hiddenColumns: config.grid.hiddenColumns,
     frozenColumns: config.grid.frozenColumns,
+    rowHeight: config.grid.rowHeight,
     filter: config.filter,
     sort: config.sort.map(({ fieldId, ...key }) => ({ columnId: fieldId, ...key })),
   };
@@ -16,10 +18,13 @@ function gridPreferences(config: NamedViewConfig): GridViewAttrs {
 
 function patchPreferences(config: NamedViewConfig, patch: Record<string, unknown>): NamedViewConfig {
   const grid = { ...config.grid };
-  for (const key of ["columnWidths", "columnOrder", "hiddenColumns", "frozenColumns"] as const) {
+  for (const key of ["columnWidths", "columnOrder", "hiddenColumns", "frozenColumns", "rowHeight"] as const) {
     if (!(key in patch)) continue;
-    if (patch[key] == null) delete grid[key];
-    else Object.assign(grid, { [key]: patch[key] });
+    const value = patch[key];
+    if (value == null) delete grid[key];
+    else if (key !== "rowHeight" || (typeof value === "string" && Object.hasOwn(DATABASE_ROW_HEIGHT_LINES, value))) {
+      Object.assign(grid, { [key]: value });
+    }
   }
   let filter = config.filter;
   if ("filter" in patch)

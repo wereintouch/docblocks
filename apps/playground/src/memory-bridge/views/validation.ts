@@ -1,5 +1,9 @@
 import { BridgeError } from "docblocks-react-ui";
 
+import { BLOCK_REGISTRY } from "docblocks-core";
+
+const ROW_HEIGHTS = BLOCK_REGISTRY.database.attrs?.rowHeight?.values;
+
 function record(value: unknown): value is Record<string, unknown> {
   return (
     value !== null &&
@@ -58,6 +62,8 @@ function validateViewConfig(value: unknown): void {
         (item.nulls === undefined || item.nulls === "first" || item.nulls === "last")
     ) ||
     !record(value.grid) ||
+    (value.grid.rowHeight !== undefined &&
+      (typeof value.grid.rowHeight !== "string" || !ROW_HEIGHTS?.includes(value.grid.rowHeight))) ||
     (value.grid.columnWidths !== undefined &&
       (!Array.isArray(value.grid.columnWidths) ||
         !value.grid.columnWidths.every((width: unknown) => typeof width === "number" && Number.isFinite(width)))) ||

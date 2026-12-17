@@ -7,6 +7,8 @@
  */
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
+import type { GridViewPreferences } from "../bridge";
+
 /** The schema's id-bearing column stand (the grid's `BridgeColumn` / the
  *  wire `Column` both fit). */
 interface ColumnId {
@@ -58,14 +60,9 @@ function sortOverColumns(
   return keys.length === 0 ? undefined : keys;
 }
 
-/** The view attrs the delete's prune reads. */
-interface GridViewAttrs {
+interface GridViewAttrs extends GridViewPreferences {
   filter?: DatabaseFilterPayload;
   sort?: DatabaseSortKey[];
-  columnOrder?: string[];
-  hiddenColumns?: string[];
-  columnWidths?: number[];
-  frozenColumns?: string[];
 }
 
 /**

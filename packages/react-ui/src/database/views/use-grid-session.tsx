@@ -135,7 +135,7 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
       props: {
         ...props,
         ...attrs,
-        rowHeight: local ? props.rowHeight : undefined,
+        rowHeight: local ? props.rowHeight : attrs?.rowHeight,
         lockView: locked,
         readView,
         readColumnOrder: () => readView()?.columnOrder,

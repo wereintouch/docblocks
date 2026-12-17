@@ -58,6 +58,14 @@ describe("named view preferences", () => {
     expect(config.grid.columnOrder).toEqual(["a", "gone", "b"]);
   });
 
+  it.each(["normal", "medium", "large"])("retains %s row height until reset", (rowHeight) => {
+    const saved = patchPreferences(config, { rowHeight });
+    expect(saved.grid.rowHeight).toBe(rowHeight);
+    expect(gridPreferences(prunePreferences(saved, columns)).rowHeight).toBe(rowHeight);
+    expect(patchPreferences(saved, { rowHeight: null }).grid).not.toHaveProperty("rowHeight");
+    expect(patchPreferences(saved, { rowHeight: undefined }).grid).not.toHaveProperty("rowHeight");
+  });
+
   it("preserves absent null ordering and accepts null resets", () => {
     const result = patchPreferences(
       { ...config, sort: [{ fieldId: "a", direction: "asc" }] },

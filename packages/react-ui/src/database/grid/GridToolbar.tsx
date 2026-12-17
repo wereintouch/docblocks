@@ -191,7 +191,7 @@ function GridToolbar({
         {lockView ? null : (
           <GridSortMenu columns={table.columns} sort={sort} onViewChange={onViewChange} disabled={!sortSupported} />
         )}
-        {lockView || namedViews ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
+        {lockView || board ? null : <GridRowHeightMenu rowHeight={rowHeight} onViewChange={onViewChange} />}
         {!readOnly && reversible.checkStatus && (
           <Button data-slot="docblocks/database-check-status" size="sm" onClick={reversible.checkStatus}>
             {t("history.pending")}
