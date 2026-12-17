@@ -161,18 +161,14 @@ function TableBlock({ id, block }: { id: BlockId; block: TableBlockType }) {
   const closeMenu = (open: boolean) => {
     if (!open) setMenu(null);
   };
-  // The handle's keyboard open (the Enter / Space): the controlled state
-  // stand — the pointer's open stands the drag hook's release.
+  // Keyboard activation opens the menu directly; pointer activation waits for release.
   const openHandleMenu = (kind: HandleKind) => (index: number) => () => setMenu({ kind, index });
 
   return (
     <div
       ref={frameRef}
       data-slot="docblocks/table-scroll"
-      // The island's boundary: the cell's editables sit behind this
-      // non-editable wrapper (the browser focuses the cell's own inner,
-      // the cell's keys stand their own handlers) and the table's chrome
-      // is out of the page's editable flow.
+      // Cells own their editables. Table controls stay outside the page's editable flow.
       contentEditable={false}
       className="group relative my-(--docblocks-block-spacing)"
     >
@@ -182,7 +178,11 @@ function TableBlock({ id, block }: { id: BlockId; block: TableBlockType }) {
             data-slot="docblocks/table"
             data-block-type="table"
             data-block-id={id}
-            className="relative m-0 table-fixed border-collapse"
+            // Each edge has one owner, including across spans: the table starts both axes and cells close them.
+            className="
+              relative m-0 table-fixed border-separate border-spacing-0 border-s-(length:--docblocks-table-border-width)
+              border-t-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)
+            "
             style={{ width: tableWidth }}
             onContextMenu={cellMenu.onTableContextMenu}
           >
@@ -214,7 +214,8 @@ function TableBlock({ id, block }: { id: BlockId; block: TableBlockType }) {
                           <td
                             colSpan={block.columnOrder.length}
                             className="
-                              border-(length:--docblocks-table-border-width) border-dashed
+                              border-e-(length:--docblocks-table-border-width)
+                              border-b-(length:--docblocks-table-border-width) border-dashed
                               border-(--docblocks-table-border-color) bg-muted/40
                             "
                             style={{ height: ghostRowHeight }}
@@ -226,9 +227,6 @@ function TableBlock({ id, block }: { id: BlockId; block: TableBlockType }) {
               </TableCellRangeContext.Provider>
             </tbody>
           </table>
-          {/* The read-only stand (view / published): the table's editing
-              chrome (the handles, the seams, the add chips, the cell's
-              context menu) stands no stand — the grid stands read-only. */}
           {!viewMode && (
             <>
               <TableHandles

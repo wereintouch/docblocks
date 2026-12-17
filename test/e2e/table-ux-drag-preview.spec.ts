@@ -76,10 +76,7 @@ test("the mid-drag preview's card keeps the cell's boundary (the inset outline r
       ],
       [120, 140, 90]
     );
-    // Drag the column 0 handle mid-drag (no release): the dragged cell's
-    // card keeps a thin inset outline (the collapsed borders do not travel
-    // over the transform) resolved over the drag's elevation, and the
-    // dragged chip follows the pointer with no left/top transition.
+    // The card keeps its inset outline during the drag. The chip follows the pointer without a transition.
     await seedHover(a, 0, colChipSel(0));
     const handleBox = await colHandle(a, 0).boundingBox();
     if (handleBox === null) throw new Error("the column handle has no box");

@@ -73,14 +73,18 @@ test("the callout, divider and table read the zone-2 tokens", async ({ page }) =
   const lineStyle = await styleProps(dividerLine, "border-top-width", "border-top-style");
   expect(lineStyle).toEqual({ "border-top-width": "1px", "border-top-style": "solid" });
 
-  // The table: the collapsed borders + the cell width/padding tokens;
-  // the fixed layout pins the explicit-layout contract.
+  // The table and its cells draw complementary edges with no space between tracks.
   const table = doc.locator('table[data-slot="docblocks/table"]');
   await expect(table).toHaveCount(1);
-  const tableStyle = await styleProps(table, "border-collapse", "table-layout");
-  expect(tableStyle).toEqual({ "border-collapse": "collapse", "table-layout": "fixed" });
-  const cellStyle = await styleProps(table.locator("td").first(), "border-top-width", "padding");
-  expect(cellStyle).toEqual({ "border-top-width": "1px", padding: "4px 8px" });
+  const tableStyle = await styleProps(table, "border-collapse", "border-spacing", "border-width", "table-layout");
+  expect(tableStyle).toEqual({
+    "border-collapse": "separate",
+    "border-spacing": "0px",
+    "border-width": "1px 0px 0px 1px",
+    "table-layout": "fixed",
+  });
+  const cellStyle = await styleProps(table.locator("td").first(), "border-width", "padding");
+  expect(cellStyle).toEqual({ "border-width": "0px 1px 1px 0px", padding: "4px 8px" });
 
   // The page-frame block's wrapper (the inline window's row): the block's
   // vertical spacing reads the block-spacing token (the page rows' parity —

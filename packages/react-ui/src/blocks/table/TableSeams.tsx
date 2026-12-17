@@ -17,6 +17,11 @@ import { Plus } from "../../shared/ui/icons";
 import { ADD_BUTTON_CLASSES, HANDLE_ZONE } from "./constants";
 import type { HandleKind } from "./models";
 
+/** Column tracks start just inside the leading table border. */
+function trackLeft(x: number): string {
+  return `calc(${x}px + var(--docblocks-table-border-width))`;
+}
+
 interface TableSeamsProps {
   widths: number[];
   tableWidth: number;
@@ -83,7 +88,7 @@ function TableSeams({
               `,
               resizePreview?.col === seamIndex && "opacity-100"
             )}
-            style={{ left: x, top: HANDLE_ZONE, height: tableHeight }}
+            style={{ left: trackLeft(x), top: HANDLE_ZONE, height: tableHeight }}
             onPointerDown={onSeamPointerDown(seamIndex)}
             onPointerMove={onSeamPointerMove}
             onPointerUp={onSeamPointerUp}
@@ -102,7 +107,7 @@ function TableSeams({
               data-slot="docblocks/table-ghost-column"
               className="pointer-events-none absolute border-dashed border-border bg-muted/40"
               style={{
-                left: HANDLE_ZONE + tableWidth + i * DEFAULT_TABLE_COLUMN_WIDTH,
+                left: trackLeft(HANDLE_ZONE + tableWidth + i * DEFAULT_TABLE_COLUMN_WIDTH),
                 top: HANDLE_ZONE,
                 width: DEFAULT_TABLE_COLUMN_WIDTH,
                 height: tableHeight,
@@ -120,7 +125,7 @@ function TableSeams({
                 aria-hidden
                 data-slot="docblocks/table-ghost-column-remove"
                 className="pointer-events-none absolute bg-(--muted-foreground)/30"
-                style={{ left, top: HANDLE_ZONE, width: widths[col] ?? 0, height: tableHeight }}
+                style={{ left: trackLeft(left), top: HANDLE_ZONE, width: widths[col] ?? 0, height: tableHeight }}
               />
             );
           })
@@ -138,12 +143,13 @@ function TableSeams({
         onPointerCancel={onAddChipPointerCancel}
         className={cn(ADD_BUTTON_CLASSES, "absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full")}
         style={{
-          left:
+          left: trackLeft(
             HANDLE_ZONE +
-            tableWidth +
-            (addPreview !== null && addPreview.kind === "column" && addPreview.count > 0
-              ? addPreview.count * DEFAULT_TABLE_COLUMN_WIDTH
-              : 0),
+              tableWidth +
+              (addPreview !== null && addPreview.kind === "column" && addPreview.count > 0
+                ? addPreview.count * DEFAULT_TABLE_COLUMN_WIDTH
+                : 0)
+          ),
           top: HANDLE_ZONE + tableHeight / 2,
         }}
       >

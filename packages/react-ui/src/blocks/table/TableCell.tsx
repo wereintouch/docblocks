@@ -72,10 +72,8 @@ const TableCell = memo(function TableCell({
       : {}),
     ...(dragged
       ? {
-          // The dragged card's boundary: the collapsed cell's borders stand
-          // on the table's layout and do not travel over the transform —
-          // the card keeps a thin inset outline (the cell's line stand)
-          // in the same shadow as the drag's elevation.
+          // The inset outline replaces the two grid edges without changing the card's dimensions.
+          borderColor: "transparent",
           boxShadow:
             "var(--docblocks-table-drag-shadow, none), inset 0 0 0 var(--docblocks-table-border-width) var(--docblocks-table-border-color)",
         }
@@ -127,7 +125,8 @@ const TableCell = memo(function TableCell({
       rowSpan={rowspan !== undefined && rowspan > 1 ? rowspan : undefined}
       data-range={selected ? "true" : undefined}
       className="
-        group/cell relative border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)
+        group/cell relative border-e-(length:--docblocks-table-border-width)
+        border-b-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)
         p-(--docblocks-table-cell-padding) align-top
       "
       style={style}

@@ -90,12 +90,8 @@ function useTableAutoWidths({ store, id, block, rootRef }: UseTableAutoWidthsDep
   const [textWidths, setTextWidths] = useState<number[] | null>(null);
   const [fontReady, setFontReady] = useState(0);
 
-  // The container's width (the ResizeObserver's stand; the absent runtime
-  // — the jsdom's test stand — keeps the unmeasured zero). The target is
-  // the width the table's box fits the frame without the scroll: the
-  // table's box stands after the handle's band (the frame's left padding)
-  // and the collapsed border's width over the style's stand (the frame's
-  // right edge stands the content's right edge — no 1 px's scroll).
+  // Column widths include each cell's trailing border. Reserve the handle strip
+  // and the table's leading border so auto-fit does not introduce a scrollbar.
   useLayoutEffect(() => {
     if (explicit) return;
     const el = rootRef.current;
