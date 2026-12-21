@@ -1,5 +1,12 @@
 # docblocks-react-ui
 
+## 0.43.2
+
+### Patch Changes
+
+- e3c70e4: Restore the row height menu on standalone grids with named views. Each view retains its own row height preset when saved or copied.
+- 0409351: Draw each native table edge once without collapsing adjacent cell borders to reduce flicker during scrolling.
+
 ## 0.43.1
 
 ### Patch Changes
