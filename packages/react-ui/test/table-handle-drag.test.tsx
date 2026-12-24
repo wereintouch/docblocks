@@ -208,9 +208,9 @@ describe("the cell background (the column color over the row color)", () => {
       doc.setTableColumnColor(tableId, 0, "#ff0000");
       doc.setTableRowColor(tableId, rows[0]!, "#00ff00");
     });
-    expect(cellAt(0, 0).style.background).toBe("rgb(255, 0, 0)");
-    expect(cellAt(1, 0).style.background).toBe("rgb(255, 0, 0)");
-    expect(cellAt(0, 1).style.background).toBe("rgb(0, 255, 0)");
-    expect(cellAt(1, 1).style.background).toBe("");
+    expect(cellAt(0, 0).style.backgroundColor).toBe("rgb(255, 0, 0)");
+    expect(cellAt(1, 0).style.backgroundColor).toBe("rgb(255, 0, 0)");
+    expect(cellAt(0, 1).style.backgroundColor).toBe("rgb(0, 255, 0)");
+    expect(cellAt(1, 1).style.backgroundColor).toBe("");
   });
 });

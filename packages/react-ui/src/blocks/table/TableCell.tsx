@@ -55,21 +55,20 @@ const TableCell = memo(function TableCell({
   const children = cell !== undefined && cell.type === "table-cell" ? (cell.children ?? EMPTY_IDS) : EMPTY_IDS;
   const contextValue = useBlockContextValue(id, children, "table-cell");
   if (cell === undefined || cell.type !== "table-cell") return null;
-  // The cell background: the column color over the row color (the column
-  // wins; removing it reveals the row's color).
-  const background = cell.attrs?.columnColor ?? cell.attrs?.rowColor;
+  const fill = cell.attrs?.columnColor ?? cell.attrs?.rowColor;
   const hasDrag = dragX !== 0 || rowDy !== 0;
   // The dragged row / column's cell (the pointer's live follow; the
   // stationary cells take the parting shift): the card takes a background
   // over the uncolored cells — the empty cell's borders alone do not read
   // as the moving card.
   const dragged = hasDrag && !dragShifted && !rowShifted;
+  // Translucent grid lines sit over the table surface, not the row or column fill.
+  // Drag previews cover the entire card because their outline replaces the grid.
+  let background = fill === undefined ? undefined : `${fill} padding-box`;
+  if (dragged) background = fill ?? "var(--docblocks-table-drag-background, transparent)";
+  else if (selected) background = "var(--docblocks-table-range-background)";
   const style: CSSProperties = {
-    ...(background !== undefined ? { background } : {}),
-    ...(selected && !dragged ? { background: "var(--docblocks-table-range-background)" } : {}),
-    ...(dragged && background === undefined
-      ? { background: "var(--docblocks-table-drag-background, transparent)" }
-      : {}),
+    background,
     ...(dragged
       ? {
           // The inset outline replaces the two grid edges without changing the card's dimensions.

@@ -201,6 +201,10 @@ test("the column color over the row color (the intersection); the remove reveals
     await expect.poll(async () => cellBg(b, 0, 0), SETTLE).toBe("rgb(99, 184, 126)");
     await expect.poll(async () => cellBg(b, 0, 1), SETTLE).toBe("rgb(207, 145, 85)");
 
+    // Row and column fills stop before the translucent grid lines.
+    await expect(a.locator("td").nth(0)).toHaveCSS("background-clip", "padding-box");
+    await expect(a.locator("td").nth(1)).toHaveCSS("background-clip", "padding-box");
+
     // The JSON's attrs (B): the column color stands on the column's cells,
     // the row color on the row's cells.
     const snap = await expect
