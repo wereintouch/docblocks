@@ -68,11 +68,11 @@ test.describe("the connector arrows", () => {
 
       // The first click stands the pending endpoint + the preview line.
       // The picked shape stands clean: the pick's indicator is the dashed
-      // preview line only (no selection outline / tint on the shape itself).
+      // preview line only (no selection ring / tint on the shape itself).
       await pageClick(a, center.x - 300, center.y - 100);
       const pendingItem = a.locator(`[data-slot="docblocks/canvas-item"][data-connector-pending="true"]`);
       await expect(pendingItem).toHaveCount(1);
-      expect(await pendingItem.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+      await expect(pendingItem.locator('[data-slot="docblocks/canvas-selection-ring"]')).toHaveCount(0);
       expect(await pendingItem.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 
       // The hover move re-feeds the far end (the 100% zoom, the zero pan:

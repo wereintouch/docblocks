@@ -3,11 +3,14 @@
  * view's prune over the column's removal (the `useColumnView`'s stand —
  * the params fix before the bridge call, a failed delete rolls the prune
  * back). */
+import { useMemo } from "react";
+
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { BridgeColumn } from "../bridge";
 import { frozenColumnIds, visibleColumns } from "./column-order";
 import { useColumnView } from "./use-column-view";
+import type { GridViewAttrs } from "./view-state";
 
 interface GridColumnsContext {
   /** The loaded schema (undefined until the first snapshot). */
@@ -21,6 +24,9 @@ interface GridColumnsContext {
   /** The row sort (the block's view attr). */
   sort?: DatabaseSortKey[];
   onViewChange: (patch: Record<string, unknown>) => void;
+  readView: () => GridViewAttrs | undefined;
+  readOnly: boolean;
+  viewSession: object;
   /** The bridge column's removal (the delete's prune's roll-back target). */
   removeColumn: (columnId: string) => Promise<void>;
   /** The bootstrap's normalized view (a column deleted outside the grid):
@@ -51,10 +57,16 @@ function useGridColumns({
   filter,
   sort,
   onViewChange,
+  readView,
+  readOnly,
+  viewSession,
   removeColumn,
   normalizedView,
 }: GridColumnsContext): GridColumns {
-  const columns = visibleColumns(schemaColumns, columnOrder, hiddenColumns, frozenColumns);
+  const columns = useMemo(
+    () => visibleColumns(schemaColumns, columnOrder, hiddenColumns, frozenColumns),
+    [schemaColumns, columnOrder, hiddenColumns, frozenColumns]
+  );
   const frozenCount = frozenColumnIds(schemaColumns, frozenColumns, hiddenColumns).length;
 
   // The view over the live schema + the column's removal's prune (the
@@ -70,6 +82,9 @@ function useGridColumns({
     columns,
     schemaColumns,
     onViewChange,
+    readView,
+    readOnly,
+    viewSession,
     deleteColumn: removeColumn,
     normalizedView,
   });

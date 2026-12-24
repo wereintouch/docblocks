@@ -1,5 +1,136 @@
 # docblocks-react-ui
 
+## 0.43.3
+
+### Patch Changes
+
+- 3439f41: Keep translucent native table borders visible over colored rows and columns in dark themes.
+
+## 0.43.2
+
+### Patch Changes
+
+- e3c70e4: Restore the row height menu on standalone grids with named views. Each view retains its own row height preset when saved or copied.
+- 0409351: Draw each native table edge once without collapsing adjacent cell borders to reduce flicker during scrolling.
+
+## 0.43.1
+
+### Patch Changes
+
+- 32797c3: Add canvas image placement, bold labels, adjustable title sizes, linked text fragments and right-button panning. Make connector bends accessible over container borders and provide direct controls for labels and two-ended arrows. The new label attributes are optional in JSON v1.
+- 802e83f: Reconcile expired table writes by operation ID instead of resending stale attempts. Refresh unconfirmed changes, retire affected history and show device clock guidance in English and Russian.
+- 519fd6b: Make file selection in the import wizard keyboard accessible with a highlighted button, selected filename, file size and a replacement action.
+- 4ddb76a: Reject invalid database retry windows during negotiation and reconnect. The retry horizon must be positive, finite in milliseconds and covered by operation retention.
+- Updated dependencies [32797c3]
+  - docblocks-core@0.19.3
+
+## 0.43.0
+
+### Minor Changes
+
+- 63c4c2e: Persist the selected view and board settings of linked database blocks in the document. Document editors can switch between the common table view and an independent block view. Personal views and named view saves are available only in the standalone table.
+- cd78ddd: Choose a display column when creating or editing row links. Open linked rows from grid cells, board cards and row details without closing the current card.
+
+### Patch Changes
+
+- 53c0a17: Use the grid’s field styles and editors in row details and on board cards, including calendars, time segments, checkboxes and searchable reference choices. Opening row details now focuses the heading instead of the close button unless editing starts immediately.
+- Updated dependencies [63c4c2e]
+  - docblocks-core@0.19.2
+
+## 0.42.0
+
+### Minor Changes
+
+- ea9b295: Keep headers visible, render a window of rows in large database grids and avoid rerendering unchanged cells on selection and edits. Preserve loaded board lanes and scroll positions when switching layouts. Drag cards from their full surface, reorder board lanes by dragging and open new cards for editing. Configure the fields on board cards and in their row dialogs independently. Automatically save field changes in the shared grid and board row dialog. Lock view controls in read-only documents and tables. Add formula completion and column menu actions, and update board settings and named views.
+
+### Patch Changes
+
+- 8c9324f: Adapt the import wizard to narrow screens, keep wide previews scrollable and group import totals and recent jobs.
+- f8ee851: Preserve arbitrary cell IDs, undo a retried column rename to the last confirmed name, and reset query state when switching tables or bridges. Reconcile late insert receipts without restoring deleted rows. Unknown bridge failures now report a generic `unavailable` error without exposing the original message or cause.
+- ae0e751: Respect read-only and published copy settings in table menus, Mermaid controls and code blocks. Omit invalid colors from clipboard HTML. Recover when a failing renderer is replaced, refresh structural state on subscription and warn when the PDF worker returns an unsuccessful HTTP status.
+- Updated dependencies [8b36fc9]
+  - docblocks-core@0.19.1
+
+## 0.41.1
+
+### Patch Changes
+
+- d35f54e: Keep the open **Move to…** menu when the grouping catalog finishes loading and confirms the same board snapshot. A move requested during the check waits for confirmation and is discarded if the board changes or editing access is lost.
+
+## 0.41.0
+
+### Minor Changes
+
+- a20627b: Add a column type conversion dialog to standalone and embedded database grids. Preview all rows, review dependencies and invalid values, and apply a confirmed conversion as one reversible edit. The bridge owns validation, conversion and restoration of the original values.
+- 3c0f84e: Add read-only computed columns and a formula editor for bridges that support `formulaV1`. The editor preserves typed literals and field references, requires a successful preview of the current expression, and warns before a result type change removes obsolete conditions for that column from the current view. Use `formula_error` to find cells with errors separately from empty cells.
+  
+  The `docblocks-react-ui/formula` subpath provides the `registry-1` descriptors, validator and reference evaluator for tests. The DBX/1 fixtures now include X09 (`candidate.4`).
+- 351360b: Add a kanban layout to standalone and embedded named views with `kanbanV1`. Group cards by a single-select field, show computed values and errors, and load visible lanes independently. Data editors can add cards and, with reversible history, move them by dragging or using the move menu.
+- a6f5e88: Add shared and personal named views to standalone and embedded database grids. With a confirmed `namedViewsV1` extension and explicit read access, users can switch views, edit drafts, save personal copies and resolve revision conflicts without writing private preferences to the document.
+- 0f84cb2: Standalone and embedded database grids negotiate `exact-v1` when the bridge offers projections. They verify the selected profile on subscription and reconnect, and preserve integer and decimal strings through display, editing, filtering, clipboard operations and undo. For a handle already opened by the host, pass the original offer as `DatabaseTable.projection` or `EditorProvider.databaseProjection`. Without an offer or `openProjection`, grids require classic protocol 2.
+- eb1feff: Add table grants and session-scoped Undo and Redo for formula saves in standalone and embedded grids. Saving requires an explicit edit grant and the bridge’s reversible history extension. Recover lost replies by operation ID and keep private inverse credentials out of document state.
+
+### Patch Changes
+
+- a4353d1: Reject non-string integer and numeric formula literals with an invalid scalar diagnostic. Preserve public field paths and retry hints when normalizing serialized bridge errors without retaining private response data.
+- 89cbbc7: Preserve named-view scroll anchors and keyboard focus across live updates and reconnects, even when other lanes finish loading between pages. Recheck private selections before restoring drafts, clear inaccessible tables on revocation, and improve touch scrolling, keyboard controls and reduced-motion behavior on boards.
+- Updated dependencies [eb1feff]
+  - docblocks-core@0.19.0
+
+## 0.40.0
+
+### Minor Changes
+
+- 8ed09bd: Add a capability-gated table import wizard for catalogs and the database slash picker. Preview files, track or reopen background jobs, inspect import issues, and explicitly select a completed table without linking it on creation.
+- 8b5df34: Expose optional database bridge extension types, capability descriptors and versioned conformance fixtures without changing the protocol v2 baseline. The optional projected bridge negotiates exact integer and decimal strings for reads, writes and replay. No new controls are enabled by these declarations.
+
+## 0.39.0
+
+### Minor Changes
+
+- 6e5e127: Rebase column settings on fresh schema after a conflict. Bridges can advertise `columnSettingsReset` to support undoing the first formatting change back to an absent setting. Older bridges receive no reset requests.
+
+### Patch Changes
+
+- c97f6f1: Reject a paste that both changes rows and adds rows before any edits when the database bridge does not support mixed batches.
+- 0b7e509: Use native downloads for attachment links, show only the current file when its ID or store changes, and ignore late presence decryption from a replaced provider.
+- 09413c5: Prevent stale presence and editing actions from crossing session mode changes, and escape cover image URLs in CSS.
+- 332d2a7: Preserve newer grid view edits when a column deletion fails and reset interaction state when switching tables.
+- ba544c3: Keep newer row revisions when a write receipt arrives after a newer snapshot or another receipt, so subsequent edits use the current revision.
+- 42bb7f3: Preserve filters and sort keys on hidden columns when another column is deleted. Discard open cell drafts on entering read-only mode and append overflow paste rows after the pasted range even when the existing rows are unchanged.
+- a87044c: Add a download link beside the sandboxed native PDF viewer in both file and image blocks.
+- b01765d: Keep the PDF download link usable in edit mode when the built-in preview fails.
+- 71b240c: Cancel file rename drafts and clear shared selection when entering read-only mode.
+- 02e9af3: Keep delayed column view updates in their original table session and prevent read-only grids from persisting view repairs or applying range-menu actions.
+- 5c202b5: Double-clicking a resized standalone table header restores automatic height even before the section reflects the resize.
+- 4fdcf51: Cancel unsent table creation and rename requests when the standalone catalog changes bridges or unmounts.
+- Updated dependencies [d5dc24f]
+- Updated dependencies [6a52fab]
+- Updated dependencies [9f1408e]
+- Updated dependencies [ec690ba]
+- Updated dependencies [5ca0e1b]
+- Updated dependencies [cfb4a0a]
+- Updated dependencies [8f4ce65]
+- Updated dependencies [8d87a47]
+- Updated dependencies [6a52fab]
+- Updated dependencies [c36b05b]
+  - docblocks-core@0.18.0
+
+## 0.38.0
+
+### Minor Changes
+
+- 6355f22: Dock connector endpoints to group edges. New groups enclose their selected members, and coincident edges prefer the figure over its group.
+
+### Patch Changes
+
+- 11b8807: Drag anywhere on an object to pan with the hand tool or while holding Space. Double-clicking an object while panning no longer enters an editor or removes a connector waypoint.
+- ae7a102: Prevent the browser from selecting text under a canvas selection rectangle. Text selection inside an active editor remains available.
+- 32041d8: Keep the snapped starting corner fixed when dragging to draw shapes, frames, or containers, including when toggling the square constraint with Shift.
+- a6ae3aa: Center the selection line on the resize handles for shapes, groups, and frames.
+- 5cbb4cf: Clear canvas block selection and cancel editing gestures when switching to view mode. Editing toolbars and handles are available only in edit mode.
+- f912aad: Position the connector toolbar away from the selected route and its drag handles within the visible canvas.
+
 ## 0.37.1
 
 ### Patch Changes

@@ -122,6 +122,13 @@ interface DatabaseAttrs {
   /** The current view type (the v1 set; an unknown value falls back to
    *  `table` at render time). */
   viewType?: "table" | "kanban" | "calendar";
+  viewSource?: "block" | "common";
+  boardGroupColumnId?: string;
+  boardTitleColumnId?: string;
+  boardFieldIds?: string[];
+  boardDetailFieldIds?: string[];
+  boardLaneOrder?: (string | null)[];
+  boardHiddenLanes?: (string | null)[];
   /** Nesting depth in the page sequence (default 0). */
   indent?: number;
 }

@@ -8,5 +8,12 @@
   "importOrder": ["^react(/.*)?$", "^docblocks-core(/.*)?$", "^@docblocks-core(/.*)?$", "^[./]"],
   "importOrderSeparation": true,
   "importOrderSortSpecifiers": true,
-  "plugins": ["@trivago/prettier-plugin-sort-imports"]
+  "plugins": ["@trivago/prettier-plugin-sort-imports"],
+  "overrides": [
+    { "files": "packages/react-ui/conformance/dbx-v1/manifest.json", "options": { "printWidth": 100 } },
+    {
+      "files": "packages/react-ui/src/formula/index.ts",
+      "options": { "importOrder": ["^\\.\\./", "^\\./(models|registry-1)$", "^\\./"] }
+    }
+  ]
 }

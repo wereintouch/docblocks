@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DocBlocksError, InvalidAttrsError, UnknownBlockError, createDoc, fromJSON } from "../src/core";
+import { DocBlocksError, InvalidAttrsError, UnknownBlockError, createDoc, fromJSON, loadDoc } from "../src/core";
 import type { Doc } from "../src/core";
 import type { BlockAttrsPatch } from "../src/schema";
 import { BLOCK_REGISTRY, PAGE_BLOCK_TYPES, validateDoc } from "../src/schema";
@@ -171,6 +171,25 @@ describe("updateBlock", () => {
     const h = doc.insertBlock("heading", { level: 2 });
     doc.updateBlock(h, {});
     expect(doc.getBlock(h)).toEqual({ type: "heading", attrs: { level: 2 } });
+  });
+
+  it("does not write or add undo history for an empty patch to a table row", () => {
+    const source = newDoc();
+    const table = source.insertBlock("table", { cols: 1 });
+    const row = source.insertTableRow(table);
+    const doc = loadDoc(source.encode());
+    const before = doc.toJSON();
+    const bytes = doc.encode();
+    const updates: Uint8Array[] = [];
+    doc.raw.on("update", (update: Uint8Array) => updates.push(update));
+
+    expect(() => doc.updateBlock(row, {})).not.toThrow();
+    expect(() => doc.updateBlock(row, { level: 1 })).toThrow(InvalidAttrsError);
+    expect(() => doc.updateBlock("missing", {})).toThrow(UnknownBlockError);
+    expect(doc.toJSON()).toEqual(before);
+    expect(doc.encode()).toEqual(bytes);
+    expect(doc.canUndo).toBe(false);
+    expect(updates).toHaveLength(0);
   });
 
   it("unknown key, bad value, and attr-less type -> InvalidAttrsError", () => {

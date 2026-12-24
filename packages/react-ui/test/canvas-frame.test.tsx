@@ -52,14 +52,10 @@ describe("canvas: frame (the viewport window)", () => {
     fireEvent.pointerDown(view, { button: 0, clientX: p.x, clientY: p.y, pointerId: 1 });
     fireEvent.pointerUp(view, { pointerId: 1 });
     expect(wrapper.getAttribute("data-selected")).toBe("true");
-    // The ring stands the selection's color (the wrapper's outline stands
-    // the shared selection's stand).
-    expect(box.style.outline).toBe(
-      "var(--docblocks-canvas-selection-border-width) solid var(--docblocks-canvas-selection-border-color)"
-    );
-    expect(box.style.boxShadow).toBe(
-      "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-selection-border-color)"
-    );
+    expect(wrapper.querySelector('[data-slot="docblocks/canvas-selection-ring"] rect')).not.toBeNull();
+    expect(box.style.outline).toBe("");
+    expect(box.style.boxShadow).toBe("");
+    expect(wrapper.querySelectorAll("[data-slot='docblocks/frame-border']")).toHaveLength(4);
   });
 
   it("stands the title chip (the chip's stand, the empty's removed stand)", () => {

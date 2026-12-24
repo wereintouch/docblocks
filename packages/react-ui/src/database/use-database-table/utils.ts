@@ -9,10 +9,12 @@ import type {
   BridgeTableDescription,
   Column,
   MutationContext,
+  QuerySemantics,
   RowWire,
   TableDescription,
 } from "../bridge";
 import type { DatabaseTableRow, RefCell } from "./models";
+import { terminalCode } from "./mutation-recovery";
 
 /** The cell-value equality (null / undefined stand as the empty cell).
  *  The composite value (the multi-select's array) stands the element-wise
@@ -27,11 +29,13 @@ function cellValueEqual(current: unknown, next: unknown): boolean {
 }
 
 /** The wire row over the grid's row stand (the cells + the row's system
- *  instants; an absent instant stands the empty system column). */
+ *  instants; an absent instant stands the empty system column; the
+ *  computed column's error's stand stands the `cellErrors`' entries). */
 function rowOfWire(row: RowWire): DatabaseTableRow {
   return {
     rowId: row.id,
     cells: { ...row.cells },
+    ...(row.cellErrors !== undefined ? { cellErrors: { ...row.cellErrors } } : {}),
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {}),
     ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
   };
@@ -40,11 +44,19 @@ function rowOfWire(row: RowWire): DatabaseTableRow {
 /** The wire column's grid stand: the reference relation maps to the
  *  `refKind` / `refTableId` / `refMany` / `refDisplayColumn`, the number
  *  display's nested object stands the flat fields. */
-function columnToGrid(column: Column): BridgeColumn {
+function columnToGrid(column: Column, semantics?: QuerySemantics): BridgeColumn {
   const bridge: BridgeColumn = {
     id: column.id,
     name: column.name,
     type: column.type,
+    ...(semantics && !column.reference && !column.system && (column.type === "integer" || column.type === "numeric")
+      ? {
+          exactNumber: column.type,
+          exactOperators: semantics.operatorsByColumnType[column.type]?.filter(
+            ({ id }) => id !== "formula_error" || !!column.formula
+          ),
+        }
+      : {}),
     ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
     ...(column.reference !== undefined
       ? {
@@ -61,6 +73,12 @@ function columnToGrid(column: Column): BridgeColumn {
         }
       : {}),
     ...(column.system !== undefined ? { system: column.system } : {}),
+    ...(column.formula !== undefined
+      ? {
+          computed: true as const,
+          formula: { expr: column.formula.expr, registryVersion: column.formula.registryVersion },
+        }
+      : {}),
     ...(column.numberDisplay !== undefined
       ? {
           ...(column.numberDisplay.decimals !== undefined ? { decimals: column.numberDisplay.decimals } : {}),
@@ -78,10 +96,10 @@ function columnToGrid(column: Column): BridgeColumn {
 
 /** The wire table description's grid stand (the grid reads the `name`
  *  flat over the wire's `TableDescription`). */
-function descriptionToGrid(description: TableDescription): BridgeTableDescription {
+function descriptionToGrid(description: TableDescription, semantics?: QuerySemantics): BridgeTableDescription {
   return {
     name: description.table.name,
-    columns: description.columns.map(columnToGrid),
+    columns: description.columns.map((column) => columnToGrid(column, semantics)),
   };
 }
 
@@ -96,7 +114,7 @@ function newMutationContext(): MutationContext {
 }
 
 /** The undo entry's forward-attempt context (the ambiguous write's stand):
- *  the first attempt stands a fresh `operationId`; a failed attempt KEEPS
+ *  the first attempt stands a fresh `operationId`; a retryable failure keeps
  *  it — the retry of the same ambiguous write (the create whose response
  *  was lost, the commit's fate unknown) replays under the same id, so the
  *  bridge's idempotent dedup stands one effect, never a duplicate; a
@@ -107,9 +125,14 @@ function createAttemptContext(): { run: <T>(write: (context: MutationContext) =>
   return {
     run: async (write) => {
       if (pending === undefined) pending = newMutationContext();
-      const result = await write(pending);
-      pending = undefined;
-      return result;
+      try {
+        const result = await write(pending);
+        pending = undefined;
+        return result;
+      } catch (error) {
+        if (terminalCode(error)) pending = undefined;
+        throw error;
+      }
     },
   };
 }
@@ -129,7 +152,7 @@ function errorCodeOf(error: unknown): BridgeErrorCode | null {
  *  the failed op stands retryable). */
 function isFatalTableError(error: unknown): boolean {
   const code = errorCodeOf(error);
-  return code === "not_found" || code === "forbidden";
+  return code === "not_found" || code === "forbidden" || code === "protocol_mismatch";
 }
 
 /** The row's effective read (the write's pre-operation state source):

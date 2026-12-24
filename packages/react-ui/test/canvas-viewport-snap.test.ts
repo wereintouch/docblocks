@@ -46,7 +46,7 @@ describe("the continuous edge snap", () => {
     expect(snapEdgePoint(doc, a, { x: 400, y: 200 })).toBeNull();
   });
 
-  it("the sibling search skips the connector and the group (the box-less / the derived-box stands)", () => {
+  it("snaps to a group border but not a connector's fallback box", () => {
     const { doc, surface, a } = scene();
     const connector = doc.insertBlock(
       "connector",
@@ -54,17 +54,26 @@ describe("the continuous edge snap", () => {
       { parent: surface }
     );
     const group = doc.insertBlock("group", { members: [a] }, { parent: surface });
-    // A point 5px above a's north edge: the group's default 60x60 box at
-    // the surface's center would stand a phantom edge at y = -30 over
-    // x in [-30, 30] — the skip keeps the snap on a (not the group's box
-    // at t = (0 - (-30)) / 60 = 0.5 over the same y).
-    expect(snapEndpointEdge(doc, surface, { x: -100, y: -35 })).toEqual({ blockId: a, port: "north", t: 0.5 });
-    // The connector's phantom box (the default size) never stands an edge:
-    // a point over the connector's default box's edge stands the block a
-    // if it stands nearest, or nothing when far from a / the group's box.
-    expect(snapEndpointEdge(doc, surface, { x: 30, y: -35 })).toBeNull();
-    expect(connector).toBeTruthy();
-    expect(group).toBeTruthy();
+    doc.setGeometry(group, { x: 50, y: -100, w: 200, h: 100 });
+    expect(snapEndpointEdge(doc, surface, { x: 0, y: -148 })).toEqual({ blockId: group, port: "north", t: 0.25 });
+    expect(connectorPressStand(doc, group, { x: 0, y: -148 })).toEqual({ blockId: group, port: "north", portT: 0.25 });
+    expect(snapEndpointEdge(doc, surface, { x: 0, y: 50 })).toBeNull();
+    expect(doc.getBlock(connector)?.type).toBe("connector");
+  });
+
+  it.each([true, false])("prefers the nearest edge, breaking ties against the container (group first: %s)", (first) => {
+    const { doc, surface } = scene();
+    const addGroup = () => doc.insertBlock("group", { members: [] }, { parent: surface });
+    const before = first ? addGroup() : null;
+    const shape = doc.insertBlock("shape", { variant: "rect" }, { parent: surface });
+    const group = before ?? addGroup();
+    doc.setGeometry(shape, { x: 15, y: 200, w: 100, h: 60 });
+    doc.setGeometry(group, { x: 20, y: 220, w: 200, h: 100 });
+    expect(snapEndpointEdge(doc, surface, { x: 21, y: 169 })?.blockId).toBe(shape);
+    expect(connectorPressStand(doc, shape, { x: 45, y: 169 })).toEqual({ blockId: shape, port: "north", portT: 0.8 });
+    doc.setGeometry(group, { x: 20, y: 216, w: 200, h: 100 });
+    expect(snapEndpointEdge(doc, surface, { x: 13, y: 165 })?.blockId).toBe(group);
+    expect(connectorPressStand(doc, shape, { x: 45, y: 170 })).toEqual({ free: { x: 50, y: 170 }, freePort: "north" });
   });
 
   it("the port's stick disk locks the anchor at the midpoint", () => {

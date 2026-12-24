@@ -76,7 +76,7 @@ function chipDoubleClick(ctx: CanvasSessionContext, id: BlockId, event: ReactMou
   event.stopPropagation();
   if (onEditInput) return;
   event.preventDefault();
-  if (ctx.viewMode) return;
+  if (ctx.viewMode || ctx.viewport.mode === "pan" || ctx.spacePan) return;
   const block = ctx.doc.getBlock(id);
   if (block === null || (block.type !== "group" && block.type !== "frame")) return;
   if ((block.attrs?.title ?? "") === "") return;
@@ -85,10 +85,8 @@ function chipDoubleClick(ctx: CanvasSessionContext, id: BlockId, event: ReactMou
 
 function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouseEvent<HTMLDivElement>) => void {
   return (event: ReactMouseEvent<HTMLDivElement>): void => {
-    // The read-only stand (view / published): the double press's entry's
-    // stand (the ghost's text's, the canvas-text's edit's, the shape's
-    // text's, the label's) stands off.
-    if (ctx.viewMode) return;
+    // Navigation gestures never enter an editor or change a waypoint.
+    if (ctx.viewMode || ctx.viewport.mode === "pan" || ctx.spacePan) return;
     // The waypoint dot's double-click stands the point's removal (the dot's
     // press opens the drag session, whose pointer capture retargets the
     // double-click to THIS container — the point's element is the read).
@@ -206,22 +204,32 @@ function createContentDoubleClick(ctx: CanvasSessionContext): (event: ReactMouse
       }
       return;
     }
-    // The shape's text target under the point (the resolution's read shared
-    // with the entry below): the deliberate double-click over the figure's
-    // box stands over the line's label's entry (the line's hit path's
-    // DOM-top stand — the stack's resolution over the element's).
+    // Existing shape text retains its edit gesture over a connector.
     const shapeTextTarget = shapeTextTargetAt(event);
     // The line's double-click stands the label's edit: the press resolver's
     // top candidate (the line's stroke band along its rendered route, the
     // paint order's stand — a figure over the line takes its own entries
     // first). One geometry stands the press and the label's entry alike —
-    // the shape's text target under the point excepted (the label's entry
-    // takes the line's own reach only).
+    // existing shape text under the point excepted.
     const labelWorld = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
     const labelCandidate = pressHitAt(ctx.doc, labelWorld, ctx.viewport.zoom);
-    if (labelCandidate !== null && labelCandidate.type === "connector" && shapeTextTarget === null) {
-      ctx.viewport.setConnectorLabelEditing(labelCandidate.id);
-      return;
+    const shapeId = shapeTextTarget
+      ?.closest<HTMLElement>("[data-slot='docblocks/canvas-item']")
+      ?.getAttribute("data-block-id");
+    const shape = shapeId == null ? null : ctx.doc.getBlock(shapeId);
+    const hasShapeText = shape?.type === "shape" && (shape.attrs?.text ?? "") !== "";
+    if (labelCandidate?.type === "connector" && !hasShapeText) {
+      const line = ctx.doc.getBlock(labelCandidate.id);
+      // A collapsed self-loop has no independent stroke inside its own shape.
+      const selfLoop =
+        shapeId &&
+        line?.type === "connector" &&
+        line.attrs.start.blockId === shapeId &&
+        line.attrs.end.blockId === shapeId;
+      if (!selfLoop) {
+        ctx.viewport.setConnectorLabelEditing(labelCandidate.id);
+        return;
+      }
     }
     // The container's / the frame's TITLE inline edit (the chip's
     // double-click): the same capture-retargeting stand as the shape's text

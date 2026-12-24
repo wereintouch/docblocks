@@ -7,7 +7,7 @@
  * press branches otherwise). */
 import type { PointerEvent as ReactPointerEvent } from "react";
 
-import { connectorPressStand, screenToCanvas, snapAnySurfaceEdge } from "../../canvas";
+import { connectorPressStand, screenToCanvas } from "../../canvas";
 import { snapPoint } from "../grid";
 import type { CanvasSessionContext } from "./canvas-session-context";
 import { isPlaceTool } from "./utils";
@@ -98,7 +98,7 @@ function toolPress(
     // commit yet), the drag stands the preview (the marquee's
     // gesture), the release commits the dragged size (a click stands
     // the default-size place).
-    const start = screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan);
+    const start = snapPoint(screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan));
     ctx.sessionRef.current = {
       kind: "place",
       tool,
@@ -144,11 +144,10 @@ function connectorToolPress(
   // keydown's reach).
   ctx.cardPressRef.current = true;
   ctx.containerRef.current?.focus();
-  const item = ctx.standItemAt(event.target);
-  const id = item?.getAttribute("data-block-id") ?? null;
   const hasStand = ctx.viewport.pendingConnector !== null || ctx.viewport.pendingFree !== null;
   const canvasPoint = screenToCanvas(point, ctx.viewport.zoom, ctx.viewport.pan);
-  const standId = id ?? ctx.portBlockAt(canvasPoint);
+  const snap = ctx.edgeAt(canvasPoint);
+  const standId = ctx.connectorBlockAt(event.target, snap);
   ctx.connectorPressClientRef.current = { x: event.clientX, y: event.clientY };
   if (standId !== null && standId !== ctx.viewport.pendingConnector && standId !== ctx.viewport.pendingSource) {
     if (!hasStand) {
@@ -183,7 +182,7 @@ function connectorToolPress(
     ctx.connectorPressClientRef.current = null;
     return true;
   }
-  ctx.viewport.setConnectorPreview({ point: snapPoint(canvasPoint), snap: snapAnySurfaceEdge(ctx.doc, canvasPoint) });
+  ctx.viewport.setConnectorPreview({ point: snapPoint(canvasPoint), snap });
   // No pointer capture: the two-click's second pick and the
   // press-drag's release read the release TARGET (the item under the
   // cursor) — a capture would retarget the pointerup to the container
@@ -193,7 +192,7 @@ function connectorToolPress(
 
 /** The pan's press (the dock's hand, the held space) wins over the editing surfaces it lands on (the hand's contract: a grab anywhere pans — the press is prevented, so the drag stands no caret / text selection on the surface). */
 function panPress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDivElement>): boolean {
-  if (ctx.viewport.mode !== "pan" && !ctx.spacePan) return false;
+  if (event.button !== 2 && ctx.viewport.mode !== "pan" && !ctx.spacePan) return false;
   // The press stands the pan (the surfaces keep no caret / text
   // selection); the focus parks on the container (the preventDefault
   // drops the default focus change — the keydown reach stands).
@@ -201,6 +200,7 @@ function panPress(ctx: CanvasSessionContext, event: ReactPointerEvent<HTMLDivEle
   ctx.containerRef.current?.focus();
   ctx.sessionRef.current = {
     kind: "pan",
+    buttonMask: event.button === 2 ? 2 : 1,
     startClientX: event.clientX,
     startClientY: event.clientY,
     startPanX: ctx.viewport.pan.x,

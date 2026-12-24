@@ -11,21 +11,25 @@
 import { cn } from "../../shared/ui/cn";
 import { AddColumnCell } from "./AddColumnCell";
 import { FrozenShadowStrip } from "./FrozenShadowStrip";
+import { GridHeaderCell } from "./GridHeaderCell";
 import { GridRows } from "./GridRows";
-import { HeaderCell } from "./HeaderCell";
 import { HeaderResizeHandle } from "./HeaderResizeHandle";
 import { DEFAULT_DATABASE_COLUMN_WIDTH_PX, GRID_CHROME_FRAME } from "./constants";
+import { gridPreviewStyle } from "./grid-preview";
 import type { GridTableProps } from "./models";
 import { absentSystemRoles } from "./system-columns";
 import { useDatabaseRowTrack } from "./use-database-row-track";
+import { useGridActions } from "./use-grid-actions";
 import { useGridColumnDrag } from "./use-grid-column-drag";
 import { useGridFrozenShadow } from "./use-grid-frozen-shadow";
 import { useGridHeaderActions } from "./use-grid-header-actions";
 import { useGridHeaderResize } from "./use-grid-header-resize";
+import { hoverRow, useGridRowDetails } from "./use-grid-row-details";
 import { useGridSeamResize } from "./use-grid-seam-resize";
 import { useSingleLineHeaderHeight } from "./use-single-line-header-height";
 
 function GridTable({
+  cards,
   columns,
   allColumns,
   columnOrder,
@@ -46,6 +50,8 @@ function GridTable({
   refTableData,
   filter,
   readOnly = false,
+  lockView: layoutLocked,
+  sorted = false,
   headerHeight,
   rowHeight = "normal",
   onHeaderHeightChange,
@@ -58,8 +64,11 @@ function GridTable({
   form,
   OptionsEditor,
   onDeleteColumn,
+  convertColumn,
   scrollerRef,
 }: GridTableProps) {
+  const lockView = layoutLocked ?? readOnly;
+  const details = useGridRowDetails({ cards, rows, columns, allColumns, data, refTableData, readOnly });
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel } =
     useGridSeamResize({ columns, columnWidths, updateView: onViewChange });
 
@@ -77,25 +86,13 @@ function GridTable({
   // The header's per-column handlers (the menu / the rename / the
   // options' / the hide / show / the delete + the pointer's binding over
   // the drag / seam's sessions — the session's stand).
-  const {
-    columnMenu,
-    columnMenuChange,
-    columnRename,
-    columnEditOptions,
-    columnPinToggle,
-    columnHide,
-    columnShow,
-    columnDelete,
-    columnPointerDown,
-    seamPointerDownAt,
-    columnPointerUp,
-  } = useGridHeaderActions({
+  const header = useGridHeaderActions({
     columns,
     columnOrder,
     hiddenColumns,
     columnWidths,
     frozenColumns,
-    readOnly,
+    readOnly: lockView,
     data,
     form,
     updateView: onViewChange,
@@ -105,6 +102,15 @@ function GridTable({
     onDeleteColumn,
   });
 
+  const actions = useGridActions({
+    ...header,
+    convertColumn,
+    onHeaderHeightReset,
+    onColumnPointerMove,
+    onSeamPointerMove,
+    onSeamPointerUp,
+    onSeamPointerCancel,
+  });
   const commitHeaderHeight = onHeaderHeightChange ?? (() => undefined);
   const { headerPreview, onHeaderPointerDown, onHeaderPointerMove, onHeaderPointerUp, onHeaderPointerCancel } =
     useGridHeaderResize({ tableRef, headerHeight, onCommit: commitHeaderHeight });
@@ -150,7 +156,7 @@ function GridTable({
   };
 
   return (
-    <div className="relative w-max">
+    <div className="relative isolate w-max">
       {/* The frozen group's separator shadow (the one strip along the
           frozen edge over the header and the rows, gated by the horizontal
           scroll position). */}
@@ -169,6 +175,8 @@ function GridTable({
         // ScrollArea's horizontal scroll, a narrower one never stretches to
         // the container.
         className={cn(GRID_CHROME_FRAME, "grid w-max outline-none select-none")}
+        onPointerOver={hoverRow}
+        onPointerLeave={hoverRow}
         onKeyDown={onTableKeyDown}
         onPaste={onTablePaste}
         onContextMenu={onTableContextMenu}
@@ -180,46 +188,29 @@ function GridTable({
         // enum column grows no row). The multi-line's editor stands the
         // portaled layer (no track's shift).
         style={{
+          ...gridPreviewStyle(trackWidths, frozenCount, dragFrom, drag?.dx ?? 0, dragShiftOf),
           gridTemplateRows: headerRowHeight !== undefined ? `${headerRowHeight}px` : "auto",
           gridAutoRows: rowHeight === "normal" ? "var(--docblocks-database-row-height)" : `${rowTrackPx}px`,
           gridTemplateColumns: `${trackWidths.map((width) => `${width}px`).join(" ")} 2.5rem`,
         }}
       >
         {columns.map((column, index) => (
-          <HeaderCell
+          <GridHeaderCell
             key={column.id}
+            actions={actions}
             readOnly={readOnly}
+            lockView={lockView}
             column={column}
             colIndex={index}
-            first={index === 0}
             frozen={index < frozenCount}
             frozenLeft={index < frozenCount ? frozenLefts[index] : undefined}
             resizing={resizePreview !== null && resizePreview.col === index}
             dragDx={drag !== null && drag.id === column.id ? drag.dx : dragShiftOf(index)}
             dragShifted={drag !== null && drag.id !== column.id}
-            menuOpen={columnMenu === column.id}
-            // The double-click's reset (the default height's return) — the
-            // editable's stand (the block's attr / the section's value's
-            // write target's parity over the handle's render's stand).
-            onDoubleClickReset={!readOnly && onHeaderHeightReset !== undefined ? resetHeaderHeight : undefined}
-            // The read-only stand (view / published): the column's menu
-            // stands locked off (the rename / the options' / the
-            // hide / show / the delete's paths stand no write).
-            onMenuChange={readOnly ? () => undefined : columnMenuChange(column)}
-            onRename={columnRename(column)}
-            onEditOptions={columnEditOptions(column)}
-            onPinToggle={columnPinToggle(column)}
-            onHide={columnHide(column)}
-            onShow={columnShow(column)}
-            onDelete={columnDelete(column)}
+            menuOpen={header.columnMenu === column.id}
+            canReset={!readOnly && onHeaderHeightReset !== undefined}
+            canConvert={header.columnMenu === column.id && !!convertColumn?.(column)}
             hidden={(hiddenColumns ?? []).includes(column.id)}
-            onPointerDown={columnPointerDown(column)}
-            onResizePointerDown={seamPointerDownAt(index)}
-            onResizePointerMove={onSeamPointerMove}
-            onResizePointerUp={onSeamPointerUp}
-            onResizePointerCancel={onSeamPointerCancel}
-            onPointerMove={onColumnPointerMove}
-            onPointerUp={columnPointerUp(column)}
           />
         ))}
         {/* The handle stands only where a write target exists (the block's
@@ -243,8 +234,12 @@ function GridTable({
           OptionsEditor={OptionsEditor}
         />
         <GridRows
+          onExpand={details.open}
           rows={rows}
           columns={columns}
+          scrollerRef={scrollerRef}
+          tableRef={tableRef}
+          rowTrackPx={rowTrackPx}
           data={data}
           selectedCells={selectedCells}
           pasteRange={pasteRange}
@@ -252,17 +247,16 @@ function GridTable({
           setEditingCell={setEditingCell}
           onCellPointerDown={onCellPointerDown}
           booleanPressRef={booleanPressRef}
-          drag={drag}
-          dragShiftOf={dragShiftOf}
           pendingRowId={pendingRowId}
           refTableData={refTableData}
           filter={filter}
           readOnly={readOnly}
+          sorted={sorted}
           rowHeight={rowHeight}
           frozenCount={frozenCount}
-          frozenLefts={frozenLefts}
         />
       </div>
+      {details.dialog}
     </div>
   );
 }

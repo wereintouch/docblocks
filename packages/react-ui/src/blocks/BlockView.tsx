@@ -132,7 +132,7 @@ const BlockNodeView = memo(
         <NestedSlot id={node.id} nodes={node.children} renderBlock={renderBlock} />
       ) : undefined;
     return (
-      <BlockErrorBoundary version={block} type={block.type}>
+      <BlockErrorBoundary version={block} renderer={renderers[block.type]} type={block.type}>
         <BlockBody
           node={node}
           block={block}

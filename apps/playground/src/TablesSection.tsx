@@ -7,12 +7,19 @@
  * bridge over `window.__bridge` (the SyncPane's contract).
  */
 import { DatabaseTable, useTableList } from "docblocks-react-ui";
-import type { TableRef } from "docblocks-react-ui";
+import type { DatabaseTableGrants, TableRef } from "docblocks-react-ui";
 
 import { useEffect, useState } from "react";
 
 import { databaseBridge } from "./database-seed";
 import { databaseTableSection } from "./database-table-section";
+
+const TABLE_GRANTS: DatabaseTableGrants = {
+  read: true,
+  editData: true,
+  saveCommonView: true,
+  managePersonalViews: true,
+};
 
 function TablesSection() {
   const list = useTableList(databaseBridge);
@@ -78,6 +85,7 @@ function TablesSection() {
             <DatabaseTable
               bridge={databaseBridge}
               tableId={selected.id}
+              grants={TABLE_GRANTS}
               readOnly={readOnly}
               className="tables-table"
               tableSection={databaseTableSection}

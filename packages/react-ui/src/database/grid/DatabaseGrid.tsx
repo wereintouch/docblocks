@@ -25,12 +25,15 @@
  */
 import { useTranslation } from "react-i18next";
 
-import type { BlockId, DatabaseBlock as DatabaseBlockType } from "docblocks-core";
+import type { BlockId, DatabaseBlock as DatabaseBlockType, DatabaseFilterPayload } from "docblocks-core";
 
 import { useEditorContext } from "../../editor-provider";
 import { Badge } from "../../shared/ui/Badge";
 import { Card, CardContent } from "../../shared/ui/Card";
+import { deepEqual } from "../../state";
 import { GridBody } from "./GridBody";
+import { gridSessionKey } from "./grid-session-key";
+import { storedFilter } from "./view-state";
 
 /** The no-bridge stand: the consumer supplied no `databaseBridge` — the
  *  block's data lives in the consumer's own stand, and the grid renders
@@ -60,7 +63,8 @@ function DatabaseDisconnected({ name }: { name?: string }) {
 }
 
 function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) {
-  const { doc, databaseBridge, databaseTableSection, viewMode } = useEditorContext();
+  const { doc, databaseBridge, databaseProjection, databaseTableGrants, databaseTableSection, viewMode } =
+    useEditorContext();
   const tableId = block.attrs.tableId;
   if (tableId === undefined) {
     // The inline form: the built-in placeholder card stands (the caller
@@ -72,11 +76,40 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
     // stands in the document, the data stays in the consumer's own stand).
     return <DatabaseDisconnected name={block.attrs.name} />;
   }
+  const grants = databaseTableGrants?.(tableId);
+  if (databaseTableGrants !== undefined && grants?.read !== true) return null;
+  const readOnly = viewMode || grants?.editData === false;
+
+  // The document can relink the block before React commits the next grid session.
+  const readLinkedBlock = () => {
+    const current = doc.getBlock(id);
+    return current?.type === "database" && current.attrs.tableId === tableId ? current : undefined;
+  };
+  const updateView = (patch: Record<string, unknown>) => {
+    const current = readLinkedBlock();
+    if (viewMode || !current || current.attrs.viewSource !== block.attrs.viewSource) return;
+    const attrs: Record<string, unknown> = { ...current.attrs };
+    const changes = Object.entries(patch).filter(
+      ([key, value]) => value !== undefined && !deepEqual(attrs[key], value)
+    );
+    if (changes.length) doc.updateBlock(id, Object.fromEntries(changes));
+  };
+  const repairFilter = (patch: Record<string, unknown>) => {
+    const filter = patch.filter as DatabaseFilterPayload | undefined;
+    const current = readLinkedBlock();
+    if (!viewMode && filter && current && current.attrs.viewSource === block.attrs.viewSource) {
+      doc.applyMaintenancePatches([{ id, attrs: { filter: storedFilter(filter) } }]);
+    }
+  };
   return (
     <GridBody
+      key={gridSessionKey(databaseBridge, tableId, databaseProjection)}
+      projection={databaseProjection}
       blockId={id}
+      blockAttrs={block.attrs}
       bridge={databaseBridge}
       tableId={tableId}
+      grants={grants}
       filter={block.attrs.filter}
       sort={block.attrs.sort}
       columnOrder={block.attrs.columnOrder}
@@ -112,16 +145,15 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
       }}
       // The view-attrs' write stand: one `updateBlock` (the CRDT data,
       // the undo step, the wire update).
-      onViewChange={(patch) => doc.updateBlock(id, patch)}
-      // The async tail's fresh read (the render-time attr stands stale
-      // over the await).
-      readColumnOrder={() => {
-        const current = doc.getBlock(id);
-        return current !== null && current.type === "database" ? current.attrs.columnOrder : undefined;
-      }}
+      onViewChange={updateView}
+      onFilterRepair={repairFilter}
+      // Read the linked view's current order when an async column write settles.
+      readColumnOrder={() => readLinkedBlock()?.attrs.columnOrder}
+      readView={() => readLinkedBlock()?.attrs}
       // The read-only stand (view / published): the grid's data stands
       // rendered, the editing's paths stand off.
-      readOnly={viewMode}
+      readOnly={readOnly}
+      lockView={viewMode}
     />
   );
 }

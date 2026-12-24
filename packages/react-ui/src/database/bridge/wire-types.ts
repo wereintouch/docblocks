@@ -3,6 +3,8 @@
  * schema entries, the query's inputs — the filter / the sort / the page,
  * the ordered row's wire + the page / table's snapshots).
  */
+import type { FormulaCellError, FormulaDefinition } from "./extensions/formulas";
+
 /** An opaque stable identifier (the table / row / field / operation id). */
 type Id = string;
 /** The consumer's revision stand (the row / column / table's version). */
@@ -69,6 +71,8 @@ interface Column {
    *  selection and the copy stand, every write stands off). Absent = a
    *  plain data column. */
   system?: ColumnSystem;
+  /** Computed fields are never writable through ordinary row or column mutations. */
+  formula?: FormulaDefinition;
   /** The number column's display attributes. */
   numberDisplay?: {
     decimals?: number;
@@ -136,7 +140,9 @@ type ColumnCreateReference = Omit<ColumnReference, "tableId"> & { tableId?: Id }
 /** The column create's input: the wire column (the ids are bridge-owned) +
  *  the enum's initial options. */
 interface ColumnCreateInput {
-  column: Omit<Column, "id" | "revision" | "reference"> & { reference?: ColumnCreateReference };
+  column: Omit<Column, "id" | "revision" | "reference" | "formula"> & {
+    reference?: ColumnCreateReference;
+  };
   afterColumnId?: Id;
   /** The enum column's initial catalog: the consumer creates the hidden
    *  dictionary (and the `many` junction where it keeps one), assigns the
@@ -170,6 +176,8 @@ interface RowWire {
   orderKey: number;
   revision: Revision;
   cells: Record<string, unknown>;
+  /** An errored result has a null cell and an entry here; ordinary nulls have no entry. */
+  cellErrors?: Partial<Record<Id, FormulaCellError>>;
   /** The row's creation instant (the `created` system column's value). */
   createdAt?: IsoInstant;
   /** The row's last-write instant (the `updated` system column's value). */

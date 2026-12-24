@@ -1,5 +1,6 @@
 import type { BridgeColumn, CellValueParse } from "../bridge";
 import { columnAnnotation, parseCellValue } from "../bridge";
+import { parseExactNumberValue } from "../number-format";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import { cellTextOf } from "./cell-text";
 import { cellValueOf, systemCellText } from "./system-columns";
@@ -33,6 +34,7 @@ function refDataOf(column: BridgeColumn, refs: RefTableDataMap): RefTableData | 
 
 function displayTextOf(column: BridgeColumn, value: unknown, refs: RefTableDataMap, locale: string): string {
   if (column.system !== undefined) return systemCellText(column, value, locale);
+  // TSV copies the raw number, not its grouped, rounded or affixed display.
   if (column.refKind === undefined) return cellTextOf(value);
   const data = refDataOf(column, refs);
   const display = (entry: unknown): string => {
@@ -113,6 +115,9 @@ function resolveReferenceText(column: BridgeColumn, raw: string, refs?: RefTable
 
 /** Resolves external TSV text into one target cell. */
 function resolveTextGridCell(column: BridgeColumn, raw: string, refs?: RefTableData): CellValueParse {
+  if (column.exactNumber !== undefined) {
+    return parseExactNumberValue(raw === "" ? null : raw, column.exactNumber, column.allowNegative);
+  }
   const input = columnAnnotation(column).valueInput;
   if (input === "none") return invalid("The column does not accept values");
   if (input === "enum" || input === "row-link") return resolveReferenceText(column, raw, refs);
@@ -121,6 +126,9 @@ function resolveTextGridCell(column: BridgeColumn, raw: string, refs?: RefTableD
 
 /** Validates raw structured clipboard values against the target column. */
 function resolveStructuredGridCell(column: BridgeColumn, raw: unknown): CellValueParse {
+  if (column.exactNumber !== undefined) {
+    return parseExactNumberValue(raw, column.exactNumber, column.allowNegative);
+  }
   const input = columnAnnotation(column).valueInput;
   if (input === "none") return invalid("The column does not accept values");
   if (raw === null) return { ok: true, value: null };

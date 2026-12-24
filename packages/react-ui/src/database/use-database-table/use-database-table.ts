@@ -2,30 +2,31 @@ import { useCallback, useRef, useState } from "react";
 
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import type {
-  BridgeErrorCode,
-  BridgeTableDescription,
-  DatabaseBridge,
-  FilterInput,
-  ProtocolCapability,
-  SortInput,
-  TableDescription,
-  TableSnapshot,
-} from "../bridge";
-import { toBridgeError } from "../bridge";
+import { useDocblocksI18n } from "../../i18n";
+import type { DatabaseBridge, DatabaseProjection, ProtocolCapability, TableDescription } from "../bridge";
+import { getDatabaseExtension } from "../bridge";
 import { createColumnOps } from "./column-ops";
+import type { CatalogApproval } from "./column-ops";
 import { useTableHistory } from "./history";
+import { createInsertTracker } from "./insert-tracker";
 import { createLoadMore } from "./load-more";
-import type { ColumnOpsContext, DatabaseTablePhase, RowOpsContext, UseDatabaseTable } from "./models";
+import type { DatabaseTablePhase, RowOpsContext, RowRevision, UseDatabaseTable } from "./models";
+import { tableWrites, terminalCode } from "./mutation-recovery";
 import { createRowBatchOps } from "./row-batch-ops";
+import { rowCas } from "./row-cas";
 import { useRowProjection } from "./row-projection";
 import { createRowStructureOps } from "./row-structure-ops";
-import { createRowWriteOps } from "./row-write-ops";
+import { boardRowWrites, createRowWriteOps } from "./row-write-ops";
+import type { GridSchemaSnapshot, TableStreamContext } from "./table-stream-state";
+import { useBoardSession } from "./use-board-session";
+import { useDismissPendingRow } from "./use-dismiss-pending-row";
+import { useReversibleEdits } from "./use-reversible-edits";
 import { useRowState } from "./use-row-state";
+import { useTableError } from "./use-table-error";
 import { useTableRefresh } from "./use-table-refresh";
+import { useTableScope } from "./use-table-scope";
 import { useTableStream } from "./use-table-stream";
-import { errorCodeOf } from "./utils";
-import type { BlockView } from "./view-over-schema";
+import { type BlockView, wireQuery } from "./view-over-schema";
 
 /** Composes one grid's negotiated stream, mutations, and independent undo history. */
 function useDatabaseTable(
@@ -34,58 +35,53 @@ function useDatabaseTable(
   filter?: DatabaseFilterPayload,
   sort?: DatabaseSortKey[]
 ): UseDatabaseTable {
+  return useDatabaseTableSession(bridge, tableId, filter, sort).data;
+}
+
+function useDatabaseTableSession(
+  source: DatabaseBridge,
+  tableId: string,
+  filter?: DatabaseFilterPayload,
+  sort?: DatabaseSortKey[],
+  expectedProjection?: DatabaseProjection,
+  canEdit = false,
+  namedViews = false
+) {
+  const scope = useTableScope(source, tableId, expectedProjection);
+  const { bridge, identity, sameIdentity, captureTail, sessionGenRef, streamAliveRef, readiness } = scope;
   const [phase, setPhase] = useState<DatabaseTablePhase>("loading");
-  const [table, setTable] = useState<BridgeTableDescription | null>(null);
+  const [schema, setTable] = useState<GridSchemaSnapshot | null>(null);
   const { rows, rowsRef, setRows, pendingRow, pendingRowRef, setPendingRow } = useRowState();
+  const [inserts] = useState(createInsertTracker);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<BridgeErrorCode | null>(null);
-  const errorRef = useRef(0);
+  const { error, setError, errorCode, setErrorCode, errorRef, noteError, clearError } = useTableError();
   const readFailureRef = useRef<{ version: number; cursor: string | null } | null>(null);
-  const controls = useRef<{
-    die: (error: unknown) => void;
-    reset: (preserveSession?: boolean) => void;
-    deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
-  } | null>(null);
+  const controls = useRef<TableStreamContext["controls"]["current"]>(null);
   const resetHistoryRef = useRef<() => void>(() => undefined);
   const [capabilities, setCapabilities] = useState<readonly ProtocolCapability[]>([]);
+  const boardSession = useBoardSession(
+    bridge,
+    identity,
+    !!expectedProjection && phase === "ready",
+    capabilities,
+    controls
+  );
+  const [viewVersion, setViewVersion] = useState(0);
   const [loadVersion, setLoadVersion] = useState(0);
   const [normalizedView, setNormalizedView] = useState<BlockView | undefined>(undefined);
-
   const descriptionRef = useRef<TableDescription | null>(null);
-  const revisionsRef = useRef<Map<string, string>>(new Map());
-  // The page's snapshot boundary (the `queryNextPage`'s `asOfSeq` + the
-  // query fingerprint the continuation is bound to).
+  const negotiated = new Set(capabilities);
+  const enabled = !!expectedProjection && canEdit;
+  const views = expectedProjection ? (getDatabaseExtension(bridge.extensions, negotiated, "views") ?? null) : null;
+  const formulas = enabled ? (getDatabaseExtension(bridge.extensions, negotiated, "formulas") ?? null) : null;
+  const extension = enabled ? getDatabaseExtension(bridge.extensions, negotiated, "history") : undefined;
+  const revisionsRef = useRef<Map<string, RowRevision>>(new Map());
+  // Continuation cursors belong to one snapshot and query.
   const pageRef = useRef<{ asOfSeq: number; fingerprint: string }>({ asOfSeq: 0, fingerprint: "" });
   const capabilitiesRef = useRef<readonly ProtocolCapability[]>([]);
   capabilitiesRef.current = capabilities;
-  // The load token: a snapshot read superseded by a newer one (the event
-  // refetch, the retry, the identity change) drops its stale result
-  // instead of standing it over the fresh state.
   const loadTokenRef = useRef(0);
-  // The subscription's generation: a re-subscription (the rebaseline, the
-  // identity change) invalidates the previous subscription's deliveries.
   const subGenRef = useRef(0);
-  // The stream session's liveness: the fatal table's death stops the
-  // session — a late write tail's refetch stands no cache resurrection
-  // over the broken grid; the retry's fresh session revives it.
-  const streamAliveRef = useRef(true);
-  // The write session's generation: the death bumps it, so the dead
-  // session's in-flight write tails stand dropped even after the retry's
-  // revival (the liveness flag alone would admit their late receipts).
-  const sessionGenRef = useRef(0);
-  // Returning to the same table after a relink starts a new grid session.
-  // Late writes belong to the session that sent them, not just its table ID.
-  const identityRef = useRef({ bridge, tableId });
-  if (identityRef.current.bridge !== bridge || identityRef.current.tableId !== tableId) {
-    identityRef.current = { bridge, tableId };
-  }
-  const identity = identityRef.current;
-  const sameIdentity = (): boolean => identityRef.current === identity;
-  const captureTail = () => {
-    const generation = sessionGenRef.current;
-    return () => sameIdentity() && streamAliveRef.current && sessionGenRef.current === generation;
-  };
   const projection = useRowProjection(identity, pageRef, rows, pendingRow);
 
   const filterKey = filter === undefined ? "" : JSON.stringify(filter);
@@ -95,28 +91,12 @@ function useDatabaseTable(
     viewRef.current = { filterKey, sortKey };
   }
   const view = viewRef.current;
-  const wireQuery = (view: BlockView): { filter?: FilterInput; sort?: SortInput } => ({
-    filter: view.filter,
-    sort:
-      view.sort === undefined || view.sort.length === 0
-        ? undefined
-        : view.sort.map((key) => ({ fieldId: key.columnId, direction: key.direction })),
-  });
-
-  const noteError = (operationError: unknown) => {
-    const message = toBridgeError(operationError).message;
-    errorRef.current++;
-    setError(message);
-    setErrorCode(errorCodeOf(operationError));
-  };
-
-  const clearError = () => {
-    errorRef.current++;
-    setError(null);
-    setErrorCode(null);
-  };
 
   const streamState = {
+    namedViews,
+    expectedProjection,
+    readiness,
+    inserts,
     pageRef,
     descriptionRef,
     revisionsRef,
@@ -132,6 +112,9 @@ function useDatabaseTable(
     setPendingRow,
     setNextCursor,
     setCapabilities,
+    bumpViewVersion: () => setViewVersion((version) => version + 1),
+    bumpBoardVersion: boardSession.bumpBoardVersion,
+    noteBoardHead: boardSession.noteBoardHead,
     setError,
     setErrorCode,
     setPhase,
@@ -141,8 +124,8 @@ function useDatabaseTable(
     resetHistory: () => resetHistoryRef.current(),
   };
 
-  const hasCurrentTable = useTableStream({
-    bridge,
+  const { hasCurrentTable, refreshing } = useTableStream({
+    bridge: source,
     tableId,
     filter,
     sort,
@@ -155,8 +138,8 @@ function useDatabaseTable(
     controls,
   });
 
-  const refresh = useTableRefresh({
-    bridge,
+  const refreshTable = useTableRefresh({
+    bridge: source,
     tableId,
     filter,
     sort,
@@ -170,58 +153,77 @@ function useDatabaseTable(
     noteError,
   });
 
-  const revisionOf = (rowId: string) => revisionsRef.current.get(rowId);
-  // Without a negotiated CAS capability or a known revision, use LWW.
-  const casOf = (rowId: string): { expectedRevision?: string } => {
-    if (!capabilitiesRef.current.includes("cas")) return {};
-    const revision = revisionOf(rowId);
-    return revision === undefined ? {} : { expectedRevision: revision };
+  const refresh: RowOpsContext["refresh"] = (onApplied) => {
+    if (!readiness.rebaselining) refreshTable(onApplied);
   };
-
+  const noteWriteError = (failure: unknown) => {
+    if (!sameIdentity() || !readiness.mounted) return;
+    if (terminalCode(failure) && !readiness.rebaselining) {
+      // Invalidate older receipts and undo entries before accepting another edit.
+      readiness.rebaselining = true;
+      controls.current?.reset();
+    }
+    noteError(failure);
+  };
+  const { revisionOf, casOf } = rowCas(revisionsRef, capabilitiesRef);
   const history = useTableHistory({
+    enabled: !!extension,
     bridge,
     tableId,
-    noteError,
+    noteError: noteWriteError,
+    blocked: () => readiness.rebaselining,
     clearError,
     refresh: () => refresh(),
     clearPendingRow: () => setPendingRow(null),
   });
 
   resetHistoryRef.current = history.reset;
-  const rowCtx: RowOpsContext = {
+  const reversible = useReversibleEdits({ bridge, tableId, history, extension, refresh, noteError: noteWriteError });
+  const i18n = useDocblocksI18n();
+  const writes = tableWrites(bridge, readiness, (code) =>
+    i18n.t(code === "idempotency_expired" ? "database:history.stale" : "database:history.unknown")
+  );
+  const rowContext = (): RowOpsContext => ({
+    writes,
     bridge,
     tableId,
+    inserts,
+    pageRef,
     rowsRef,
     pendingRowRef,
     revisionsRef,
     capabilitiesRef,
     setRows,
     setPendingRow,
-    pushUndo: history.pushUndo,
+    pushUndo: history.captureUndoRecorder(),
     refresh,
-    noteError,
+    noteError: noteWriteError,
     casOf,
     captureTail,
-  };
-  const rowWrite = createRowWriteOps(rowCtx);
-  const rowBatch = createRowBatchOps(rowCtx);
-  const rowStructure = createRowStructureOps({
-    ...rowCtx,
-    rowsRef: projection.visibleRowsRef,
-    pendingRowRef: projection.visiblePendingRef,
-    project: projection.apply,
   });
+  const rowWrite = () => createRowWriteOps(rowContext());
+  const rowBatch = () => createRowBatchOps(rowContext(), () => i18n.t("database:state.mixedPasteUnavailable"));
+  const rowStructure = () =>
+    createRowStructureOps({
+      ...rowContext(),
+      rowsRef: projection.visibleRowsRef,
+      pendingRowRef: projection.visiblePendingRef,
+      project: projection.apply,
+    });
 
-  const columnCtx: ColumnOpsContext = {
-    bridge,
-    tableId,
-    descriptionRef,
-    capabilitiesRef,
-    pushUndo: history.pushUndo,
-    noteError,
-    captureTail,
-  };
-  const column = createColumnOps(columnCtx);
+  const column = () =>
+    createColumnOps({
+      writes,
+      reversible: reversible.run,
+      bridge,
+      tableId,
+      descriptionRef,
+      capabilitiesRef,
+      pushUndo: history.captureUndoRecorder(),
+      beginHistoryBoundary: history.beginHistoryBoundary,
+      noteError: noteWriteError,
+      captureTail,
+    });
 
   const loadMore = createLoadMore({
     bridge,
@@ -243,38 +245,33 @@ function useDatabaseTable(
   });
 
   const retry = useCallback(() => setLoadVersion((version) => version + 1), []);
-  const dismissPendingRow = useCallback(
-    (rowId?: string) => {
-      setPendingRow((current) => {
-        if (current === null || (rowId !== undefined && current.rowId !== rowId)) return current;
-        return null;
-      });
-    },
-    [setPendingRow]
-  );
+  const dismissPendingRow = useDismissPendingRow(setPendingRow);
 
-  return {
+  const data: UseDatabaseTable = {
     phase: phase === "ready" && !hasCurrentTable ? "loading" : phase,
     // Never use a previous bridge's schema for catalog or reference reads.
-    table: hasCurrentTable ? table : null,
+    table: hasCurrentTable ? (schema?.table ?? null) : null,
     rows: projection.visibleRows,
     pendingRow: projection.visiblePending,
     dismissPendingRow,
     revisionOf,
     nextCursor,
     error,
-    insertRow: rowWrite.insertRow,
-    updateRow: rowWrite.updateRow,
-    updateRows: rowBatch.updateRows,
-    pasteRows: rowBatch.pasteRows,
-    removeRow: rowStructure.removeRow,
-    removeRows: rowStructure.removeRows,
-    moveRow: rowStructure.moveRow,
-    addColumn: column.addColumn,
-    updateColumn: column.updateColumn,
-    deleteColumn: column.deleteColumn,
-    renameColumn: column.renameColumn,
-    renameTable: column.renameTable,
+    insertRow: (...args) => history.edit(() => rowWrite().insertRow(...args)),
+    updateRow: (...args) => history.edit(() => rowWrite().updateRow(...args)),
+    updateRows: (...args) => history.edit(() => rowBatch().updateRows(...args)),
+    pasteRows: (...args) => history.edit(() => rowBatch().pasteRows(...args)),
+    removeRow: (...args) => history.edit(() => rowStructure().removeRow(...args)),
+    removeRows: (...args) => history.edit(() => rowStructure().removeRows(...args)),
+    moveRow: (...args) => history.edit(() => rowStructure().moveRow(...args)),
+    addColumn: (...args) => history.edit(() => column().addColumn(...args)),
+    updateColumn: (...args) => history.edit(() => column().updateColumn(...args)),
+    deleteColumn: (...args) => history.edit(() => column().deleteColumn(...args)),
+    renameColumn: (id, name, approval?: CatalogApproval) => {
+      const rename = () => column().renameColumn(id, name, approval);
+      return descriptionRef.current?.columns.some((c) => c.id === id && c.formula) ? rename() : history.edit(rename);
+    },
+    renameTable: (...args) => history.edit(() => column().renameTable(...args)),
     loadMore,
     retry,
     undo: history.undo,
@@ -283,8 +280,13 @@ function useDatabaseTable(
     canRedo: history.canRedo,
     errorCode,
     capabilities,
+    formulas,
+    schemaRevision: hasCurrentTable ? (schema?.schemaRevision ?? null) : null,
     normalizedView,
   };
+  const recovery = readiness.recovery;
+  const cards = boardRowWrites(rowWrite, history.edit);
+  return { data, cards, refreshing, captureTail, bridge, reversible, views, viewVersion, ...boardSession, recovery };
 }
 
-export { useDatabaseTable };
+export { useDatabaseTable, useDatabaseTableSession };

@@ -3,17 +3,34 @@ import type { DatabaseBridge } from "docblocks-react-ui";
 import type { BlockId, DatabaseAttrs, Doc } from "docblocks-core";
 
 import { seedDemoTables } from "./database-seed-tables";
-import { databaseBridgeReady, persistentDatabaseBridge } from "./persistent-bridge";
+import { withLargeDemoPages } from "./large-table-seed";
+import { createMemoryDatabaseBridge, withFormulaProjection } from "./memory-bridge";
+import { withViewerProjection } from "./memory-bridge/formula-demo";
+import { persistentDatabaseBridge } from "./persistent-bridge";
 
-/** The persistent bridge's demo tables' seed (the module's own upsert —
- *  the persisted snapshot stands first). */
-void (async () => {
-  await databaseBridgeReady();
-  await seedDemoTables(persistentDatabaseBridge);
-})();
-
-/** The pane's persistent database bridge (the e2e + the dev tools drive it). */
-const databaseBridge: DatabaseBridge = persistentDatabaseBridge;
+const params = new URLSearchParams(globalThis.window?.location.search);
+const viewsDemo = import.meta.env.DEV && params.get("views") === "1";
+const largeDemo = viewsDemo && params.get("large") === "1";
+const databaseCanImport = import.meta.env.DEV && (viewsDemo || params.get("imports") === "1");
+const formulaDemo = import.meta.env.DEV && (databaseCanImport || params.get("formulas") === "1");
+const demoMemory = formulaDemo ? createMemoryDatabaseBridge() : undefined;
+const baseBridge = demoMemory
+  ? withFormulaProjection(demoMemory, viewsDemo, { ownerId: "demo", canImport: databaseCanImport })
+  : persistentDatabaseBridge;
+const databaseBridge: DatabaseBridge & { getRowCount?(tableId: string): number | undefined } = largeDemo
+  ? {
+      ...withLargeDemoPages(baseBridge),
+      openProjection: async (offer) => withLargeDemoPages(await baseBridge.openProjection!(offer)),
+    }
+  : baseBridge;
+const viewerDatabaseBridge = viewsDemo && demoMemory ? withViewerProjection(demoMemory) : databaseBridge;
+if (formulaDemo) {
+  void databaseBridge.openProjection!({ revision: "DBX/1", scalarProfile: "exact-v1" }).then((handle) =>
+    seedDemoTables(handle, true, largeDemo)
+  );
+} else {
+  void seedDemoTables(databaseBridge);
+}
 
 /** The database seed the harness inserts (harness convenience; the user edits it in the block): the v1 inline form's contract (the rows and the columns stand in the document — the current model's types live in the bridge's external form, the catalog's stand over it). */
 const DATABASE_COLUMNS: DatabaseAttrs["columns"] = [
@@ -44,4 +61,4 @@ function seedCatalogDatabase(doc: Doc): BlockId {
   return doc.insertBlock("database", { tableId: CATALOG_TABLE_ID });
 }
 
-export { databaseBridge, seedCatalogDatabase, seedDatabase };
+export { databaseBridge, databaseCanImport, seedCatalogDatabase, seedDatabase, viewerDatabaseBridge };

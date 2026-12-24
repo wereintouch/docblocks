@@ -41,6 +41,7 @@ export {
   connectorPreviewPoint,
   placeDragBox,
   snapAnySurfaceEdge,
+  snapEndpointEdge,
 } from "./viewport/utils";
 export type {
   Box,

@@ -2,19 +2,27 @@
 // The canvas dock's tool buttons (the active state's driver): the hand's
 // toggle, the shapes' menu, the tool's pick / cancel, the active's mark
 // (aria-pressed), and the shape tools' gate (the place session's stand).
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as mount, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ReactElement, ReactNode } from "react";
+
+import { createDoc } from "docblocks-core";
 
 import { CanvasDock } from "../src/canvas/CanvasDock";
 import { PLACE_TOOLS, SHAPE_TOOLS } from "../src/canvas/canvas-view/constants";
 import { isPlaceTool, isShapeTool } from "../src/canvas/canvas-view/utils";
 import type { CanvasViewportState } from "../src/canvas/viewport";
+import { EditorProvider } from "../src/editor-provider";
 
 afterEach(cleanup);
 
 describe("the dock", () => {
-  // The dock is a pure props component (the viewport state object) — a
-  // fake viewport stands for the hook.
+  function render(dock: ReactElement) {
+    const doc = createDoc({ id: "dock" });
+    const wrapper = ({ children }: { children: ReactNode }) => <EditorProvider doc={doc}>{children}</EditorProvider>;
+    return mount(dock, { wrapper });
+  }
   function fakeViewport(overrides: Partial<CanvasViewportState> = {}): CanvasViewportState {
     const noop = vi.fn();
     const base: CanvasViewportState = {
@@ -25,6 +33,7 @@ describe("the dock", () => {
       pendingConnector: null,
       pendingFree: null,
       pendingPort: null,
+      pendingPortT: 0.5,
       pendingFreePort: null,
       pendingSource: null,
       zoomAt: noop,
@@ -103,6 +112,7 @@ describe("the dock", () => {
     render(<CanvasDock viewport={fakeViewport()} />);
     expect(screen.getByRole("toolbar", { name: "Canvas tools" })).toBeTruthy();
     expect(screen.getByLabelText("Switch to the pan mode")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Image" })).toBeTruthy();
     for (const label of ["Shapes", "Text", "Frame", "Connector", "Pen"]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }

@@ -9,8 +9,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { InlineEditInput } from "../../shared/ui/InlineEditInput";
 import { Separator } from "../../shared/ui/Separator";
 import { cn } from "../../shared/ui/cn";
-import { Ellipsis } from "../../shared/ui/icons";
+import { Ellipsis, SquareFunction } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
+import { useGridFormula } from "./GridFormulaProvider";
 import { columnTypeIcon } from "./column-type-icon";
 import { PICKER_SIDE_OFFSET_PX } from "./constants";
 import { columnDragStyle } from "./drag-style";
@@ -19,6 +20,7 @@ import { columnDisplayName } from "./system-columns";
 interface HeaderCellProps {
   /** The read-only stand renders the column label without editing affordances. */
   readOnly?: boolean;
+  lockView?: boolean;
   /** The double-click's reset commit (the default height's return) — the
    *  editable's stand only; the menu's / the seam's double click stands
    *  the propagation's stop (the controls' own gestures). */
@@ -38,9 +40,9 @@ interface HeaderCellProps {
   menuOpen: boolean;
   onMenuChange: (open: boolean) => void;
   onRename: (name: string) => void;
-  /** The enum's options' edit (the form's edit mode's open — the enum's
-   *  columns only; the absent stand stands no menu entry). */
+  /** Edit enum options or the display column of a row link. */
   onEditOptions?: () => void;
+  onConvert?: () => void;
   /** The pin / unpin's commit (the header's menu — the same write as the
    *  columns popover's). */
   onPinToggle: () => void;
@@ -56,20 +58,9 @@ interface HeaderCellProps {
   onResizePointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onResizePointerCancel: () => void;
 }
-/** The header cell (the column's name; the press-drag stands the column
- *  drag, the Ellipsis's press stands the menu). The right-edge seam resizes
- *  the column (the table block's seam idiom: the 6 px strip, the 50 px
- *  floor, the live preview, the one `updateBlock` on the release). The menu
- *  content: the rename's line (the `InlineEditInput`'s contract — the
- *  mount's focus + the select-all over the rename's replace, the reseed
- *  over an open edit (a pristine field stands the live column's name — a
- *  peer's rename, the own commit's settle — a typed draft stands until the
- *  next open), the commit over the Enter / the blur (one write — the
- *  committed-once's guard), the Escape's cancel without a write; the
- *  empty / the unchanged's trimmed stand the no-write), the type line
- *  (read-only), and the show / hide / delete items. */
 function HeaderCell({
   readOnly = false,
+  lockView = readOnly,
   onDoubleClickReset,
   column,
   colIndex,
@@ -83,6 +74,7 @@ function HeaderCell({
   onMenuChange,
   onRename,
   onEditOptions,
+  onConvert,
   onPinToggle,
   onHide,
   onShow,
@@ -97,22 +89,13 @@ function HeaderCell({
   onResizePointerCancel,
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
-  // The system column's stand (the consumer's id / created / updated): the
-  // definition stands read-only (the rename / the type change are the
-  // consumer's), the order / the visibility / the delete behave as a plain
-  // column's.
+  const openFormula = useGridFormula();
+  // The host owns system column definitions, not their layout.
   const isSystem = column.system !== undefined;
   // The header's label (the system column's stands the package's localized
   // label — the consumer's wire name is the schema's identity).
   const label = columnDisplayName(column, t);
-  // The header's name stands next to the type's icon (the uniform gap over
-  // all the column's types — the align's stand is the value's, the header's
-  // label stands off the icon, not the value's edge).
-  // The type's mark (the type's icon set — the header's name-line's left
-  // stand; a separate element, never part of the rename's input).
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
-  // The in-flight drag's live stand (the parting preview / the dragged
-  // column's own shift).
   const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const commitRename = (value: string): void => {
     const trimmed = value.trim();
@@ -152,25 +135,35 @@ function HeaderCell({
       style={{
         gridRow: 1,
         gridColumn: colIndex + 1,
-        ...(frozen && frozenLeft !== undefined ? { position: "sticky" as const, left: frozenLeft, zIndex: 11 } : {}),
         ...(dragStyle ?? {}),
+        position: "sticky",
+        top: 0,
+        left: frozen ? frozenLeft : undefined,
+        zIndex: dragDx !== 0 && !dragShifted ? "var(--grid-header-z)" : `calc(var(--grid-header-z) - ${colIndex + 1})`,
       }}
       className={cn(
         `
           relative flex min-w-0 items-center gap-1 border-b-(length:--docblocks-table-border-width)
-          border-(--docblocks-table-border-color) bg-muted/40 px-2 py-1 select-none
+          border-(--docblocks-table-border-color) bg-(--docblocks-database-header-bg) px-2 py-1 select-none
         `,
         frozen && "bg-muted",
-        !readOnly && "cursor-grab active:cursor-grabbing",
+        !lockView && "cursor-grab active:cursor-grabbing",
         first && "rounded-tl-(--docblocks-radius)",
         !first && "border-l-(length:--docblocks-table-border-width)"
       )}
-      onPointerDown={readOnly ? undefined : onPointerDown}
-      onPointerMove={readOnly ? undefined : onPointerMove}
-      onPointerUp={readOnly ? undefined : onPointerUp}
+      onPointerDown={lockView ? undefined : onPointerDown}
+      onPointerMove={lockView ? undefined : onPointerMove}
+      onPointerUp={lockView ? undefined : onPointerUp}
       onDoubleClick={onDoubleClickReset}
     >
       <ColumnIcon className="size-4 shrink-0 text-muted-foreground" />
+      {column.formula && (
+        <SquareFunction
+          data-slot="docblocks/database-formula-icon"
+          aria-label={t("formula.menuNew")}
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+      )}
       {/* The single-line's ellipsis / the stretch's wrap stand the
           structural rule (the grid root's `data-header-wrap`'s key over the
           shipped CSS); the `max-h-full`'s clip stands the lines' stand past
@@ -232,21 +225,40 @@ function HeaderCell({
                   className="flex items-center gap-1 px-1.5 text-xs text-muted-foreground"
                 >
                   <ColumnIcon className="size-3.5 shrink-0" />
+                  {column.formula && <SquareFunction className="size-3.5 shrink-0" />}
                   {column.type}
                 </span>
               </div>
               <Separator />
-              {onEditOptions !== undefined && !isSystem && (
-                <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
-                  {t("header.editOptions")}
+              {openFormula && column.formula && !isSystem && (
+                <DropdownMenuItem
+                  data-slot="docblocks/database-column-edit-formula"
+                  onSelect={() => openFormula(column.id)}
+                >
+                  <SquareFunction className="size-4" />
+                  {t("formula.menuNew")}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem data-slot="docblocks/database-column-pin-toggle" onClick={onPinPress}>
-                {frozen ? t("header.unpin") : t("header.pin")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={hidden ? onShow : onHide}>
-                {hidden ? t("header.show") : t("header.hide")}
-              </DropdownMenuItem>
+              {onConvert && (
+                <DropdownMenuItem data-slot="docblocks/database-column-convert" onClick={onConvert}>
+                  {t("conversion.open")}
+                </DropdownMenuItem>
+              )}
+              {onEditOptions !== undefined && !isSystem && (
+                <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
+                  {t(column.refKind === "row" ? "header.editReference" : "header.editOptions")}
+                </DropdownMenuItem>
+              )}
+              {!lockView && (
+                <DropdownMenuItem data-slot="docblocks/database-column-pin-toggle" onClick={onPinPress}>
+                  {frozen ? t("header.unpin") : t("header.pin")}
+                </DropdownMenuItem>
+              )}
+              {!lockView && (
+                <DropdownMenuItem onClick={hidden ? onShow : onHide}>
+                  {hidden ? t("header.show") : t("header.hide")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem data-destructive onClick={onDeletePress}>
                 {t("header.delete")}
               </DropdownMenuItem>
@@ -254,15 +266,12 @@ function HeaderCell({
           </DropdownMenu>
         </div>
       )}
-      {!readOnly && (
+      {!lockView && (
         <div
           data-slot="docblocks/database-col-resize"
           data-index={colIndex}
           onDoubleClick={stopDoubleClick}
           className={cn(
-            // The strip stands centered on the cell's right edge (the 3 px
-            // over each side): the seam's line is the hit zone's middle, so
-            // the pointer over the border stands the stable col-resize.
             `
               absolute top-0 -right-0.75 z-10 h-full w-1.5 cursor-col-resize opacity-0 transition-opacity
               hover:opacity-100

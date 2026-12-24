@@ -16,11 +16,15 @@ import type {
   BridgeTableDescription,
   DatabaseBridge,
   EnumOptionInput,
+  FormulasExtension,
   ProtocolCapability,
   Revision,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
+import type { InsertTracker } from "./insert-tracker";
+import type { TableWrites } from "./mutation-recovery";
+import type { RunReversible } from "./reversible-operation";
 
 /** One loaded row: the row id (the pk value) + the cells + the row's
  *  system instants (the `created` / `updated` system columns' values;
@@ -28,9 +32,14 @@ import type {
 interface DatabaseTableRow {
   rowId: string;
   cells: Record<string, unknown>;
+  /** The computed column's errored cells (the `formulaV1`'s stand — the
+   *  cell's value stands null, the error distinguishes it from the empty). */
+  cellErrors?: Partial<Record<string, { code: string }>>;
   createdAt?: string;
   updatedAt?: string;
 }
+
+type DetailRow = Omit<DatabaseTableRow, "rowId"> & { id: string; revision: string };
 
 type DatabaseTablePhase = "loading" | "ready" | "broken";
 
@@ -42,6 +51,9 @@ interface InverseOp {
   forward: () => Promise<void>;
   inverse: () => Promise<void>;
 }
+
+type UndoRecorder = (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
+type FinishHistoryBoundary = (committed: boolean) => void;
 
 /** The public result of the hook (the grid renderer + the consumer UI read from it). */
 interface UseDatabaseTable {
@@ -67,6 +79,13 @@ interface UseDatabaseTable {
   /** The negotiated protocol capabilities (the optional paths' gate — the
    *  row / column restore, the CAS, the server sort stands). */
   capabilities: readonly ProtocolCapability[];
+  /** The schema's live revision (the column / formula write's CAS pin —
+   *  the envelope's field event advances it). */
+  schemaRevision: string | null;
+  /** The `formulaV1` extension's section (the formulas' surface — the
+   *  registry / the preview / the saveFormula; null over the absent
+   *  stand). */
+  formulas: FormulasExtension | null;
   /** Creates an empty row. `options.beforeRowId` seats the row before the
    *  given row id (null = the table's tail); the default (absent) is the
    *  tail — the "+ Add row" button's stand. */
@@ -133,22 +152,30 @@ interface RefCell<T> {
   current: T;
 }
 
+interface RowRevision {
+  revision: Revision;
+  asOfSeq: number;
+}
+
 /** The row-write ops' shared stand: the live rows / the pending row / the
  *  CAS revisions (the refs the optimistic apply + the inverses read), the
  *  state setters (the optimistic apply), and the write's plumbing (the
  *  undo's push, the post-commit refetch, the error's note, the CAS's
  *  stand). */
 interface RowOpsContext {
+  writes: TableWrites;
+  inserts: InsertTracker;
+  pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   bridge: DatabaseBridge;
   tableId: string;
   rowsRef: RefCell<DatabaseTableRow[]>;
   pendingRowRef: RefCell<DatabaseTableRow | null>;
-  revisionsRef: RefCell<Map<string, string>>;
+  revisionsRef: RefCell<Map<string, RowRevision>>;
   /** The negotiated protocol capabilities (the row-restore gate). */
   capabilitiesRef: RefCell<readonly ProtocolCapability[]>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
-  pushUndo: (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
+  pushUndo: UndoRecorder;
   refresh: (onApplied?: (snapshot: TableSnapshot) => void) => void;
   noteError: (operationError: unknown) => void;
   casOf: (rowId: string) => { expectedRevision?: string };
@@ -169,11 +196,15 @@ type TailCheck = () => boolean;
  *  read the current values from) + the capability gate + the write's
  *  plumbing. */
 interface ColumnOpsContext {
+  writes: TableWrites;
   bridge: DatabaseBridge;
   tableId: string;
   descriptionRef: RefCell<TableDescription | null>;
   capabilitiesRef: RefCell<readonly ProtocolCapability[]>;
-  pushUndo: (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
+  pushUndo: UndoRecorder;
+  beginHistoryBoundary: () => FinishHistoryBoundary | undefined;
+  /** The runner for an editable projection with negotiated reversible history. */
+  reversible?: RunReversible;
   noteError: (operationError: unknown) => void;
   /** The session's stand over the in-flight write's tail (the same stand
    *  as the row ops': the relink's drop, the death's drop, the retry's
@@ -185,9 +216,13 @@ export type {
   ColumnOpsContext,
   DatabaseTableRow,
   DatabaseTablePhase,
+  DetailRow,
+  FinishHistoryBoundary,
   InverseOp,
   RefCell,
   RowOpsContext,
+  RowRevision,
   TailCheck,
+  UndoRecorder,
   UseDatabaseTable,
 };

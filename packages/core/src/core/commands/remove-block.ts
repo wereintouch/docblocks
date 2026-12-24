@@ -7,6 +7,10 @@ import * as Y from "yjs";
 
 import { InvalidOperationError, UnknownBlockError } from "../errors";
 import { localTransact } from "../layout";
+import { clearColumnRemovals } from "../layout/column-removals";
+import { hiddenParagraph, paragraphIdOf, paragraphSource, unlinkParagraph } from "../layout/converted-paragraph";
+import { collectOwnedSubtree } from "../layout/owned-children";
+import { readChildren } from "../read";
 import { clearBlockStand } from "./legacy-attrs";
 import {
   blockTypeOf,
@@ -36,43 +40,30 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
   // (a table's rows/cells) are collected too.
   const segment: string[] = [];
   if (parentId !== null && isPageSequence(ydoc, parentId)) {
-    const seq = childrenOf(ydoc, parentId);
-    if (seq !== null) {
-      const childIds = seq.toArray();
-      const startIndex = childIds.indexOf(id);
-      const ownIndent = indentOfBlock(ydoc, id);
-      for (let i = startIndex + 1; i < childIds.length; i++) {
-        const next = childIds[i];
-        if (next === undefined || indentOfBlock(ydoc, next) <= ownIndent) break;
-        segment.push(next);
-      }
+    const childIds = readChildren(ydoc, parentId).filter((child) => findParent(ydoc, child) === parentId);
+    const startIndex = childIds.indexOf(id);
+    const ownIndent = indentOfBlock(ydoc, id);
+    for (let i = startIndex + 1; startIndex !== -1 && i < childIds.length; i++) {
+      const next = childIds[i];
+      if (next === undefined || indentOfBlock(ydoc, next) <= ownIndent) break;
+      segment.push(next);
     }
   }
 
-  const subtree: string[] = [id, ...segment];
-  const stack = [id, ...segment];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === undefined) break;
-    const children = childrenOf(ydoc, current);
-    if (children === null) continue;
-    for (const child of children.toArray()) {
-      // A concurrent move can leave a phantom (the id in `current`'s array,
-      // owned by another container per the parent field) — it is not part
-      // of `current`'s subtree and must not be deleted with it.
-      if (findParent(ydoc, child) !== current) continue;
-      subtree.push(child);
-      stack.push(child);
-    }
-  }
+  const subtree = collectOwnedSubtree(ydoc, [id, ...segment], (childId) => findParent(ydoc, childId));
 
+  for (const ownerId of subtree) {
+    const block = getBlockMap(ydoc, ownerId);
+    const draft = block && paragraphIdOf(block);
+    if (draft && paragraphSource(ydoc, draft) === ownerId && hiddenParagraph(ydoc, draft)) subtree.add(draft);
+  }
   const parentChildren = parentId === null ? null : childrenOf(ydoc, parentId);
 
   // A full row cannot drop a cell (it would leave a valid doc invalid); an
   // incomplete row may be repaired.
-  if (type === "table-cell" && parentChildren !== null) {
-    const cellCount = parentChildren.toArray().length;
-    const tableId = parentId !== null ? findParent(ydoc, parentId) : null;
+  if (type === "table-cell" && parentId !== null && parentChildren !== null) {
+    const cellCount = readChildren(ydoc, parentId).length;
+    const tableId = findParent(ydoc, parentId);
     const cols = tableId !== null ? readCols(ydoc, tableId) : null;
     if (cols !== null && cellCount === cols) {
       throw new InvalidOperationError(
@@ -87,11 +78,10 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
       // structural parents, the whole derived segment for a page sequence —
       // is removed from the array (tail-first, so the lower indices stay).
       const current = parentChildren.toArray();
-      const indices = subtree
-        .map((blockId) => current.indexOf(blockId))
-        .filter((index) => index !== -1)
-        .sort((x, y) => y - x);
-      for (const index of indices) parentChildren.delete(index, 1);
+      for (let index = current.length - 1; index >= 0; index--) {
+        const blockId = current[index];
+        if (blockId !== undefined && subtree.has(blockId)) parentChildren.delete(index, 1);
+      }
     }
     // The canvas z-order mirror: a surface removal leaves a gap in the dense
     // zIndex — re-densify the remaining canvas elements (1..N, no gaps).
@@ -106,14 +96,18 @@ function removeBlock(ydoc: Y.Doc, id: string): void {
       const table = getBlockMap(ydoc, id);
       if (table !== null) clearTableAux(ydoc, id, tableColumnIdsOf(table));
     }
+    const tableIds = new Set<string>();
     for (const blockId of subtree) {
-      // The legacy attrs stand's residue dies with the block (a same-id
-      // recreation stands a new identity — a stale entry would otherwise
-      // stand over the recreated block's fallback read).
+      // A same-ID recreation does not inherit layout provenance for the old block.
       const blockMap = blocks.get(blockId);
-      if (blockMap instanceof Y.Map) clearBlockStand(ydoc, blockMap);
+      if (blockMap instanceof Y.Map) {
+        clearBlockStand(ydoc, blockMap);
+        if (blockMap.get("columnOrder") instanceof Y.Array) tableIds.add(blockId);
+      }
+      unlinkParagraph(ydoc, blockId);
       blocks.delete(blockId);
     }
+    clearColumnRemovals(ydoc, tableIds);
   });
 }
 

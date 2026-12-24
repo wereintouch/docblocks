@@ -168,5 +168,17 @@ describe("the column patch's CAS (the live revision over expectedRevision)", () 
       return description.columns[0]?.name === "Mine";
     }, "the retried rename");
     expect(conflicts).toBe(1);
+    await until(() => {
+      const button = document.querySelector<HTMLButtonElement>("[data-slot='docblocks/database-undo']");
+      return button !== null && !button.disabled;
+    }, "the undo entry");
+    fireEvent.click(document.querySelector<HTMLElement>("[data-slot='docblocks/database-undo']")!);
+    await until(async () => (await bridge.describeTable(seeded.tableId)).columns[0]?.name === "Other", "peer name");
+    await until(() => {
+      const button = document.querySelector<HTMLButtonElement>("[data-slot='docblocks/database-redo']");
+      return button !== null && !button.disabled;
+    }, "the redo entry");
+    fireEvent.click(document.querySelector<HTMLElement>("[data-slot='docblocks/database-redo']")!);
+    await until(async () => (await bridge.describeTable(seeded.tableId)).columns[0]?.name === "Mine", "redo name");
   });
 });

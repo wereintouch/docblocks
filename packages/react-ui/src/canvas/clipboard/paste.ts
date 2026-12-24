@@ -117,7 +117,7 @@ function pasteCanvasItems(
       for (const [originalId, newId] of idMap) {
         const item = byId.get(originalId);
         if (item === undefined) continue;
-        if (item.type !== "shape" && item.type !== "canvas-text") continue;
+        if (item.type !== "shape" && item.type !== "canvas-text" && item.type !== "image") continue;
         if (nested.has(newId)) continue;
         autoMembership(doc, newId, pastedGroups);
       }
@@ -156,6 +156,7 @@ function insertNonConnector(
   if (item.type === "canvas-text") {
     return doc.insertBlock("canvas-text", item.attrs, at);
   }
+  if (item.type === "image") return doc.insertBlock("image", item.attrs, at);
   // The shape (the connector stands the paste's follow-up pass — never here).
   if (item.type !== "shape") throw new CanvasPasteError("the connector stands the paste's follow-up pass");
   return doc.insertBlock("shape", item.attrs, at);

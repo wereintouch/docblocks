@@ -6,16 +6,9 @@
  * opaque page cursor (the continuation token signed under the instance's
  * key).
  */
-import type {
-  BridgeColumn,
-  Column,
-  FilterInput,
-  PageQuery,
-  QueryOperator,
-  QuerySemantics,
-  SortInput,
-} from "docblocks-react-ui";
+import type { FilterInput, PageQuery, QueryOperator, QuerySemantics, SortInput } from "docblocks-react-ui";
 import { BridgeError, columnAnnotation, conditionMatches } from "docblocks-react-ui";
+import { compareScalars } from "docblocks-react-ui/formula";
 
 import {
   MAX_FILTER_DEPTH,
@@ -27,34 +20,20 @@ import {
   SEMANTICS_VERSION,
 } from "./constants";
 import { queryFingerprintOf, signCursor } from "./cursor";
+import { exactNumberText } from "./exact-number";
+import { columnAsBridge, exactConditionMatches, exactType, validateExactOperand } from "./exact-query";
+import { computedCellStands } from "./formulas";
 import type { MemoryRow, MemoryTable } from "./models";
 import { liveRows } from "./rows";
 import { physicalCompare } from "./utils";
 
-/** The column's effective operator catalog (the consumer's `operators`
- *  override, else the option catalog for the reference columns, else the
- *  type's default). */
-function columnAsBridge(column: Column): BridgeColumn {
-  const bridge: BridgeColumn = {
-    id: column.id,
-    name: column.name,
-    type: column.type,
-    ...(column.operators !== undefined ? { operators: [...column.operators] } : {}),
-    ...(column.reference !== undefined
-      ? {
-          refKind: column.reference.kind,
-          refTableId: column.reference.tableId,
-          refMany: column.reference.many,
-          ...(column.reference.displayColumnId !== undefined
-            ? { refDisplayColumn: column.reference.displayColumnId }
-            : {}),
-        }
-      : {}),
-  };
-  return bridge;
-}
-
-function validateFilter(table: MemoryTable, filter: FilterInput, depth = 0, terms = { count: 0 }): void {
+function validateFilter(
+  table: MemoryTable,
+  filter: FilterInput,
+  exact: boolean,
+  depth = 0,
+  terms = { count: 0 }
+): void {
   if (depth > MAX_FILTER_DEPTH)
     throw new BridgeError("limit_exceeded", `The filter depth exceeds ${MAX_FILTER_DEPTH}.`);
   if (typeof filter !== "object" || filter === null || Array.isArray(filter)) {
@@ -90,8 +69,10 @@ function validateFilter(table: MemoryTable, filter: FilterInput, depth = 0, term
     if (annotation.valueless.has(condition.op) && condition.value !== undefined) {
       throw new BridgeError("invalid_filter", `The operator "${condition.op}" takes no value.`);
     }
+    const type = exact && exactType(column);
+    if (type && !annotation.valueless.has(condition.op)) validateExactOperand(type, condition.op, condition.value);
   }
-  for (const group of filter.groups ?? []) validateFilter(table, group, depth + 1, terms);
+  for (const group of filter.groups ?? []) validateFilter(table, group, exact, depth + 1, terms);
 }
 
 function validateSort(table: MemoryTable, sort: SortInput): void {
@@ -105,8 +86,8 @@ function validateSort(table: MemoryTable, sort: SortInput): void {
   }
 }
 
-function validateQuery(table: MemoryTable, query: PageQuery): void {
-  if (query.filter !== undefined) validateFilter(table, query.filter);
+function validateQuery(table: MemoryTable, query: PageQuery, exact = false): void {
+  if (query.filter !== undefined) validateFilter(table, query.filter, exact);
   if (query.sort !== undefined) validateSort(table, query.sort);
   if (
     query.limit !== undefined &&
@@ -116,9 +97,6 @@ function validateQuery(table: MemoryTable, query: PageQuery): void {
   }
 }
 
-/** The row's value for a column id: the system column's stands the row's
- *  own field (the id / the created / the updated instant), a plain
- *  column's the stored cell. */
 function columnValue(row: MemoryRow, table: MemoryTable, columnId: string): unknown {
   const column = table.columns.find((entry) => entry.id === columnId);
   switch (column?.system) {
@@ -133,11 +111,37 @@ function columnValue(row: MemoryRow, table: MemoryTable, columnId: string): unkn
   }
 }
 
-function filterMatches(filter: FilterInput, row: MemoryRow, table: MemoryTable): boolean {
-  const conditionResults = filter.conditions.map((condition) =>
-    conditionMatches(condition.op, columnValue(row, table, condition.columnId), condition.value)
-  );
-  const groupResults = (filter.groups ?? []).map((group) => filterMatches(group, row, table));
+/** The row's value for a column id: the system column's stands the row's
+ *  own field (the id / the created / the updated instant), a plain
+ *  column's the stored cell. The computed column's stand stands the
+ *  derived value + the cell's error (the `formula_error`'s match, the
+ *  `empty`'s non-match over an error). */
+function computedStand(
+  row: MemoryRow,
+  table: MemoryTable,
+  columnId: string
+): { value: unknown; error?: { code: string } } {
+  const column = table.columns.find((entry) => entry.id === columnId);
+  if (column?.formula === undefined) return { value: columnValue(row, table, columnId) };
+  const stands = computedCellStands(table, row);
+  return {
+    value: stands.cells[columnId] ?? null,
+    ...(stands.errors[columnId] !== undefined ? { error: stands.errors[columnId] } : {}),
+  };
+}
+
+function filterMatches(filter: FilterInput, row: MemoryRow, table: MemoryTable, exact: boolean): boolean {
+  const conditionResults = filter.conditions.map((condition) => {
+    const stand = computedStand(row, table, condition.columnId);
+    // The errored cell's stand: only the `formula_error` matches (the
+    // `empty`'s non-match, the value's operator's non-match).
+    if (stand.error !== undefined) return condition.op === "formula_error";
+    const type = exact && exactType(table.columns.find((column) => column.id === condition.columnId));
+    return type
+      ? exactConditionMatches(type, condition.op, stand.value, condition.value)
+      : conditionMatches(condition.op, stand.value, condition.value);
+  });
+  const groupResults = (filter.groups ?? []).map((group) => filterMatches(group, row, table, exact));
   const all = [...conditionResults, ...groupResults];
   return filter.logic === "and" ? all.every(Boolean) : all.some(Boolean);
 }
@@ -146,10 +150,19 @@ function compareSortKey(
   key: { fieldId: string; direction: "asc" | "desc"; nulls?: "first" | "last" },
   a: MemoryRow,
   b: MemoryRow,
-  table: MemoryTable
+  table: MemoryTable,
+  exact: boolean
 ): number {
-  const va = columnValue(a, table, key.fieldId);
-  const vb = columnValue(b, table, key.fieldId);
+  const standA = computedStand(a, table, key.fieldId);
+  const standB = computedStand(b, table, key.fieldId);
+  // The errored stand trails every value and the null in both directions
+  // (the `nulls`'s ordering stands the ordinary nulls only).
+  if (standA.error !== undefined || standB.error !== undefined) {
+    if ((standA.error !== undefined) === (standB.error !== undefined)) return 0;
+    return standA.error !== undefined ? 1 : -1;
+  }
+  const va = standA.value;
+  const vb = standB.value;
   const aNull = va === undefined || va === null;
   const bNull = vb === undefined || vb === null;
   if (aNull || bNull) {
@@ -158,7 +171,10 @@ function compareSortKey(
     return aNull ? (nullFirst === "first" ? -1 : 1) : nullFirst === "first" ? 1 : -1;
   }
   let result: number;
-  if (typeof va === "number" && typeof vb === "number") result = va - vb;
+  const type = exactType(table.columns.find((column) => column.id === key.fieldId));
+  if (type && exact) result = compareScalars(exactNumberText(type, va), exactNumberText(type, vb));
+  else if (type) result = Number(va) - Number(vb);
+  else if (typeof va === "number" && typeof vb === "number") result = va - vb;
   else if (typeof va === "boolean" && typeof vb === "boolean") result = Number(va) - Number(vb);
   else {
     const sa = String(va);
@@ -173,14 +189,15 @@ function compareSortKey(
 function orderedQueryRows(
   table: MemoryTable,
   filter: FilterInput | undefined,
-  sort: SortInput | undefined
+  sort: SortInput | undefined,
+  exact = false
 ): MemoryRow[] {
   let rows = liveRows(table);
-  if (filter !== undefined) rows = rows.filter((row) => filterMatches(filter, row, table));
+  if (filter !== undefined) rows = rows.filter((row) => filterMatches(filter, row, table, exact));
   if (sort !== undefined && sort.length > 0) {
     rows = [...rows].sort((a, b) => {
       for (const key of sort) {
-        const result = compareSortKey(key, a, b, table);
+        const result = compareSortKey(key, a, b, table, exact);
         if (result !== 0) return result;
       }
       return physicalCompare(a, b);
@@ -215,17 +232,28 @@ function queryFingerprint(
   });
 }
 
-function semanticsOf(table: MemoryTable): QuerySemantics {
+function semanticsOf(table: MemoryTable, exact = false): QuerySemantics {
   const operatorsByColumnType: Record<string, QueryOperator[]> = {};
   for (const type of [...new Set(table.columns.map((column) => column.type))]) {
     const column = table.columns.find((entry) => entry.type === type);
     if (column === undefined) continue;
     const bridge = columnAsBridge(column);
     const annotation = columnAnnotation(bridge);
-    operatorsByColumnType[type] = annotation.operators.map((op) => ({
+    const operators: QueryOperator[] = annotation.operators.map((op) => ({
       id: op,
-      valueKind: annotation.valueless.has(op) ? "none" : bridge.refMany ? "list" : "scalar",
+      valueKind: annotation.valueless.has(op)
+        ? "none"
+        : bridge.refMany || (exact && exactType(column) && ["between", "in", "not in"].includes(op))
+          ? "list"
+          : "scalar",
     }));
+    // A type's computed column declares the `formula_error` operator over
+    // the type's entry (the valueless error's check).
+    const hasComputed = table.columns.some((entry) => entry.type === type && entry.formula !== undefined);
+    if (hasComputed && !operators.some((op) => op.id === "formula_error")) {
+      operators.push({ id: "formula_error", valueKind: "none" });
+    }
+    operatorsByColumnType[type] = operators;
   }
   return {
     semanticsVersion: SEMANTICS_VERSION,

@@ -9,22 +9,26 @@
  * stands the blur (the commit path); the Escape cancels the draft without
  * a write.
  *
- * The character the column rejects never enters: the keydown's filter
- * reads the caret, so a minus mid-value stands no insertion at all (the
+ * For classic number columns, the keydown filter reads the caret and
+ * keeps rejected characters out. A mid-value minus is not inserted (the
  * value and the caret stand put) — the commit never sees a rejected
  * insert. A residual non-typed value (a drop, an autofill) restores the
  * draft over the change's stand. A pasted fragment stands the same
  * filter: a valid one takes the browser's native insertion, a partially
  * valid one inserts its sanitized stand (the fragment's replacement — the
  * position is not re-seated), and a fragment with no digits stands no
- * insertion. */
+ * insertion. Exact-number drafts retain typed characters so a malformed
+ * draft cannot become a valid value by dropping characters. Exact paste
+ * accepts only an insertion that leaves a canonical value. */
 import { Input } from "../../../shared/ui/Input";
 import { cn } from "../../../shared/ui/cn";
+import { parseExactNumberValue } from "../../number-format";
 import { CELL_INPUT } from "../constants";
 import type { NumberInputRules } from "./number-input";
 import { allowsNumberCharAt, hasInsertableNumber, normalizeNumberDraft, sanitizeNumberFragment } from "./number-input";
 
 interface CellEditInputProps {
+  label?: string;
   draft: string;
   /** The number column's rules (the minus / the dot / the fraction's cap). */
   rules: NumberInputRules;
@@ -35,13 +39,12 @@ interface CellEditInputProps {
   /** The blur / the Enter — the session's end (the cell commits the draft). */
   onEnd: () => void;
   /** The Escape — the draft's cancel (the session closes, no write). */
-  onCancel: () => void;
+  onCancel?: () => void;
 }
-function CellEditInput({ draft, rules, alignRight, onDraftChange, onEnd, onCancel }: CellEditInputProps) {
+function CellEditInput({ label, draft, rules, alignRight, onDraftChange, onEnd, onCancel }: CellEditInputProps) {
   const onInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const input = event.target;
-    // The non-typed input's paths (the autofill / the IME's commit): a
-    // value that does not fit the column's draft restores the field.
+    // For classic drafts, non-typed changes that do not fit restore the field.
     const next = normalizeNumberDraft(input.value, draft, rules);
     if (next === null) {
       input.value = draft;
@@ -52,8 +55,10 @@ function CellEditInput({ draft, rules, alignRight, onDraftChange, onEnd, onCance
   };
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-    if (event.key === "Escape") onCancel();
+    if (event.key === "Escape") onCancel?.();
+    if (rules.exactNumber !== undefined) return;
     // The shortcuts (Ctrl/Meta + a letter) stay the browser's; an AltGr
     // letter is a character and stands the filter.
     if ((event.ctrlKey || event.metaKey) && !event.altKey) return;
@@ -70,6 +75,15 @@ function CellEditInput({ draft, rules, alignRight, onDraftChange, onEnd, onCance
 
   const onInputPaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
     const text = event.clipboardData.getData("text");
+    if (rules.exactNumber !== undefined) {
+      const input = event.currentTarget;
+      const start = input.selectionStart ?? 0;
+      const end = input.selectionEnd ?? start;
+      const next = input.value.slice(0, start) + text + input.value.slice(end);
+      if (text === "" || !parseExactNumberValue(next, rules.exactNumber, rules.allowNegative).ok)
+        event.preventDefault();
+      return;
+    }
     const fragment = sanitizeNumberFragment(text, rules);
     if (fragment === text) return;
     event.preventDefault();
@@ -81,6 +95,7 @@ function CellEditInput({ draft, rules, alignRight, onDraftChange, onEnd, onCance
     <Input
       size="sm"
       type="text"
+      aria-label={label}
       inputMode="decimal"
       autoFocus
       data-slot="docblocks/database-cell-input"

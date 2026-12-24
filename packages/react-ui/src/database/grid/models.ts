@@ -11,9 +11,10 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 
-import type { BlockId, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { BlockId, DatabaseAttrs, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
-import type { BridgeColumn, DatabaseBridge } from "../bridge";
+import type { CardWrites } from "../board/use-row-details";
+import type { BridgeColumn, DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
 import type { useDatabaseTable } from "../use-database-table";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import type { DatabaseRowHeight } from "./row-height";
@@ -58,6 +59,7 @@ interface AddColumnFormDraft {
   refMany?: boolean;
   /** The ref pick ("" = none, the `NEW_TABLE_PICK` stand, or a table id). */
   refPick: string;
+  refDisplayColumn?: string;
   /** The new ref table's name (the "new table" entry's creation stand). */
   newTableName: string;
   /** The enum's options' draft (the create / the edit's stand — the order
@@ -136,6 +138,8 @@ interface GridHeaderResizeSession {
  * cells / the add-column's chip / the data rows over the grid's shared
  * pointer model). */
 interface GridTableProps {
+  lockView?: boolean;
+  cards: CardWrites;
   columns: BridgeColumn[];
   /** The full column set (the drag's order's stand includes hidden). */
   allColumns: BridgeColumn[];
@@ -164,6 +168,7 @@ interface GridTableProps {
   refTableData: RefTableDataMap;
   filter?: DatabaseFilterPayload;
   readOnly?: boolean;
+  sorted?: boolean;
   /** The resolved header-row height (the block's attr over the table
    *  section's value); undefined = the auto height. */
   headerHeight?: number;
@@ -190,6 +195,7 @@ interface GridTableProps {
   /** The column's removal (the caller fixes the view's params before the
    *  bridge call — the view's prune stands in `GridBody`). */
   onDeleteColumn: (columnId: string) => void;
+  convertColumn?: (column: BridgeColumn) => (() => void) | undefined;
   OptionsEditor: ComponentType<{
     options: EnumOptionDraft[];
     onChange: (next: EnumOptionDraft[]) => void;
@@ -200,11 +206,16 @@ interface GridTableProps {
  *  block's view attrs — the standalone's stand: the internal state's
  *  merge + the consumer's `onViewChange` persistence hook). */
 interface GridBodyProps {
+  blockAttrs?: DatabaseAttrs;
+  /** Document viewing and explicit read-only hosts also lock personal layout controls. */
+  lockView?: boolean;
   /** The block id's structural hook (the data attribute's stand — the
    *  standalone's stand is absent, the data attribute stands off). */
   blockId?: BlockId;
   bridge: DatabaseBridge;
+  projection?: DatabaseProjection;
   tableId: string;
+  grants?: DatabaseTableGrants;
   filter?: DatabaseFilterPayload;
   /** The row sort (the block's view attr). */
   sort?: DatabaseSortKey[];
@@ -239,10 +250,13 @@ interface GridBodyProps {
    *  stand: the internal state's merge + the consumer's `onViewChange`
    *  persistence hook). */
   onViewChange: (patch: Record<string, unknown>) => void;
+  /** Persists an automatic filter repair without creating a document undo step. */
+  onFilterRepair?: (patch: Record<string, unknown>) => void;
   /** The current column order's read at call time (the async tail's stand
    *  — the render-time `columnOrder` prop stands stale over the await).
    *  The absent order stands the bridge's schema order (the attr's no-op). */
   readColumnOrder: () => string[] | undefined;
+  readView: () => import("./view-state").GridViewAttrs | undefined;
   /** The read-only stand (the view / published's modes): the grid's data stands rendered, every editing's path (the cells' selection / edit, the rows / columns' operations, the view's attrs, the bridge's writes) stands off. */
   readOnly?: boolean;
 }

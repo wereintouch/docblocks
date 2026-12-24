@@ -1,8 +1,19 @@
 {
+  "history": {
+    "inactive": "The table edit session is no longer active.",
+    "expired": "This history step has expired and cannot be reversed.",
+    "pending": "Edit pending — check status",
+    "stale": "This operation has expired. Check the refreshed table and repeat the action if needed. If this keeps happening, check the time on your device.",
+    "unknown": "The edit could not be confirmed. Check the refreshed table before editing again.",
+    "unavailable": "Saving requires a bridge with reversible edits."
+  },
   "state": {
     "loading": "Loading the table…",
     "notFound": "Table not found",
+    "mixedPasteUnavailable": "This table cannot update existing rows and add new rows in the same paste.",
     "unknownTable": "The table \"{tableId}\" is unknown to the bridge.",
+    "invalidFilter": "The saved filter is incompatible with this table",
+    "clearFilter": "Clear filter and reload",
     "retry": "Retry"
   },
   "rowCount_one": "row",
@@ -18,7 +29,8 @@
     "redo": "Redo",
     "filter": "Filter",
     "columns": "Columns",
-    "apply": "Apply"
+    "apply": "Apply",
+    "formula": "Formula"
   },
   "rowHeight": {
     "button": "Row height",
@@ -67,6 +79,10 @@
     "allowNegative": "Allow negative",
     "table": "Table",
     "selectTable": "— Select a table —",
+    "displayColumn": "Display column",
+    "loadingColumns": "Loading columns…",
+    "columnsFailed": "Could not load the target columns.",
+    "displayColumnDefault": "Default",
     "newTableName": "New table name",
     "save": "Save",
     "addColumn": "Add column"
@@ -80,6 +96,7 @@
   },
   "header": {
     "editOptions": "Edit options",
+    "editReference": "Edit link",
     "show": "Show column",
     "pin": "Pin column",
     "unpin": "Unpin column",
@@ -134,7 +151,8 @@
       "before": "before",
       "after": "after",
       "in": "in",
-      "not in": "not in"
+      "not in": "not in",
+      "formula_error": "has error"
     },
     "boolean": {
       "true": "true",
@@ -157,5 +175,145 @@
     "desc": "Descending",
     "remove": "Remove sort key",
     "move": "Move {name}"
+  },
+  "conversion": {
+    "open": "Change type…",
+    "outsideView": "This row is not available in the current view. The filter has not changed.",
+    "title": "Change type: {name}",
+    "description": "The preview checks all rows, including those hidden by filters. Changing the type removes filter conditions on this column but preserves sorting.",
+    "loading": "Loading conversion options…",
+    "noTargets": "No conversion targets are available for this column.",
+    "optionsFailed": "Could not load conversion options.",
+    "target": "Target type",
+    "selectTarget": "Select a type",
+    "unsupported": " — {reason}",
+    "unavailableTarget": "Not supported",
+    "timezone": "Time zone",
+    "timezoneHint": "Enter an explicit time zone, such as UTC or Europe/Paris. Only unambiguous local midnight can be converted without loss.",
+    "formats": {
+      "integer": "Use whole numbers within the signed 64-bit range, without grouping separators.",
+      "numeric": "Use decimal numbers with a dot as the decimal separator and no grouping separators.",
+      "boolean": "Use true or false.",
+      "date": "Use an ISO date (YYYY-MM-DD).",
+      "timestamptz": "Use an ISO timestamp with an offset, such as 2025-01-31T12:00:00Z.",
+      "enum": "Text must match option labels exactly. Each distinct label becomes an option."
+    },
+    "preview": "Preview conversion",
+    "checking": "Checking all rows…",
+    "previewFailed": "Could not preview the conversion.",
+    "previewTitle": "Full-table preview",
+    "invalidCount": "Invalid rows: {count}",
+    "samples": "Examples (before → after)",
+    "noSamples": "No examples returned.",
+    "sampleRow": "Go to row {rowId}: {before} → {after}",
+    "emptyValue": "Empty",
+    "issues": "Problem rows",
+    "issueRow": "Go to row {rowId}: {reason}",
+    "truncatedIssues": "Not all problem rows are listed.",
+    "reasons": {
+      "invalid_integer": "Invalid integer",
+      "invalid_numeric": "Invalid decimal number",
+      "invalid_scalar": "Invalid source value",
+      "invalid_boolean": "Expected true or false",
+      "invalid_date": "Invalid date",
+      "invalid_timestamptz": "Invalid timestamp",
+      "invalid_enum_label": "Invalid option label",
+      "invalid_enum_option": "Unknown option",
+      "multiple_enum_options": "More than one option selected",
+      "ambiguous_midnight": "Local midnight is ambiguous",
+      "nonexistent_midnight": "Local midnight does not exist",
+      "not_local_midnight": "Not midnight in the selected time zone",
+      "negative_not_allowed": "Negative values are not allowed",
+      "null_not_allowed": "A value is required",
+      "numeric_overflow": "Number out of range"
+    },
+    "impactTitle": "Dependencies",
+    "noImpacts": "No dependencies reported in views you can see.",
+    "impacts": {
+      "formula": "Formula in column {columnId} depends on this column.",
+      "formulaBlocking": "Formula in column {columnId} blocks conversion.",
+      "filter": {
+        "common": "The common view will lose its filter conditions on this column.",
+        "personal": "Your personal views will lose filter conditions on this column."
+      },
+      "board": {
+        "common": "The common view will lose its board grouping on this column. Its grouping settings will be kept for reconfiguration.",
+        "personal": "Your personal views will lose board grouping on this column. Their grouping settings will be kept for reconfiguration."
+      }
+    },
+    "cancel": "Cancel",
+    "apply": "Apply conversion",
+    "applying": "Applying conversion…",
+    "applyFailed": "Could not apply the conversion. Preview again before applying.",
+    "conflict": "The conversion preview is no longer current. Preview again before applying."
+  },
+  "formula": {
+    "menuNew": "Formula",
+    "title": "Formula",
+    "newTitle": "Formula column",
+    "nameLabel": "Column name",
+    "namePlaceholder": "e.g. Total",
+    "expressionLabel": "Expression",
+    "suggestions": "Formula suggestions",
+    "fieldKind": "Field",
+    "functionKind": "Function",
+    "previewLimit": "Up to {count} rows",
+    "resultInference": { "argument": "Same as an argument", "common": "Common argument type" },
+    "functionDescriptions": {
+      "add": "Adds two numbers.",
+      "sub": "Subtracts the second number from the first.",
+      "mul": "Multiplies two numbers.",
+      "div": "Divides the first number by the second.",
+      "round": "Rounds a number to the specified scale.",
+      "eq": "Checks whether two values are equal.",
+      "ne": "Checks whether two values differ.",
+      "lt": "Less than.",
+      "lte": "Less than or equal to.",
+      "gt": "Greater than.",
+      "gte": "Greater than or equal to.",
+      "if": "Returns the second argument if the condition is true, otherwise the third.",
+      "concat": "Joins text values.",
+      "is_empty": "Checks whether a value is empty.",
+      "coalesce": "Returns the first non-null value."
+    },
+    "expressionPlaceholder": "e.g. add(mul(units, price), round(discount, 2))",
+    "expressionEmpty": "Write an expression, e.g. add(a, b).",
+    "functionsLabel": "Functions",
+    "fieldsLabel": "Fields",
+    "registryLoading": "Loading functions…",
+    "checking": "Checking expression…",
+    "schemaChanged": "The table schema changed. Reopen the editor before saving.",
+    "typeWarning": "Changing the result type removes this column’s old filter conditions from the current view.",
+    "missingType": "The expression has no result type.",
+    "previewLabel": "Preview",
+    "previewEmpty": "No rows to preview.",
+    "resultLabel": "Result type",
+    "save": "Save",
+    "cancel": "Cancel",
+    "errors": {
+      "division_by_zero": "Division by zero",
+      "numeric_overflow": "Numeric overflow",
+      "round_scale_out_of_range": "Round scale out of range",
+      "invalid_scalar": "Invalid scalar value",
+      "invalid_expression": "Invalid expression"
+    },
+    "diagnostics": {
+      "syntax": "Invalid expression syntax",
+      "invalid_literal": "Invalid literal",
+      "unknown_field": "Unknown field",
+      "unknown_function": "Unknown function",
+      "unsupported_registry_version": "Unsupported registry version",
+      "invalid_arity": "Wrong number of arguments",
+      "invalid_argument_type": "Argument of the wrong type",
+      "incompatible_argument_types": "Arguments of incompatible types",
+      "incompatible_branch_types": "Branches of incompatible types",
+      "invalid_field_ref": "Unknown field reference",
+      "invalid_scalar": "Invalid scalar value",
+      "numeric_overflow": "Numeric overflow",
+      "limit_exceeded": "Expression exceeds the size limit",
+      "round_scale_out_of_range": "Round scale out of range"
+    },
+    "column": "Column",
+    "newColumn": "New formula column"
   }
 }

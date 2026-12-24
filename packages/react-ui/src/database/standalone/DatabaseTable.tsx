@@ -2,8 +2,9 @@ import { useCallback, useRef, useState } from "react";
 
 import { DocblocksI18nProvider } from "../../i18n";
 import { cn } from "../../shared/ui/cn";
-import type { DatabaseBridge } from "../bridge";
+import type { DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
 import { GridBody } from "../grid/GridBody";
+import { gridSessionKey } from "../grid/grid-session-key";
 import type { DatabaseTableSection } from "../table-section";
 import type { DatabaseTableView } from "./models";
 
@@ -13,8 +14,12 @@ const EMPTY_VIEW: Partial<DatabaseTableView> = {};
 interface DatabaseTableProps {
   /** The consumer's bridge (the table's truth). */
   bridge: DatabaseBridge;
+  /** Original offer when `bridge` is an already opened projected handle. */
+  projection?: DatabaseProjection;
   /** The bridge's table id (the `TableRef.id` over the `listTables`'s catalog). */
   tableId: string;
+  /** Host grants for this table. Denied reads withhold the grid; reversible writes require an explicit edit grant. */
+  grants?: DatabaseTableGrants;
   /** The read-only's stand: the grid's data stands rendered, the editing's paths stand off (the block's read-only's parity). */
   readOnly?: boolean;
   /** The initial view's state (the consumer's persistence's seed; the mount's stand only — the controlled's mode stands absent). */
@@ -47,15 +52,31 @@ interface DatabaseTableProps {
  * stands the grid's inner scroll; the unconstrained's stand is the
  * content's height).
  */
-function DatabaseTable({
+function DatabaseTable(props: DatabaseTableProps) {
+  if (props.grants !== undefined && !props.grants.read) return null;
+  const readOnly = props.readOnly === true || props.grants?.editData === false;
+  return (
+    <DatabaseTableSession
+      key={gridSessionKey(props.bridge, props.tableId)}
+      {...props}
+      lockView={props.readOnly}
+      readOnly={readOnly}
+    />
+  );
+}
+
+function DatabaseTableSession({
   bridge,
+  projection,
   tableId,
+  grants,
   readOnly = false,
+  lockView,
   view,
   onViewChange,
   className,
   tableSection,
-}: DatabaseTableProps) {
+}: DatabaseTableProps & { lockView?: boolean }) {
   const [viewState, setViewState] = useState<Partial<DatabaseTableView>>(view ?? EMPTY_VIEW);
   // The ref mirror stands the async tail's fresh read (the render-time
   // state stands stale over the await).
@@ -86,7 +107,7 @@ function DatabaseTable({
   // value's clear (the `undefined`'s stand) + the local echo — the
   // auto's stand (the value's absence) stands no reset.
   const commitHeaderHeightReset = () => {
-    if (sectionHeight === undefined) return;
+    if (sectionHeaderHeight === undefined) return;
     setHeaderEcho({ tableId, base: sectionHeight, height: undefined });
     tableSection?.setHeaderHeight?.(tableId, undefined);
   };
@@ -94,7 +115,8 @@ function DatabaseTable({
   const handleViewChange = useCallback(
     (patch: Record<string, unknown>) => {
       const typed = patch as Partial<DatabaseTableView>;
-      setViewState((current) => ({ ...current, ...typed }));
+      viewRef.current = { ...viewRef.current, ...typed };
+      setViewState(viewRef.current);
       if (onViewChange !== undefined) onViewChange(typed);
     },
     [onViewChange]
@@ -118,8 +140,11 @@ function DatabaseTable({
         className={cn("flex flex-col", className)}
       >
         <GridBody
+          key={gridSessionKey(bridge, tableId, projection)}
           bridge={bridge}
+          projection={projection}
           tableId={tableId}
+          grants={grants}
           filter={viewState.filter}
           sort={viewState.sort}
           columnOrder={viewState.columnOrder}
@@ -135,7 +160,9 @@ function DatabaseTable({
           onHeaderHeightReset={tableSection === undefined ? undefined : commitHeaderHeightReset}
           onViewChange={handleViewChange}
           readColumnOrder={() => viewRef.current.columnOrder}
+          readView={() => viewRef.current}
           readOnly={readOnly}
+          lockView={lockView}
         />
       </div>
     </DocblocksI18nProvider>

@@ -166,6 +166,14 @@ describe("flattenDoc — the lenient clamps", () => {
 });
 
 describe("flattenDoc — purity and byte-stability", () => {
+  it("preserves opaque attributes without interpreting a future type's indent", () => {
+    const input = doc({
+      r: { type: "root", children: ["future"] },
+      future: { type: "future", attrs: { indent: 4 } },
+    });
+    expect(flattenDoc(input).blocks.future).toEqual(input.blocks.future);
+  });
+
   it("is byte-stable on the flat shape (idempotent, the bytes stand)", () => {
     const flat = doc({
       r: { type: "root", children: ["a", "b", "c"] },

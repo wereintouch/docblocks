@@ -15,7 +15,8 @@ import {
 import type { BlockAttrsPatch, BlockType } from "@docblocks-core/schema";
 
 import { InvalidAttrsError, UnknownBlockError, formatValidationErrors } from "../errors";
-import { localTransact } from "../layout";
+import { columnIdsOf, localTransact } from "../layout";
+import { bodyOf, markParagraphUsed, visibleOrder } from "../layout/converted-paragraph";
 import { readBlock } from "../read";
 import { assertValidDatabasePatch } from "./database";
 import { attrStandHas, removeAttrStand, writeAttrStand } from "./legacy-attrs";
@@ -44,9 +45,10 @@ function assertValidEditedAttrs(
   id: string,
   type: BlockType,
   attrs: Record<string, unknown>,
-  strictKeys?: ReadonlySet<string>
+  strictKeys?: ReadonlySet<string>,
+  previousAttrs?: unknown
 ): void {
-  const errors = validateBlockAttrs(type, attrs, true, strictKeys);
+  const errors = validateBlockAttrs(type, attrs, true, strictKeys, previousAttrs);
   if (type === "frame") {
     const parent = findParent(ydoc, id);
     const parentType = parent === null ? null : blockTypeOf(ydoc, parent);
@@ -68,10 +70,10 @@ function updateBlock(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): void {
 function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (() => void) | undefined {
   const type = blockTypeOf(ydoc, id);
   if (type === null) throw new UnknownBlockError(`Unknown block "${id}".`);
-  if (BLOCK_REGISTRY[type].attrs === undefined) throw new InvalidAttrsError(`Block type "${type}" has no attributes.`);
 
   const entries = Object.entries(patch).filter(([, value]) => value !== undefined);
   if (entries.length === 0) return; // no-op
+  if (BLOCK_REGISTRY[type].attrs === undefined) throw new InvalidAttrsError(`Block type "${type}" has no attributes.`);
 
   // The merged region's span is a structural change: the generic patch is
   // admitted only over the projected grid that stays valid (below) — the
@@ -93,7 +95,7 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
   const merged: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(current ?? {})) setOwn(merged, key, value);
   for (const [key, value] of entries) setOwn(merged, key, value);
-  assertValidEditedAttrs(ydoc, id, type, merged, new Set(entries.map(([key]) => key)));
+  assertValidEditedAttrs(ydoc, id, type, merged, new Set(entries.map(([key]) => key)), current);
 
   if (spanTouched) assertValidSpanProjection(ydoc, id, merged);
 
@@ -117,9 +119,7 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
   if (type === "table" && patch.columnWidths !== undefined) {
     const table = getBlockMap(ydoc, id);
     if (table === null) throw new UnknownBlockError(`Unknown block "${id}".`);
-    const columnIds = columnOrderOf(table, id)
-      .toArray()
-      .filter((value): value is string => typeof value === "string");
+    const columnIds = columnIdsOf(columnOrderOf(table, id));
     if (patch.columnWidths.length !== columnIds.length) {
       throw new InvalidAttrsError(
         `Invalid attrs for block "${id}": the table's columnWidths must hold exactly ${columnIds.length} width(s); found ${patch.columnWidths.length}.`
@@ -151,7 +151,7 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
     const parent = findParent(ydoc, id);
     if (parent !== null && isPageSequence(ydoc, parent)) {
       const seq = childrenOf(ydoc, parent);
-      const childIds = seq !== null ? seq.toArray() : [];
+      const childIds = seq !== null ? visibleOrder(ydoc, seq) : [];
       const index = childIds.indexOf(id);
       const newIndent = merged.indent as number;
       const violation = indentJumpViolation(ydoc, childIds, index, newIndent);
@@ -166,8 +166,10 @@ function prepareBlockAttrs(ydoc: Y.Doc, id: string, patch: BlockAttrsPatch): (()
   }
 
   return () => {
-    const block = getBlockMap(ydoc, id);
-    if (block === null) return;
+    const owner = getBlockMap(ydoc, id);
+    if (owner === null) return;
+    const block = bodyOf(ydoc, owner);
+    markParagraphUsed(ydoc, block);
     for (const [key, value] of entries) {
       // Positional widths are stored by column identity.
       if (key === "columnWidths" && tableColumnIds !== null && isNumberArray(value)) {
@@ -200,8 +202,9 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
   if (BLOCK_REGISTRY[type].attrs === undefined) {
     throw new InvalidAttrsError(`Block type "${type}" has no attributes.`);
   }
-  const block = getBlockMap(ydoc, id);
-  if (block === null) throw new UnknownBlockError(`Unknown block "${id}".`);
+  const owner = getBlockMap(ydoc, id);
+  if (owner === null) throw new UnknownBlockError(`Unknown block "${id}".`);
+  const block = bodyOf(ydoc, owner);
   // The columnWidths removal stands only on a REAL entry (the widthless
   // removal is a zero-update, zero-undo no-op); the other keys stand the
   // canonical OR the aux entry (the legacy stand's no-op guard).
@@ -247,7 +250,7 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
     const parent = findParent(ydoc, id);
     if (parent !== null && isPageSequence(ydoc, parent)) {
       const seq = childrenOf(ydoc, parent);
-      const childIds = seq !== null ? seq.toArray() : [];
+      const childIds = seq !== null ? visibleOrder(ydoc, seq) : [];
       assertNoOutdentStranding(ydoc, id, childIds, childIds.indexOf(id), 0);
     }
   }
@@ -257,6 +260,7 @@ function removeBlockAttr(ydoc: Y.Doc, id: string, key: string): void {
       clearWidthStore(ydoc, id, block as Y.Map<unknown>);
       return;
     }
+    markParagraphUsed(ydoc, block);
     removeAttrStand(ydoc, block as Y.Map<unknown>, key);
   });
 }

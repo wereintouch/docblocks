@@ -6,38 +6,32 @@
  * stay in the rows), and the restore (the schema's re-insert over the
  * detached state). Every op stands the idempotent + the envelope's publish.
  */
-import type { Column, ColumnCreateInput, MutationContext, MutationReceipt } from "docblocks-react-ui";
+import type {
+  Column,
+  ColumnCreateInput,
+  ColumnResetKey,
+  ColumnUpdatePatch,
+  MutationContext,
+  MutationReceipt,
+} from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
 import { createEnumCatalog, preValidateEnumCreate } from "./bridge-enum-catalog";
+import { reissueColumnRevision } from "./column-lineage";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
+import { assertFormulaColumnRestorable, assertFormulaFieldUnreferenced } from "./formula-fields";
+import type { MemoryTable } from "./models";
 import { assertCas, nextRevision } from "./rows";
 import { columnIdAt, reindexColumns, validateColumnSpec } from "./schema";
 import { clone, deepEqual } from "./utils";
 
-/** The column's create — synchronous by contract: the whole operation
- *  (the preflight, the enum catalog's dictionary + option rows, the
- *  outer column's insert) stands in one JS turn without an await, so no
- *  concurrent mutation can interleave between the catalog's publish and
- *  the outer validate / anchor check — a rejected outer can never leave
- *  an orphan catalog. The public surface wraps it in a promise. */
-function createColumn(
+function resolveColumnSpec(
   core: MemoryBridgeCore,
-  tableId: string,
+  table: MemoryTable,
   input: ColumnCreateInput,
   ctx: MutationContext
-): MutationReceipt<Column> {
-  const table = core.tableOf(tableId);
-  // Replay uses the request, not the schema or the catalog IDs it created.
-  const fingerprint = core.fingerprintOf("createColumn", {
-    tableId,
-    column: input.column,
-    afterColumnId: input.afterColumnId ?? null,
-    enumOptions: input.enumOptions ?? null,
-  });
-  const committed = core.replay<Column>(ctx, fingerprint);
-  if (committed !== undefined) return committed;
+): Omit<Column, "id" | "revision"> {
   const reference = input.column.reference;
   // The options stand the enum column's CREATE (the reference kind "enum"
   // without the tableId — the consumer creates the dictionary). Over an
@@ -49,18 +43,7 @@ function createColumn(
       'The enumOptions stand the enum column\'s create (the reference kind "enum" without the tableId).'
     );
   }
-  // The enum catalog is the consumer's structure: the create's
-  // `enumOptions` stand the initial dictionary (the reference's ids are
-  // assigned here, never by the client). The catalog stands as
-  // prepare + commit: the plan (the derived ids — the table's over the
-  // registry, the option ops' over the batch's own limits, and the
-  // collision-free derived operation ids) resolves over the private
-  // state ahead of the first side effect, then the whole composite
-  // commits in this single synchronous turn: a rejected create stands no
-  // orphan hidden dictionary, no envelope, no observer event, no
-  // interleaved mutation can strand the catalog over a rejected outer,
-  // and no squatting derived operation id can stand a conflict or a
-  // foreign receipt over the catalog's inner ops.
+  // Validate the outer column and anchor before creating the hidden dictionary.
   let catalog: ReturnType<typeof createEnumCatalog> | undefined;
   if (input.enumOptions !== undefined && reference?.kind === "enum" && reference.tableId === undefined) {
     preValidateEnumCreate(core, table, input, reference);
@@ -83,11 +66,34 @@ function createColumn(
           ...(colorColumnId === undefined ? {} : { colorColumnId }),
           ...(reference.junctionTableId === undefined ? {} : { junctionTableId: reference.junctionTableId }),
         };
-  const columnSpec: Omit<Column, "id" | "revision"> = {
+  return {
     ...input.column,
     ...(strictReference === undefined ? { reference: undefined } : { reference: strictReference }),
   };
-  return core.idempotent(ctx, fingerprint, () => {
+}
+
+/** The catalog and its referencing column commit before any live delivery. */
+function createColumn(
+  core: MemoryBridgeCore,
+  tableId: string,
+  input: ColumnCreateInput,
+  ctx: MutationContext
+): MutationReceipt<Column> {
+  const table = core.tableOf(tableId);
+  // The formula's stand belongs to the saveFormula (the create's input's
+  // `formula` is a misuse — the type level stands the `never` already).
+  if ((input.column as { formula?: unknown }).formula !== undefined) {
+    throw new BridgeError("validation", "The create's input takes no formula (the saveFormula's stand owns it).");
+  }
+  // Replay uses the request, not the schema or the catalog IDs it created.
+  const fingerprint = core.fingerprintOf("createColumn", {
+    tableId,
+    column: input.column,
+    afterColumnId: input.afterColumnId ?? null,
+    enumOptions: input.enumOptions ?? null,
+  });
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
+    const columnSpec = resolveColumnSpec(core, table, input, ctx);
     validateColumnSpec(core.tables, table, columnSpec);
     let position: number;
     if (input.afterColumnId !== undefined) {
@@ -114,7 +120,7 @@ function createColumn(
     reindexColumns(table);
     table.schemaRevision = nextRevision(table);
     const wire = clone(column);
-    return core.publish(table, ctx.operationId, wire, { [column.id]: column.revision }, [
+    return stageCommit(table, wire, { [column.id]: column.revision }, [
       { type: "field.created", payload: { column: wire, schemaRevision: table.schemaRevision } },
     ]);
   });
@@ -124,26 +130,15 @@ async function updateColumn(
   core: MemoryBridgeCore,
   tableId: string,
   columnId: string,
-  patch: Partial<Omit<Column, "id" | "revision">>,
+  patch: ColumnUpdatePatch,
   ctx: MutationContext
 ): Promise<MutationReceipt<Column>> {
   const table = core.tableOf(tableId);
   const fingerprint = core.fingerprintOf("updateColumn", { tableId, columnId, patch });
-  // The column lookup stands the fresh execution only (inside the
-  // closure): a replay of the committed patch must stand the stored
-  // receipt, not the invalid_column of the already-deleted column.
-  return core.idempotent(ctx, fingerprint, () => {
+  // Idempotent replay still works after the live column has been deleted.
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     const column = table.columns.find((entry) => entry.id === columnId);
     if (column === undefined) throw new BridgeError("invalid_column", `The column "${columnId}" is unknown.`);
-    // Pre-validate the whole patch before the mutation: the patch merged
-    // over the current column stands the complete spec (the create's
-    // full validation — the per-key check stood the name / the nullable
-    // / the position only and missed the numberDisplay / the operators
-    // / the reference's contract), and the invalid spec stands no
-    // partial apply (the patch's all-or-nothing stand).
-    // The CAS stand: the stale expectedRevision (a concurrent rename /
-    // patch) rejects with `conflict` — the client retries over the fresh
-    // read instead of silently overwriting.
     assertCas(
       column.revision,
       ctx.expectedRevision,
@@ -152,25 +147,48 @@ async function updateColumn(
       },
       `the column "${columnId}"`
     );
-    const spec: Record<string, unknown> = { ...column };
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined || key === "id" || key === "revision") continue;
-      spec[key] = value;
+    const { clear: requested = [], ...changes } = patch;
+    if (!Array.isArray(requested)) throw new BridgeError("validation", "Column clear must be a list of settings.");
+    const clear: ColumnResetKey[] = [];
+    const entries = Object.entries(changes).filter(
+      ([key, value]) => value !== undefined && key !== "id" && key !== "revision"
+    );
+    const spec = { ...column, ...Object.fromEntries(entries) };
+    if (entries.some(([key]) => key === "formula")) {
+      throw new BridgeError("validation", "The update's input takes no formula (the saveFormula's stand owns it).");
     }
-    validateColumnSpec(core.tables, table, spec as Omit<Column, "id" | "revision">, columnId);
-    let changed = false;
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined || key === "id" || key === "revision" || deepEqual(column[key as keyof Column], value))
-        continue;
-      (column as unknown as Record<string, unknown>)[key] = clone(value);
-      changed = true;
+    // The computed column's type / reference / the system's role stand the
+    // saveFormula's stand (the expression's inference owns the type).
+    if (column.formula !== undefined) {
+      for (const [key] of entries) {
+        if (key === "type" || key === "reference" || key === "system") {
+          throw new BridgeError(
+            "validation",
+            `The computed column "${column.name}" takes no ${key}'s change (the saveFormula's stand owns it).`
+          );
+        }
+      }
     }
-    if (!changed) return noOpReceipt(ctx, table, clone(column));
-    // The position patch stands the move (the reindex rewrites the
-    // positions over the array's order — the patch's value stands the
-    // re-insert at the target index, not the stored number): the
-    // clamped stand (the create's Math.min position over the insert
-    // index stands the move's last-index stand).
+    for (const key of requested as readonly unknown[]) {
+      if (key !== "operators" && key !== "reference" && key !== "numberDisplay") {
+        throw new BridgeError("validation", "Column clear contains an unsupported setting.");
+      }
+      if (changes[key] !== undefined) throw new BridgeError("validation", `Column patch both sets and clears ${key}.`);
+      if (Object.hasOwn(column, key)) clear.push(key);
+      delete spec[key];
+    }
+    // Validate the final shape and prepare copies before touching the live column.
+    validateColumnSpec(core.tables, table, spec, columnId);
+    if (spec.type !== column.type || spec.system !== column.system || !deepEqual(spec.reference, column.reference)) {
+      assertFormulaFieldUnreferenced(table, columnId);
+    }
+    const replacements = entries
+      .filter(([key, value]) => !deepEqual(column[key as keyof Column], value))
+      .map(([key, value]) => [key, clone(value)] as const);
+    if (clear.length === 0 && replacements.length === 0) return noOpReceipt(ctx, table, clone(column));
+    for (const key of clear) delete column[key];
+    for (const [key, value] of replacements) (column as unknown as Record<string, unknown>)[key] = value;
+    // Reinsert at the clamped position before mirroring array order into the schema.
     const at = table.columns.indexOf(column);
     if (typeof patch.position === "number" && Number.isInteger(patch.position) && patch.position >= 0) {
       const target = Math.min(patch.position, table.columns.length - 1);
@@ -183,7 +201,7 @@ async function updateColumn(
     table.schemaRevision = nextRevision(table);
     column.revision = nextRevision(table);
     const wire = clone(column);
-    return core.publish(table, ctx.operationId, wire, { [columnId]: column.revision }, [
+    return stageCommit(table, wire, { [columnId]: column.revision }, [
       { type: "field.updated", payload: { column: wire, schemaRevision: table.schemaRevision } },
     ]);
   });
@@ -200,16 +218,17 @@ async function deleteColumn(
   // The state check stands the fresh execution only (inside the
   // closure): a replay of the committed delete must stand the stored
   // receipt, not the not_found of the already-gone column.
-  return core.idempotent(ctx, fingerprint, () => {
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     const at = table.columns.findIndex((column) => column.id === columnId);
     if (at === -1) throw new BridgeError("not_found", `The column "${columnId}" is unknown or already deleted.`);
+    assertFormulaFieldUnreferenced(table, columnId);
     const column = table.columns.splice(at, 1)[0]!;
     reindexColumns(table);
     table.detachedColumns.push(column);
     table.schemaRevision = nextRevision(table);
-    column.revision = nextRevision(table);
+    reissueColumnRevision(table, column, nextRevision(table));
     const before = clone(column);
-    return core.publish(table, ctx.operationId, { columnId }, { [columnId]: column.revision }, [
+    return stageCommit(table, { columnId }, { [columnId]: column.revision }, [
       { type: "field.deleted", payload: { columnId, before, schemaRevision: table.schemaRevision } },
     ]);
   });
@@ -222,22 +241,21 @@ async function restoreDeletedColumn(
   ctx: MutationContext
 ): Promise<MutationReceipt<Column>> {
   const table = core.tableOf(tableId);
-  const live = table.columns.find((column) => column.id === columnId);
-  if (live !== undefined) {
-    const fingerprint = core.fingerprintOf("restoreDeletedColumn", { tableId, columnId });
-    return core.idempotent(ctx, fingerprint, () => noOpReceipt(ctx, table, clone(live)));
-  }
-  const at = table.detachedColumns.findIndex((column) => column.id === columnId);
-  if (at === -1) throw new BridgeError("not_found", `No deleted column "${columnId}" to restore.`);
   const fingerprint = core.fingerprintOf("restoreDeletedColumn", { tableId, columnId });
-  return core.idempotent(ctx, fingerprint, () => {
-    const column = table.detachedColumns.splice(at, 1)[0]!;
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
+    const live = table.columns.find((column) => column.id === columnId);
+    if (live !== undefined) return noOpReceipt(ctx, table, live);
+    const at = table.detachedColumns.findIndex((column) => column.id === columnId);
+    if (at === -1) throw new BridgeError("not_found", `No deleted column "${columnId}" to restore.`);
+    const column = table.detachedColumns[at]!;
+    assertFormulaColumnRestorable(table, column);
+    table.detachedColumns.splice(at, 1);
     table.columns.splice(Math.min(column.position, table.columns.length), 0, column);
     reindexColumns(table);
     table.schemaRevision = nextRevision(table);
-    column.revision = nextRevision(table);
+    reissueColumnRevision(table, column, nextRevision(table));
     const wire = clone(column);
-    return core.publish(table, ctx.operationId, wire, { [columnId]: column.revision }, [
+    return stageCommit(table, wire, { [columnId]: column.revision }, [
       { type: "field.restored", payload: { column: wire, schemaRevision: table.schemaRevision } },
     ]);
   });

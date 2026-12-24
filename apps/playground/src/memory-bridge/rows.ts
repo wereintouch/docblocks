@@ -8,7 +8,10 @@
  * guard, and the display value's text.
  */
 import type { BridgeErrorCode, RowWire, TableRef } from "docblocks-react-ui";
+import { BridgeError } from "docblocks-react-ui";
 
+import { validateExactNumber } from "./exact-number";
+import { computedCellStands } from "./formulas";
 import type { MemoryRow, MemoryTable } from "./models";
 import { clone, physicalCompare } from "./utils";
 
@@ -21,12 +24,20 @@ function tableRefOf(table: MemoryTable): TableRef {
   };
 }
 
-function rowWireOf(row: MemoryRow): RowWire {
+/** The wire's row: the stored cells + the computed columns' evaluated
+ *  stands (the `formulaV1`'s derivation — the value or the null + the
+ *  cell's error over `cellErrors`; the ordinary null's stand stands no
+ *  error). */
+function rowWireOf(table: MemoryTable, row: MemoryRow): RowWire {
+  const cells = clone(row.cells);
+  const stands = computedCellStands(table, row);
+  for (const [columnId, value] of Object.entries(stands.cells)) cells[columnId] = value;
   return {
     id: row.id,
     orderKey: row.orderKey,
     revision: row.revision,
-    cells: clone(row.cells),
+    cells,
+    ...(Object.keys(stands.errors).length > 0 ? { cellErrors: stands.errors } : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -35,23 +46,6 @@ function rowWireOf(row: MemoryRow): RowWire {
 /** The row's current instant (the ISO stand the system columns read). */
 function nowInstant(): string {
   return new Date().toISOString();
-}
-
-/** The harness's persistence stand (NOT the contract): writes the row's
- *  stored system instants back over the create replay — the contract's
- *  create stamps them at the backend's time, so the harness's own
- *  localStorage restore restores them directly. Invisible: no envelope, no
- *  head advance, no revision (the stream stands unchanged). */
-function setRowInstants(
-  table: MemoryTable,
-  rowId: string,
-  instants: { createdAt?: string; updatedAt?: string },
-  fail: (code: BridgeErrorCode, message: string) => never
-): void {
-  const row = liveRowOf(table, rowId);
-  if (row === undefined) fail("not_found", `The row "${rowId}" is unknown or deleted.`);
-  if (instants.createdAt !== undefined) row.createdAt = instants.createdAt;
-  if (instants.updatedAt !== undefined) row.updatedAt = instants.updatedAt;
 }
 
 /** The retained physical order (the live + the tombstoned rows) sorted by
@@ -77,9 +71,9 @@ function newTxId(): string {
   return `tx-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-/** The order key allocation: the normative candidate for the (left,
- *  right) bounds — the right bound − 1 for the head, the mean for the
- *  middle, the left bound + 1 for the tail. The bounds read over the
+/** At the head, classic uses right − 1; exact bisects a positive gap
+ *  from zero when possible. Both use the mean for the middle and
+ *  left + 1 for the tail. The bounds read over the
  *  RETAINED rows (a tombstone between two live rows keeps its key), the
  *  anchor is a live row. A collapse / occupancy triggers the full
  *  baseline rebalance: the retained sequence is rewritten to the dense
@@ -89,7 +83,8 @@ function allocateOrderKey(
   table: MemoryTable,
   beforeRowId: string | null,
   movingRowId: string | undefined,
-  fail: (code: BridgeErrorCode, message: string) => never
+  fail: (code: BridgeErrorCode, message: string) => never,
+  exact = false
 ): { key: number; rebalanced: boolean } {
   const bounds = (retained: MemoryRow[]): { left: MemoryRow | undefined; right: MemoryRow | undefined } => {
     const live = retained.filter((row) => row.deletedAt === null);
@@ -106,7 +101,9 @@ function allocateOrderKey(
     right === undefined
       ? (left?.orderKey ?? 0) + 1
       : left === undefined
-        ? right.orderKey - 1
+        ? exact && right.orderKey > 0 && right.orderKey / 2 > 0
+          ? right.orderKey / 2
+          : right.orderKey - 1
         : left.orderKey + (right.orderKey - left.orderKey) / 2;
   const valid = (
     key: number,
@@ -131,7 +128,10 @@ function allocateOrderKey(
   // The collapse / occupancy: the full baseline rebalance within the
   // same transaction.
   retained.forEach((row, index) => {
-    row.orderKey = index + 1;
+    if (row.orderKey !== index + 1) {
+      row.orderKey = index + 1;
+      row.orderWrites = (row.orderWrites ?? 0) + 1;
+    }
   });
   const retained2 = physicalOrder(table);
   const bounds2 = bounds(retained2);
@@ -168,7 +168,8 @@ function stripUndefinedCells(cells: Record<string, unknown>): Record<string, unk
 function validateCells(
   table: MemoryTable,
   cells: Record<string, unknown>,
-  fail: (code: BridgeErrorCode, message: string) => never
+  fail: (code: BridgeErrorCode, message: string) => never,
+  exact = false
 ): void {
   for (const [fieldId, value] of Object.entries(cells)) {
     const column = table.columns.find((entry) => entry.id === fieldId);
@@ -177,6 +178,28 @@ function validateCells(
     // created / the updated instant) — a stored cell write is rejected.
     if (column.system !== undefined)
       fail("validation", `The column "${column.name}" is a system column and takes no cell write.`);
+    // The computed column's cell stands the server's evaluated expression
+    // — every stored write rejects (the `formulaV1`'s read-only stand).
+    if (column.formula !== undefined) {
+      throw new BridgeError("validation", `The column "${column.name}" is a computed column and takes no cell write.`, {
+        details: { reason: "computed_column_read_only" },
+      });
+    }
+    if (
+      value !== null &&
+      value !== undefined &&
+      column.reference === undefined &&
+      (column.type === "integer" || column.type === "numeric")
+    ) {
+      if (exact) validateExactNumber(column.type, value, "validation");
+      else {
+        // Classic callers can supply decimal text, but a committed cell
+        // must be encodable as a finite JSON number in their receipt.
+        const number =
+          typeof value === "string" && /^[-+]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value) ? Number(value) : value;
+        if (!Number.isFinite(number)) fail("validation", "A classic numeric cell must be finite.");
+      }
+    }
     if (value === null && !column.nullable) fail("validation", `The column "${column.name}" is not nullable.`);
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {
       fail("validation", `The column "${column.name}" holds scalar values (or an id array for a many reference).`);
@@ -263,7 +286,6 @@ export {
   nextRevision,
   physicalOrder,
   rowWireOf,
-  setRowInstants,
   stripUndefinedCells,
   tableRefOf,
   validateCells,

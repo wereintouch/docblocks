@@ -24,6 +24,7 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { localTransact, writeAttrValue } from "../layout";
+import { bodyOf, markParagraphUsed, visibleOrder } from "../layout/converted-paragraph";
 import { readBlock } from "../read";
 import { assertValidDatabaseInsert } from "./database";
 import { clearBlockStand } from "./legacy-attrs";
@@ -148,7 +149,7 @@ function changeBlockType(
   // jump rule at the block's position (the position itself does not move).
   if (parentSpec.sequence === true) {
     const seq = childrenOf(ydoc, parentId);
-    const childIds = seq !== null ? seq.toArray() : [];
+    const childIds = seq !== null ? visibleOrder(ydoc, seq) : [];
     const newIndent = typeof merged.indent === "number" ? merged.indent : 0;
     const violation = indentJumpViolation(ydoc, childIds, childIds.indexOf(id), newIndent);
     if (violation !== null) {
@@ -193,8 +194,11 @@ function changeBlockType(
   }
 
   localTransact(ydoc, () => {
-    const block = getBlockMap(ydoc, id);
-    if (block === null) return;
+    const owner = getBlockMap(ydoc, id);
+    if (owner === null) return;
+    const block = bodyOf(ydoc, owner);
+    markParagraphUsed(ydoc, block);
+    if (block !== owner) owner.set("type", type);
     block.set("type", type);
 
     // Attrs are replaced whole: the old map is dropped, the merged set is

@@ -68,8 +68,8 @@ class Doc {
     return new Doc(ydoc, generateId);
   }
   /** Factory for a document restored from a CRDT snapshot (see loadDoc). */
-  static load(bytes: Uint8Array): Doc {
-    const { ydoc, generateId } = materializeLoad(bytes);
+  static load(bytes: Uint8Array, updates?: readonly Uint8Array[]): Doc {
+    const { ydoc, generateId } = materializeLoad(bytes, updates);
     return new Doc(ydoc, generateId);
   }
   /** Factory for a document built from schema JSON (see fromJSON). */
@@ -182,7 +182,7 @@ class Doc {
     table.insertTableColumn(this.#ydoc, this.#generateId, tableId, at);
   }
   removeTableColumn(tableId: BlockId, index: number): void {
-    table.removeTableColumn(this.#ydoc, tableId, index);
+    table.removeTableColumn(this.#ydoc, this.#generateId, tableId, index);
   }
   moveTableColumn(tableId: BlockId, fromIndex: number, toIndex: number): void {
     table.moveTableColumn(this.#ydoc, tableId, fromIndex, toIndex);
@@ -264,7 +264,7 @@ class Doc {
   transact(fn: () => void): void {
     transactDoc(this.#ydoc, fn);
   }
-  /** Apply validated canvas geometry and route repairs as one synced edit outside user history. */
+  /** Apply canvas geometry, connector route or linked database filter repairs as one synced edit outside user history. */
   applyMaintenancePatches(patches: readonly MaintenancePatch[]): void {
     applyMaintenancePatches(this.#ydoc, patches);
   }

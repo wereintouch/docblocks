@@ -8,21 +8,53 @@
  */
 import type { Dispatch, SetStateAction } from "react";
 
+import { deepEqual } from "../../state";
 import type {
   BridgeErrorCode,
   BridgeTableDescription,
+  DatabaseBridge,
+  DatabaseProjection,
+  FilterInput,
   ProtocolCapability,
+  SortInput,
   TableDescription,
   TableSnapshot,
 } from "../bridge";
-import type { DatabaseTablePhase, DatabaseTableRow, RefCell } from "./models";
+import type { InsertTracker } from "./insert-tracker";
+import type { DatabaseTablePhase, DatabaseTableRow, RefCell, RowRevision } from "./models";
+import type { TableReadiness } from "./use-table-scope";
 import { descriptionToGrid, rowOfWire } from "./utils";
 import type { BlockView } from "./view-over-schema";
 
+interface GridSchemaSnapshot {
+  table: BridgeTableDescription;
+  schemaRevision: string;
+}
+
+interface TableStreamContext extends BlockView {
+  bridge: DatabaseBridge;
+  tableId: string;
+  wireQuery: (view: BlockView) => { filter?: FilterInput; sort?: SortInput };
+  filterKey: string;
+  sortKey: string;
+  loadVersion: number;
+  state: TableStreamState;
+  noteError: (operationError: unknown) => void;
+  controls: RefCell<{
+    die: (error: unknown) => void;
+    reset: (preserveSession?: boolean) => void;
+    deferRefresh: (onApplied?: (snapshot: TableSnapshot) => void) => boolean;
+  } | null>;
+}
+
 interface TableStreamState {
+  inserts: InsertTracker;
+  namedViews: boolean;
+  expectedProjection?: DatabaseProjection;
+  readiness: TableReadiness;
   pageRef: RefCell<{ asOfSeq: number; fingerprint: string }>;
   descriptionRef: RefCell<TableDescription | null>;
-  revisionsRef: RefCell<Map<string, string>>;
+  revisionsRef: RefCell<Map<string, RowRevision>>;
   pendingRowRef: RefCell<DatabaseTableRow | null>;
   loadTokenRef: RefCell<number>;
   subGenRef: RefCell<number>;
@@ -39,11 +71,14 @@ interface TableStreamState {
    *  failure's note, never the write's. */
   errorRef: RefCell<number>;
   readFailureRef: RefCell<{ version: number; cursor: string | null } | null>;
-  setTable: (table: BridgeTableDescription | null) => void;
+  setTable: Dispatch<SetStateAction<GridSchemaSnapshot | null>>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
   setNextCursor: (cursor: string | null) => void;
   setCapabilities: (capabilities: readonly ProtocolCapability[]) => void;
+  bumpViewVersion: () => void;
+  bumpBoardVersion: () => void;
+  noteBoardHead: (seq: number, force?: boolean) => void;
   setError: (error: string | null) => void;
   setErrorCode: (code: BridgeErrorCode | null) => void;
   setPhase: (phase: DatabaseTablePhase) => void;
@@ -56,7 +91,12 @@ interface TableStreamState {
 }
 
 /** The snapshot state's apply (`clearError` = the full-load stand). */
-function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, clearError = false): void {
+function applySnapshotState(
+  state: TableStreamState,
+  snapshot: TableSnapshot,
+  clearError = false,
+  forceBoard = false
+): void {
   const { pageRef, descriptionRef, revisionsRef, pendingRowRef } = state;
   const { setTable, setRows, setPendingRow, setNextCursor, setError, setErrorCode, setPhase } = state;
   pageRef.current = { asOfSeq: snapshot.page.asOfSeq, fingerprint: snapshot.page.queryFingerprint };
@@ -65,25 +105,43 @@ function applySnapshotState(state: TableStreamState, snapshot: TableSnapshot, cl
     columns: snapshot.columns.map((column) => ({ ...column })),
     schemaRevision: snapshot.schemaRevision,
   };
-  const visibleIds = new Set(snapshot.page.rows.map((row) => row.id));
-  const pendingBefore = pendingRowRef.current;
-  const pendingRevision = pendingBefore === null ? undefined : revisionsRef.current.get(pendingBefore.rowId);
-  revisionsRef.current = new Map(snapshot.page.rows.map((row) => [row.id, row.revision]));
-  if (pendingBefore !== null && !visibleIds.has(pendingBefore.rowId) && pendingRevision !== undefined) {
-    revisionsRef.current.set(pendingBefore.rowId, pendingRevision);
+  const { rows, asOfSeq } = snapshot.page;
+  const known = revisionsRef.current;
+  const revisions = new Map<string, RowRevision>();
+  for (const row of rows) {
+    const cached = known.get(row.id);
+    revisions.set(
+      row.id,
+      cached !== undefined && cached.asOfSeq > asOfSeq ? cached : { revision: row.revision, asOfSeq }
+    );
   }
-  setTable(descriptionToGrid(snapshot));
-  setRows(snapshot.page.rows.map((row) => rowOfWire(row)));
-  state.rebaseRowStructure(snapshot.page.asOfSeq);
-  setPendingRow((current) => (current !== null && visibleIds.has(current.rowId) ? null : current));
+  const pendingId = pendingRowRef.current?.rowId;
+  for (const [rowId, cached] of known) {
+    // The snapshot cannot supersede a later receipt or a pending row it does not contain.
+    if (!revisions.has(rowId) && (cached.asOfSeq > asOfSeq || rowId === pendingId)) {
+      revisions.set(rowId, cached);
+    }
+  }
+  revisionsRef.current = revisions;
+  const schema = {
+    table: descriptionToGrid(snapshot, state.expectedProjection ? snapshot.page.semantics : undefined),
+    schemaRevision: snapshot.schemaRevision,
+  };
+  // Row-only snapshots must not invalidate every column, picker and header.
+  setTable((previous) => (deepEqual(previous, schema) ? previous : schema));
+  setRows(rows.map((row) => rowOfWire(row)));
+  state.rebaseRowStructure(asOfSeq);
+  setPendingRow((current) => (current !== null && rows.some((row) => row.id === current.rowId) ? null : current));
   setNextCursor(snapshot.page.nextCursor);
   if (clearError) {
     state.errorRef.current++;
     setError(null);
     setErrorCode(null);
   }
+  state.noteBoardHead(asOfSeq, forceBoard);
+  state.readiness.rebaselining = false;
   setPhase("ready");
 }
 
 export { applySnapshotState };
-export type { TableStreamState };
+export type { GridSchemaSnapshot, TableStreamContext, TableStreamState };

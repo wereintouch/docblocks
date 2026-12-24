@@ -198,9 +198,8 @@ test("the explicit columnWidths stand un-stretched (the priority over the auto s
       const g = await tableGeom(a, "a");
       expect(g).not.toBeNull();
       expect(g!.widths).toEqual([120, 140]);
-      // Un-stretched: the table stands the stored sum (not the content's
-      // width; the 1 px tolerance stands the collapsed borders' stand).
-      expect(Math.abs(g!.table - 260)).toBeLessThanOrEqual(1);
+      // The leading border is outside the two fixed column tracks.
+      expect(g!.table).toBe(261);
       expect(g!.root).toBeGreaterThan(260);
     }).toPass(SETTLE);
   } finally {

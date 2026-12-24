@@ -8,10 +8,11 @@
  * stand no optimistic pre-apply — the id is bridge-assigned, the rows
  * stand over the post-commit refresh).
  */
-import { toBridgeError } from "../bridge";
+import { BridgeError, toBridgeError } from "../bridge";
 import type { BatchOp } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
 import { applyOptimisticCells, captureCellUndo } from "./optimistic-cells";
+import { recordReceiptRevisions } from "./row-revisions";
 import { cleanCells } from "./row-write-ops";
 import { cellValueEqual, createAttemptContext, newMutationContext, rowOf } from "./utils";
 
@@ -20,7 +21,7 @@ interface RowBatchOps {
   pasteRows: UseDatabaseTable["pasteRows"];
 }
 
-function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
+function createRowBatchOps(ctx: RowOpsContext, mixedPasteMessage: () => string): RowBatchOps {
   const { bridge, tableId, rowsRef, pendingRowRef, revisionsRef } = ctx;
   const { pushUndo, refresh, noteError, casOf, captureTail } = ctx;
 
@@ -45,7 +46,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
     const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
     try {
-      const receipt = await bridge.batchRows(
+      const receipt = await ctx.writes.batchRows(
         tableId,
         {
           ops: cleaned.map(({ rowId, cells }) => ({ op: "update", rowId, cells, ...casOf(rowId) })),
@@ -58,7 +59,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       if (!tail()) return;
       const { committedSeq } = receipt;
       settle(committedSeq);
-      for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
+      recordReceiptRevisions(revisionsRef.current, receipt);
       pushUndo(
         {
           label: `update rows ${updates.map((entry) => entry.rowId).join(", ")}`,
@@ -66,7 +67,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
           // touched row over the single undo, the forward stands the
           // batch again over the single redo.
           forward: async () => {
-            await bridge.batchRows(
+            await ctx.writes.batchRows(
               tableId,
               { ops: cleaned.map(({ rowId, cells }) => ({ op: "update", rowId, cells })) },
               newMutationContext()
@@ -75,7 +76,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
           inverse: async () => {
             const patches = restore(committedSeq);
             if (patches.length === 0) return;
-            await bridge.batchRows(
+            await ctx.writes.batchRows(
               tableId,
               { ops: patches.map(({ rowId, cells }) => ({ op: "update", rowId, cells })) },
               newMutationContext()
@@ -117,6 +118,11 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       return row === undefined || !Object.entries(cells).every(([key, value]) => cellValueEqual(row.cells[key], value));
     });
     if (!updatesChanged && creates.length === 0) return [];
+    if (cleaned.length > 0 && creates.length > 0 && !ctx.capabilitiesRef.current.includes("mixedBatch")) {
+      const error = new BridgeError("validation", mixedPasteMessage());
+      noteError(error);
+      throw error;
+    }
     const tail = captureTail();
     const restore = captureCellUndo(ctx, cleaned);
     const settle = applyOptimisticCells(ctx, cleaned);
@@ -129,7 +135,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
         ...cleaned.map(({ rowId, cells }) => ({ op: "update" as const, rowId, cells, ...casOf(rowId) })),
         ...creates.map((row) => ({ op: "create" as const, row, beforeRowId })),
       ];
-      const receipt = await bridge.batchRows(tableId, { ops }, newMutationContext());
+      const receipt = await ctx.writes.batchRows(tableId, { ops }, newMutationContext());
       // The superseded session's drop: the commit of the previous table or
       // of the dead one — the created rows' ids, the revision map, the
       // entry and the refetch belong to it.
@@ -143,7 +149,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
       // a bridge that would stand the wider set).
       const updatedIds = new Set(cleaned.map((entry) => entry.rowId));
       liveRowIds = receipt.result.rows.filter((row) => !updatedIds.has(row.id)).map((row) => row.id);
-      for (const [id, revision] of Object.entries(receipt.revisions)) revisionsRef.current.set(id, revision);
+      recordReceiptRevisions(revisionsRef.current, receipt);
       // The redo's attempt context: the retry of an ambiguous paste (the
       // committed batch's lost response) replays under the same operation
       // id — the bridge's dedup stands one effect, never a duplicate
@@ -155,7 +161,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
           label: `paste (${cleaned.length} updates + ${creates.length} creates)`,
           forward: async () => {
             const redoReceipt = await attempts.run((context) =>
-              bridge.batchRows(
+              ctx.writes.batchRows(
                 tableId,
                 {
                   ops: [
@@ -176,7 +182,7 @@ function createRowBatchOps(ctx: RowOpsContext): RowBatchOps {
             if (creates.length > 0) ops.push(...liveRowIds.map((rowId) => ({ op: "delete", rowId }) as const));
             ops.push(...restore(committedSeq).map(({ rowId, cells }) => ({ op: "update", rowId, cells }) as const));
             if (ops.length === 0) return;
-            await bridge.batchRows(tableId, { ops }, newMutationContext());
+            await ctx.writes.batchRows(tableId, { ops }, newMutationContext());
           },
         },
         bridge,

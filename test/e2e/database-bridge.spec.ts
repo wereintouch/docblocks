@@ -67,6 +67,8 @@ test("the bridge is live: the pane's own row mutation delivers the write's envel
     // The pane's bridge stands the seeded demo table; the block's grid
     // stands the demo's row count.
     const demo = await bridgeDemoTable(a);
+    // The starter only seeds an empty room; let it finish before inserting the grid.
+    await expect(a.locator('[data-testid="doc-a"] [data-block-type="paragraph"]').first()).toBeVisible(SETTLE);
     await a.evaluate((tableId) => {
       window.__paneDocs!.a!.insertBlock("database", { tableId });
     }, demo.id);
@@ -77,19 +79,6 @@ test("the bridge is live: the pane's own row mutation delivers the write's envel
     const wrapperA = a.locator("[data-block-type='database']").first();
     await expect(wrapperA.locator("[data-slot='docblocks/database-count']")).toHaveText("3 rows", SETTLE);
 
-    // The pane's starter paragraph stands before the wire's baseline (the
-    // seeder's doc write must not land inside the comparison's window).
-    await expect
-      .poll(
-        async () =>
-          a.evaluate(() => {
-            const doc = window.__paneDocs?.a;
-            if (doc === null || doc === undefined) return false;
-            return Object.values(doc.toJSON().blocks).some((block) => block.type === "paragraph");
-          }),
-        SETTLE
-      )
-      .toBe(true);
     const outBefore = await a.locator("[data-testid='wire-a'] li", { hasText: " out " }).count();
 
     // The live contract: the pane's own subscription over its own bridge

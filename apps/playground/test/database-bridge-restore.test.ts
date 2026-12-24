@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { seed, snapshotOf } from "../src/bridge-restore";
 import { createMemoryDatabaseBridge } from "../src/memory-bridge";
 
 /**
@@ -49,9 +48,7 @@ describe("the harness's restore — the system columns' fidelity", () => {
     expect(beforeRow.createdAt).toBeDefined();
     expect(beforeRow.updatedAt).toBeDefined();
 
-    const snapshot = await snapshotOf(source);
-    const restored = createMemoryDatabaseBridge();
-    await seed(restored, snapshot);
+    const restored = createMemoryDatabaseBridge({ snapshot: source.captureSnapshot() });
 
     // The schema stands the roles (and the non-nullable stand they carry).
     const schema = await restored.describeTable(tableId);
@@ -71,15 +68,20 @@ describe("the harness's restore — the system columns' fidelity", () => {
     expect(afterRow.cells).toEqual(beforeRow.cells);
   });
 
-  it("stands the not_found over an unknown row's instants' write-back", async () => {
+  it("does not reuse deleted row or column IDs after a reload", async () => {
     const bridge = createMemoryDatabaseBridge();
-    const table = await bridge.createTable({ name: "Audit" }, ctx());
-    let thrown: unknown;
-    try {
-      bridge.setRowInstants(table.result.id, "r-unknown-1", { createdAt: "2026-10-05T12:30:00.000Z" });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toMatchObject({ code: "not_found" });
+    const {
+      result: { id },
+    } = await bridge.createTable({ name: "Allocation" }, ctx());
+    const field = { column: { name: "Note", type: "text", nullable: true, position: 0 } };
+    const { result: oldColumn } = await bridge.createColumn(id, field, ctx());
+    const { result: added } = await bridge.batchRows(id, { ops: [{ op: "create", row: {} }] }, ctx());
+    await bridge.batchRows(id, { ops: [{ op: "delete", rowId: added.rows[0]!.id }] }, ctx());
+    await bridge.deleteColumn(id, oldColumn.id, ctx());
+    const restored = createMemoryDatabaseBridge({ snapshot: bridge.captureSnapshot() });
+    expect((await restored.createColumn(id, field, ctx())).result.id).not.toBe(oldColumn.id);
+    expect((await restored.batchRows(id, { ops: [{ op: "create", row: {} }] }, ctx())).result.rows[0]!.id).not.toBe(
+      added.rows[0]!.id
+    );
   });
 });

@@ -7,21 +7,68 @@
  * the sticky expiry's stand), and the reference tombstone GC (invisible —
  * no envelope, no head advance).
  */
-import type { OperationStatus, SubscriptionHandle, SubscriptionObserver } from "docblocks-react-ui";
+import type { OperationStatus, SubscriptionHandle, SubscriptionObserver, TableEvent } from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
 import { MAX_SUBSCRIPTIONS } from "./constants";
 import type { MemoryBridgeCore } from "./core";
+import type { MemoryIdempotencyEntry } from "./models";
+import { projectEvent, projectReceipt, requireCompatible } from "./projection";
 import { clone } from "./utils";
+
+function retainedReceipt(core: MemoryBridgeCore, entry: MemoryIdempotencyEntry) {
+  // Expiry drops the receipt but leaves the operation ID reserved.
+  if (Date.now() - entry.committedAt > core.operationRetentionMs) entry.receipt = null;
+  return entry.receipt;
+}
+
+function replayEnvelope(core: MemoryBridgeCore, envelope: TableEvent): TableEvent {
+  if (envelope.receipt !== null) {
+    const entry = core.idempotency.get(envelope.receipt.operationId);
+    if (entry === undefined || retainedReceipt(core, entry) === null) {
+      return { ...envelope, kind: "invalidate", events: [], receipt: null };
+    }
+  }
+  return clone(envelope);
+}
+
+function replayTable(core: MemoryBridgeCore, tableId: string, afterSeq: number, exact = false) {
+  const table = core.tableOf(tableId);
+  return {
+    headSeq: table.headSeq,
+    protocol: core.descriptor,
+    expired: Number.isFinite(core.replayWindow) && afterSeq < table.headSeq - core.replayWindow,
+    events: table.envelopes
+      .filter((envelope) => envelope.seq > afterSeq)
+      .map((envelope) => projectEvent(core, replayEnvelope(core, envelope), exact)),
+  };
+}
+
+function reportMismatch(observer: SubscriptionObserver, error: unknown): void {
+  if (!(error instanceof BridgeError) || error.code !== "protocol_mismatch") throw error;
+  try {
+    observer.error(error);
+  } finally {
+    observer.status("closed");
+  }
+}
 
 function subscribeTable(
   core: MemoryBridgeCore,
   tableId: string,
   input: { afterSeq: number },
-  observer: SubscriptionObserver
+  observer: SubscriptionObserver,
+  exact = false
 ): SubscriptionHandle {
   const table = core.tableOf(tableId);
   const noopHandle: SubscriptionHandle = { unsubscribe(): void {} };
+  try {
+    requireCompatible(table, exact);
+  } catch (error) {
+    observer.status("connecting");
+    reportMismatch(observer, error);
+    return noopHandle;
+  }
   if (typeof input.afterSeq !== "number" || !Number.isInteger(input.afterSeq) || input.afterSeq < 0) {
     observer.status("connecting");
     observer.error(new BridgeError("validation", "The subscription afterSeq must be a non-negative integer."));
@@ -50,40 +97,76 @@ function subscribeTable(
     return noopHandle;
   }
   let closed = false;
+  const detach = () => {
+    closed = true;
+    set.delete(registration);
+  };
+  let lastSeq = input.afterSeq;
+  function deliver(frame: TableEvent) {
+    if (frame.seq <= lastSeq) return;
+    let projected: TableEvent;
+    try {
+      projected = projectEvent(core, frame, exact);
+    } catch (error) {
+      // A terminal callback may synchronously trigger another commit.
+      detach();
+      reportMismatch(observer, error);
+      return;
+    }
+    lastSeq = projected.seq;
+    observer.event(projected);
+  }
+  // The outbox includes writes made by ready/replay callbacks. Until it
+  // has been drained, a live callback would duplicate or reorder them.
+  let live = false;
+  const registration: SubscriptionObserver = {
+    ...observer,
+    event(frame) {
+      if (live && !closed) deliver(frame);
+    },
+  };
   const handle: SubscriptionHandle = {
     unsubscribe(): void {
       if (closed) return;
-      closed = true;
-      set.delete(observer);
+      detach();
       observer.status("closed");
     },
   };
-  set.add(observer);
-  observer.status("connecting");
-  observer.ready({ afterSeq: input.afterSeq, headSeq: table.headSeq, protocol: core.descriptor });
-  if (input.afterSeq < table.headSeq) {
-    observer.status("replaying");
-    for (const envelope of table.envelopes) {
-      if (envelope.seq > input.afterSeq) observer.event(clone(envelope));
+  set.add(registration);
+  try {
+    observer.status("connecting");
+    if (closed) return handle;
+    observer.ready({ afterSeq: input.afterSeq, headSeq: table.headSeq, protocol: core.descriptor });
+    if (!closed && input.afterSeq < table.headSeq) {
+      observer.status("replaying");
+      for (let i = 0; !closed && i < table.envelopes.length; i++) {
+        const envelope = table.envelopes[i]!;
+        if (envelope.seq > input.afterSeq) deliver(replayEnvelope(core, envelope));
+      }
     }
+    live = true;
+    if (!closed) observer.status("live");
+    return handle;
+  } catch (error) {
+    detach();
+    throw error;
   }
-  if (!closed) observer.status("live");
-  return handle;
 }
 
-async function getOperationStatus(core: MemoryBridgeCore, operationId: string): Promise<OperationStatus> {
+async function getOperationStatus(
+  core: MemoryBridgeCore,
+  operationId: string,
+  exact = false
+): Promise<OperationStatus> {
   const entry = core.idempotency.get(operationId);
   if (entry === undefined) {
     throw new BridgeError("operation_unknown", `The operation "${operationId}" is unknown.`);
   }
-  // The tombstone stand (the sticky expiry of the write path): an
-  // expired id stands the operation_unknown (the entry is not deleted
-  // — the write path's never-re-execute stand stands on it).
-  if (entry.receipt === null || Date.now() - entry.committedAt > core.operationRetentionMs) {
-    entry.receipt = null;
+  const receipt = retainedReceipt(core, entry);
+  if (receipt === null) {
     throw new BridgeError("operation_unknown", `The operation "${operationId}" is outside the retention horizon.`);
   }
-  return { state: "committed", receipt: entry.receipt };
+  return { state: "committed", receipt: projectReceipt(core, clone(receipt), exact) };
 }
 
 function gcTable(core: MemoryBridgeCore, tableId: string): void {
@@ -97,4 +180,4 @@ function gcTable(core: MemoryBridgeCore, tableId: string): void {
   // the safe `not_found`.
 }
 
-export { getOperationStatus, gcTable, subscribeTable };
+export { getOperationStatus, gcTable, replayTable, subscribeTable };

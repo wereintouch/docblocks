@@ -16,6 +16,9 @@
  */
 import type { CSSProperties } from "react";
 
+import { useBlock } from "../../hooks";
+import { LinkedLabel } from "../label-controls";
+
 /** The label's font size (the world's units — it scales with the zoom). */
 const CONNECTOR_LABEL_FONT_SIZE = 12;
 
@@ -82,13 +85,19 @@ function ConnectorLabelChip({
   /** The committed label (the empty string stands no chip). */
   label: string;
 }) {
+  const block = useBlock(id);
+  const attrs = block?.type === "connector" ? block.attrs : undefined;
   return (
     <span
       data-connector-label={id}
       data-slot="docblocks/connector-label-chip"
-      style={{ ...connectorLabelChipStyle(mid, stroke, width, lineStyle), pointerEvents: "none" }}
+      style={{
+        ...connectorLabelChipStyle(mid, stroke, width, lineStyle),
+        pointerEvents: "none",
+        fontWeight: attrs?.bold ? 700 : undefined,
+      }}
     >
-      {label}
+      <LinkedLabel text={label} links={attrs?.textLinks} />
     </span>
   );
 }

@@ -16,6 +16,7 @@ import { CellDisplay } from "./CellDisplay";
 import { BooleanCell, DateCell, DateTimeCell, NumberCell } from "./DatabaseCellPickers";
 import { EnumPicker } from "./EnumPicker";
 import { RefManyValue } from "./RefManyValue";
+import { RowLinkChips } from "./RowLinkChips";
 import { RowLinkPicker } from "./RowLinkPicker";
 import type { RefOption } from "./models";
 import { useCellContentActions } from "./use-cell-content-actions";
@@ -113,6 +114,9 @@ function DatabaseCellContent({
   // the lenient raw stand).
   const refLoading = refTableData?.loading === true;
   const refDisplays = refTableData?.displays ?? {};
+  if (column.refKind === "row" && !editing && !empty && (!refLoading || refTableData?.denied || column.refMany)) {
+    return <RowLinkChips column={column} data={refTableData} value={value} lines={lines} />;
+  }
   const refOptions: RefOption[] = refRowIds.map((rowId) => ({
     value: rowId,
     label: refDisplays[rowId] ?? rowId,

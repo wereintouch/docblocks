@@ -67,20 +67,22 @@ stand, not document data); the document belongs to that state, so a local
 write before it arrives is rejected with `InvalidOperationError`. The other
 entry points:
 
-- `fromJSON(json)` — build a `Doc` from a JSON snapshot.
-- `loadDoc(bytes)` — build a `Doc` from an encoded full state (a base
-  snapshot; apply diffs with `applyUpdate`).
+- `fromJSON(json)` — import the content into a new `Doc` with fresh CRDT history. Two imports of the same JSON have matching block IDs but do not share text history; merging them can discard edits to the same block. To start collaboration from JSON, import it **once**. Give other replicas that document's `encode()` snapshot via `loadDoc`, or let them join its sync session with `openDoc({ id })` and `attach`.
+- `loadDoc(bytes, updates?)` — restore a full binary snapshot. For a stored base and its update log, pass the complete log as the second argument. It replays before normalization, including edits to legacy nested child lists. After migration, use `applyUpdate` for ongoing edits to the flat layout.
 - `doc.toJSON()` — the JSON snapshot (`{ v, id, title, avatar?, createdAt, attributes?, attributesOrder?, blocks }`).
 - `doc.encode()` / `doc.encodeUpdate(stateVector?)` — the encoded full
   state / the incremental update.
 - `doc.applyUpdate(bytes)` — apply an encoded update (the remote-apply path).
 
-`doc.applyMaintenancePatches(patches)` applies an array of `{ id, geometry?, attrs? }`
-repairs. `geometry` is a partial geometry; `attrs` is limited to the partial
-connector route fields `start`, `end`, `points`, and `sectors`. Call it outside
-user transactions. Changed patches share one synced transaction without an
-undo step; an empty or unchanged batch makes no write. This API supports
-consumer-owned data repairs without changing the JSON format version.
+`doc.applyMaintenancePatches(patches)` applies consumer-owned repairs. Canvas
+patches use `{ id, geometry?, attrs? }`: geometry is partial, and `attrs` is
+limited to the connector route fields `start`, `end`, `points`, and `sectors`.
+A linked database block (one with a `tableId`) accepts only
+`{ id, attrs: { filter: DatabaseFilterPayload } }`, with no geometry or other
+attributes. Call it outside user transactions. The whole batch is validated
+before any write; changed patches share one synced transaction without an undo
+step or a reset of existing redo history. An empty or unchanged batch makes no
+write. The JSON format version is unchanged.
 
 `doc.raw` exposes the underlying `Y.Doc`; it is an explicit escape hatch
 and its shape is not guaranteed.
@@ -122,10 +124,14 @@ into a `transact` is one step across the batch.
 
 ## Sync
 
-`attach(doc, provider)` is the glue between a `Doc` and a
-`SyncProvider`: it bootstraps the session (sending the full local state
-first), then routes local transactions out and remote updates in. `detach()`
-on the returned session tears the session down.
+`attach(doc, provider)` connects a `Doc` to a `SyncProvider`, routing local
+transactions out and remote updates in. It subscribes to incoming updates
+before sending a bootstrap. If the document already held CRDT state before
+subscription, its full-state bootstrap includes any state the provider
+replayed synchronously during subscription. That replay is not sent as a
+separate update. An unwritten document opened with `openDoc` sends no
+bootstrap, even if it receives a synchronous replay. Call `detach()` on the
+returned session to stop routing.
 
 `WsSyncProvider` speaks the standard y-protocols wire over a WebSocket
 (wire-compatible with a standard y-websocket / pycrdt server):
@@ -141,6 +147,20 @@ const session = attach(doc, provider);
 // … on teardown:
 session.detach();
 ```
+
+`connect()` resolves when the socket opens and sends sync step1, not when
+initial sync completes. To act on the room's initial state, attach before
+connecting and pass `onInitialSync`: it runs after the first sync step2
+reply is applied on each connection. `maxFrameBytes` defaults to 16 MiB per incoming
+message. If a message exceeds the limit, the provider discards it without
+decoding or applying any part, closes the connection, then invokes
+`WsSyncOptions.onFrameTooLarge({ frameBytes, maxFrameBytes })` if supplied.
+There is no automatic reconnect. Call `connect()` explicitly to retry; for
+snapshots that exceed the limit, create and connect a new provider with a
+higher `maxFrameBytes`. The wire format is unchanged.
+
+`maxPendingBytes` defaults to 4 MiB. Crossing this threshold sets the
+offline overflow flag but does not truncate the state sent on open.
 
 Reactivity: `doc.onChange(handler)` fires for every transaction;
 `doc.onRemoteChange(handler)` fires for non-local-origin transactions only
@@ -166,10 +186,15 @@ keys — normalized in `fromJSON` / the validator) at the top level, plus a
 are flat: `indent` describes nesting. Structural containers such as tables
 own their children. Text is exported as `content: [{ text, marks }]` runs.
 
-The JSON format differs from CRDT storage in four places: `updatedAt` and
-the block's internal `parent` are not exported, table column widths are
-exported by position but stored by column ID, and canvas `zIndex` is
-derived from the surface's child order.
+For known types, `updatedAt` and the block's internal `parent` are not exported,
+table column widths are exported by position but stored by column ID, and canvas
+`zIndex` is derived from the surface's child order. Empty block `attrs` maps are
+omitted from JSON. For older binary snapshots without an `attrs` map, the Yjs
+`legacyAttrs` fallback recovers keys lost during concurrent map creation without
+reviving explicitly deleted keys. Binary column-removal markers keep cells made
+concurrently for a deleted column out of JSON without discarding their undo data.
+For an unknown block type, an import also
+preserves run fields and boundaries that the canonical text cannot represent.
 
 The v1 registry covers the page types (`paragraph`, `quote`, `heading`,
 `list-item`, `callout`, `code`, `divider`, `image`, `file`, `embed`,

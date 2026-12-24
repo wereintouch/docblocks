@@ -31,6 +31,7 @@ import type {
   EndpointSnap,
   MarqueeState,
   MovePreview,
+  PendingStand,
   PlacePreview,
   ScreenPoint,
 } from "./models";
@@ -60,6 +61,7 @@ interface CanvasViewportStoreState {
   pendingConnector: string | null;
   pendingFree: CanvasPoint | null;
   pendingPort: "north" | "east" | "south" | "west" | null;
+  pendingPortT: number;
   pendingFreePort: "north" | "east" | "south" | "west" | null;
   pendingSource: string | null;
   marquee: MarqueeState | null;
@@ -109,15 +111,7 @@ interface CanvasViewportStoreState {
   setKbFocusId: (id: string | null) => void;
   /** Sets the pending stand (a block ref, a block ref with the port, or a
    * free point with the frozen direction; null clears the stand). */
-  setPendingStand: (
-    stand: {
-      blockId?: string;
-      free?: CanvasPoint;
-      port?: "north" | "east" | "south" | "west";
-      freePort?: "north" | "east" | "south" | "west";
-      source?: string;
-    } | null
-  ) => void;
+  setPendingStand: (stand: PendingStand | null) => void;
 }
 
 /** The vanilla store over the viewport's slices. */
@@ -130,6 +124,7 @@ function createViewportStore(initial: { zoom: number; pan: ScreenPoint }) {
     pendingConnector: null,
     pendingFree: null,
     pendingPort: null,
+    pendingPortT: 0.5,
     pendingFreePort: null,
     pendingSource: null,
     marquee: null,
@@ -179,17 +174,14 @@ function createViewportStore(initial: { zoom: number; pan: ScreenPoint }) {
     setConnectorLabelEditing: (connectorLabelEditing) => set({ connectorLabelEditing }),
     setKbFocusId: (kbFocusId) => set({ kbFocusId }),
     setPendingStand: (stand) =>
-      set(
-        stand === null
-          ? { pendingConnector: null, pendingFree: null, pendingPort: null, pendingFreePort: null, pendingSource: null }
-          : {
-              pendingConnector: stand.blockId ?? null,
-              pendingFree: stand.free ?? null,
-              pendingPort: stand.blockId !== undefined ? (stand.port ?? null) : null,
-              pendingFreePort: stand.blockId === undefined ? (stand.freePort ?? null) : null,
-              pendingSource: stand.source ?? null,
-            }
-      ),
+      set({
+        pendingConnector: stand?.blockId ?? null,
+        pendingFree: stand?.free ?? null,
+        pendingPort: stand?.blockId !== undefined ? (stand.port ?? null) : null,
+        pendingPortT: stand?.portT ?? 0.5,
+        pendingFreePort: stand?.blockId === undefined ? (stand?.freePort ?? null) : null,
+        pendingSource: stand?.source ?? null,
+      }),
   }));
 }
 

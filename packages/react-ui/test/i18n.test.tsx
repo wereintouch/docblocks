@@ -19,6 +19,8 @@ import { DocblocksI18nProvider, docblocksI18n, resolveDocblocksLang } from "../s
 import blocksEn from "../src/i18n/locales/en/blocks.json";
 import canvasEn from "../src/i18n/locales/en/canvas.json";
 import commonEn from "../src/i18n/locales/en/common.json";
+import databaseImportReportEn from "../src/i18n/locales/en/database-import-report.json";
+import databaseImportSetupEn from "../src/i18n/locales/en/database-import-setup.json";
 import databaseEn from "../src/i18n/locales/en/database.json";
 import editorEn from "../src/i18n/locales/en/editor.json";
 import frameEn from "../src/i18n/locales/en/frame.json";
@@ -27,6 +29,8 @@ import tableEn from "../src/i18n/locales/en/table.json";
 import blocksRu from "../src/i18n/locales/ru/blocks.json";
 import canvasRu from "../src/i18n/locales/ru/canvas.json";
 import commonRu from "../src/i18n/locales/ru/common.json";
+import databaseImportReportRu from "../src/i18n/locales/ru/database-import-report.json";
+import databaseImportSetupRu from "../src/i18n/locales/ru/database-import-setup.json";
 import databaseRu from "../src/i18n/locales/ru/database.json";
 import editorRu from "../src/i18n/locales/ru/editor.json";
 import frameRu from "../src/i18n/locales/ru/frame.json";
@@ -48,6 +52,8 @@ const CATALOGS: Array<[string, Record<string, unknown>, Record<string, unknown>]
   ["canvas", canvasEn, canvasRu],
   ["common", commonEn, commonRu],
   ["database", databaseEn, databaseRu],
+  ["databaseImportReport", databaseImportReportEn, databaseImportReportRu],
+  ["databaseImportSetup", databaseImportSetupEn, databaseImportSetupRu],
   ["editor", editorEn, editorRu],
   ["frame", frameEn, frameRu],
   ["slash", slashEn, slashRu],

@@ -4,7 +4,7 @@ export { BareSelect } from "./BareSelect";
 export { Button, buttonVariants } from "./Button";
 export { Calendar, CalendarDayButton } from "./Calendar";
 export { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./Card";
-export { Checkbox } from "./Checkbox";
+export { Checkbox, CheckboxMark } from "./Checkbox";
 export { normalizeHex, resolveColorToHex, rgbToHex } from "./color-utils";
 export { ColorChip } from "./ColorChip";
 export { ColorSwatches } from "./ColorSwatches";

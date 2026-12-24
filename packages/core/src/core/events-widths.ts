@@ -17,6 +17,7 @@
 import * as Y from "yjs";
 
 import { WIDTHS_AUX_NAME, parseAuxWidthKey } from "./commands/table/widths";
+import { effectiveBlockType } from "./layout/column-order";
 
 /**
  * Subscribes to the doc's widths aux map; reports the table block id of
@@ -30,7 +31,7 @@ function attachWidthsAux(ydoc: Y.Doc, reportTable: (tableId: string) => void): (
       const tuple = parseAuxWidthKey(key);
       if (tuple === null) return;
       const block = blocks.get(tuple[0]);
-      if (block instanceof Y.Map && block.get("type") === "table") reportTable(tuple[0]);
+      if (block instanceof Y.Map && effectiveBlockType(block) === "table") reportTable(tuple[0]);
     });
   };
   const aux = ydoc.getMap(WIDTHS_AUX_NAME);

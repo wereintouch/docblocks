@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import { createMemoryDatabaseBridge } from "@playground/memory-bridge";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-
-import { act } from "react";
 
 import { createDoc } from "docblocks-core";
 
 import { Editor } from "../src/Editor";
 import type { MutationContext } from "../src/database/bridge";
+import { DatabaseTable } from "../src/database/standalone/DatabaseTable";
 import { newMutationContext } from "../src/database/use-database-table";
 import { EditorProvider } from "../src/editor-provider";
 
@@ -25,7 +24,7 @@ function ctx(): MutationContext {
   return newMutationContext();
 }
 
-async function renderGrid() {
+async function seedGrid() {
   const bridge = createMemoryDatabaseBridge();
   const table = await bridge.createTable({ name: "Range" }, ctx());
   const tableId = table.result.id;
@@ -49,22 +48,25 @@ async function renderGrid() {
     },
     ctx()
   );
-  const doc = createDoc({ id: "doc-range" });
-  doc.insertBlock("database", { tableId });
-  render(
-    <EditorProvider doc={doc} databaseBridge={bridge}>
-      <Editor />
-    </EditorProvider>
-  );
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
   return {
     bridge,
     tableId,
     columns: [first.result.id, second.result.id],
     rowIds: receipt.result.rows.map((row) => row.id),
   };
+}
+
+async function renderGrid() {
+  const seeded = await seedGrid();
+  const doc = createDoc({ id: "doc-range" });
+  doc.insertBlock("database", { tableId: seeded.tableId });
+  render(
+    <EditorProvider doc={doc} databaseBridge={seeded.bridge}>
+      <Editor />
+    </EditorProvider>
+  );
+  await waitFor(() => expect(document.querySelectorAll("[data-row='1'][data-col]")).toHaveLength(2));
+  return seeded;
 }
 
 function cellOf(row: number, col: number): HTMLElement {
@@ -153,6 +155,44 @@ describe("the database range context menu", () => {
     });
     expect(document.querySelector("[data-slot='docblocks/database-context-menu']")).toBeNull();
   });
+
+  it.each(["open clear", "open delete", "pending release", "pending timer"])(
+    "cancels the %s menu on a standalone read-only rerender without writing",
+    async (state) => {
+      const { bridge, tableId } = await seedGrid();
+      const batch = vi.spyOn(bridge, "batchRows");
+      const before = await bridge.snapshotTable(tableId, {});
+      const grid = render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+      await waitFor(() => expect(document.querySelectorAll("[data-row='1'][data-col]")).toHaveLength(2));
+      await selectRange();
+      const actionSlot = state === "open delete" ? "delete" : "clear";
+      if (state.startsWith("open")) {
+        await openRangeMenu();
+        expect(document.querySelector(`[data-slot='docblocks/database-context-${actionSlot}']`)).not.toBeNull();
+      } else {
+        const nativeAllowed = fireEvent.contextMenu(cellOf(0, 0), {
+          buttons: state === "pending release" ? 2 : 0,
+          clientX: 20,
+          clientY: 20,
+        });
+        expect(nativeAllowed).toBe(false);
+      }
+
+      grid.rerender(<DatabaseTable bridge={bridge} tableId={tableId} readOnly />);
+      fireEvent.pointerUp(window, { button: 2 });
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect.soft(document.querySelector("[data-slot='docblocks/database-context-menu']")).toBeNull();
+      const staleAction = document.querySelector(`[data-slot='docblocks/database-context-${actionSlot}']`);
+      if (staleAction !== null) fireEvent.click(staleAction);
+      expect.soft(batch).not.toHaveBeenCalled();
+      const after = await bridge.snapshotTable(tableId, {});
+      expect(after.page.rows).toEqual(before.page.rows);
+      expect(after.page.asOfSeq).toBe(before.page.asOfSeq);
+      grid.rerender(<DatabaseTable bridge={bridge} tableId={tableId} />);
+      expect(document.querySelector("[data-slot='docblocks/database-context-menu']")).toBeNull();
+      expect(document.querySelector<HTMLButtonElement>("[data-slot='docblocks/database-undo']")?.disabled).toBe(true);
+    }
+  );
 
   it("keeps the native menu without a multi-cell selection and in read-only mode", async () => {
     await renderGrid();

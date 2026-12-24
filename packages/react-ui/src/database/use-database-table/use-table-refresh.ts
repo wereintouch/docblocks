@@ -4,6 +4,7 @@ import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { DatabaseBridge, FilterInput, SortInput, TableSnapshot } from "../bridge";
 import type { RefCell } from "./models";
+import { snapshotForView } from "./projected-filter";
 import { recoverReadFailure } from "./read-failure";
 import { applySnapshotState } from "./table-stream-state";
 import type { TableStreamState } from "./table-stream-state";
@@ -60,9 +61,12 @@ function useTableRefresh(ctx: TableRefreshContext): (onApplied?: (snapshot: Tabl
         const token = ++state.loadTokenRef.current;
         const errorVersion = state.errorRef.current;
         try {
-          const snapshot = await bridge.snapshotTable(
+          const snapshot = await snapshotForView(
+            bridge,
             tableId,
-            wireQuery(viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns))
+            wireQuery(viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns)),
+            state,
+            () => current() && token === state.loadTokenRef.current
           );
           if (token !== state.loadTokenRef.current || !current()) return;
           applySnapshotState(state, snapshot);

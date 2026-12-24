@@ -7,6 +7,8 @@
  */
 import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
+import type { GridViewPreferences } from "../bridge";
+
 /** The schema's id-bearing column stand (the grid's `BridgeColumn` / the
  *  wire `Column` both fit). */
 interface ColumnId {
@@ -58,14 +60,9 @@ function sortOverColumns(
   return keys.length === 0 ? undefined : keys;
 }
 
-/** The view attrs the delete's prune reads. */
-interface GridViewAttrs {
+interface GridViewAttrs extends GridViewPreferences {
   filter?: DatabaseFilterPayload;
   sort?: DatabaseSortKey[];
-  columnOrder?: string[];
-  hiddenColumns?: string[];
-  columnWidths?: number[];
-  frozenColumns?: string[];
 }
 
 /**
@@ -79,10 +76,11 @@ interface GridViewAttrs {
 function pruneColumnFromView(
   attrs: GridViewAttrs,
   columnId: string,
-  columns: ReadonlyArray<ColumnId>
+  visibleColumns: ReadonlyArray<ColumnId>,
+  schemaColumns: ReadonlyArray<ColumnId> = visibleColumns
 ): Partial<GridViewAttrs> {
   const patch: Partial<GridViewAttrs> = {};
-  const remaining = columns.filter((column) => column.id !== columnId);
+  const remaining = schemaColumns.filter((column) => column.id !== columnId);
   if (attrs.filter !== undefined) {
     const normalized = normalizeFilter(attrs.filter, knownColumnIds(remaining));
     patch.filter = normalized ?? { logic: "and", conditions: [] };
@@ -100,7 +98,7 @@ function pruneColumnFromView(
     patch.frozenColumns = attrs.frozenColumns.filter((id) => id !== columnId);
   }
   if (attrs.columnWidths !== undefined) {
-    const visibleIndex = columns.findIndex((column) => column.id === columnId);
+    const visibleIndex = visibleColumns.findIndex((column) => column.id === columnId);
     if (visibleIndex >= 0 && visibleIndex < attrs.columnWidths.length) {
       patch.columnWidths = attrs.columnWidths.filter((_, index) => index !== visibleIndex);
     }
@@ -108,5 +106,16 @@ function pruneColumnFromView(
   return patch;
 }
 
-export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns };
+/** Unset operands from the filter builder are omitted on both JSON persistence paths. */
+function storedFilter({ logic, conditions, groups }: DatabaseFilterPayload): DatabaseFilterPayload {
+  return {
+    logic,
+    conditions: conditions.map(({ value, ...condition }) =>
+      value === undefined ? condition : { ...condition, value }
+    ),
+    ...(groups ? { groups: groups.map(storedFilter) } : groups === null ? { groups: null } : {}),
+  };
+}
+
+export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns, storedFilter };
 export type { ColumnId, GridViewAttrs };

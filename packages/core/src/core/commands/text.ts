@@ -20,6 +20,7 @@ import {
   formatValidationErrors,
 } from "../errors";
 import { localTransact } from "../layout";
+import { contentOf, markParagraphUsed } from "../layout/converted-paragraph";
 import { markSetToAttrs } from "../text-model";
 import { blockTypeOf, getBlockMap } from "./blocks";
 
@@ -37,7 +38,7 @@ function requireTextBlock(ydoc: Y.Doc, blockId: string): TextContext {
   if (type === null) throw new UnknownBlockError(`Unknown block "${blockId}".`);
   const noText = new InvalidOperationError(`Block "${blockId}" (type "${type}") has no text content.`);
   if (!BLOCK_REGISTRY[type].content) throw noText;
-  const content = block.get("content");
+  const content = contentOf(ydoc, block);
   if (!(content instanceof Y.Text)) throw noText;
   return { type, content };
 }
@@ -87,6 +88,7 @@ function deleteText(ydoc: Y.Doc, blockId: string, from: number, to: number): voi
   if (from === to) return; // no-op
 
   localTransact(ydoc, () => {
+    markParagraphUsed(ydoc, content.parent);
     content.delete(from, to - from);
   });
 }

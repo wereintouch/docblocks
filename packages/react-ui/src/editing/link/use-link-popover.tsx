@@ -4,7 +4,7 @@
  * resolution + the uniform link's prefill), and the root's `contextmenu`'s
  * handler (the link's anchor's stand — the native menu's suppress over the
  * link's own menu; the other's targets stand the native's stand). */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from "react";
 
 import type { Doc, Selection } from "docblocks-core";
@@ -94,6 +94,10 @@ function useLinkPopover(rootRef: RefObject<HTMLElement | null>): LinkPopoverHand
     setPopover(null);
     setMenu(null);
   }, []);
+
+  useLayoutEffect(() => {
+    if (viewMode) dismiss();
+  }, [dismiss, viewMode]);
 
   useEffect(() => {
     if (!parkFocusRef.current) return;
@@ -232,10 +236,10 @@ function useLinkPopover(rootRef: RefObject<HTMLElement | null>): LinkPopoverHand
   }, [menu, open, rootRef]);
 
   const handleRemove = useCallback(() => {
-    if (menu === null) return;
+    if (menu === null || viewMode) return;
     removeLink(doc, { kind: "single", blockId: menu.blockId, from: menu.from, to: menu.to });
     closeAll();
-  }, [closeAll, doc, menu]);
+  }, [closeAll, doc, menu, viewMode]);
 
   const node = (
     <>
@@ -250,7 +254,7 @@ function useLinkPopover(rootRef: RefObject<HTMLElement | null>): LinkPopoverHand
           onClose={closeAll}
         />
       )}
-      {popover !== null && <LinkPopover rootRef={rootRef} state={popover} onClose={closeAll} />}
+      {!viewMode && popover !== null && <LinkPopover rootRef={rootRef} state={popover} onClose={closeAll} />}
     </>
   );
 

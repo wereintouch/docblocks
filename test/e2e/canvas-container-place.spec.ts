@@ -41,8 +41,7 @@ test.describe("the canvas container: the place", () => {
       await toCanvas(b, "b");
       await dock(a, "a").getByLabel("Container").click();
       const center = await canvasCenter(a, "a");
-      // The drag-to-size: a +80/+50 canvas box (100% zoom), the center at
-      // the drag's midpoint.
+      // The snapped press corner anchors the grid-sized box at 100% zoom.
       const from = screenAt(center, -40, -25);
       const to = screenAt(center, 40, 25);
       await a.mouse.move(from.x, from.y);
@@ -58,7 +57,7 @@ test.describe("the canvas container: the place", () => {
         .toBe(1);
       const blocksB = await docBlocks(b, "b");
       const group = Object.values(blocksB).find((block) => block.type === "group")!;
-      expect(group.geometry).toEqual({ x: 0, y: 0, w: 80, h: 60 });
+      expect(group.geometry).toEqual({ x: 0, y: 0, w: 80, h: 40 });
     } finally {
       await close();
     }

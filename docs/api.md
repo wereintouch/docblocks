@@ -69,14 +69,24 @@ openDoc(options: OpenDocOptions): Doc
 // (as in createDoc) — if the server brings a different meta.id, the
 // CRDT wins (a consumer-side bug).
 
-loadDoc(bytes: Uint8Array): Doc
-// FULL snapshot ONLY: a diff = loadDoc(base) + applyUpdate(diff).
+loadDoc(bytes: Uint8Array, updates?: readonly Uint8Array[]): Doc
+// The first argument is a FULL snapshot, never a diff. For an archived
+// base plus its complete update log, pass loadDoc(base, updates) to
+// replay the log before structural normalization. In particular, legacy
+// writers could insert into child sequences that no longer exist in
+// the flat layout. A log with missing dependencies is rejected.
+// Once migrated, use applyUpdate for ongoing edits to the flat layout.
 // An unknown/missing major (meta.v) is checked on the raw binary
 // BEFORE interpretation → InvalidSnapshotError.
 // The legacy nested shape is normalized to flat (flattenDoc) at load;
-// a flat snapshot loads byte-identically.
+// an already normalized snapshot needs no repair. Binary normalization
+// preserves the identities of existing blocks and their text.
 
 fromJSON(json: DocJSON): Doc
+// Imports content with fresh CRDT identities; it does not restore a replica.
+// Import once, then use loadDoc(imported.encode()) for a local replica,
+// or openDoc + attach to receive the shared state over sync. Independent
+// imports of the same JSON can converge without retaining both peers' edits.
 // Lenient reader boundary: additive v1 unknowns (unknown type/attr/
 // mark) are preserved as opaque data, not rejected. The z-order mirror
 // is re-derived (normalizeZOrder) before validation. The strict
@@ -442,9 +452,10 @@ new WsSyncProvider(url: string, opts?: WsSyncOptions)
 // opts: {
 //   token?: string            // ?token= / &token= (browser WS has no headers)
 //   webSocketImpl?: (url) => WsLike   // socket injection (tests)
-//   maxPendingBytes?: number  // offline-buffer ceiling (default 4 MiB)
-//   maxFrameBytes?: number    // one incoming message's ceiling
-//                              // (default 4 MiB; over the limit — whole drop)
+//   maxPendingBytes?: number  // offline overflow threshold (default 4 MiB)
+//   maxFrameBytes?: number    // per incoming message (default 16 MiB)
+//   onInitialSync?: () => void  // first applied sync step2 on each connection
+//   onFrameTooLarge?: (info: { frameBytes: number; maxFrameBytes: number }) => void
 // } — client-side backpressure, NOT a security boundary.
 // Class-specific (beyond the interface):
 provider.destroy(): void            // terminal teardown (never use it afterwards)
@@ -461,10 +472,16 @@ session.detach(): void
 
 `WsSyncProvider` contracts:
 
-- `connect()` resolves on open + the step1 send; concurrent calls share
-  one attempt (one socket); cancel/close before open — reject; there is
-  NO auto-reconnect — after an unexpected close the application calls
-  `connect()` again (step1/step2 are exchanged anew).
+- `connect()` resolves on open + the step1 send, not on initial sync
+  completion. `onInitialSync` runs once per connection after the first
+  step2 reply is applied; an incremental update alone does not trigger it.
+  Concurrent calls share one attempt (one socket), which rejects
+  if cancelled or closed before open. There is no auto-reconnect: call
+  `connect()` again to start a new step1/step2 exchange.
+- An incoming message over `maxFrameBytes` is discarded before decode or
+  apply. The provider closes the connection before calling the optional
+  `onFrameTooLarge({ frameBytes, maxFrameBytes })`. To sync a snapshot that
+  exceeds the limit, create and connect a new provider with a higher limit.
 - The provider owns an internal `Y.Doc`: every received/sent update is
   applied there, so `getLocalStateVector()` is honest even without a
   connected app-doc. An incoming update is delivered to the app
@@ -472,7 +489,7 @@ session.detach(): void
   listener threw (the state vector stays behind → the next state-vector
   exchange resends the missed bytes).
 - Explicit v1 scope cuts: no reconnect backoff, periodic resync, socket
-  watchdog, sync-status.
+  watchdog, or acknowledgment of every edit.
 
 **Presence.** `onAwareness` delivers a `PresenceState` per remote peer: the provider-assigned
 `peerId`, `selection: PresenceSelection | null`, and `updatedAt` (Unix milliseconds).

@@ -13,6 +13,8 @@ import {
   InvalidRangeError,
   UnknownBlockError,
 } from "../../errors";
+import { columnIdsOf } from "../../layout";
+import { readChildren } from "../../read";
 import { blockTypeOf, findParent, getBlockMap } from "../structure";
 
 /** The table block's Y.Map; typed errors when the id is missing or not a table. */
@@ -43,6 +45,20 @@ function columnOrderOf(table: Y.Map<unknown>, tableId: string): Y.Array<string> 
   return columnOrder as Y.Array<string>;
 }
 
+/** Anchors an insert to the first occurrence of the next visible ID. */
+function insertOrderEntry(order: Y.Array<string>, id: string, before: string | undefined): void {
+  const position = before === undefined ? -1 : order.toArray().indexOf(before);
+  order.insert(position === -1 ? order.length : position, [id]);
+}
+
+/** Drops all occurrences of an ID without rewriting unrelated entries. */
+function deleteOrderEntries(order: Y.Array<string>, id: string): void {
+  const ids = order.toArray();
+  for (let i = ids.length - 1; i >= 0; i--) {
+    if (ids[i] === id) order.delete(i, 1);
+  }
+}
+
 /** The row by id; typed error when the id is not a child of the table. */
 function rowOf(ydoc: Y.Doc, tableId: string, table: Y.Map<unknown>, rowId: string): Y.Map<unknown> {
   const rows = rowsOf(table, tableId).toArray();
@@ -61,35 +77,23 @@ function cellsOf(row: Y.Map<unknown>, tableId: string, rowId: string): Y.Array<s
   return cells as Y.Array<string>;
 }
 
-/**
- * The table cell's column binding (the strict validator's doc-level
- * invariant, the `validateTableInvariants`'s stand): over a FULL row (cell
- * count === the table's columnOrder count) the cell's `columnId` must stand
- * the column at the cell's position in the columnOrder. The short / overfull
- * rows and the corrupt parent chain / columnOrder stand the validator's
- * skip-stands (those conditions are the validator's report, not the
- * commands'). The generic attr's path (updateBlock / removeBlockAttr) keeps
- * the live document valid over the binding — like the database's patch
- * check against its rows.
- */
+/** Sparse rows may omit a binding, but explicit IDs always belong to the table. */
 function assertValidCellColumnBinding(ydoc: Y.Doc, cellId: string, columnId: unknown): void {
   const rowId = findParent(ydoc, cellId);
   if (rowId === null || blockTypeOf(ydoc, rowId) !== "table-row") return;
   const tableId = findParent(ydoc, rowId);
   if (tableId === null || blockTypeOf(ydoc, tableId) !== "table") return;
-  const row = getBlockMap(ydoc, rowId);
-  const cells = row instanceof Y.Map ? row.get("children") : null;
-  if (!(cells instanceof Y.Array)) return;
-  const cellIds = cells.toArray();
+  const cellIds = readChildren(ydoc, rowId);
   const position = cellIds.indexOf(cellId);
-  if (position === -1) return; // detached from the row: the missing-parent's validator stand
-  const table = getBlockMap(ydoc, tableId);
-  const columnOrder = table instanceof Y.Map ? table.get("columnOrder") : null;
-  if (!(columnOrder instanceof Y.Array)) return; // the corrupt columnOrder stands the table's own error
-  const columnIds = columnOrder.toArray();
-  if (cellIds.length !== columnIds.length) return; // the short / overfull row's validator stand
+  if (position === -1) return;
+  const columnIds = columnIdsOf(getBlockMap(ydoc, tableId)?.get("columnOrder"));
+  if (cellIds.length !== columnIds.length) {
+    if (typeof columnId === "string" && !columnIds.includes(columnId)) {
+      throw new InvalidAttrsError(`Invalid attrs for block "${cellId}": unknown columnId ${JSON.stringify(columnId)}.`);
+    }
+    return;
+  }
   const expected = columnIds[position];
-  if (typeof expected !== "string") return; // the corrupt columnOrder entry stands the table's own error
   if (columnId !== expected) {
     throw new InvalidAttrsError(
       `Invalid attrs for block "${cellId}": the cell's columnId must stand ${JSON.stringify(expected)} (its position in the table's columnOrder); found ${JSON.stringify(columnId)}.`
@@ -111,4 +115,15 @@ function assertInsertIndex(index: number, count: number, what: string): void {
   }
 }
 
-export { assertIndex, assertInsertIndex, assertValidCellColumnBinding, cellsOf, columnOrderOf, rowOf, rowsOf, tableOf };
+export {
+  assertIndex,
+  assertInsertIndex,
+  assertValidCellColumnBinding,
+  cellsOf,
+  columnOrderOf,
+  deleteOrderEntries,
+  insertOrderEntry,
+  rowOf,
+  rowsOf,
+  tableOf,
+};

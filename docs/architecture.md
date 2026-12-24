@@ -45,8 +45,10 @@ string[] | MentionRef | TypedAttributeValue` — `InvalidAttributeError`), `last
   - table row/column: `insertTableRow` / `removeTableRow` (the last row
     converts the table into a paragraph in place) / `moveTableRow` /
     `duplicateTableRow` / `clearTableRow` / `setTableRowColor`, and
-    `insertTableColumn` / `removeTableColumn` (the last column converts the
-    table into a paragraph) / `moveTableColumn` / `duplicateTableColumn` /
+    `insertTableColumn` / `removeTableColumn` (the last known column converts
+    the table into a paragraph at the same ID; a surviving concurrent column
+    keeps the table and exposes any typed paragraph beside it) /
+    `moveTableColumn` / `duplicateTableColumn` /
     `clearTableColumn` / `setTableColumnColor` / `setTableColumnWidth`;
     the cell merge/split: `mergeTableCells` (the rectangle's top-left cell
     becomes the anchor, the covered cells and their content drop) and
@@ -80,10 +82,17 @@ string[] | MentionRef | TypedAttributeValue` — `InvalidAttributeError`), `last
   update is applied to, so `getLocalStateVector` is honest with or without
   an attached app document; a received update stands the app first (the
   `onUpdate` listeners), the internal doc mirrors it only if no listener
-  threw. While the socket is closed, document updates accumulate in the internal doc.
-  `maxPendingBytes` caps the reported byte count and flags overflow; it does not truncate
-  the coalesced state sent on open. `maxFrameBytes` is a receive limit: the provider drops
-  an oversized incoming message before decoding it. Reconnection is explicit. `attach(doc, provider)` is the glue: it routes doc ↔
+  threw. A separate document accumulates only accepted incoming updates for late
+  `onUpdate` subscribers. Local updates buffered offline remain available for the
+  next handshake but do not enter that replay unless received from the wire.
+  `maxPendingBytes` (4 MiB by default) flags offline byte-count overflow
+  without truncating the coalesced state sent on open. `maxFrameBytes`
+  (16 MiB by default) caps each incoming message. An oversized message is
+  discarded before decode or apply; the provider closes the connection, then
+  invokes the optional `onFrameTooLarge({ frameBytes, maxFrameBytes })`.
+  Reconnection is explicit; a larger snapshot requires a new provider with a
+  higher receive limit. `connect()` signals socket open and step1 sent, not
+  sync completion. `attach(doc, provider)` is the glue: it routes doc ↔
   provider with the origin-based suppression (the local origin symbol + the
   undo-manager origin are the local client; remote applies commit without
   an origin), registers the remote subscription BEFORE the bootstrap send
@@ -314,17 +323,24 @@ delete; NO cross-tab sync — the consumer's backend is the real authority).
 The harness passes it explicitly via the `databaseBridge` prop (shared
 across the page's panes, over the `persistent-bridge` localStorage wrapper).
 
-`useDatabaseTable` (`packages/react-ui/src/database/use-database-table/`)
-— the external-form data provider per `tableId`:
+The embedded and standalone grids share a table session in `packages/react-ui/src/database/use-database-table/`.
+When the host supplies a projected handle with its original offer, `GridBody` uses that handle directly.
+Otherwise, if `openProjection` is available, it opens an isolated `exact-v1` handle per bridge and table.
+The session key includes the explicit offer values, so changing profiles discards the old subscription and history.
+The session validates the profile in both `describeProtocol` and subscription `ready` before exposing data.
+Changing a view replaces the subscription but keeps the handle; a disconnect invalidates outstanding edits and
+requires a fresh confirmation. Reference catalogs also gate their own reads and edits. The public
+`useDatabaseTable` hook retains the classic protocol 2 contract for custom grids.
+
+The external-form provider manages the following state per `tableId`:
 
 - the bootstrap stands the normative order — `describeProtocol` →
   `validateProtocolDescriptor` → `snapshotTable` (the `R`) →
   `subscribeTable(afterSeq: R)`; a `commit` and an `invalidate` envelope
   both stand the page REFETCH (the fresh snapshot over the fresh `R` — the
   in-place refill is not a stand; the live subscription stays alive over
-  the refetch); the stream's chain is the loss detector — a duplicate /
-  out-of-order / gapped `seq` stands the full rebaseline (the fresh
-  snapshot + the re-subscription over the fresh `R`);
+  the refetch). The stream ignores sequence numbers at or below its head.
+  A broken `prevSeq` chain triggers a fresh snapshot and subscription;
 - the optimistic layer (the local apply before the bridge call, the
   rollback to the pre-operation snapshot + the refetch on a reject);
 - the inserted row's transient stand over the active filter: the hook
@@ -387,7 +403,8 @@ hook); the hook's `error`/`errorCode` are the same state for consumer-owned
 surfaces. A stale view (a column deleted outside the grid) heals on the
 bootstrap: the
 read's `invalid_*` rejection stands a `describeTable`, the view's
-normalization over it, the retry and the attrs' repair. Column patches carry
+normalization over it and the retry. Only an editable grid persists the repaired attrs;
+a read-only grid uses the normalized query without a document write. Column patches carry
 the live revision (`ctx.expectedRevision`): `conflict` → a schema re-read +
 one retry.
 and the hook re-reads over the wire's `SortInput` (`fieldId` keys). The

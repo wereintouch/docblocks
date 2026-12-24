@@ -5,11 +5,13 @@
  */
 import * as Y from "yjs";
 
-import { BLOCK_REGISTRY, isRegisteredBlockType } from "@docblocks-core/schema";
+import { BLOCK_REGISTRY, isRegisteredBlockType, ownsIndent } from "@docblocks-core/schema";
 import type { BlockId, BlockType } from "@docblocks-core/schema";
 
 import { DocBlocksError, InvalidOperationError } from "../errors";
-import { rootBlockIdOf, rootOrderOf } from "../layout";
+import { columnIdsOf, rootBlockIdOf, rootOrderOf } from "../layout";
+import { effectiveBlockType } from "../layout/column-order";
+import { bodyOf } from "../layout/converted-paragraph";
 import { effectiveAttr } from "./legacy-attrs";
 
 /** The blocks map of the document (throws on a broken layout). */
@@ -29,7 +31,7 @@ function getBlockMap(ydoc: Y.Doc, id: string): Y.Map<unknown> | null {
 function blockTypeOf(ydoc: Y.Doc, id: string): BlockType | null {
   const block = getBlockMap(ydoc, id);
   if (!block) return null;
-  const type = block.get("type");
+  const type = effectiveBlockType(block);
   return isRegisteredBlockType(type) ? type : null;
 }
 
@@ -51,20 +53,20 @@ function childrenOf(ydoc: Y.Doc, id: string): Y.Array<string> | null {
   return children instanceof Y.Array ? (children as Y.Array<string>) : null;
 }
 
-/** The table's column count: the `columnOrder` length (the single source of the column set); null when the block or the order is missing/corrupt. */
+/** The visible column count; null when the block or order is missing. */
 function readCols(ydoc: Y.Doc, id: string): number | null {
   const block = getBlockMap(ydoc, id);
   if (!block) return null;
   const columnOrder = block.get("columnOrder");
   if (!(columnOrder instanceof Y.Array)) return null;
-  return columnOrder.length;
+  return columnIdsOf(columnOrder).length;
 }
 
 /** The block's effective `indent` (absent or corrupt is 0). */
 function indentOfBlock(ydoc: Y.Doc, id: string): number {
   const block = getBlockMap(ydoc, id);
-  if (!block) return 0;
-  const indent = effectiveAttr(block, "indent");
+  if (!block || !ownsIndent(block.get("type"))) return 0;
+  const indent = effectiveAttr(bodyOf(ydoc, block), "indent");
   return typeof indent === "number" && Number.isInteger(indent) ? indent : 0;
 }
 
@@ -127,7 +129,7 @@ function findParentInArrays(ydoc: Y.Doc, id: string): BlockId | null {
   let parent: BlockId | null = null;
   blocks.forEach((block, blockId) => {
     if (parent !== null || !(block instanceof Y.Map)) return;
-    const type = block.get("type");
+    const type = effectiveBlockType(block);
     if (!isRegisteredBlockType(type) || !BLOCK_REGISTRY[type].children) return;
     const children = block.get("children");
     if (children instanceof Y.Array && (children as Y.Array<string>).toArray().includes(id)) parent = blockId;

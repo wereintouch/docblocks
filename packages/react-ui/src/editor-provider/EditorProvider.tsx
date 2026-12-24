@@ -7,7 +7,6 @@ import type { Doc } from "docblocks-core";
 
 import { getDefaultBlobStore } from "../blob-store";
 import type { BlobStore } from "../blob-store";
-import type { DatabaseBridge } from "../database";
 import { DocblocksI18nProvider } from "../i18n";
 import { EditorProviderError } from "../shared/errors";
 import { createEditorStore } from "../state";
@@ -39,6 +38,9 @@ function EditorProviderStand({
   blobLoading,
   scrollContainer,
   databaseBridge,
+  databaseProjection,
+  databaseTableGrants,
+  databaseCanImport,
   databaseTableSection,
   syncEmbedResolver,
   pdfPreview,
@@ -143,17 +145,15 @@ function EditorProviderStand({
   const effectiveScrollContainer =
     scrollContainer === undefined ? (parentContext?.scrollContainer ?? null) : scrollContainer;
 
-  // The effective database bridge: the explicit bridge wins, else the
-  // enclosing one; without a bridge the external-form database blocks
-  // render the disconnected placeholder (the inline form stands
-  // unchanged — its data is the document's own).
-  const effectiveDatabaseBridge = useMemo<DatabaseBridge | undefined>(
-    () => databaseBridge ?? parentContext?.databaseBridge,
-    [databaseBridge, parentContext]
-  );
-
-  // The effective per-table section settings: the explicit stand wins, else
-  // the enclosing one; null stands the absent contract.
+  const effectiveDatabaseBridge = databaseBridge ?? parentContext?.databaseBridge;
+  const inheritedDatabase =
+    effectiveDatabaseBridge !== undefined && effectiveDatabaseBridge === parentContext?.databaseBridge
+      ? parentContext
+      : null;
+  const effectiveDatabaseProjection = databaseProjection ?? inheritedDatabase?.databaseProjection;
+  const effectiveDatabaseTableGrants = databaseTableGrants ?? inheritedDatabase?.databaseTableGrants;
+  const effectiveDatabaseCanImport =
+    effectiveDatabaseBridge !== undefined && (databaseCanImport ?? inheritedDatabase?.databaseCanImport ?? false);
   const effectiveDatabaseTableSection = databaseTableSection ?? parentContext?.databaseTableSection ?? null;
 
   // The published stand's selection policy: the explicit stand wins, else the
@@ -171,6 +171,9 @@ function EditorProviderStand({
       blobLoading: effectiveBlobLoading,
       scrollContainer: effectiveScrollContainer,
       databaseBridge: effectiveDatabaseBridge,
+      databaseProjection: effectiveDatabaseProjection,
+      databaseTableGrants: effectiveDatabaseTableGrants,
+      databaseCanImport: effectiveDatabaseCanImport,
       databaseTableSection: effectiveDatabaseTableSection,
       syncEmbedResolver: syncEmbedResolver ?? parent?.syncEmbedResolver ?? null,
       pdfPreview: pdfPreview ?? parent?.pdfPreview ?? null,
@@ -201,6 +204,9 @@ function EditorProviderStand({
     effectiveBlobLoading,
     effectiveScrollContainer,
     effectiveDatabaseBridge,
+    effectiveDatabaseProjection,
+    effectiveDatabaseTableGrants,
+    effectiveDatabaseCanImport,
     effectiveDatabaseTableSection,
     syncEmbedResolver,
     rootId,

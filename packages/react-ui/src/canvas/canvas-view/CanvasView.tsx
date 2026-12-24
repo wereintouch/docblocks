@@ -17,12 +17,14 @@ import { CanvasTextEditProvider } from "../canvas-text-edit-context";
 import { CanvasSurface } from "./CanvasSurface";
 import { useCanvasCulling, useContainerSize } from "./culling";
 import type { CanvasPointerSession, PendingCycleStep } from "./models";
+import { useCanvasAccess } from "./use-canvas-access";
 import { useCanvasFit } from "./use-canvas-fit";
 import { useCanvasKeys } from "./use-canvas-keys";
 import { useCanvasSessions } from "./use-canvas-sessions";
 import { useCanvasTargets } from "./use-canvas-targets";
 import { useCanvasWheel } from "./use-canvas-wheel";
 import { useGridNormalization } from "./use-grid-normalization";
+import { useRightPan } from "./use-right-pan";
 import { pageCardDisplayStyleOf } from "./utils";
 
 function CanvasView() {
@@ -81,6 +83,7 @@ function CanvasView() {
     viewportRef.current = viewport;
   });
   useCanvasWheel(containerRef, viewportRef);
+  useRightPan(containerRef);
   // The fit's stand + the entry's stand (the stored state's restore or
   // the fit's first visit).
   const onFit = useCanvasFit(doc, containerRef, storedViewport, viewport);
@@ -150,6 +153,8 @@ function CanvasView() {
     viewMode,
   });
 
+  useCanvasAccess(viewMode, viewport, selection, containerRef, dropCanvasSessions, setSpacePan, cardPressRef);
+
   const { onKeyDown, onKeyUp } = useCanvasKeys({
     containerRef,
     viewport,
@@ -169,12 +174,8 @@ function CanvasView() {
   // the root itself — the stand moves below the last hook's call.
   if (root === undefined) return null;
 
-  const cursor =
-    viewport.activeTool !== null
-      ? "cursor-crosshair"
-      : viewport.mode === "pan" || spacePan
-        ? "cursor-grab"
-        : "cursor-default";
+  const panActive = viewport.mode === "pan" || spacePan;
+  const cursor = panActive ? "cursor-grab" : viewport.activeTool !== null ? "cursor-crosshair" : "cursor-default";
 
   // The page miniature's selection (the two-click contract's first press):
   // the card stands the shared selection's outline (like an item) when the
@@ -189,9 +190,9 @@ function CanvasView() {
   return (
     <CanvasViewportStoreContext.Provider value={viewport.store}>
       <CanvasTextEditProvider
-        editingId={viewport.shapeTextEditing}
+        editingId={viewMode ? null : viewport.shapeTextEditing}
         setEditingId={viewport.setShapeTextEditing}
-        canvasTextEditingId={viewport.canvasTextEditing}
+        canvasTextEditingId={viewMode ? null : viewport.canvasTextEditing}
         setCanvasTextEditingId={viewport.setCanvasTextEditing}
       >
         <CanvasSurface
@@ -202,7 +203,7 @@ function CanvasView() {
           handlers={{
             onPointerDown,
             onPointerMove,
-            onPointerUp,
+            onPointerUp: viewMode ? dropCanvasSessions : onPointerUp,
             onPointerCancel,
             onLostPointerCapture: dropCanvasSessions,
             onMouseDown,
@@ -221,6 +222,7 @@ function CanvasView() {
           storeSelection={storeSelection}
           blocks={blocks}
           viewMode={viewMode}
+          panActive={panActive}
           targets={{
             handleTarget,
             displayBox,

@@ -3,7 +3,8 @@ import { Button, Input, cn } from "docblocks-react-ui";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { newMutationContext, persistentDatabaseBridge } from "../persistent-bridge";
+import { databaseBridge } from "../database-seed";
+import { newMutationContext } from "../persistent-bridge";
 import { BridgeRowsPanel } from "./BridgeRowsPanel";
 import { BridgeSchemaPanel } from "./BridgeSchemaPanel";
 import { BOX, BTN, FIELD, LABEL, LOG_CAP, eventSummary } from "./bridge-inspect-format";
@@ -11,7 +12,7 @@ import type { StampedEvent } from "./bridge-inspect-format";
 
 /**
  * The pane's database-bridge inspector: a consumer-side harness over the
- * persistent in-memory bridge that exercises every `DatabaseBridge` method
+ * active in-memory bridge that exercises every `DatabaseBridge` method
  * directly (the tables catalog, the schema, the rows, and the live event
  * feed). It is the playground's stand-in for the consumer's table
  * management UI — the data lives in the harness's bridge
@@ -20,7 +21,7 @@ import type { StampedEvent } from "./bridge-inspect-format";
  * envelopes. The schema / rows sections stand over the dedicated panels.
  */
 function BridgeInspector({ client }: { client: "a" | "b" }) {
-  const bridge = persistentDatabaseBridge;
+  const bridge = databaseBridge;
   const [tables, setTables] = useState<TableRef[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [desc, setDesc] = useState<TableDescription | null>(null);

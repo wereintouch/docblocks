@@ -55,27 +55,24 @@ const TableCell = memo(function TableCell({
   const children = cell !== undefined && cell.type === "table-cell" ? (cell.children ?? EMPTY_IDS) : EMPTY_IDS;
   const contextValue = useBlockContextValue(id, children, "table-cell");
   if (cell === undefined || cell.type !== "table-cell") return null;
-  // The cell background: the column color over the row color (the column
-  // wins; removing it reveals the row's color).
-  const background = cell.attrs?.columnColor ?? cell.attrs?.rowColor;
+  const fill = cell.attrs?.columnColor ?? cell.attrs?.rowColor;
   const hasDrag = dragX !== 0 || rowDy !== 0;
   // The dragged row / column's cell (the pointer's live follow; the
   // stationary cells take the parting shift): the card takes a background
   // over the uncolored cells — the empty cell's borders alone do not read
   // as the moving card.
   const dragged = hasDrag && !dragShifted && !rowShifted;
+  // Translucent grid lines sit over the table surface, not the row or column fill.
+  // Drag previews cover the entire card because their outline replaces the grid.
+  let background = fill === undefined ? undefined : `${fill} padding-box`;
+  if (dragged) background = fill ?? "var(--docblocks-table-drag-background, transparent)";
+  else if (selected) background = "var(--docblocks-table-range-background)";
   const style: CSSProperties = {
-    ...(background !== undefined ? { background } : {}),
-    ...(selected && !dragged ? { background: "var(--docblocks-table-range-background)" } : {}),
-    ...(dragged && background === undefined
-      ? { background: "var(--docblocks-table-drag-background, transparent)" }
-      : {}),
+    background,
     ...(dragged
       ? {
-          // The dragged card's boundary: the collapsed cell's borders stand
-          // on the table's layout and do not travel over the transform —
-          // the card keeps a thin inset outline (the cell's line stand)
-          // in the same shadow as the drag's elevation.
+          // The inset outline replaces the two grid edges without changing the card's dimensions.
+          borderColor: "transparent",
           boxShadow:
             "var(--docblocks-table-drag-shadow, none), inset 0 0 0 var(--docblocks-table-border-width) var(--docblocks-table-border-color)",
         }
@@ -127,7 +124,8 @@ const TableCell = memo(function TableCell({
       rowSpan={rowspan !== undefined && rowspan > 1 ? rowspan : undefined}
       data-range={selected ? "true" : undefined}
       className="
-        group/cell relative border-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)
+        group/cell relative border-e-(length:--docblocks-table-border-width)
+        border-b-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color)
         p-(--docblocks-table-cell-padding) align-top
       "
       style={style}

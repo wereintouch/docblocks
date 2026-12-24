@@ -19,6 +19,13 @@ function isSystemColumn(column: BridgeColumn): boolean {
   return column.system !== undefined;
 }
 
+/** The computed column's stand (the `formulaV1`'s read-only write gate:
+ *  the cell stands the server's evaluated expression — every input stands
+ *  off, including the paste / the API's stand). */
+function isComputedColumn(column: BridgeColumn): boolean {
+  return column.computed !== undefined;
+}
+
 /** The system roles' catalog (the add-column menu's order). */
 const SYSTEM_ROLES = ["id", "created", "updated"] as const satisfies readonly ColumnSystem[];
 
@@ -87,6 +94,7 @@ export {
   absentSystemRoles,
   cellValueOf,
   columnDisplayName,
+  isComputedColumn,
   isSystemColumn,
   systemCellText,
   systemColumnSpec,

@@ -17,7 +17,7 @@ B ?= chromium
 SHARDS ?= 4
 WORKERS ?= 2
 
-.PHONY: help lint lint-fix format format-check typecheck typecheck-core typecheck-ui typecheck-playground deprecations changesets build build-core test test-core test-ui unit unit-f e2e e2e-shard e2e-ff e2e-webkit e2e-all e2e-file dev-gate check full version release-check publish dev clean
+.PHONY: help lint lint-fix format format-check typecheck typecheck-core typecheck-ui typecheck-playground deprecations changesets build build-core test test-core test-ui unit unit-f e2e e2e-shard e2e-ff e2e-webkit e2e-all e2e-file dev-gate audit-local check full version release-check publish dev clean
 
 help: ## Show this help (default target)
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
@@ -111,6 +111,9 @@ dev-gate: ## Daily dev loop (~20s): lint + typecheck + unit tests
 	npm run lint && npm run typecheck && npm test
 
 ## Gates
+
+audit-local: ## Run the offline contract samples at HEAD (or AUDIT_REV) in an isolated Linux network
+	bash scripts/audit/local.sh
 
 check: lint typecheck deprecations changesets release-check ## Quick gate: lint + typecheck + deprecations + changesets + the release-recipe stub check
 

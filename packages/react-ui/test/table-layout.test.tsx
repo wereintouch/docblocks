@@ -4,7 +4,7 @@
 // fixed layout, the scroll wrapper stands around the table, and the
 // add-row / add-column chips drive the core's row/column insert commands
 // (one command each, one undo step).
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDoc } from "docblocks-core";
@@ -63,8 +63,9 @@ describe("the table width (the sum of the column widths)", () => {
     expect(colStyles).toEqual(["100px", "100px", "100px"]);
   });
 
-  it("falls back per absent entry (a partial array)", () => {
-    renderTableDoc(3, [150]);
+  it("uses default widths for untouched columns after resizing one column", () => {
+    const { doc, tableId } = renderTableDoc(3);
+    act(() => doc.setTableColumnWidth(tableId, 0, 150));
     const table = tableOf();
     expect(table.style.width).toBe("350px");
     const colStyles = Array.from(table.querySelectorAll("col")).map((col) => col.style.width);

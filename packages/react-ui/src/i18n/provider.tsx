@@ -49,5 +49,10 @@ function DocblocksI18nProvider({ locale, children }: DocblocksI18nProviderProps)
   );
 }
 
-export { DocblocksI18nProvider };
+/** Headless hooks use the package catalogs even outside a provider. */
+function useDocblocksI18n(): I18nInstance {
+  return useContext(ControlledI18nContext) ?? docblocksI18n;
+}
+
+export { DocblocksI18nProvider, useDocblocksI18n };
 export type { DocblocksI18nProviderProps };

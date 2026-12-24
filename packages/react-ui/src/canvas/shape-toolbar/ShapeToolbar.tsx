@@ -32,6 +32,7 @@ import { Separator } from "../../shared/ui/Separator";
 import { Fill, Minus, Stroke, Type, X } from "../../shared/ui/icons";
 import { ZOrderMenu } from "../ZOrderMenu";
 import { useCanvasTextEdit } from "../canvas-text-edit-context";
+import { CanvasLabelControls } from "../label-controls";
 import { TOOLTIP_SIDE_OFFSET_PX } from "../viewport/constants";
 import { ColorSection } from "./ColorSection";
 import { ShapeTextControls } from "./ShapeTextControls";
@@ -174,6 +175,7 @@ function ShapeToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
         <Separator orientation="vertical" className="h-5" />
+        {hasText && <CanvasLabelControls key={id} id={id} />}
         {hasText ? (
           // The text controls (the shape's slot namespace — the shared
           // stand over the canvas-text's toolbar).

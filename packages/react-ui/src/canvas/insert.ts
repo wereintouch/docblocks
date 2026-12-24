@@ -1,9 +1,12 @@
 import type { BlockId, Doc, ShapeAttrs } from "docblocks-core";
 import { InvalidOperationError } from "docblocks-core";
 
-import { snapBox } from "./grid";
+import { detachGroupEndpoints } from "./detach-group-endpoints";
+import { effectiveGeometry } from "./geometry";
+import { enclosingGridBox, snapBox } from "./grid";
 import { autoMembership } from "./membership";
-import type { CanvasPoint, PenStroke } from "./viewport";
+import type { Box, CanvasPoint, PenStroke } from "./viewport";
+import { unionBox } from "./viewport/geometry";
 
 /** The shape's variant (the dock's shape tools; the pen reuses the rect variant — its points win in the render). */
 type ShapeVariant = "rect" | "rounded" | "ellipse" | "diamond" | "cylinder" | "cloud";
@@ -155,6 +158,7 @@ function findParentSurface(doc: Doc, id: BlockId): BlockId | null {
 function makeGroup(doc: Doc, ids: readonly BlockId[]): BlockId | null {
   if (ids.length < 2) return null;
   let surface: BlockId | null = null;
+  const boxes: Box[] = [];
   for (const id of ids) {
     const block = doc.getBlock(id);
     if (block === null || block.type === "connector" || block.type === "group") return null;
@@ -162,7 +166,9 @@ function makeGroup(doc: Doc, ids: readonly BlockId[]): BlockId | null {
     if (owner === null) return null; // a page block (no surface)
     if (surface === null) surface = owner;
     else if (owner !== surface) return null;
+    boxes.push(effectiveGeometry(block));
   }
+  const geometry = enclosingGridBox(unionBox(boxes)!);
   const members = new Set(ids);
   let created: BlockId | null = null;
   doc.transact(() => {
@@ -173,20 +179,24 @@ function makeGroup(doc: Doc, ids: readonly BlockId[]): BlockId | null {
       if (kept.length !== sibling.attrs.members.length) doc.updateBlock(siblingId, { members: kept });
     }
     created = doc.insertBlock("group", { members: [...ids] }, { parent: surface! });
+    doc.setGeometry(created, geometry);
   });
   return created;
 }
 
 /**
- * The group's dissolve (the Delete / the ungroup hotkey's path): the
- * group entry goes, the members stand where they are (the marker is not
- * a container — no cascade). Returns false for the non-group id (the
- * caller's delete path owns it).
+ * Dissolve a group while leaving its members in place and detaching its
+ * connector endpoints at their current edge positions. Returns false for
+ * a non-group id.
  */
 function dissolveGroup(doc: Doc, id: BlockId): boolean {
   const block = doc.getBlock(id);
   if (block === null || block.type !== "group") return false;
-  doc.removeBlock(id);
+  const surface = findParentSurface(doc, id);
+  doc.transact(() => {
+    if (surface !== null) detachGroupEndpoints(doc, id, surface);
+    doc.removeBlock(id);
+  });
   return true;
 }
 

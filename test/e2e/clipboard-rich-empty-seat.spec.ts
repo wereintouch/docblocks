@@ -1,13 +1,6 @@
-import { type Browser, type Page, expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
-import {
-  RELAY,
-  SETTLE,
-  editorContext,
-  grantClipboardPermissions,
-  pasteFromClipboard,
-  seedClipboardPayload,
-} from "./helpers";
+import { SETTLE, pasteFromClipboard, seedClipboardPayload, twoPanes } from "./helpers";
 
 /**
  * The rich `text/html` paste into an empty seat (the copy of the editor's
@@ -35,28 +28,6 @@ const COMPUTED_STYLE_HTML =
   "<html><body><meta charset='utf-8'>" +
   '<span style="color: oklch(0.985 0 0); font-family: Inter, system-ui, sans-serif; font-size: 16px; white-space: pre-wrap; background-color: oklch(0.205 0 0); display: inline !important; float: none;">Hello world</span>' +
   "</body></html>";
-
-async function openPanes(browser: Browser, seed: string): Promise<{ a: Page; b: Page; close: () => Promise<void> }> {
-  const room = `${seed}-${Math.random().toString(36).slice(2, 8)}`;
-  const contextA = await editorContext(browser);
-  const contextB = await editorContext(browser);
-  await grantClipboardPermissions(contextA);
-  await grantClipboardPermissions(contextB);
-  const a = await contextA.newPage();
-  const b = await contextB.newPage();
-  await a.goto(`/?client=a&syncUrl=${RELAY}/${room}`);
-  await expect(a.getByTestId("status-a")).toHaveText("connected");
-  await b.goto(`/?client=b&syncUrl=${RELAY}/${room}`);
-  await expect(b.getByTestId("status-b")).toHaveText("connected");
-  return {
-    a,
-    b,
-    close: async () => {
-      await contextA.close();
-      await contextB.close();
-    },
-  };
-}
 
 /** The pane's root children as (type, text) pairs. */
 async function rootBlocks(page: Page, client: "a" | "b") {
@@ -94,7 +65,9 @@ function innerOf(page: Page, client: "a" | "b", index: number) {
 test("a copy of the editor's own text (the computed oklch style) pastes clean into the empty block", async ({
   browser,
 }) => {
-  const { a, b, close } = await openPanes(browser, "clip-rich-empty");
+  const { a, b, close } = await twoPanes(browser, "clip-rich-empty", {
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
   try {
     // The room starts with pane "a"'s single starter.
     await expect.poll(async () => (await rootBlocks(a, "a"))?.length, SETTLE).toBe(1);
@@ -169,7 +142,9 @@ test("a copy of the editor's own text (the computed oklch style) pastes clean in
 });
 
 test("the empty rich parse (the anchor-only payload) falls back to the plain branch", async ({ browser }) => {
-  const { a, close } = await openPanes(browser, "clip-rich-fallback");
+  const { a, close } = await twoPanes(browser, "clip-rich-fallback", {
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
   try {
     await expect.poll(async () => (await rootBlocks(a, "a"))?.length, SETTLE).toBe(1);
     // The rich payload is the line-anchor span only (a copy of a soft-break
@@ -195,7 +170,9 @@ test("the empty rich parse (the anchor-only payload) falls back to the plain bra
 test("the both-variants parity (the html+plain and the plain-only copies stand the same content)", async ({
   browser,
 }) => {
-  const { a, close } = await openPanes(browser, "clip-rich-parity");
+  const { a, close } = await twoPanes(browser, "clip-rich-parity", {
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
   try {
     await expect.poll(async () => (await rootBlocks(a, "a"))?.length, SETTLE).toBe(1);
 

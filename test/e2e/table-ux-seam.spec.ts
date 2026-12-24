@@ -193,18 +193,41 @@ test("the last column resizes at the table's right edge (the right-edge seam)", 
     );
     await expect.poll(async () => findTableId(b, "b"), SETTLE).not.toBeNull();
 
-    // The right-edge seam (data-index 1 = the last column's index) stands
-    // at the table's right edge; the drag +40 px commits the last
-    // column's width (the other stands). The grab stands the seam's top
-    // part — the add-column chip (centered at the edge) covers the middle
-    // band (the chip stands over the seam there).
+    // Check the default and a wider leading border against the rendered column.
+    const lastCell = tableEl(a).locator("tr").first().locator("td").last();
+    const handle = a.locator('[data-slot="docblocks/table-col-handle"][data-index="1"]');
+    const center = () => handle.evaluate((el) => el.getBoundingClientRect().x + el.getBoundingClientRect().width / 2);
+    await lastCell.hover();
+    const midpoint = await lastCell.evaluate(
+      (el) => el.getBoundingClientRect().x + el.getBoundingClientRect().width / 2
+    );
+    await expect.poll(center).toBeCloseTo(midpoint, 1);
+    await tableEl(a).evaluate((table) => {
+      table.parentElement!.style.setProperty("--docblocks-table-border-width", "3px");
+    });
     const seamBox = await seam(a, 1).boundingBox();
     if (seamBox === null) throw new Error("the right-edge seam has no box");
     const tableBox = await tableEl(a).boundingBox();
     if (tableBox === null) throw new Error("the table has no box");
-    // The seam's center stands the table's right edge (the border's
-    // half stands the sub-pixel, the 1.5 px tolerance).
-    expect(Math.abs(seamBox.x + seamBox.width / 2 - (tableBox.x + tableBox.width))).toBeLessThanOrEqual(1.5);
+    expect(seamBox.x + seamBox.width / 2).toBeCloseTo(tableBox.x + tableBox.width, 1);
+
+    const cell = await lastCell.evaluate((td) => {
+      const { left, right, width } = td.getBoundingClientRect();
+      return { left, right, width };
+    });
+    await expect.poll(center).toBeCloseTo(cell.left + cell.width / 2, 1);
+    const chip = a.locator('[data-slot="docblocks/table-add-column"]');
+    const cy = tableBox.y + tableBox.height / 2;
+    await chip.hover();
+    await a.mouse.down();
+    await a.mouse.move(cell.right + 150, cy);
+    const added = a.locator('[data-slot="docblocks/table-ghost-column"]').first();
+    await expect.poll(() => added.evaluate((el) => el.getBoundingClientRect().left)).toBeCloseTo(cell.right, 1);
+    await a.mouse.move(cell.right - 150, cy);
+    const removed = a.locator('[data-slot="docblocks/table-ghost-column-remove"]').first();
+    await expect.poll(() => removed.evaluate((el) => el.getBoundingClientRect().left)).toBeCloseTo(cell.left, 1);
+    await a.mouse.move(cell.right, cy);
+    await a.mouse.up();
 
     const sx = seamBox.x + seamBox.width / 2;
     const sy = seamBox.y + 8;

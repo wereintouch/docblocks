@@ -62,7 +62,9 @@ function useGridHeaderActions({
   const columnRename = (column: BridgeColumn) => (renameName: string) =>
     void data.renameColumn(column.id, renameName).catch(() => undefined);
   const columnEditOptions = (column: BridgeColumn) =>
-    column.refKind === "enum" && column.refTableId !== undefined ? () => form.openColumnFormEdit(column) : undefined;
+    (column.refKind === "enum" || column.refKind === "row") && column.refTableId !== undefined
+      ? () => form.openColumnFormEdit(column)
+      : undefined;
   const columnHide = (column: BridgeColumn) => () => {
     if (columns.length <= 1) return;
     updateView({ hiddenColumns: [...(hiddenColumns ?? []), column.id] });

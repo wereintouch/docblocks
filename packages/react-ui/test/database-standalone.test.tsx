@@ -62,6 +62,72 @@ describe("useTableList (the catalog's read + the create / rename's mutations)", 
     );
   });
 
+  it.each(["relink", "relink back", "unmount"])(
+    "does not dispatch pending catalog writes after %s",
+    async (transition) => {
+      const a = createMemoryDatabaseBridge();
+      const b = createMemoryDatabaseBridge();
+      const seeded = (await a.createTable({ name: "Original" }, ctx())).result;
+      const { result, rerender, unmount } = renderHook(({ bridge }) => useTableList(bridge), {
+        initialProps: { bridge: a },
+      });
+      await waitFor(() => expect(result.current.tables).toEqual([seeded]));
+      const descriptor = await a.describeProtocol();
+      let release!: () => void;
+      const delay = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const negotiate = async () => {
+        await delay;
+        return descriptor;
+      };
+      vi.spyOn(a, "describeProtocol").mockImplementationOnce(negotiate).mockImplementationOnce(negotiate);
+      const writes = Promise.allSettled([result.current.create("Unsent"), result.current.rename(seeded.id, "Unsent")]);
+      if (transition === "unmount") unmount();
+      else {
+        rerender({ bridge: b });
+        await waitFor(() => expect(result.current.tables).toEqual([]));
+        if (transition === "relink back") rerender({ bridge: a });
+      }
+      release();
+      const outcomes = await act(async () => await writes);
+      expect(await a.listTables()).toEqual([seeded]);
+      expect(await b.listTables()).toEqual([]);
+      for (const outcome of outcomes)
+        expect(outcome).toMatchObject({ status: "rejected", reason: expect.any(BridgeError) });
+    }
+  );
+
+  it("returns a dispatched create result without refreshing a later session on the same bridge", async () => {
+    const a = createMemoryDatabaseBridge();
+    const b = createMemoryDatabaseBridge();
+    const list = vi.spyOn(a, "listTables");
+    const createTable = a.createTable;
+    let release!: () => void;
+    const delay = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const create = vi.spyOn(a, "createTable").mockImplementationOnce(async (...args) => {
+      await delay;
+      return createTable(...args);
+    });
+    const { result, rerender } = renderHook(({ bridge }) => useTableList(bridge), { initialProps: { bridge: a } });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const pending = result.current.create("Dispatched");
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    rerender({ bridge: b });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    rerender({ bridge: a });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    list.mockClear();
+    release();
+    const created = await act(async () => await pending);
+    expect(created.name).toBe("Dispatched");
+    expect(list).not.toHaveBeenCalled();
+    expect(result.current.tables).toEqual([]);
+    expect(await a.listTables()).toEqual([created]);
+  });
+
   it("blocks catalog reads and writes when protocol negotiation fails", async () => {
     const base = createMemoryDatabaseBridge();
     const descriptor = await base.describeProtocol();

@@ -11,6 +11,10 @@
  * itself is never rewritten — the cell commits the raw number, only the
  * stand is formatted.
  */
+import { isCanonicalInteger, isCanonicalNumeric } from "../formula";
+import type { BridgeColumn, CellValueParse } from "./bridge";
+
+type ExactNumberKind = NonNullable<BridgeColumn["exactNumber"]>;
 
 /** The display attributes the formatter reads (the `BridgeColumn`'s number fields). */
 type NumberFormatAttrs = {
@@ -59,5 +63,39 @@ function frame(frameText: string | undefined, trailing = false): string {
   return trailing ? ` ${frameText}` : `${frameText} `;
 }
 
-export { formatNumberValue };
+function isExactNumber(value: unknown, kind: ExactNumberKind): value is string {
+  return typeof value === "string" && (kind === "integer" ? isCanonicalInteger(value) : isCanonicalNumeric(value));
+}
+
+/** Validates the wire value without coercion or precision changes. */
+function parseExactNumberValue(value: unknown, kind: ExactNumberKind, allowNegative = true): CellValueParse {
+  if (value === null || (isExactNumber(value, kind) && (allowNegative || !value.startsWith("-")))) {
+    return { ok: true, value };
+  }
+  return { ok: false, error: "The number is invalid" };
+}
+
+/** Rounds the magnitude in base ten; the first discarded digit decides the carry. */
+function fixedExactMagnitude(integer: string, fraction: string, decimals: number): [string, string] {
+  const kept = fraction.slice(0, decimals).padEnd(decimals, "0");
+  if ((fraction[decimals] ?? "0") < "5") return [integer, kept];
+  const rounded = (BigInt(integer + kept) + 1n).toString().padStart(decimals + 1, "0");
+  return decimals === 0 ? [rounded, ""] : [rounded.slice(0, -decimals), rounded.slice(-decimals)];
+}
+
+/** Formats canonical exact values without converting the cell value to a JS number. */
+function formatExactNumberValue(value: string, kind: ExactNumberKind, attrs: NumberFormatAttrs): string {
+  if (!isExactNumber(value, kind)) return value;
+  const negative = value.startsWith("-");
+  const [whole = "0", fractional = ""] = (negative ? value.slice(1) : value).split(".");
+  const decimals = attrs.decimals === undefined ? null : decimalsOf(attrs);
+  const [integer, fraction] =
+    decimals === null ? [whole, fractional] : fixedExactMagnitude(whole, fractional, decimals);
+  const sign = negative && /[1-9]/.test(integer + fraction) ? "-" : "";
+  const grouped = attrs.thousands ? groupThousands(integer) : integer;
+  const digits = fraction === "" ? grouped : `${grouped}.${fraction}`;
+  return `${frame(attrs.prefix)}${sign}${digits}${frame(attrs.suffix, true)}`;
+}
+
+export { formatExactNumberValue, formatNumberValue, parseExactNumberValue };
 export type { NumberFormatAttrs };

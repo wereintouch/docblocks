@@ -30,6 +30,8 @@ async function seedText(page: Page, client: "a" | "b"): Promise<void> {
 
 /** Apply the link's mark over the "world"'s run (the semantic API). */
 async function applyLinkMark(page: Page, client: "a" | "b"): Promise<void> {
+  // The popup performs a real navigation without contacting the external example domain.
+  await page.context().route(HREF, (route) => route.fulfill({ contentType: "text/plain", body: "Link destination" }));
   await page.evaluate(
     ({ client, href, from, to }) => {
       const doc = window.__paneDocs?.[client];

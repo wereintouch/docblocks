@@ -2,7 +2,7 @@
  *  (the hook's returned surface). */
 import type { Box, CanvasPort } from "../../geometry";
 import type { CycleIndicator, CycleSession } from "./cycle";
-import type { ConnectorSegmentDrag, EndpointDrag, EndpointPreview, EndpointSnap } from "./endpoint";
+import type { ConnectorSegmentDrag, EndpointDrag, EndpointPreview, EndpointSnap, PendingStand } from "./endpoint";
 import type { CanvasPoint, PenStroke, ResizeHandle, ScreenPoint, ScreenRect } from "./points";
 import type { DropIndicator, MarqueeState, MovePreview, PlacePreview } from "./sessions";
 import type { CanvasMode, CanvasTool } from "./tools";
@@ -29,6 +29,7 @@ interface CanvasViewportState {
    * stick disk — the legacy port ref, the portT's 0.5 absent); null over
    * the plain block ref (the auto anchor) and over the free stand. */
   pendingPort: CanvasPort | null;
+  pendingPortT: number;
   /** The free stand's frozen direction (the snapped side); null when the
    * stand stands no
    * direction (the empty-canvas press). */
@@ -121,10 +122,7 @@ interface CanvasViewportState {
    * press's edge snap — or a free point with the frozen direction; the
    * `source` is the press's block, the self-pair guard; null clears the
    * stand and its attributes). */
-  setPendingStand: (
-    stand: { blockId?: string; free?: CanvasPoint; port?: CanvasPort; freePort?: CanvasPort; source?: string } | null,
-    pressPoint?: CanvasPoint | null
-  ) => void;
+  setPendingStand: (stand: PendingStand | null, pressPoint?: CanvasPoint | null) => void;
   setMarquee: (marquee: MarqueeState | null) => void;
   setKbFocusId: (id: string | null) => void;
   setPenPoints: (points: CanvasPoint[]) => void;

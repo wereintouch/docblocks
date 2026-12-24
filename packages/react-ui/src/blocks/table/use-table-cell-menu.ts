@@ -3,7 +3,7 @@
  * pointerup) and the menu's doc commands (the copy over the cell's plain
  * text, the paste over the clipboard's plain text, the clear over the
  * cell's own content + the children cascade). */
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { isMergeableRect, resolveTableGrid } from "docblocks-core";
@@ -32,6 +32,7 @@ function useTableCellMenu({ doc, tableId, viewMode, frameRef }: UseTableCellMenu
   // gesture's pointerup — the listener's cleanup stands here; a fresh
   // right-click cancels the pending one).
   const pendingCtxRef = useRef<(() => void) | null>(null);
+  const grantRef = useRef(0);
 
   /**
    * The right-click on a cell: suppresses the native menu and anchors the
@@ -119,7 +120,7 @@ function useTableCellMenu({ doc, tableId, viewMode, frameRef }: UseTableCellMenu
 
   /** The merge: the selected rectangle folds into its top-left cell (one undo step); the range clears. */
   const onMergeCells = () => {
-    if (!canMerge || range === null) return;
+    if (viewMode || !canMerge || range === null) return;
     try {
       doc.mergeTableCells(range.tableId, { row: range.top, col: range.left }, { row: range.bottom, col: range.right });
     } catch {
@@ -131,7 +132,7 @@ function useTableCellMenu({ doc, tableId, viewMode, frameRef }: UseTableCellMenu
 
   /** The split: the merged region containing the clicked cell (or the range's cell) expands. */
   const onSplitCells = () => {
-    if (ctx === null) return;
+    if (viewMode || ctx === null) return;
     const anchor = anchorOfId(doc, tableId, ctx.cellId);
     if (anchor === null) return;
     try {
@@ -145,7 +146,7 @@ function useTableCellMenu({ doc, tableId, viewMode, frameRef }: UseTableCellMenu
   /** The copy: the cell's plain text to the clipboard (the blocks joined
    * with the line break); an unreadable clipboard stands a no-op (v1). */
   const onCellCopy = async () => {
-    if (ctx === null) return;
+    if (viewMode || ctx === null) return;
     const text = cellPlainText(doc, ctx.cellId);
     try {
       await navigator.clipboard.writeText(text);
@@ -158,9 +159,10 @@ function useTableCellMenu({ doc, tableId, viewMode, frameRef }: UseTableCellMenu
    * last text child's end; an empty cell materializes its paragraph) —
    * the caret seats in the landed text. */
   const onCellPaste = async () => {
-    if (ctx === null) return;
+    if (viewMode || ctx === null) return;
+    const grant = grantRef.current;
     const text = await readClipboardText();
-    if (text === "") return;
+    if (grant !== grantRef.current || text === "") return;
     const seat = pasteCellText(doc, ctx.cellId, text);
     if (seat !== null) focusCaretIn(seat.blockId, seat.offset, cellScope());
   };
@@ -168,7 +170,7 @@ function useTableCellMenu({ doc, tableId, viewMode, frameRef }: UseTableCellMenu
   /** The clear: the cell's own content and the children cascade out
    * (one transact, one undo step); the cell stands the activation layer. */
   const onCellClear = () => {
-    if (ctx === null) return;
+    if (viewMode || ctx === null) return;
     try {
       doc.transact(() => {
         const cell = doc.getBlock(ctx.cellId);
@@ -186,10 +188,19 @@ function useTableCellMenu({ doc, tableId, viewMode, frameRef }: UseTableCellMenu
     if (!open) setCtx(null);
   };
 
+  useLayoutEffect(() => {
+    if (!viewMode) return;
+    grantRef.current++;
+    pendingCtxRef.current?.();
+    pendingCtxRef.current = null;
+    setCtx(null);
+  }, [viewMode]);
+
   // The unmount cancels the pending release-open (the gesture's release
   // over the dead frame stands no menu).
-  useEffect(
+  useLayoutEffect(
     () => () => {
+      grantRef.current++;
       if (pendingCtxRef.current !== null) {
         pendingCtxRef.current();
         pendingCtxRef.current = null;

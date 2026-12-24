@@ -1,15 +1,15 @@
 /**
  * The column annotation: the operator catalog + the value input kind derived
- * from the column's Postgres type (the package's default catalog; the
- * consumer's `operators` override always wins) + the column's reference kind
- * (the enum / row-link columns stand the option-based catalog). The filter
- * builder renders from this; `snapshotTable` / `queryNextPage` must apply exactly the declared
- * operators.
+ * from the column's Postgres type, explicit overrides, or reference kind.
+ * Exact-number metadata supplies the catalog and valueless operators for
+ * exact filters; the column's `operators` still restrict the available IDs.
+ * The filter builder renders from this annotation.
  */
 import type { BridgeColumn, BridgeColumnAnnotation, BridgeValueInput } from "./models";
 
-/** The operators that take no value (the emptiness checks). */
-const VALUELESS_OPERATORS = new Set(["empty", "not empty"]);
+/** The operators that take no value (the emptiness checks + the
+ *  computed column's error check). */
+const VALUELESS_OPERATORS = new Set(["empty", "not empty", "formula_error"]);
 
 /** The string operators (the text-like columns). */
 const TEXT_OPERATORS = ["is", "is not", "contains", "not contains", "starts with", "ends with", "empty", "not empty"];
@@ -101,21 +101,28 @@ function valueInputFor(type: string): BridgeValueInput | undefined {
 }
 
 /**
- * Builds the column annotation from the `BridgeColumn`: the operator
- * catalog (the consumer's `operators` override, else the option-based
- * catalog for the option columns, else the package default for the
- * Postgres type, else the minimal `is` / `is not`) + the value input
- * kind. The filter builder renders from this; `snapshotTable` / `queryNextPage` must apply
- * exactly the declared operators.
+ * Builds the operator catalog and value input kind for the column.
+ * Classic columns and exact columns without metadata retain the type,
+ * reference, and explicit operator defaults.
  */
 function columnAnnotation(column: BridgeColumn): BridgeColumnAnnotation {
+  const exactOperators = column.exactNumber === undefined ? undefined : column.exactOperators;
   let operators: string[];
-  if (column.operators !== undefined) {
+  if (exactOperators !== undefined) {
+    const declaredIds = exactOperators.map(({ id }) => id);
+    operators = column.operators?.filter((id) => declaredIds.includes(id)) ?? declaredIds;
+  } else if (column.operators !== undefined) {
     operators = [...column.operators];
   } else if (column.refKind === "enum" || column.refKind === "row") {
     // The emptiness's checks stand the single / the many alike (the null's
     // cell / the absent's link).
     operators = ["is", "is not", "empty", "not empty"];
+  } else if (column.computed !== undefined) {
+    // The computed column's catalog: the result type's operators + the
+    // valueless `formula_error` (the errored cell's match; `empty` never
+    // matches an error).
+    const base = operatorCatalog(column.type) ?? ["is", "is not"];
+    operators = base.includes("formula_error") ? [...base] : [...base, "formula_error"];
   } else {
     operators = operatorCatalog(column.type) ?? ["is", "is not"];
   }
@@ -123,7 +130,11 @@ function columnAnnotation(column: BridgeColumn): BridgeColumnAnnotation {
   if (column.refKind === "enum") valueInput = "enum";
   else if (column.refKind === "row") valueInput = "row-link";
   else valueInput = valueInputFor(column.type) ?? "text";
-  const valueless = new Set(operators.filter((operator) => VALUELESS_OPERATORS.has(operator)));
+  const valueless = new Set(
+    exactOperators === undefined
+      ? operators.filter((id) => VALUELESS_OPERATORS.has(id))
+      : exactOperators.filter(({ id, valueKind }) => valueKind === "none" && operators.includes(id)).map(({ id }) => id)
+  );
   return { operators, valueInput, valueless };
 }
 

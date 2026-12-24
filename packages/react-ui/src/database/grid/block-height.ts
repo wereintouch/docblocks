@@ -41,10 +41,12 @@ function measureDatabaseBlockMetrics(
     chrome += cssPixels(cardStyle.borderTopWidth) + cssPixels(cardStyle.borderBottomWidth);
     const content = card.querySelector<HTMLElement>(":scope > [data-slot='docblocks/database']");
     const toolbar = card.querySelector<HTMLElement>("[data-slot='docblocks/database-toolbar']");
-    chrome += toolbar?.offsetHeight ?? 0;
+    const views = card.querySelector<HTMLElement>("[data-slot='docblocks/database-views']");
+    chrome += (toolbar?.offsetHeight ?? 0) + (views?.offsetHeight ?? 0);
     if (content !== null) {
       const style = getComputedStyle(content);
-      chrome += cssPixels(style.paddingTop) + cssPixels(style.paddingBottom) + cssPixels(style.rowGap);
+      chrome +=
+        cssPixels(style.paddingTop) + cssPixels(style.paddingBottom) + cssPixels(style.rowGap) * (views ? 2 : 1);
     }
     if (table !== null) {
       const style = getComputedStyle(table);

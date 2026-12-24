@@ -100,6 +100,11 @@ describe("the container's selection + move", () => {
     // nothing).
     pressBlock(r.view, r.doc, r.group);
     expect(wrapper!.hasAttribute("data-selected")).toBe(true);
+    expect(wrapper!.querySelector('[data-slot="docblocks/canvas-selection-ring"] rect')).not.toBeNull();
+    const ring = wrapper!.firstElementChild!.firstElementChild as HTMLElement;
+    expect(ring.style.boxShadow).toBe("");
+    expect(ring.style.outline).toBe("");
+    expect(wrapper!.querySelectorAll("[data-slot='docblocks/group-border']")).toHaveLength(4);
     // The no-op press (no drag): the doc stands unchanged.
     expect(r.json().blocks[r.group]).toMatchObject({ type: "group" });
   });

@@ -73,18 +73,39 @@ for deep links and test fixtures.
 
 Query flags (combined freely):
 
-| Flag           | Effect                                                                                                                                         |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `?client=a\|b` | The pane's letter (the A/B clients of one room)                                                                                                |
-| `?syncUrl=…`   | The relay room url (default `ws://localhost:5199/doc-1`)                                                                                       |
-| `?catalog=1`   | Seed the deterministic v1 catalog document (the visual-regression fixture)                                                                     |
-| `?canvas=1`    | Seed the canvas demo (a page + a surface with shapes, a canvas text, a connector) in its own room (`canvas-demo`) and start in the canvas view |
-| `?heavy=1`     | Seed the heavy canvas (the synthetic grid — 5000 figures + 1500 connectors) in its own room (`heavy-demo`) and start in the canvas view        |
-| `?cycle=1`     | Seed the pane's master doc with a sync-embed referencing the outer doc                                                                         |
-| `?role=viewer` | Stand the pane's viewer's access level (the read-only published snapshot — the pane holds no live document and no relay)                       |
-| `?ds=1`        | Render the design-system preview panel instead of a pane                                                                                       |
-| `?tables=1`    | Render the standalone database tables section instead of a pane (the `useTableList` + `DatabaseTable` over the harness's shared bridge)        |
-| `?attrDemo=1`  | Wire the consumer's attributes customization over the editor provider (the `renderAttribute` / `createdBy` / `attributeTypePicker`'s demo)     |
+| Flag               | Effect                                                                                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `?client=a\|b`     | The pane's letter (the A/B clients of one room)                                                                                                |
+| `?syncUrl=…`       | The relay room url (default `ws://localhost:5199/doc-1`)                                                                                       |
+| `?catalog=1`       | Seed the deterministic v1 catalog document (the visual-regression fixture)                                                                     |
+| `?imports=1`       | Try the `/database` import wizard with a private in-memory job store (dev server only)                                                         |
+| `?views=1`         | Enable the same imports alongside named views and kanban boards (dev server only)                                                              |
+| `?views=1&large=1` | Seed Demo with 300 rows, 20 columns and 100 cards per status in the document or standalone `/tables` playground (dev server only)              |
+| `?formulas=1`      | Run the formula editor demo with exact numeric strings and session-local tables (dev server only; no persistent reads or writes)               |
+| `?canvas=1`        | Seed the canvas demo (a page + a surface with shapes, a canvas text, a connector) in its own room (`canvas-demo`) and start in the canvas view |
+| `?heavy=1`         | Seed the heavy canvas (the synthetic grid — 5000 figures + 1500 connectors) in its own room (`heavy-demo`) and start in the canvas view        |
+| `?cycle=1`         | Seed the pane's master doc with a sync-embed referencing the outer doc                                                                         |
+| `?role=viewer`     | Stand the pane's viewer's access level (the read-only published snapshot — the pane holds no live document and no relay)                       |
+| `?ds=1`            | Render the design-system preview panel instead of a pane                                                                                       |
+| `?tables=1`        | Render the standalone database tables section instead of a pane (the `useTableList` + `DatabaseTable` over the harness's shared bridge)        |
+| `?attrDemo=1`      | Wire the consumer's attributes customization over the editor provider (the `renderAttribute` / `createdBy` / `attributeTypePicker`'s demo)     |
+
+The import demo accepts UTF-8 or Windows-1251 CSV, JSON arrays of objects, and a
+subset of XLSX (stored or deflated parts, cached formula values only). Staging
+checks the expanded archive and validates one sheet at a time. A preview parses
+the selected sheet again. Built-in date formats 14–17 convert whole Excel day
+serials in the 1900 and 1904 systems. The fictitious 1900 leap day, fractional
+serials, time-only and custom formats retain their source values.
+
+Closing the wizard does not cancel a job: reopen it on the same page to check
+progress. Per owner, the demo allows four concurrent uploads and retains four
+uploads for 30 minutes, four previews for 10 minutes and 12 completed jobs for
+one hour. Each owner has 4,096 operation slots, including one cancellation
+reservation per active job, and at most 4,096 job IDs. At capacity, new work
+fails with `limit_exceeded`; recorded retries, status reads and cancellation
+of active jobs remain available. Reloading discards this in-memory history.
+A production adapter owns file parsing, authorization, durable jobs and atomic
+publication; the UI package does not parse workbooks.
 
 `docblocks-react-ui` is consumed by the playground from its built `dist/`
 (consumer view): rebuild the packages first after a source change, or the
@@ -107,12 +128,17 @@ playground runs the stale build.
 | `npm run check`                   | Full local gate: lint → format → build → typecheck → deprecations → changesets → test → packaging → e2e |
 
 The `Makefile` wraps the npm scripts for the daily loop: `make dev` (the
-playground), `make check` (lint + typecheck + deprecations + changesets), `make full`
+playground), `make check` (lint + typecheck + deprecations + changesets +
+the stubbed release-recipe check, which does not publish), `make full`
 (the full gate), `make unit` / `make unit-f F=<test file>` (all unit tests /
 a single file), `make e2e-file F=<spec>` (a single e2e spec).
 `make e2e-shard` runs Chromium against parallel playground servers. It prints a unique
 local results directory for each run, with a log and a Playwright output directory per
 shard. A later run does not overwrite failed-attempt diagnostics.
+
+`make audit-local` runs the [local contract audit](docs/AUDIT.md#isolated-local-verification)
+against a committed revision, without opening any host ports. This is separate
+from the full test suite and does not publish packages.
 
 The E2E suite spawns its own dev server on `:5173` (strict port): a run
 with the port already occupied fails rather than silently testing a stale
@@ -133,8 +159,8 @@ If a publish stops after one package has reached npm, keep the versioned tree
 and build artifacts. Check each intended `name@version` against the registry
 and verify the published tarball integrity against the local package. Do not
 repeat the bump or publish an existing version. Publish only verified missing
-versions, then commit the reviewed release manifests, changelogs and consumed
-changesets. If any existing artifact differs, stop and prepare a new version.
+versions, then commit the reviewed release manifests, changelogs, lockfile, and
+consumed changesets. If any existing artifact differs, stop and prepare a new version.
 
 ## Boundaries (enforced by ESLint)
 

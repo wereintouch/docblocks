@@ -13,6 +13,8 @@ export {
   assertValidCellColumnBinding,
   cellsOf,
   columnOrderOf,
+  deleteOrderEntries,
+  insertOrderEntry,
   rowOf,
   rowsOf,
   tableOf,
@@ -34,6 +36,7 @@ export {
 export {
   clearBlockChildren,
   collectSubtree,
+  convertLastColumnToParagraph,
   convertToParagraph,
   snapshotSubtree,
   writeSubtreeCopy,

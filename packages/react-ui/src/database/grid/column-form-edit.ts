@@ -12,6 +12,7 @@
 import type { BatchOp, BridgeColumn, DatabaseBridge } from "../bridge";
 import { ENUM_OPTION_COLOR_COLUMN, ENUM_OPTION_NAME_COLUMN, toBridgeError } from "../bridge";
 import { newMutationContext } from "../use-database-table";
+import type { CatalogApproval } from "../use-database-table";
 import type { AddColumnFormDraft } from "./models";
 import { loadFullPages } from "./use-ref-tables";
 
@@ -19,10 +20,13 @@ interface ColumnFormEditContext {
   bridge: DatabaseBridge;
   data: {
     table: { columns: readonly BridgeColumn[] } | null;
-    renameColumn(columnId: string, name: string): Promise<void>;
+    renameColumn(columnId: string, name: string, approval?: CatalogApproval): Promise<void>;
+    updateColumn(columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>): Promise<void>;
     capabilities: readonly string[];
   };
   bumpCatalogRefresh: () => void;
+  /** The projected reference watch's approval for this save. */
+  refApproval?: AbortSignal;
   /** Bind each issued row ID as soon as its create commits. */
   onCreatedOption: (uid: string, rowId: string) => void;
   /** The form's close (the commit's success stand). */
@@ -32,16 +36,33 @@ interface ColumnFormEditContext {
 }
 
 function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDraft): Promise<void> {
-  const { bridge, data, bumpCatalogRefresh, onCreatedOption, close, onError } = ctx;
+  const { bridge, data, bumpCatalogRefresh, refApproval, onCreatedOption, close, onError } = ctx;
   const columnId = draft.editColumnId;
   const refTableId = draft.refPick;
   const column = data.table?.columns.find((entry) => entry.id === columnId);
   if (columnId === undefined || refTableId === "" || column === undefined) return Promise.resolve();
+  if (draft.refKind === "row") {
+    return (async () => {
+      try {
+        if (column.refDisplayColumn !== draft.refDisplayColumn)
+          await data.updateColumn(columnId, { refDisplayColumn: draft.refDisplayColumn });
+        if (column.name !== draft.name.trim()) await data.renameColumn(columnId, draft.name.trim());
+        close();
+      } catch (error) {
+        onError(toBridgeError(error).message);
+      }
+    })();
+  }
+  const sendBatch = (ops: BatchOp[]) => {
+    refApproval?.throwIfAborted();
+    return bridge.batchRows(refTableId, { ops }, newMutationContext());
+  };
   return (async () => {
     try {
       // A catalog diff requires all pages. Cursor retries that cannot
       // produce a complete catalog leave the form open without writing.
-      const snapshot = await loadFullPages(bridge, refTableId);
+      const snapshot = await loadFullPages(bridge, refTableId, refApproval);
+      refApproval?.throwIfAborted();
       // The consumer-declared catalog columns (the reference's
       // `displayColumnId` / `colorColumnId`) over the legacy `name` /
       // `color` convention's fallback (a catalog created before the
@@ -119,7 +140,7 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
           }
         }
         if (ops.length > 0) {
-          const created = await bridge.batchRows(refTableId, { ops }, newMutationContext());
+          const created = await sendBatch(ops);
           createdIds = created.result.rows.map((row) => row.id);
           created.result.rows.forEach((row, index) => {
             const uid = createUids[index];
@@ -130,11 +151,7 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
         const addedRowIds: string[] = [];
         for (const option of draftOptions) {
           if (option.rowId === undefined) {
-            const created = await bridge.batchRows(
-              refTableId,
-              { ops: [{ op: "create", row: cellOf(option), beforeRowId: null }] },
-              newMutationContext()
-            );
+            const created = await sendBatch([{ op: "create", row: cellOf(option), beforeRowId: null }]);
             const createdRowId = created.result.rows[0]!.id;
             addedRowIds.push(createdRowId);
             // A later sequential create can fail before the loop finishes.
@@ -154,16 +171,12 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
             cells[colorColumnId] = option.color;
           }
           if (Object.keys(cells).length > 0) {
-            await bridge.batchRows(
-              refTableId,
-              { ops: [{ op: "update", rowId: option.rowId, cells }] },
-              newMutationContext()
-            );
+            await sendBatch([{ op: "update", rowId: option.rowId, cells }]);
           }
         }
         for (const entry of current) {
           if (!keptRowIds.has(entry.rowId) && (seenRowIds === null || seenRowIds.has(entry.rowId))) {
-            await bridge.batchRows(refTableId, { ops: [{ op: "delete", rowId: entry.rowId }] }, newMutationContext());
+            await sendBatch([{ op: "delete", rowId: entry.rowId }]);
           }
         }
         createdIds = addedRowIds;
@@ -183,11 +196,18 @@ function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDr
         moveOps.push({ op: "move", rowId, beforeRowId });
       }
       if (moveOps.length > 0) {
-        await bridge.batchRows(refTableId, { ops: moveOps }, newMutationContext());
+        await sendBatch(moveOps);
       }
-      if (column.name !== draft.name.trim()) await data.renameColumn(columnId, draft.name.trim());
+      refApproval?.throwIfAborted();
+      if (column.name !== draft.name.trim()) {
+        if (refApproval)
+          await data.renameColumn(columnId, draft.name.trim(), { signal: refApproval, tableId: refTableId });
+        else await data.renameColumn(columnId, draft.name.trim());
+      }
+      refApproval?.throwIfAborted();
       close();
     } catch (error) {
+      if (refApproval?.aborted) return;
       // The commit's failure: the form stands open with the cause (the
       // retry is the form's own save press); the partial's stand (the
       // mixed batch's atomic commit + the move's second commit) re-reads

@@ -4,13 +4,17 @@
  * options editor's variant (the motion's slot over the plain editor). */
 import { useMemo } from "react";
 
-import type { BridgeColumn, DatabaseBridge } from "../bridge";
+import type { BridgeColumn, DatabaseBridge, DatabaseProjection } from "../bridge";
 import { EnumOptionsEditor } from "./EnumOptionsEditor";
 import { useEnumOptionsMotion } from "./use-enum-options-motion";
 import { refEntryKey, refEntryOf, useRefTables } from "./use-ref-tables";
 import type { RefTableEntry } from "./use-ref-tables";
 
-function useGridRefTables(bridge: DatabaseBridge, schemaColumns: BridgeColumn[] | undefined) {
+function useGridRefTables(
+  bridge: DatabaseBridge,
+  schemaColumns: BridgeColumn[] | undefined,
+  expectedProjection?: DatabaseProjection
+) {
   const refTableEntries = useMemo(() => {
     const map = new Map<string, RefTableEntry>();
     for (const column of schemaColumns ?? []) {
@@ -20,7 +24,7 @@ function useGridRefTables(bridge: DatabaseBridge, schemaColumns: BridgeColumn[] 
     }
     return [...map.values()];
   }, [schemaColumns]);
-  const refTableData = useRefTables(bridge, refTableEntries);
+  const refTableData = useRefTables(bridge, refTableEntries, expectedProjection);
 
   // The motion's options' editor's variant (the framer's Reorder's stand;
   // the absent slot stands the plain editor).

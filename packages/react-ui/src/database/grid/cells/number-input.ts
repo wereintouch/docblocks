@@ -2,14 +2,14 @@
  * The number cell's edit input's rules: the accepted characters, the
  * fraction's digit cap, and the draft's shape's gate. The input stands a
  * plain text field (`inputmode="decimal"`), so the caret is observable —
- * a character stands only where the browser's insertion (the selection's
- * replace + the insert at the caret) keeps the draft a valid number:
+ * for classic numbers, a character is accepted only where replacing the
+ * selection at the caret keeps the draft a valid number:
  * the minus at the head only (a mid-value minus never enters — the value
  * and the caret stand put), the dot once, a digit anywhere. A digit past
  * the cap cuts the fraction's tail on the change; a non-typed value that
  * does not fit the shape (the autofill / the IME's paths) restores the
  * draft over the same change's stand; the commit's parse is the final
- * gate.
+ * gate. Exact-number drafts bypass the classic input restrictions.
  */
 import type { BridgeColumn } from "../../bridge";
 import { INTEGER_NUMBER_TYPES } from "../number-display";
@@ -21,6 +21,7 @@ interface NumberInputRules {
   /** The fraction's digit cap; 0 = an integer column (no dot), null = the
    *  cap stands unknown (a float column without the explicit digits). */
   decimals: number | null;
+  exactNumber?: BridgeColumn["exactNumber"];
 }
 
 const MAX_DECIMALS = 10;
@@ -36,6 +37,11 @@ const HAS_DIGIT = /\d/;
  *  must stay typeable). */
 function numberInputRulesOf(column: BridgeColumn): NumberInputRules {
   const allowNegative = column.allowNegative !== false;
+  const exactNumber = column.exactNumber;
+  // Display precision does not cap exact numeric drafts.
+  if (exactNumber !== undefined) {
+    return { allowNegative, decimals: exactNumber === "integer" ? 0 : null, exactNumber };
+  }
   if (column.decimals !== undefined) {
     const decimals = Math.max(0, Math.min(MAX_DECIMALS, Math.trunc(Number(column.decimals)) || 0));
     return { allowNegative, decimals };
@@ -82,6 +88,7 @@ function allowsNumberCharAt(draft: string, start: number, end: number, char: str
  *  carried more digits than the cap (a stored value's own precision never
  *  loses the typed stand). */
 function normalizeNumberDraft(raw: string, draft: string, rules: NumberInputRules): string | null {
+  if (rules.exactNumber !== undefined) return raw;
   if (!isNumberDraft(raw, rules)) return null;
   const cap = rules.decimals;
   if (cap === null) return raw;

@@ -1,24 +1,10 @@
 /**
- * The connector's floating style toolbar (the single `connector`
- * selection): the three line types (straight / orthogonal / curved), the
- * stroke color (the palette section — the hex is data, not theme), the
- * width (the 1–4 px dots, the FigureBorderSelector's parity with the
- * shape's border), the stroke style (the solid / the dashed stand — the
- * dot data renders but stands no pick), and the two arrowheads' figures
- * (none / arrow / circle) — the start first, then the end, the two
- * equal three-way menus
- * (the start stands its own figure, not a copy of the end), and the
- * z-order menu (the explicit zIndex: the three-dots button, the four
- * reorder picks — one
- * `setZOrder` each). Each pick is one `updateBlock` in one transact (one
- * undo step, one wire update). The toolbar is canvas chrome (its own
- * pointers; a press on it starts no canvas session). The label is not a
- * toolbar control: the line's
- * double-click stands the label's inline edit.
+ * Arrowheads and label formatting are independent of routing. Changing
+ * either leaves waypoints and fixed sectors intact.
  */
 import { useTranslation } from "react-i18next";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { useState } from "react";
 
 import type { BlockId } from "docblocks-core";
@@ -35,6 +21,7 @@ import {
 import { Separator } from "../shared/ui/Separator";
 import { ArrowRight, Circle, Curve, Dashed, Diagonal, Elbow, Minus, Stroke } from "../shared/ui/icons";
 import { ConnectorBendButton } from "./ConnectorBendButton";
+import { ConnectorLabelActions } from "./ConnectorLabelActions";
 import { ZOrderMenu } from "./ZOrderMenu";
 import { resetConnectorRoute, setConnectorVariant } from "./connector-variant";
 import { ColorSection } from "./shape-toolbar/ColorSection";
@@ -63,6 +50,8 @@ function ConnectorToolbar({
   zStand,
   style,
   onAddWaypoint,
+  onEditLabel,
+  toolbarRef,
 }: {
   id: BlockId;
   variant: "straight" | "orthogonal" | "curved" | undefined;
@@ -74,10 +63,12 @@ function ConnectorToolbar({
   /** The z-order stand (the position / count over the surface's canvas
    *  elements); absent when the target's surface is unknown. */
   zStand: { position: number; count: number } | null;
-  /** The positioned style (the left/top at the line's midpoint). */
+  /** The positioned style in canvas screen space. */
   style: CSSProperties;
+  toolbarRef?: Ref<HTMLDivElement>;
   /** The add-bend-point action (the route's middle segment's middle). */
   onAddWaypoint?: () => void;
+  onEditLabel?: () => void;
 }) {
   const { t } = useTranslation("canvas");
   const { doc } = useEditorContext();
@@ -102,6 +93,11 @@ function ConnectorToolbar({
       return;
     }
     setConnectorVariant(doc, id, next);
+  };
+
+  const both = arrowStart === "arrow" && (arrowHead ?? "arrow") === "arrow";
+  const applyBoth = () => {
+    if (!both) apply({ arrowStart: "arrow", arrowHead: "arrow" });
   };
 
   const applyWidth = (index: number) => {
@@ -217,17 +213,14 @@ function ConnectorToolbar({
 
   return (
     <div
+      ref={toolbarRef}
       data-slot="docblocks/canvas-chrome"
-      // The toolbar (the selected line's menu) stands the TOPMOST chrome:
-      // above the connector's endpoint handles (the port circles, z-50)
-      // and the world layer. At an equal z-index the handles — rendered
-      // after the toolbar in the canvas view — would paint over the menu
-      // in the overlap zone (the zone under the menu belongs to the menu:
-      // the port stands hidden and non-interactive there, and a click hits
-      // the menu). The handles keep their stand (re-anchor / the port snap)
-      // everywhere the menu does not cover them.
-      className="absolute z-60"
-      style={{ ...style, transform: "translate(-50%, -100%)" }}
+      className="
+        pointer-events-none absolute z-60
+        [&_button]:pointer-events-auto
+        **:[[role=slider]]:pointer-events-auto
+      "
+      style={style}
       onMouseDown={onBodyMouseDown}
     >
       <div
@@ -272,22 +265,25 @@ function ConnectorToolbar({
           className="mr-0.5"
         />
         <Separator orientation="vertical" className="h-5" />
-        {/* The line's stroke style (the solid / the dashed stand — the
-            dot data renders but stands no pick; a re-pick of the current
-            style is the no-op stand). */}
         {styleOption("solid", "connector.solid", <Minus className="size-4" />)}
         {styleOption("dash", "connector.dashed", <Dashed className="size-4" />)}
         <Separator orientation="vertical" className="h-5" />
-        {/* The two arrowheads' figures (the:
-            the start first, then the end — the two equal three-way menus,
-            none / arrow / circle). The end defaults to the arrow (absent
-            = "arrow"), the start to none (absent = no start marker); each
-            stands its own figure, not a copy of the other. */}
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-pressed={both}
+          aria-label={t("connector.both")}
+          title={t("connector.both")}
+          onClick={applyBoth}
+        >
+          <svg viewBox="0 0 24 24" className="size-4" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden>
+            <path d="M2 12h20M8 6l-6 6 6 6m8-12 6 6-6 6" />
+          </svg>
+        </Button>
         {arrowHeadMenu("start", arrowStart ?? "none", (value) => apply({ arrowStart: value }))}
         {arrowHeadMenu("end", arrowHead ?? "arrow", (value) => apply({ arrowHead: value }))}
         <Separator orientation="vertical" className="h-5" />
-        {/* The z-order menu (the explicit zIndex): the three-dots button,
-            the four reorder picks. */}
+        <ConnectorLabelActions key={id} id={id} onEdit={onEditLabel} />
         {zStand !== null && (
           <ZOrderMenu targetId={id} position={zStand.position} count={zStand.count} label={t("connector.arrange")} />
         )}

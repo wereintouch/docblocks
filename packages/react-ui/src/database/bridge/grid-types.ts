@@ -3,7 +3,8 @@
  * description's view over the wire's schema — the display attributes
  * flattened, the cell annotation + the value's parse contract).
  */
-import type { ColumnSystem } from "./wire-types";
+import type { Expr } from "./extensions/formulas";
+import type { ColumnSystem, QueryOperator } from "./wire-types";
 
 /**
  * A bridge column (the grid's view over the wire's `Column` — the display
@@ -30,6 +31,10 @@ interface BridgeColumn {
   id: string;
   name: string;
   type: string;
+  /** Set only on projected integer and decimal columns. Values and filter operands use canonical strings. */
+  exactNumber?: "integer" | "numeric";
+  /** Operator IDs and operand shapes for exact-number filters, subject to the column's `operators` restriction. */
+  exactOperators?: readonly QueryOperator[];
   operators?: string[];
   /** The reference table (the dict table for the enum options / the
    *  linked table for the row links). */
@@ -64,6 +69,13 @@ interface BridgeColumn {
    *  / the updated instant), never from a cell, and the grid renders the
    *  column read-only. Absent = a plain data column. */
   system?: ColumnSystem;
+  /** The computed column (the `formulaV1` extension): the cell is the
+   *  server's evaluated expression (read-only over every input; the
+   *  `formula_error` operator matches its errored cells). */
+  computed?: true;
+  /** The computed column's definition (the expression's AST over the
+   *  field's references; the editor's replace's seed stands it). */
+  formula?: { expr: Expr; registryVersion: string };
 }
 
 /**

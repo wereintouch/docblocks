@@ -56,15 +56,14 @@ function useLinkOpen(): {
       return;
     }
     const target = event.target;
-    const anchor = target instanceof Element ? (target.closest("a[href]") as HTMLAnchorElement | null) : null;
-    const href = anchor !== null ? anchor.getAttribute("href") : null;
+    const anchor = target instanceof Element ? target.closest("a[href]") : null;
+    // Download anchors rely on the browser to honor the download attribute.
+    const href = anchor !== null && !anchor.hasAttribute("download") ? anchor.getAttribute("href") : null;
     // The gate's parity over the renderer (the `linkHrefOf`'s stand — the
     // unsafe scheme's text stands plain, never an anchor, so no record
     // stands over it either).
     pressRef.current =
-      anchor !== null && href !== null && linkHrefKindOf(href) !== null
-        ? { href, x: event.clientX, y: event.clientY }
-        : null;
+      href !== null && linkHrefKindOf(href) !== null ? { href, x: event.clientX, y: event.clientY } : null;
   }, []);
 
   const onClick = useCallback((event: ReactMouseEvent<HTMLElement>) => {

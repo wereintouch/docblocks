@@ -968,11 +968,10 @@ visible`'s heuristic flags it — the mousedown's default's
   `translate(dx, dy)` with the column drag's dx) — `TableRow.tsx`
   carries no transform. The dragged cell also reads as the card
   (`--docblocks-table-drag-background` = `var(--card)` + the
-  `--docblocks-table-drag-shadow`): the empty table's borders-only
-  cells do not read as the moving column (the border-collapsed
-  engine's repaint over the transformed cell drops the borders).
-  The dragged cell's `boxShadow` therefore carries BOTH the elevation
-  and an inset `--docblocks-table-border-*` outline. The dragged handle
+  `--docblocks-table-drag-shadow`). The table draws the top and leading
+  edges; each cell draws only its bottom and trailing edges. During a drag
+  the cell keeps those borders transparent and uses an inset
+  `--docblocks-table-border-*` outline on all four sides. The dragged handle
   suppresses its left/top transition while the stationary handles keep
   it; the at-rest positional transition stays for resize geometry.
 - **The read-only empty table cell collapses to the padding's height.** The edit's empty cell renders the activation layer

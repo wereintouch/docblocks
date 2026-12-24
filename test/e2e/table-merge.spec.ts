@@ -83,6 +83,23 @@ test("a merge from the cell range reaches the peer's pane; the split reverts it"
       const stand = await firstRowStand(page, "a");
       expect(stand.cells).toBe(2);
       expect(stand.rowspan).toBe(2);
+      const edges = await firstCell.evaluate((anchor) => {
+        const table = anchor.closest("table")!;
+        const right = table.rows[1]!.cells[0]!;
+        const below = table.rows[2]!.cells[0]!;
+        const rect = anchor.getBoundingClientRect();
+        const style = getComputedStyle(anchor);
+        const outer = getComputedStyle(table);
+        return {
+          spacing: [right.getBoundingClientRect().left - rect.right, below.getBoundingClientRect().top - rect.bottom],
+          top: parseFloat(outer.borderTopWidth) + parseFloat(style.borderTopWidth),
+          left: parseFloat(outer.borderLeftWidth) + parseFloat(style.borderLeftWidth),
+          right: parseFloat(style.borderRightWidth) + parseFloat(getComputedStyle(right).borderLeftWidth),
+          bottom: parseFloat(style.borderBottomWidth) + parseFloat(getComputedStyle(below).borderTopWidth),
+        };
+      });
+      for (const gap of edges.spacing) expect(Math.abs(gap)).toBeLessThan(0.05);
+      expect(edges).toMatchObject({ top: 1, left: 1, right: 1, bottom: 1 });
       // The peer's pane draws the same region.
       await expect.poll(async () => (await firstRowStand(peer, "b")).colspan, SETTLE).toBe(2);
     });

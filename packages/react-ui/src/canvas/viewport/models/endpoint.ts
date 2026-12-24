@@ -83,4 +83,21 @@ interface EndpointPreview {
   snap: EndpointSnap | null;
 }
 
-export type { ConnectorSegmentDrag, EndpointDrag, EndpointPreview, EndpointSession, EndpointSnap, WaypointSession };
+interface PendingStand {
+  blockId?: string;
+  free?: CanvasPoint;
+  port?: CanvasPort;
+  portT?: number;
+  freePort?: CanvasPort;
+  source?: string;
+}
+
+export type {
+  ConnectorSegmentDrag,
+  EndpointDrag,
+  EndpointPreview,
+  EndpointSession,
+  EndpointSnap,
+  PendingStand,
+  WaypointSession,
+};

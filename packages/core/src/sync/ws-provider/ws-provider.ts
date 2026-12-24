@@ -20,15 +20,12 @@ import { PendingBuffer } from "./pending-buffer";
  * Standard y-protocols over WebSocket (the y-websocket wire), wire-
  * compatible with a standard y-websocket server.
  *
- * The provider owns an internal Y.Doc: every sent and received update is
- * applied there, so `getLocalStateVector()` is honest with or without an
- * attached app document. A received update stands the app FIRST (through
- * `onUpdate`); the internal doc mirrors it only if no onUpdate listener
- * threw — a listener failure keeps the state vector behind, so the next
- * state vector exchange re-sends the missed bytes (the internal doc never
- * claims state the app's doc does not hold, or the divergence is
- * unrecoverable for the connection's life). A listener exception stands
- * visible (the app's own failure, not a malformed frame); the socket stands.
+ * The aggregate Y.Doc holds local updates and accepted wire updates for
+ * handshake, catch-up, and offline flushes. The remote Y.Doc holds only
+ * accepted wire updates for late subscriptions. Listeners run before either
+ * doc applies a received update. If a listener throws, the exception stays
+ * visible and the aggregate state vector stays behind so the next exchange
+ * can resend the missed bytes.
  *
  * `connect()` resolves when the socket is open and the step1 handshake is
  * sent; the initial state (step2) arrives through `onUpdate`. The promise
@@ -38,14 +35,9 @@ import { PendingBuffer } from "./pending-buffer";
  * auto-reconnect: after an unexpected close the application calls
  * `connect()` again and the step1/step2 exchange resyncs.
  *
- * Backpressure and budgets (client-side, not a security boundary — the
- * server stands the ACL and the quotas): the offline buffer holds a byte
- * count, not a copy of each update (the updates live in the internal doc
- * and are coalesced into ONE state update on the open — an offline edit
- * storm stands one flush frame); `maxPendingBytes` caps the count and sets
- * the overflow flag (getPendingStats) — the flush still sends the full
- * coalesced state. One incoming message over `maxFrameBytes` is dropped
- * whole (not decoded or applied).
+ * Offline edits are coalesced into one update on open. The pending-byte
+ * threshold flags overflow without truncating that update. An incoming
+ * message over the receive limit ends the connection before decoding.
  *
  * Safe attach order: `attach` registers its remote subscription before the
  * bootstrap send, so it stands correct pre-connect, mid-handshake, and
@@ -53,24 +45,25 @@ import { PendingBuffer } from "./pending-buffer";
  * `onUpdate` accumulated-state delivery).
  *
  * v1 scope cuts: no reconnect backoff, no periodic resync, no socket
- * watchdog, no sync-status reporting.
+ * watchdog, or per-edit acknowledgment.
  */
 
-/** The default ceilings (4 MiB) for the offline buffer and an incoming frame. */
 const DEFAULT_MAX_PENDING_BYTES = 4 * 1024 * 1024;
-const DEFAULT_MAX_FRAME_BYTES = 4 * 1024 * 1024;
+const DEFAULT_MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 class WsSyncProvider implements SyncProvider {
   #url: string;
   #token?: string;
   #webSocketImpl: (url: string) => WsLike;
-  #doc: Y.Doc;
+  #aggregateDoc = new Y.Doc();
+  #remoteDoc = new Y.Doc();
   #awareness: Awareness;
   #socket: WsLike | null = null;
   #open = false;
-  /** The offline buffer's bookkeeping (see pending-buffer). */
   #pending: PendingBuffer;
   #maxFrameBytes: number;
+  #onFrameTooLarge: WsSyncOptions["onFrameTooLarge"];
+  #onInitialSync: WsSyncOptions["onInitialSync"];
   /**
    * The provider has received document state from the wire (a step2 or an
    * update). Gates the onUpdate accumulated-state delivery (a pre-connect
@@ -78,12 +71,7 @@ class WsSyncProvider implements SyncProvider {
    * "incoming" state).
    */
   #receivedSync = false;
-  /**
-   * The current connection attempt (a shared Promise + its reject, while
-   * the socket stands CONNECTING): concurrent connect() calls await the
-   * same attempt, and a cancel/close before open settles it (reject) so
-   * no caller stands pending past the attempt's end.
-   */
+  /** Concurrent callers share the pending connection attempt until open, cancel, or close. */
   #connectPromise: Promise<void> | null = null;
   #connectReject: ((reason?: unknown) => void) | null = null;
   #updateListeners = new Set<(bytes: Uint8Array) => void>();
@@ -95,8 +83,9 @@ class WsSyncProvider implements SyncProvider {
     this.#webSocketImpl = opts.webSocketImpl ?? defaultWebSocketImpl;
     this.#pending = new PendingBuffer(opts.maxPendingBytes ?? DEFAULT_MAX_PENDING_BYTES);
     this.#maxFrameBytes = opts.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
-    this.#doc = new Y.Doc();
-    this.#awareness = new Awareness(this.#doc);
+    this.#onFrameTooLarge = opts.onFrameTooLarge;
+    this.#onInitialSync = opts.onInitialSync;
+    this.#awareness = new Awareness(this.#aggregateDoc);
     this.#awareness.on("update", this.#onAwarenessUpdate);
   }
 
@@ -113,19 +102,20 @@ class WsSyncProvider implements SyncProvider {
     const socket = this.#webSocketImpl(this.#socketUrl());
     this.#socket = socket;
     let opened = false;
+    let receivedStep2 = false;
     const attempt = new Promise<void>((resolve, reject) => {
       socket.onopen = () => {
         if (this.#socket !== socket) return;
         opened = true;
         this.#open = true;
-        socket.send(buildSyncStep1Frame(this.#doc));
+        socket.send(buildSyncStep1Frame(this.#aggregateDoc));
         if (this.#awareness.getLocalState() !== null) {
           socket.send(buildAwarenessFrame(this.#awareness, [this.#awareness.clientID]));
         }
         // The offline buffer's flush: the internal doc holds every buffered
         // update, so ONE coalesced state update stands the whole queue.
         if (this.#pending.hasPending) {
-          socket.send(buildSyncUpdateFrame(Y.encodeStateAsUpdate(this.#doc)));
+          socket.send(buildSyncUpdateFrame(Y.encodeStateAsUpdate(this.#aggregateDoc)));
           this.#pending.flush();
         }
         // The attempt is settled: a later connect stands over the open socket.
@@ -135,7 +125,16 @@ class WsSyncProvider implements SyncProvider {
       };
       socket.onmessage = (ev) => {
         if (this.#socket !== socket) return; // stale event from a superseded socket
-        this.#onMessage(ev.data);
+        const frameBytes = ev.data.byteLength;
+        if (frameBytes > this.#maxFrameBytes) {
+          this.disconnect();
+          this.#onFrameTooLarge?.({ frameBytes, maxFrameBytes: this.#maxFrameBytes });
+          return;
+        }
+        if (this.#onMessage(ev.data, socket) && !receivedStep2 && this.#socket === socket) {
+          receivedStep2 = true;
+          this.#onInitialSync?.();
+        }
       };
       socket.onclose = () => {
         if (this.#socket !== socket) return; // stale event from a superseded socket
@@ -184,14 +183,15 @@ class WsSyncProvider implements SyncProvider {
   destroy(): void {
     this.disconnect();
     this.#awareness.destroy();
-    this.#doc.destroy(); // release the internal doc's state (terminal)
+    this.#aggregateDoc.destroy();
+    this.#remoteDoc.destroy();
   }
 
   /** Send a local document update to peers (buffered while the socket is not open). */
   sendUpdate(bytes: Uint8Array): void {
     // A Yjs v1 diff with no structs and no deletions encodes both counts as zero.
     if (bytes.byteLength === 0 || (bytes.byteLength === 2 && bytes[0] === 0 && bytes[1] === 0)) return;
-    Y.applyUpdate(this.#doc, bytes);
+    Y.applyUpdate(this.#aggregateDoc, bytes);
     // The socket stands CONNECTING between connect() and the open: a raw
     // send there throws (the browser's WebSocket rejects pre-open sends),
     // so the open flag — not the socket's presence — stands the gate.
@@ -208,10 +208,8 @@ class WsSyncProvider implements SyncProvider {
   }
 
   /**
-   * Subscribe to incoming remote document updates. The accumulated state
-   * stands delivered once at subscribe time (when the provider has
-   * received state from the wire — a late attach's recovery; a pre-connect
-   * provider stands nothing), then every remote update as it arrives.
+   * Subscribe to incoming remote document updates. Once wire sync is received,
+   * replay accumulated wire state at subscribe time, then deliver live updates.
    * Returns unsubscribe. A callback that throws at the initial delivery
    * stands the exception (the app's own failure); the just-registered
    * subscription is rolled back so it is not re-invoked on the next event
@@ -222,7 +220,7 @@ class WsSyncProvider implements SyncProvider {
     const alreadyRegistered = this.#updateListeners.has(cb);
     this.#updateListeners.add(cb);
     if (this.#receivedSync) {
-      const accumulated = Y.encodeStateAsUpdate(this.#doc);
+      const accumulated = Y.encodeStateAsUpdate(this.#remoteDoc);
       if (accumulated.byteLength > 0) {
         try {
           cb(accumulated);
@@ -239,9 +237,9 @@ class WsSyncProvider implements SyncProvider {
     };
   }
 
-  /** The local state vector (everything sent and seen so far). */
+  /** The state vector of the aggregate document, including buffered local edits. */
   getLocalStateVector(): Uint8Array {
-    return Y.encodeStateVector(this.#doc);
+    return Y.encodeStateVector(this.#aggregateDoc);
   }
 
   /** Push the local ephemeral peer state (presence); also works pre-connect. */
@@ -274,12 +272,12 @@ class WsSyncProvider implements SyncProvider {
     teardownAwareness(this.#awareness); // a connection ending ⇒ all remote peers left
   }
 
-  #onMessage(frame: Uint8Array): void {
-    handleIncomingMessage(
+  #onMessage(frame: Uint8Array, socket: WsLike): boolean {
+    return handleIncomingMessage(
       frame,
-      this.#socket,
-      this.#maxFrameBytes,
-      this.#doc,
+      socket,
+      this.#aggregateDoc,
+      this.#remoteDoc,
       this.#awareness,
       this.#updateListeners,
       () => {

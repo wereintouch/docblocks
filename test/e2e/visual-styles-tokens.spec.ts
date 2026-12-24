@@ -3,7 +3,7 @@
 // surfaces over the page view, the document canvas view + the page card).
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-import { RELAY, switchPaneView } from "./helpers";
+import { RELAY, openPane, switchPaneView } from "./helpers";
 
 // The catalog pane's settle stands the default 30s budget at its edge (the
 // 15s SETTLE + the page loads): the raised budget keeps the timeout class
@@ -12,11 +12,7 @@ test.setTimeout(45_000);
 
 async function openCatalogPane(page: Page): Promise<void> {
   const room = `vreg01s-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&catalog=1&syncUrl=${RELAY}/${room}`);
-  await expect(page.getByTestId("status-a")).toHaveText("connected");
-  // The harness loads dark by default; every pin in this spec is a light
-  // value, so clear the `.dark` class explicitly.
-  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  await openPane(page, "a", room, { url: `/?client=a&catalog=1&syncUrl=${RELAY}/${room}`, light: true });
   // The catalog is built locally on mount; the divider lands with it.
   await expect(page.locator('[data-slot="docblocks/divider"]')).toHaveCount(1);
 }
@@ -77,14 +73,18 @@ test("the callout, divider and table read the zone-2 tokens", async ({ page }) =
   const lineStyle = await styleProps(dividerLine, "border-top-width", "border-top-style");
   expect(lineStyle).toEqual({ "border-top-width": "1px", "border-top-style": "solid" });
 
-  // The table: the collapsed borders + the cell width/padding tokens;
-  // the fixed layout pins the explicit-layout contract.
+  // The table and its cells draw complementary edges with no space between tracks.
   const table = doc.locator('table[data-slot="docblocks/table"]');
   await expect(table).toHaveCount(1);
-  const tableStyle = await styleProps(table, "border-collapse", "table-layout");
-  expect(tableStyle).toEqual({ "border-collapse": "collapse", "table-layout": "fixed" });
-  const cellStyle = await styleProps(table.locator("td").first(), "border-top-width", "padding");
-  expect(cellStyle).toEqual({ "border-top-width": "1px", padding: "4px 8px" });
+  const tableStyle = await styleProps(table, "border-collapse", "border-spacing", "border-width", "table-layout");
+  expect(tableStyle).toEqual({
+    "border-collapse": "separate",
+    "border-spacing": "0px",
+    "border-width": "1px 0px 0px 1px",
+    "table-layout": "fixed",
+  });
+  const cellStyle = await styleProps(table.locator("td").first(), "border-width", "padding");
+  expect(cellStyle).toEqual({ "border-width": "0px 1px 1px 0px", padding: "4px 8px" });
 
   // The page-frame block's wrapper (the inline window's row): the block's
   // vertical spacing reads the block-spacing token (the page rows' parity —
@@ -196,8 +196,7 @@ test("the canvas surfaces read the zone-4 tokens", async ({ page }) => {
 
 test("the document canvas view and the page card read the zone-4 tokens", async ({ page }) => {
   const room = `vreg04s-${Math.random().toString(36).slice(2, 8)}`;
-  await page.goto(`/?client=a&canvas=1&syncUrl=${RELAY}/${room}`);
-  await expect(page.getByTestId("status-a")).toHaveText("connected");
+  await openPane(page, "a", room, { url: `/?client=a&canvas=1&syncUrl=${RELAY}/${room}` });
 
   // The canvas view: the dotted grid (the image and the size read the
   // tokens; the height is the 100% token resolved against the container,

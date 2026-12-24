@@ -95,22 +95,20 @@ describe("the handle drag (the press-drag-release commits the move)", () => {
     fireEvent.pointerUp(rowHandle(0), { clientX: 0, clientY: 60, pointerId: 1 });
   });
 
-  it("the dragged cell keeps a thin inset boundary over the drag shadow (the collapsed borders do not travel)", () => {
+  it("replaces the dragged cell's grid lines with a single inset outline until release", () => {
     const { doc, tableId } = renderTableDoc(3, 3, [120, 140, 90]);
-    // The column drag (the pointer's 100 px right): the dragged cell's
-    // card keeps a thin inset outline (the cell's line stand) in the same
-    // shadow as the drag shadow — the collapsed cell's borders stand on
-    // the table's layout and do not travel over the transform.
     fireEvent.pointerDown(colHandle(0), { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
     fireEvent.pointerMove(colHandle(0), { clientX: 100, clientY: 0, pointerId: 1 });
     const draggedCell = cellAt(0, 0);
     expect(draggedCell.style.boxShadow).toContain("--docblocks-table-drag-shadow");
+    expect(draggedCell.style.borderColor).toBe("transparent");
     expect(draggedCell.style.boxShadow).toContain(
       "inset 0 0 0 var(--docblocks-table-border-width) var(--docblocks-table-border-color)"
     );
     // The preview clears on the release: the boundary stands with the drag.
     fireEvent.pointerUp(colHandle(0), { clientX: 100, clientY: 0, pointerId: 1 });
     expect(cellAt(0, 0).style.boxShadow).toBe("");
+    expect(cellAt(0, 0).style.borderColor).toBe("");
     // The row drag's dragged cells stand the same boundary.
     fireEvent.pointerDown(rowHandle(0), { button: 0, clientX: 0, clientY: 0, pointerId: 1 });
     fireEvent.pointerMove(rowHandle(0), { clientX: 0, clientY: 60, pointerId: 1 });
@@ -210,9 +208,9 @@ describe("the cell background (the column color over the row color)", () => {
       doc.setTableColumnColor(tableId, 0, "#ff0000");
       doc.setTableRowColor(tableId, rows[0]!, "#00ff00");
     });
-    expect(cellAt(0, 0).style.background).toBe("rgb(255, 0, 0)");
-    expect(cellAt(1, 0).style.background).toBe("rgb(255, 0, 0)");
-    expect(cellAt(0, 1).style.background).toBe("rgb(0, 255, 0)");
-    expect(cellAt(1, 1).style.background).toBe("");
+    expect(cellAt(0, 0).style.backgroundColor).toBe("rgb(255, 0, 0)");
+    expect(cellAt(1, 0).style.backgroundColor).toBe("rgb(255, 0, 0)");
+    expect(cellAt(0, 1).style.backgroundColor).toBe("rgb(0, 255, 0)");
+    expect(cellAt(1, 1).style.backgroundColor).toBe("");
   });
 });

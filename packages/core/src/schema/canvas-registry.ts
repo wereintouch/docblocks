@@ -47,6 +47,8 @@ const CANVAS_BLOCK_SPECS: Pick<
       // is not a text block, so no runs / marks: the style is uniform per
       // shape). Absent / empty — the shape stands textless.
       text: { kind: "string" },
+      bold: { kind: "boolean" },
+      textLinks: { kind: "array" },
       fontSize: { kind: "number", positive: true, min: 8, max: 512 },
       fontFamily: { kind: "string", nonEmpty: true },
       textColor: { kind: "string", hexColor: true },
@@ -103,6 +105,8 @@ const CANVAS_BLOCK_SPECS: Pick<
       // the registry's spec lets through any array.
       sectors: { kind: "array" },
       label: { kind: "string" },
+      bold: { kind: "boolean" },
+      textLinks: { kind: "array" },
       // The line's shape (absent = "straight"): straight = the edge-to-
       // edge segment, orthogonal = the right-angled elbow, curved = the
       // bezier bow. Pure rendering data — the endpoints stay the block
@@ -140,6 +144,9 @@ const CANVAS_BLOCK_SPECS: Pick<
     rows: false,
     attrs: {
       title: { kind: "string" },
+      bold: { kind: "boolean" },
+      fontSize: { kind: "number", min: 8, max: 512 },
+      textLinks: { kind: "array" },
       frameId: { kind: "string", nonEmpty: true },
       // The explicit z-order index (dense 1..N over the surface's canvas
       // elements; the order's mirror — the paint order, 1 = bottom).
@@ -151,6 +158,7 @@ const CANVAS_BLOCK_SPECS: Pick<
     children: false,
     rows: false,
     attrs: {
+      bold: { kind: "boolean" },
       fontSize: { kind: "number", positive: true },
       fontFamily: { kind: "string" },
       // The text style attrs (the shape's text parity): the color and the
@@ -178,6 +186,9 @@ const CANVAS_BLOCK_SPECS: Pick<
     rows: false,
     attrs: {
       members: { kind: "array", required: true, items: { kind: "string", nonEmpty: true } },
+      bold: { kind: "boolean" },
+      fontSize: { kind: "number", min: 8, max: 512 },
+      textLinks: { kind: "array" },
       title: { kind: "string" },
       // The explicit z-order index (dense 1..N over the surface's canvas
       // elements; the order's mirror — the paint order, 1 = bottom).

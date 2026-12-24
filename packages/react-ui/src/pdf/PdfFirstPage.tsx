@@ -117,6 +117,7 @@ function PdfFirstPage({ id, blockType, url, name }: PdfPreviewProps) {
         data-block-id={id}
         data-block-type={blockType}
         data-phase={phase === "error" ? "error" : "page-error"}
+        contentEditable={false}
         className="mx-0 my-(--docblocks-block-spacing) select-none"
       >
         <div

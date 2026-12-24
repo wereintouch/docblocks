@@ -62,6 +62,12 @@ function OptionPickerList({
     }
   };
 
+  const activate = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    event.currentTarget.click();
+  };
+
   // The first load stands the skeleton list (no search over the empty data,
   // no option rows — the raw row ids never render).
   if (loading) return <PickerSkeleton />;
@@ -105,6 +111,8 @@ function OptionPickerList({
               data-option-value={option.value}
               data-state={multi ? (values.includes(option.value) ? "checked" : "unchecked") : undefined}
               role={multi ? undefined : "button"}
+              tabIndex={multi ? undefined : 0}
+              onKeyDown={multi ? undefined : activate}
               className={cn(
                 "flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm",
                 "text-foreground hover:bg-accent",
@@ -114,6 +122,7 @@ function OptionPickerList({
             >
               {multi && (
                 <Checkbox
+                  aria-label={option.label}
                   checked={values.includes(option.value)}
                   onCheckedChange={noOp}
                   className="pointer-events-none"

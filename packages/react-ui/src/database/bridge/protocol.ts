@@ -6,6 +6,8 @@
  * `protocol_mismatch` — the silent downgrade is not a stand).
  */
 import { BridgeError } from "./errors";
+import { DBX_REVISION } from "./extensions/descriptor";
+import type { DatabaseProjection } from "./extensions/projection";
 import type { DatabaseBridge, ProtocolCapability, ProtocolDescriptor } from "./models";
 
 /** The protocol's version. */
@@ -37,15 +39,42 @@ function isDatabaseBridge(candidate: unknown): candidate is DatabaseBridge {
  * Validates the negotiated descriptor: the protocol version 2 + every
  * baseline capability. Returns the capability set the UI gates its
  * optional paths on (the `rowRestore` / `columnRestore` / `mixedBatch` /
- * `cas` / `serverSort` stands). A mismatched version or a missing baseline
- * capability rejects with `protocol_mismatch`.
+ * `cas` / `serverSort` stands). Incompatible descriptors, including retry
+ * windows not covered by operation retention, reject with `protocol_mismatch`.
  */
-function validateProtocolDescriptor(descriptor: ProtocolDescriptor): Set<ProtocolCapability> {
+function validateProtocolDescriptor(
+  descriptor: ProtocolDescriptor,
+  expectedProjection?: DatabaseProjection
+): Set<ProtocolCapability> {
+  if (!descriptor || !Array.isArray(descriptor.capabilities)) {
+    throw new BridgeError("protocol_mismatch", "The bridge did not provide a valid protocol descriptor.");
+  }
   if (descriptor.protocolVersion !== PROTOCOL_VERSION) {
     throw new BridgeError(
       "protocol_mismatch",
       `The bridge's protocol version ${String(descriptor.protocolVersion)} is not supported (the client requires ${PROTOCOL_VERSION}).`
     );
+  }
+  const { retryHorizonSeconds, operationRetentionSeconds } = descriptor;
+  if (
+    !Number.isFinite(retryHorizonSeconds) ||
+    retryHorizonSeconds <= 0 ||
+    !Number.isFinite(retryHorizonSeconds * 1000) ||
+    !Number.isFinite(operationRetentionSeconds) ||
+    retryHorizonSeconds > operationRetentionSeconds
+  ) {
+    throw new BridgeError("protocol_mismatch", "The bridge advertised an invalid operation retry horizon.");
+  }
+  const actual = descriptor.projection;
+  if (
+    expectedProjection === undefined
+      ? actual !== undefined
+      : expectedProjection?.revision !== DBX_REVISION ||
+        expectedProjection.scalarProfile !== "exact-v1" ||
+        actual?.revision !== expectedProjection.revision ||
+        actual.scalarProfile !== expectedProjection.scalarProfile
+  ) {
+    throw new BridgeError("protocol_mismatch", "The bridge did not confirm the requested database projection.");
   }
   const capabilities = new Set<ProtocolCapability>(descriptor.capabilities);
   for (const capability of BASELINE_CAPABILITIES) {

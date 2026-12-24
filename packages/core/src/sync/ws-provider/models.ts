@@ -33,11 +33,15 @@ interface WsSyncOptions {
   maxPendingBytes?: number;
   /**
    * Client-side ceiling (bytes) on one incoming socket message. A message
-   * over the ceiling is dropped whole (not decoded or applied). The
+   * over the ceiling is rejected without decoding and closes the connection. The
    * provider's limits are client-side backpressure, not a security
-   * boundary — the server stands the ACL and the quotas. Defaults to 4 MiB.
+   * boundary — the server stands the ACL and the quotas. Defaults to 16 MiB.
    */
   maxFrameBytes?: number;
+  /** Called once per connection after the first sync step2 reply is applied. */
+  onInitialSync?: () => void;
+  /** Called after disconnecting because an incoming message exceeded the receive limit. */
+  onFrameTooLarge?: (failure: { frameBytes: number; maxFrameBytes: number }) => void;
 }
 
 /** The provider's pending-buffer stats (the observable backpressure). */

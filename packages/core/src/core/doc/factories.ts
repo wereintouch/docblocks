@@ -37,11 +37,11 @@ function openDoc(options: OpenDocOptions): Doc {
  *
  * Expects a FULL snapshot state and throws InvalidSnapshotError otherwise
  * (e.g. on an incremental diff): a delta applied to an empty doc is a silent
- * partial document, so the state is validated on load. The consumer pattern
- * for a base + diffs is `loadDoc(base)` followed by `applyUpdate(diff)`.
+ * partial document, so the state is validated on load. Stored updates can
+ * be replayed against the base before its structural layout is normalized.
  */
-function loadDoc(bytes: Uint8Array): Doc {
-  return Doc.load(bytes);
+function loadDoc(bytes: Uint8Array, updates?: readonly Uint8Array[]): Doc {
+  return Doc.load(bytes, updates);
 }
 
 /**

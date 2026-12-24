@@ -10,6 +10,7 @@ import { isPlainObject, show } from "./common";
 import {
   checkDatabaseCellValue,
   checkDatabaseFilter,
+  checkDatabaseLanes,
   checkDatabaseSort,
   isKnownDatabaseColumnType,
 } from "./database-contract";
@@ -37,6 +38,7 @@ function validateDatabaseBlock(
   lenient = false
 ): void {
   const attrs = isPlainObject(block.attrs) ? block.attrs : undefined;
+  if (attrs !== undefined) checkDatabaseLanes(attrs, `${path}.attrs`, errors);
   // The dual shape: the external form (a non-empty `tableId` reference)
   // carries no inline schema or rows — the rows and the columns live in
   // the consumer's relational table; the inline form requires `columns`.

@@ -6,10 +6,6 @@ import type { CSSProperties } from "react";
 import type { ResizeHandle } from "../../canvas";
 import type { PlaceTool, ShapeTool } from "./models";
 
-/** The connector's port-proximity pick radius (canvas px, the zoom-blind
- * space — a press / release within it of a port stands the port's shape). */
-const PORT_PICK_RADIUS_PX = 14;
-
 /** The canvas selection's outline (the shared selection token) — the
  * selected figure / page card's stand. */
 const CANVAS_SELECTION_OUTLINE =
@@ -93,7 +89,6 @@ export {
   CONNECTOR_HANDLE_RADIUS_PX,
   CONNECTOR_WAYPOINT_HIT_RADIUS_PX,
   CONNECTOR_WAYPOINT_RADIUS_PX,
-  PORT_PICK_RADIUS_PX,
   PLACE_TOOLS,
   RESIZE_HANDLE_POSITIONS,
   SCROLLBAR_GUARD_PX,

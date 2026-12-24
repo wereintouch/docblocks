@@ -71,8 +71,8 @@ function insertTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: Block
 }
 
 /** Removes the table column at `index`; the last column converts the table into a paragraph in place. */
-function removeTableColumn(ydoc: Y.Doc, tableId: BlockId, index: number): void {
-  removeTableColumnCommand(ydoc, tableId, index);
+function removeTableColumn(ydoc: Y.Doc, generateId: () => string, tableId: BlockId, index: number): void {
+  removeTableColumnCommand(ydoc, generateId, tableId, index);
 }
 
 /** Moves a column (cells in every row + its width entry) from `fromIndex` to `toIndex` (pre-move). */

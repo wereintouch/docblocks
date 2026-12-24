@@ -12,12 +12,14 @@ import { useEditorContext } from "../editor-provider";
 import { useBlock } from "../hooks";
 import { useBlockContext } from "../shared/providers/block-context";
 import { cn } from "../shared/ui/cn";
+import { CanvasImage } from "./CanvasImage";
+import { CanvasSelectionRing } from "./CanvasSelectionRing";
 import { ConnectorLine } from "./ConnectorLine";
 import { FrameBlock } from "./FrameBlock";
 import { GroupBlock } from "./GroupBlock";
 import { ShapeSvg } from "./ShapeSvg";
 import { ShapeText } from "./ShapeText";
-import { CANVAS_KB_FOCUS_OUTLINE, CANVAS_SELECTION_OUTLINE } from "./canvas-view/constants";
+import { CANVAS_KB_FOCUS_OUTLINE } from "./canvas-view/constants";
 import { canvasItemStyle, endpointOf, isCanvasSubType } from "./geometry";
 import { SHAPE_FONT_STACKS, textStyleOf } from "./text-fonts";
 import { EMPTY_MOVE_DELTA, useKbFocus, useMovePreviewDelta, useResizePreviewBox } from "./viewport";
@@ -27,6 +29,7 @@ import { EMPTY_MOVE_DELTA, useKbFocus, useMovePreviewDelta, useResizePreviewBox 
  * stands the type's string over the `item.other`'s interpolation). */
 const CANVAS_ITEM_LABEL_KEYS: Record<string, string> = {
   shape: "item.shape",
+  image: "dock.image",
   "canvas-text": "item.text",
   frame: "item.frame",
   group: "item.group",
@@ -129,6 +132,8 @@ const CanvasItem = memo(
         ) : block.type === "connector" ? (
           <ConnectorLine id={id} interactive={interactive} />
         ) : null;
+    } else if (block.type === "image" && block.geometry && !renderers.image) {
+      content = <CanvasImage id={id} block={block} />;
     } else {
       content = <BlockView id={id} />;
     }
@@ -181,7 +186,7 @@ const CanvasItem = memo(
       }
       if (attrs?.textColor !== undefined) style.color = attrs.textColor;
       const textStyle = textStyleOf(attrs?.textStyle);
-      style.fontWeight = textStyle.fontWeight;
+      style.fontWeight = attrs?.bold ? 700 : textStyle.fontWeight;
       if (textStyle.fontStyle !== undefined) style.fontStyle = textStyle.fontStyle;
       // The side insets from the box's edges (the shape's text's parity —
       // the rect's 8 px x): the wrapper's border box stands the item's
@@ -202,8 +207,7 @@ const CanvasItem = memo(
         // The connector stands no wrapper tint or outline: its emphasis is
         // the line's selected stroke (the 100x100 default box at the origin
         // would stand a phantom square over the page miniature). The
-        // selected item's thin cyan outline (the shared selection token) stands
-        // over the tint. The keyboard focus's dashed outline stands the
+        // selected item's cyan ring stands over the tint. The keyboard focus's dashed outline stands the
         // same items (the connector / group's box stands no stand of its
         // own, the selection's parity). The item's role stands the image's
         // (the object's stand for the screen reader's): the keyboard's
@@ -213,15 +217,13 @@ const CanvasItem = memo(
         role="img"
         aria-label={itemLabelKey !== undefined ? t(itemLabelKey) : t("item.other", { type: block.type })}
         className={cn(
-          selected &&
-            block.type !== "connector" &&
-            block.type !== "group" &&
-            cn("bg-(--docblocks-selected-background)", CANVAS_SELECTION_OUTLINE),
+          selected && block.type !== "connector" && block.type !== "group" && "bg-(--docblocks-selected-background)",
           kbFocused && !selected && block.type !== "connector" && block.type !== "group" && CANVAS_KB_FOCUS_OUTLINE
         )}
         style={style}
       >
         {content}
+        {selected && block.type !== "connector" && <CanvasSelectionRing />}
       </div>
     );
   },

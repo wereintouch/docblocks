@@ -238,6 +238,24 @@ describe("the text cell's draft contract (the open stand over the peer's mid-ses
     await settleGrid();
   };
 
+  it("pins the latest row revision when an unchanged cell opens after a sibling update", async () => {
+    const { bridge, tableId, cols } = await renderGrid();
+    const rowId = await rowIdAt(bridge, tableId, 0);
+    const cell = cellOf(0, 0)!;
+    await pressSelect(cell);
+    await act(async () => {
+      await bridge.batchRows(tableId, { ops: [{ op: "update", rowId, cells: { [cols.n]: 42 } }] }, ctx());
+    });
+    await until(() => cellOf(0, 1)?.textContent?.includes("42"), "updated sibling");
+    const revision = (await bridge.snapshotTable(tableId, {})).page.rows[0]!.revision;
+    const writes = vi.spyOn(bridge, "batchRows");
+    await openTextEdit(cell);
+    const textarea = document.querySelector<HTMLTextAreaElement>("[data-slot='docblocks/database-cell-multiline']")!;
+    fireEvent.change(textarea, { target: { value: "new title" } });
+    await outsidePress();
+    expect(writes.mock.calls[0]?.[1].ops[0]).toMatchObject({ rowId, expectedRevision: revision });
+    expect((await cellsOf(bridge, tableId, rowId))[cols.title]).toBe("new title");
+  });
   it("the peer's mid-session commit stands the conflict (the draft's commit is rejected, the peer's value stands)", async () => {
     const { bridge, tableId, cols } = await renderGrid();
     const rowId = await rowIdAt(bridge, tableId, 0);

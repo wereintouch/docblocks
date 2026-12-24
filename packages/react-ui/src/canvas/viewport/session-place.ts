@@ -48,9 +48,7 @@ function createPlaceCommands(store: CanvasViewportStore, doc: Doc) {
     store.getState().setActiveTool(null);
   };
 
-  // The drag-to-size place: the shape's box is the dragged size (the
-  // marquee gesture), the center anchor is the drag's midpoint — one
-  // transact (the insert + the setGeometry, like the click place).
+  // Commit the center and size of the preview in one edit.
   const onPlaceSize = (tool: CanvasTool, point: { x: number; y: number }, size: { w: number; h: number }) => {
     store.getState().setPlacePreview(null);
     try {

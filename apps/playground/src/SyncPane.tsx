@@ -71,7 +71,7 @@ function SyncPane({
   const room = syncUrl.split("/").pop() ?? syncUrl;
   const masterDocId = catalog ? CATALOG_MASTER_ID : `master-${room}`;
 
-  const { runtime, connected, blocks, presence, wire, onReconnect } = useSyncRuntime({
+  const { runtime, connection, blocks, presence, wire, onReconnect } = useSyncRuntime({
     client,
     syncUrl,
     catalog,
@@ -195,7 +195,7 @@ function SyncPane({
         client={client}
         role={role}
         syncUrl={syncUrl}
-        connected={connected}
+        connection={connection}
         onReconnect={onReconnect}
         dark={dark}
         onDarkChange={setDark}

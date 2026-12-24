@@ -46,6 +46,19 @@ describe("the sort payload (the ordered keys)", () => {
     expect(restored.sort).toEqual([{ columnId: "b", direction: "desc" }]);
   });
 
+  it("rejects an invalid sort-only patch without creating a transaction", () => {
+    const source = createDoc({ id: "sort-patch" });
+    const db = source.insertBlock("database", { tableId: "t1" });
+    const doc = fromJSON(source.toJSON());
+    const before = doc.encode();
+    let updates = 0;
+    doc.raw.on("update", () => updates++);
+    expect(() => doc.updateBlock(db, { sort: [{ columnId: "", direction: "asc" }] })).toThrow(InvalidAttrsError);
+    expect(doc.encode()).toEqual(before);
+    expect(doc.canUndo).toBe(false);
+    expect(updates).toBe(0);
+  });
+
   it("rejects a non-array / a malformed key / a non-asc-desc direction", () => {
     expect(validate(external({ sort: "b" }))).toContain('The sort must be an array of keys (got "b").');
     expect(validate(external({ sort: ["b"] }))).toContain('A sort key must be a plain object (got "b").');

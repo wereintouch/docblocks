@@ -21,7 +21,7 @@ function CellDisplay({
   /** The display's line count (the row-height preset's stand): 1 = the
    *  single-line truncate, 2 / 4 = the two / four-line clamp with the
    *  ellipsis on the last line. */
-  lines?: number;
+  lines?: number | "all";
 } & React.ComponentPropsWithoutRef<"span"> & { ref?: React.Ref<HTMLSpanElement> }) {
   // The read-only display stands one line over the normal preset (no wrap):
   // the overflowing text ends with the ellipsis (the multi-ref's stand
@@ -36,7 +36,10 @@ function CellDisplay({
       data-slot="docblocks/database-cell-display"
       className={cn(
         "w-full px-1 text-(length:--docblocks-font-size)",
-        lines === 1 ? "block truncate" : lines === 2 ? "line-clamp-2" : "line-clamp-4",
+        lines === "all" && "block wrap-anywhere whitespace-pre-wrap",
+        lines === 1 && "block truncate",
+        lines === 2 && "line-clamp-2",
+        typeof lines === "number" && lines > 2 && "line-clamp-4",
         alignRight && "text-right",
         mono && "font-(family-name:--docblocks-mono-font-family)"
       )}

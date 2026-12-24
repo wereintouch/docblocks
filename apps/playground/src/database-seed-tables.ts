@@ -11,11 +11,13 @@
 import type { DatabaseBridge } from "docblocks-react-ui";
 
 import { createSeedHelpers } from "./database-seed-helpers";
+import { seedLargeDemo } from "./large-table-seed";
 
 /** The persistent bridge's demo tables (the seed converges the standing
  *  state to the canonical demo tables — the helpers' idempotent upserts).
  *  The e2e bridge suite and the slash picker demo read from it. */
-async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
+async function seedDemoTables(bridge: DatabaseBridge, exact = false, large = false): Promise<void> {
+  const scalar = (value: number) => (exact ? String(value) : value);
   const { ensureTable, ensureColumn, ensureRows } = createSeedHelpers(bridge);
 
   // The enum's options' system table (the hidden stand — the `listTables`
@@ -51,7 +53,7 @@ async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
       key: "First task",
       cells: {
         [titleColumn.id]: "First task",
-        [countColumn.id]: 1,
+        [countColumn.id]: scalar(1),
         [doneColumn.id]: false,
         [statusColumn.id]: options["todo"] ?? null,
       },
@@ -60,7 +62,7 @@ async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
       key: "Second task",
       cells: {
         [titleColumn.id]: "Second task",
-        [countColumn.id]: 2,
+        [countColumn.id]: scalar(2),
         [doneColumn.id]: true,
         [statusColumn.id]: options["done"] ?? null,
       },
@@ -69,12 +71,21 @@ async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
       key: "Third task",
       cells: {
         [titleColumn.id]: "Third task",
-        [countColumn.id]: 3,
+        [countColumn.id]: scalar(3),
         [doneColumn.id]: false,
         [statusColumn.id]: options["doing"] ?? null,
       },
     },
   ]);
+
+  if (large) {
+    await seedLargeDemo(
+      bridge,
+      demoId,
+      { title: titleColumn.id, count: countColumn.id, done: doneColumn.id, status: statusColumn.id },
+      options
+    );
+  }
 
   // The catalog's table (the external form's stand — the catalog doc's
   // database block references it; the deterministic id's stand over the
@@ -143,7 +154,7 @@ async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
       cells: {
         [codeColumn.id]: "alpha",
         [budgetColumn.id]: 12000,
-        [progressColumn.id]: 0.75,
+        [progressColumn.id]: scalar(0.75),
         [startedColumn.id]: "2026-09-01",
         [deadlineColumn.id]: "2026-12-15T18:00",
         [archivedColumn.id]: false,
@@ -154,7 +165,7 @@ async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
       cells: {
         [codeColumn.id]: "beta",
         [budgetColumn.id]: 8500,
-        [progressColumn.id]: 0.2,
+        [progressColumn.id]: scalar(0.2),
         [startedColumn.id]: "2026-10-01",
         [deadlineColumn.id]: "2027-01-20T09:30",
         [archivedColumn.id]: false,
@@ -165,7 +176,7 @@ async function seedDemoTables(bridge: DatabaseBridge): Promise<void> {
       cells: {
         [codeColumn.id]: "gamma",
         [budgetColumn.id]: 4300,
-        [progressColumn.id]: 1,
+        [progressColumn.id]: scalar(1),
         [startedColumn.id]: "2026-08-12",
         [deadlineColumn.id]: "2026-10-31T12:00",
         [archivedColumn.id]: true,

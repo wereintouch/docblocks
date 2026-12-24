@@ -20,6 +20,7 @@ import { MAX_BATCH_OPS, MAX_REQUEST_BYTES } from "./constants";
 import { noOpReceipt } from "./core";
 import type { MemoryBridgeCore } from "./core";
 import type { MemoryRow } from "./models";
+import { projectRow, projectionSchema } from "./projection";
 import {
   allocateOrderKey,
   assertCas,
@@ -52,13 +53,14 @@ function batchRows(
   core: MemoryBridgeCore,
   tableId: string,
   input: { ops: BatchOp[] },
-  ctx: MutationContext
+  ctx: MutationContext,
+  exact = false
 ): MutationReceipt<{ rows: RowWire[] }> {
   const table = core.tableOf(tableId);
   const ops: BatchOp[] = Array.isArray(input.ops) ? input.ops : [];
   validateBatchLimits(ops);
-  const fingerprint = core.fingerprintOf("batchRows", { tableId, ops });
-  return core.idempotent(ctx, fingerprint, () => {
+  const fingerprint = core.fingerprintOf("batchRows", exact ? { tableId, ops, exact } : { tableId, ops });
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     const checkpoint = cloneTableCheckpoint(table);
     try {
       let rebalanced = false;
@@ -81,8 +83,8 @@ function batchRows(
             if (jsonSizeOf(op.row) > MAX_REQUEST_BYTES) {
               fail("payload_too_large", "The row exceeds the request limit.");
             }
-            validateCells(table, op.row, fail);
-            const allocated = allocateOrderKey(table, op.beforeRowId ?? null, undefined, fail);
+            validateCells(table, op.row, fail, exact);
+            const allocated = allocateOrderKey(table, op.beforeRowId ?? null, undefined, fail, exact);
             rebalanced = rebalanced || allocated.rebalanced;
             const row: MemoryRow = {
               id: `r-${table.id}-${++table.nextRowSeq}`,
@@ -97,25 +99,28 @@ function batchRows(
             table.rows.push(row);
             touch(row);
             createdRows.push(row);
-            events.push({ type: "row.created", payload: { row: rowWireOf(row) } });
+            events.push({ type: "row.created", payload: { row: rowWireOf(table, row) } });
             break;
           }
           case "update": {
             const row = liveRowOf(table, op.rowId);
             if (row === undefined) fail("not_found", `The row "${op.rowId}" is unknown or deleted.`);
             assertCas(row.revision, op.expectedRevision, fail, `the row "${op.rowId}"`);
-            validateCells(table, op.cells, fail);
+            validateCells(table, op.cells, fail, exact);
             let changed = false;
             for (const [fieldId, value] of Object.entries(op.cells)) {
               if (deepEqual(row.cells[fieldId], value)) continue;
               row.cells[fieldId] = value === null ? null : clone(value);
+              // An edit followed by its old value is still an edit to this conversion's precondition.
+              const writes = (row.cellWrites ??= {});
+              writes[fieldId] = (writes[fieldId] ?? 0) + 1;
               changed = true;
             }
             if (!changed) break;
             row.revision = nextRevision(table);
             row.updatedAt = nowInstant();
             touch(row);
-            events.push({ type: "row.updated", payload: { row: rowWireOf(row) } });
+            events.push({ type: "row.updated", payload: { row: rowWireOf(table, row) } });
             break;
           }
           case "delete": {
@@ -123,7 +128,7 @@ function batchRows(
             if (row === undefined) fail("not_found", `The row "${op.rowId}" is unknown or deleted.`);
             assertCas(row.revision, op.expectedRevision, fail, `the row "${op.rowId}"`);
             assertNoLiveEnumOptionReference(core.tables, table, op.rowId, fail);
-            const before = rowWireOf(row);
+            const before = rowWireOf(table, row);
             row.deletedAt = Date.now();
             row.deletedRevision = row.revision;
             touch(row);
@@ -138,11 +143,14 @@ function batchRows(
             if (row === undefined) fail("not_found", `The row "${op.rowId}" is unknown or deleted.`);
             assertCas(row.revision, op.expectedRevision, fail, `the row "${op.rowId}"`);
             if (moveIsNoOp(table, row.id, op.beforeRowId)) break;
-            const allocated = allocateOrderKey(table, op.beforeRowId, row.id, fail);
+            const allocated = allocateOrderKey(table, op.beforeRowId, row.id, fail, exact);
             rebalanced = rebalanced || allocated.rebalanced;
             row.orderKey = allocated.key;
+            row.orderWrites = (row.orderWrites ?? 0) + 1;
+            row.revision = nextRevision(table);
+            row.updatedAt = nowInstant();
             touch(row);
-            events.push({ type: "row.moved", payload: { row: rowWireOf(row) } });
+            events.push({ type: "row.moved", payload: { row: rowWireOf(table, row) } });
             break;
           }
         }
@@ -154,13 +162,13 @@ function batchRows(
       // contract's `rows[0]` pin). The updated / the moved rows stand
       // the envelope's events + the revisions (a no-op contribution
       // touches no row, so the set is exact).
-      const result: { rows: RowWire[] } = { rows: createdRows.map(rowWireOf) };
+      const result: { rows: RowWire[] } = { rows: createdRows.map((row) => rowWireOf(table, row)) };
       if (events.length === 0) {
         // The all-no-op batch stands the no-op receipt (no envelope, no
         // head advance): the commit sequence stands the table's head.
         return noOpReceipt(ctx, table, result);
       }
-      return core.publish(table, ctx.operationId, result, revisions, events, rebalanced);
+      return stageCommit(table, result, revisions, events, rebalanced);
     } catch (error) {
       restoreTableCheckpoint(table, checkpoint);
       throw toBridgeError(error);
@@ -172,12 +180,13 @@ async function undeleteRows(
   core: MemoryBridgeCore,
   tableId: string,
   input: { rowIds: string[] },
-  ctx: MutationContext
+  ctx: MutationContext,
+  exact = false
 ): Promise<MutationReceipt<{ rows: RowWire[] }>> {
   const table = core.tableOf(tableId);
   const rowIds = Array.isArray(input.rowIds) ? input.rowIds : [];
   const fingerprint = core.fingerprintOf("undeleteRows", { tableId, rowIds: [...rowIds].sort() });
-  return core.idempotent(ctx, fingerprint, () => {
+  return core.idempotent(ctx, fingerprint, (stageCommit) => {
     // Pre-validate every id before the mutation: the restore is one
     // atomic operation (a failed id stands no partial restore).
     const byId = new Map(table.rows.map((row) => [row.id, row]));
@@ -187,6 +196,9 @@ async function undeleteRows(
       if (row === undefined)
         throw new BridgeError("not_found", `The row "${rowId}" is unknown or past its physical GC.`);
       if (row.deletedAt === null) continue; // the already-live stand: the no-op contribution
+      // A tombstone may come from the other profile. Check every row
+      // before restoring any of them or advancing the public head.
+      projectRow(projectionSchema(table), rowWireOf(table, row), exact);
       toRestore.push(row);
     }
     if (toRestore.length === 0) return noOpReceipt(ctx, table, { rows: [] });
@@ -198,10 +210,10 @@ async function undeleteRows(
       row.revision = nextRevision(table);
       row.updatedAt = nowInstant();
       revisions[row.id] = row.revision;
-      events.push({ type: "row.restored", payload: { row: rowWireOf(row) } });
+      events.push({ type: "row.restored", payload: { row: rowWireOf(table, row) } });
     }
-    const result = { rows: toRestore.map(rowWireOf) };
-    return core.publish(table, ctx.operationId, result, revisions, events, false);
+    const result = { rows: toRestore.map((row) => rowWireOf(table, row)) };
+    return stageCommit(table, result, revisions, events, false);
   });
 }
 

@@ -20,9 +20,17 @@ function snapBox(box: Geometry, keepSize = false): Geometry {
   return { ...snapPoint(box), w: keepSize ? box.w : snapSize(box.w), h: keepSize ? box.h : snapSize(box.h) };
 }
 
+function enclosingGridBox(box: Geometry): Geometry {
+  const x = snapGrid(box.x);
+  const y = snapGrid(box.y);
+  const w = Math.max(SIZE_STEP, Math.ceil((box.w / 2 + Math.abs(x - box.x)) / GRID_STEP) * SIZE_STEP);
+  const h = Math.max(SIZE_STEP, Math.ceil((box.h / 2 + Math.abs(y - box.y)) / GRID_STEP) * SIZE_STEP);
+  return { x, y, w, h };
+}
+
 function snapPortT(t: number, length: number): number {
   if (!(length > 0) || !Number.isFinite(t)) return 0.5;
   return Math.min(length, Math.max(0, snapGrid(t * length))) / length;
 }
 
-export { GRID_STEP, snapBox, snapGrid, snapPoint, snapPortT, snapSize };
+export { GRID_STEP, enclosingGridBox, snapBox, snapGrid, snapPoint, snapPortT, snapSize };

@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 
+import { undoWithParagraphs } from "./history-paragraph";
 import { trackRemovedText } from "./history-text";
 import { localOriginOf } from "./layout";
 
@@ -56,8 +57,8 @@ function inverseTransact(
   const restores: Array<() => void> = [];
   pendingRestores.set(manager, restores);
   try {
-    ydoc.transact(() => {
-      const step = undoing ? manager.undo() : manager.redo();
+    ydoc.transact((transaction) => {
+      const step = undoing ? undoWithParagraphs(transaction, manager) : manager.redo();
       // The pop resets its flag on return; re-stand it for the transaction's
       // cleanup (the manager's capture handler runs after the fns).
       manager.undoing = undoing;

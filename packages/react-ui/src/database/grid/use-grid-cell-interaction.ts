@@ -58,6 +58,8 @@ function useGridCellInteraction({
 }: GridCellInteractionDeps) {
   const [selectionFrame, setSelectionFrame] = useState<GridCellSelectionFrame | null>(null);
   const [editingCell, setEditingCell] = useState<string | null>(null);
+  // Close the draft in the same render that disables cell writes.
+  if (readOnly && editingCell !== null) setEditingCell(null);
   const [pasteRange, setPasteRange] = useState<Set<string>>(new Set());
   const clearPasteRange = useCallback((): void => {
     setPasteRange((current) => (current.size === 0 ? current : new Set()));
@@ -138,7 +140,13 @@ function useGridCellInteraction({
       booleanPressRef.current.armed = selectedCells.size === 1 && selectedCells.has(key);
       cellDragRef.current = { anchorR: r, anchorC: c, startX: event.clientX, startY: event.clientY, moved: false };
       setEditingCell(null);
-      setSelectionFrame({ anchorR: r, anchorC: c, cursorR: r, cursorC: c });
+      if (
+        selectionFrame?.anchorR !== r ||
+        selectionFrame.anchorC !== c ||
+        selectionFrame.cursorR !== r ||
+        selectionFrame.cursorC !== c
+      )
+        setSelectionFrame({ anchorR: r, anchorC: c, cursorR: r, cursorC: c });
       tableRef.current?.focus({ preventScroll: true });
     };
 
@@ -169,7 +177,11 @@ function useGridCellInteraction({
       if (!Number.isInteger(row) || !Number.isInteger(col)) return;
       // The region stands the frame's cursor move (the anchor — the
       // press's cell — stands; the selection's set re-derives).
-      setSelectionFrame((frame) => (frame === null ? frame : { ...frame, cursorR: row, cursorC: col }));
+      setSelectionFrame((frame) =>
+        frame === null || (frame.cursorR === row && frame.cursorC === col)
+          ? frame
+          : { ...frame, cursorR: row, cursorC: col }
+      );
     };
     const end = () => {
       cellDragRef.current = null;
@@ -258,7 +270,17 @@ function useGridCellInteraction({
 
   const rangeMenu = useGridRangeMenu({ selectedCells, data, columns, readOnly, onAction: clearPasteRange });
 
+  function selectCell(rowId: string, columnId: string) {
+    const r = rows.findIndex((row) => row.rowId === rowId);
+    const c = columns.findIndex((column) => column.id === columnId);
+    if (readOnly || r < 0 || c < 0) return;
+    setEditingCell(null);
+    updateSelectionFrame({ anchorR: r, anchorC: c, cursorR: r, cursorC: c });
+  }
+
   return {
+    clearSelection: () => updateSelectionFrame(null),
+    selectCell,
     editingCell,
     setEditingCell: updateEditingCell,
     pasteRange,

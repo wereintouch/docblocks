@@ -111,11 +111,13 @@ function validateFrameContextFor(id: string, attrs: unknown, parentType: string,
         message: `A frame in the root's children (the page-frame block) requires a non-empty "frameId" (a reference to a canvas frame).`,
       });
     }
-    if ("title" in a) {
-      errors.push({
-        path: `blocks.${id}.attrs.title`,
-        message: `A frame in the root's children (the page-frame block) must not carry a "title" (the label stands on the canvas frame).`,
-      });
+    for (const key of ["title", "bold", "fontSize", "textLinks"]) {
+      if (key in a) {
+        errors.push({
+          path: `blocks.${id}.attrs.${key}`,
+          message: `A page frame must not carry a "${key}" attribute.`,
+        });
+      }
     }
   } else if (parentType === "surface") {
     if ("frameId" in a) {

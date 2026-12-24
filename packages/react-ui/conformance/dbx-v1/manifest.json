@@ -1,0 +1,16 @@
+{
+  "revision": "DBX/1",
+  "fixtureRevision": "candidate.4",
+  "sha256": "5c77421030dd804a97e32556408c3d8d5e27cc9103cd0c2072e44fc4a886d0f6",
+  "files": [
+    "X01.json",
+    "X02.json",
+    "X03.json",
+    "X04.json",
+    "X05.json",
+    "X06.json",
+    "X07.json",
+    "X08.json",
+    "X09.json"
+  ]
+}

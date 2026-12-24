@@ -104,8 +104,7 @@ test.describe("the canvas frame (the region boundary)", () => {
       await toCanvas(b, "b");
       await dock(a, "a").getByLabel("Frame").click();
       const center = await canvasCenter(a, "a");
-      // The drag-to-size: a +80/+50 canvas box (100% zoom), the center at
-      // the drag's midpoint.
+      // The snapped press corner anchors the grid-sized box at 100% zoom.
       const from = screenAt(center, -40, -25);
       const to = screenAt(center, 40, 25);
       await a.mouse.move(from.x, from.y);
@@ -120,7 +119,7 @@ test.describe("the canvas frame (the region boundary)", () => {
         .toBe(1);
       const blocksB = await docBlocks(b, "b");
       const frame = Object.values(blocksB).find((block) => block.type === "frame")!;
-      expect(frame.geometry).toEqual({ x: 0, y: 0, w: 80, h: 60 });
+      expect(frame.geometry).toEqual({ x: 0, y: 0, w: 80, h: 40 });
       expect(frame.children).toBeUndefined();
     } finally {
       await close();

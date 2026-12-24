@@ -1,113 +1,151 @@
-/**
- * The in-memory reference bridge: the harness's single-process `DatabaseBridge`
- * (the consumer-side stand of the normative contract) that demonstrates it
- * end to end — the
- * snapshot → subscribe(`afterSeq = R`) → replay → live bootstrap, the
- * append-only per-table envelope stream (one committed transaction → one
- * `seq` / `prevSeq`, the replay gap is the envelope's absence), the
- * structured errors, the idempotent writes, and the atomic mixed batch with
- * the order-key allocation + the in-transaction rebalance.
- *
- * The contract stands this implementation pins:
- * - `snapshotTable` is the sole initial read; its `page.asOfSeq` is the `R`
- *  both the schema and the page represent. `queryNextPage` only follows the
- *  opaque cursor signed under the instance's key and bound to `R` + the
- *  query fingerprint; a tampered payload / a foreign key / any commit that
- *  advanced the table's public head after `R` rejects with `cursor_expired`.
- * - the envelope is appended to the outbox BEFORE the live notification —
- *  the subscriber never sees an event it cannot replay.
- * - the `commit` and the `invalidate` envelopes both stand the explicit
- *  rebaseline: the caller takes a fresh snapshot (the in-place refill is
- *  not a stand).
- * - idempotency: the same `operationId` + the same canonical body returns
- *  the stored receipt without a second effect; the same id with a different
- *  body rejects with `idempotency_conflict`; an id past the retention
- *  horizon rejects with `idempotency_expired` and is never re-executed.
- * - `batchRows` is one atomic operation: every op is validated before any
- *  mutation lands, and a failure restores the pre-batch state (no partial
- *  envelope). The first unexecutable op carries its `ops[i]` path.
- * - the order key allocation follows the normative candidates (head = the
- *  right bound − 1, middle = the mean, tail = the left bound + 1); a
- *  collapse / occupancy triggers the full baseline rebalance within the
- *  same transaction — the order is rewritten, the op is written exactly
- *  once, and the batch publishes one `invalidate` envelope instead of the
- *  row frames (the canonical receipt still stands).
- * - soft delete: the tombstone (the `deletedAt` stamp) keeps the row's
- *  cells; `gcTable` is the reference stand of the consumer-side GC — it is
- *  invisible (no envelope, no head advance), and a restore of a GC'd row
- *  stands the safe `not_found`.
- * - the cell value is the single source of truth: no denormalized display
- *  fields exist in the bridge's state.
- *
- * The layout stands over the core (the shared state + the stateful
- * primitives) and the thematic modules: the query pipeline, the row /
- * table helpers, the column-schema helpers, and the bridge's operations
- * (the tables, the read path, the schema, the rows, the subscription).
- */
-import type { DatabaseBridge, IsoInstant } from "docblocks-react-ui";
-import { BridgeError } from "docblocks-react-ui";
+/** One authoritative table store, ledger and outbox serve both wire profiles.
+ * Profile selection belongs to a handle, never to the shared table. */
+import type { DatabaseBridge, MutationReceipt } from "docblocks-react-ui";
 
+import type { Snapshot } from "../bridge-snapshot";
+import { buildMoveCard } from "./board/move";
+import { buildBoardReads } from "./board/read";
 import { batchRows, undeleteRows } from "./bridge-rows";
 import { createColumn, deleteColumn, restoreDeletedColumn, updateColumn } from "./bridge-schema";
 import { queryNextPage, resolveRowDisplay, snapshotTable } from "./bridge-snapshot";
-import { gcTable, getOperationStatus, subscribeTable } from "./bridge-subscribe";
+import { gcTable, getOperationStatus, replayTable, subscribeTable } from "./bridge-subscribe";
 import { createTable, describeProtocol, describeTable, listTables, renameTable } from "./bridge-tables";
-import { buildCore } from "./core";
+import { buildConversions } from "./conversion-engine";
+import { type MemoryBridgeCore, buildCore } from "./core";
+import { queryFingerprintOf } from "./cursor";
+import { createFormulasExtension } from "./formulas";
+import { createMemoryHistory } from "./history";
+import type { ImportSession } from "./imports/models";
+import { createImportStore } from "./imports/store";
 import type { MemoryBridgeOptions } from "./models";
-import { liveRows, setRowInstants } from "./rows";
+import { captureSnapshot } from "./persistence";
+import { projectReceipt, requireCompatible, requireRestorable } from "./projection";
+import { liveRows } from "./rows";
+import { getViewStore } from "./views";
 
-/** The reference bridge's public surface (the contract + the GC test stand). */
 interface MemoryDatabaseBridge extends DatabaseBridge {
-  /** The consumer's synchronous authoritative count of live rows. */
   getRowCount(tableId: string): number | undefined;
-  /** The reference stand of the consumer-side tombstone GC: drops the rows
-   *  past the `tombstoneRetentionMs`. Invisible — no envelope, no head
-   *  advance; the public stream stands unchanged. */
+  /** Tombstone collection is invisible to the public stream. */
   gcTable(tableId: string): void;
-  /** The harness's persistence stand (NOT the contract): restores the
-   *  row's stored system instants (`createdAt` / `updatedAt`) over the
-   *  create replay — the contract's create stamps them at the backend's
-   *  time, so the harness's own localStorage restore restores them
-   *  directly. Invisible — no envelope, no head advance, no revision. */
-  setRowInstants(tableId: string, rowId: string, instants: { createdAt?: IsoInstant; updatedAt?: IsoInstant }): void;
+  /** Persistence uses the backing store, not a projected result. */
+  captureSnapshot(): Snapshot;
+}
+
+function bindProfile(
+  core: MemoryBridgeCore,
+  exact: boolean,
+  onSubscribe?: MemoryBridgeOptions["onSubscribe"]
+): DatabaseBridge {
+  const check = (id: string) => requireCompatible(core.tableOf(id), exact);
+  const reply = <T>(receipt: MutationReceipt<T>) => projectReceipt(core, receipt, exact);
+  return {
+    describeProtocol: () => describeProtocol(core),
+    listTables: () => listTables(core),
+    createTable: async (input, ctx) => reply(createTable(core, input, ctx)),
+    async renameTable(id, input, ctx) {
+      check(id);
+      return reply(await renameTable(core, id, input, ctx));
+    },
+    async describeTable(id) {
+      check(id);
+      return describeTable(core, id);
+    },
+    snapshotTable: (id, query) => snapshotTable(core, id, query, exact),
+    queryNextPage: (id, input) => queryNextPage(core, id, input, exact),
+    async createColumn(id, input, ctx) {
+      check(id);
+      return reply(createColumn(core, id, input, ctx));
+    },
+    async updateColumn(id, columnId, patch, ctx) {
+      check(id);
+      return reply(await updateColumn(core, id, columnId, patch, ctx));
+    },
+    async deleteColumn(id, columnId, ctx) {
+      check(id);
+      return reply(await deleteColumn(core, id, columnId, ctx));
+    },
+    async restoreDeletedColumn(id, columnId, ctx) {
+      requireRestorable(core.tableOf(id), columnId, exact);
+      return reply(await restoreDeletedColumn(core, id, columnId, ctx));
+    },
+    resolveRowDisplay: (id, input) => resolveRowDisplay(core, id, input, exact),
+    async batchRows(id, input, ctx) {
+      requireCompatible(core.tableOf(id), exact, input.ops);
+      return reply(batchRows(core, id, input, ctx, exact));
+    },
+    async undeleteRows(id, input, ctx) {
+      check(id);
+      return reply(await undeleteRows(core, id, input, ctx, exact));
+    },
+    subscribeTable(id, input, observer) {
+      onSubscribe?.(id, input, observer);
+      return subscribeTable(core, id, input, observer, exact);
+    },
+    getOperationStatus: (operationId) => getOperationStatus(core, operationId, exact),
+  };
+}
+
+const stores = new WeakMap<
+  MemoryDatabaseBridge,
+  {
+    core: MemoryBridgeCore;
+    imports: ReturnType<typeof createImportStore>;
+    beforeFormulaDispatch: MemoryBridgeOptions["beforeFormulaDispatch"];
+    onSubscribe: MemoryBridgeOptions["onSubscribe"];
+  }
+>();
+
+function storeOf(memory: MemoryDatabaseBridge) {
+  const store = stores.get(memory);
+  if (!store) throw new Error("A projection requires an original memory bridge.");
+  return store;
+}
+
+/** Reopening a handle in one demo session preserves its inverse credentials.
+ * Another wrapper shares data, receipts and named views, but not those keys. */
+function extensionsForDemo(memory: MemoryDatabaseBridge, readOnly = false, access?: ImportSession) {
+  const { core, imports, onSubscribe, beforeFormulaDispatch } = storeOf(memory);
+  const sessionId = crypto.randomUUID();
+  const idempotent: MemoryBridgeCore["idempotent"] = (ctx, fingerprint, execute) =>
+    core.idempotent(ctx, fingerprint, execute, sessionId);
+  const scoped = { ...core, originSessionId: sessionId, idempotent };
+  const session = { ...scoped, history: createMemoryHistory(scoped) };
+  const grants = { read: true, editData: !readOnly, saveCommonView: !readOnly, managePersonalViews: true };
+  const ownerId = access?.ownerId ?? (readOnly ? "demo-viewer" : "demo");
+  return {
+    imports: imports(access ?? { ownerId, canImport: !readOnly }),
+    beforeFormulaDispatch,
+    hasReceipt: (operationId: string) => core.idempotency.has(operationId),
+    bridge: bindProfile(session, true, onSubscribe),
+    replayTable: (id: string, afterSeq: number) => replayTable(core, id, afterSeq, true),
+    formulas: createFormulasExtension(session),
+    history: session.history.extension,
+    conversions: buildConversions(session, ownerId),
+    board: { ...buildBoardReads(session, grants), moveCard: buildMoveCard(session, grants) },
+    views: getViewStore(core).session({ ownerId, sessionId, grants }),
+  };
 }
 
 function createMemoryDatabaseBridge(options: MemoryBridgeOptions = {}): MemoryDatabaseBridge {
   const core = buildCore(options);
-
   const bridge: MemoryDatabaseBridge = {
-    describeProtocol: () => describeProtocol(core),
-    listTables: () => listTables(core),
-    // The write commits stand synchronous internally (the enum catalog's
-    // single-turn atomicity — see the ops' contracts); the surface keeps
-    // the contract's promise shape.
-    createTable: async (input, ctx) => createTable(core, input, ctx),
-    renameTable: (tableId, input, ctx) => renameTable(core, tableId, input, ctx),
-    describeTable: (tableId) => describeTable(core, tableId),
-    snapshotTable: (tableId, query) => snapshotTable(core, tableId, query),
-    queryNextPage: (tableId, input) => queryNextPage(core, tableId, input),
-    createColumn: async (tableId, input, ctx) => createColumn(core, tableId, input, ctx),
-    updateColumn: (tableId, columnId, patch, ctx) => updateColumn(core, tableId, columnId, patch, ctx),
-    deleteColumn: (tableId, columnId, ctx) => deleteColumn(core, tableId, columnId, ctx),
-    restoreDeletedColumn: (tableId, columnId, ctx) => restoreDeletedColumn(core, tableId, columnId, ctx),
-    resolveRowDisplay: (tableId, input) => resolveRowDisplay(core, tableId, input),
-    batchRows: async (tableId, input, ctx) => batchRows(core, tableId, input, ctx),
-    undeleteRows: (tableId, input, ctx) => undeleteRows(core, tableId, input, ctx),
-    subscribeTable: (tableId, input, observer) => subscribeTable(core, tableId, input, observer),
-    getOperationStatus: (operationId) => getOperationStatus(core, operationId),
-    getRowCount: (tableId) => {
+    ...bindProfile(core, false, options.onSubscribe),
+    getRowCount(tableId) {
       const table = core.tables.get(tableId);
       return table === undefined ? undefined : liveRows(table).length;
     },
-    gcTable: (tableId) => gcTable(core, tableId),
-    setRowInstants: (tableId, rowId, instants) =>
-      setRowInstants(core.tableOf(tableId), rowId, instants, (code, message) => {
-        throw new BridgeError(code, message);
-      }),
+    gcTable: (id) => gcTable(core, id),
+    captureSnapshot: () => captureSnapshot(core.tables),
   };
-
+  const cursorKey = new TextEncoder().encode(queryFingerprintOf(core.cursorKey, { profile: "exact-v1" }));
+  stores.set(bridge, {
+    core: { ...core, cursorKey },
+    imports: createImportStore(core, options),
+    beforeFormulaDispatch: options.beforeFormulaDispatch,
+    onSubscribe: options.onSubscribe,
+  });
   return bridge;
 }
 
-export { createMemoryDatabaseBridge };
+export { createMemoryDatabaseBridge, extensionsForDemo };
 export type { MemoryDatabaseBridge };

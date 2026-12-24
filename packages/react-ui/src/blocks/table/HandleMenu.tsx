@@ -86,6 +86,7 @@ function HandleMenu({
         <Button
           type="button"
           variant="ghost"
+          size="icon"
           data-slot={kind === "column" ? "docblocks/table-col-handle" : "docblocks/table-row-handle"}
           data-index={index}
           aria-label={
@@ -93,7 +94,11 @@ function HandleMenu({
               ? t("handle.columnOptions", { index: index + 1 })
               : t("handle.rowOptions", { index: index + 1 })
           }
-          className={cn(handleClasses(visible, dragging), "p-0")}
+          className={cn(
+            handleClasses(visible, dragging),
+            "p-0",
+            kind === "column" && "ml-(--docblocks-table-border-width)"
+          )}
           style={{
             left: left + dragDx,
             top: top + dragDy,

@@ -42,7 +42,7 @@ interface LinkPopoverProps {
 
 function LinkPopover({ rootRef, state, onClose }: LinkPopoverProps) {
   const { t } = useTranslation("editor");
-  const { doc } = useEditorContext();
+  const { doc, viewMode } = useEditorContext();
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [value, setValue] = useState(state.prefilledHref ?? "");
@@ -116,6 +116,7 @@ function LinkPopover({ rootRef, state, onClose }: LinkPopoverProps) {
   }, [state.anchor, rootRef]);
 
   const apply = () => {
+    if (viewMode) return;
     const href = resolveLinkHref(value);
     if (href === null) {
       setInvalid(true);
@@ -126,6 +127,7 @@ function LinkPopover({ rootRef, state, onClose }: LinkPopoverProps) {
   };
 
   const remove = () => {
+    if (viewMode) return;
     removeLink(doc, state.target);
     onClose();
   };

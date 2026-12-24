@@ -10,6 +10,7 @@
 import { toBridgeError } from "../bridge";
 import type { RowOpsContext, UseDatabaseTable } from "./models";
 import type { RowStructureChange } from "./row-projection";
+import { recordReceiptRevisions } from "./row-revisions";
 import { newMutationContext, rowOf } from "./utils";
 
 interface RowStructureOps {
@@ -33,7 +34,7 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
     const removed = new Set(ids);
     const settle = project({ kind: "remove", rowIds: removed });
     try {
-      const receipt = await bridge.batchRows(
+      const receipt = await ctx.writes.batchRows(
         tableId,
         { ops: ids.map((rowId) => ({ op: "delete", rowId, ...casOf(rowId) })) },
         newMutationContext()
@@ -42,6 +43,7 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
       // of the dead one — the entry and the refetch belong to it.
       if (!tail()) return;
       settle(receipt.committedSeq);
+      recordReceiptRevisions(ctx.revisionsRef.current, receipt);
       setPendingRow((current) => (current !== null && removed.has(current.rowId) ? null : current));
       // Row restoration is an optional bridge capability; without it a
       // deletion never enters the undo stack.
@@ -50,14 +52,14 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
           {
             label: `remove rows ${ids.join(", ")}`,
             forward: async () => {
-              await bridge.batchRows(
+              await ctx.writes.batchRows(
                 tableId,
                 { ops: ids.map((rowId) => ({ op: "delete", rowId })) },
                 newMutationContext()
               );
             },
             inverse: async () => {
-              await bridge.undeleteRows(tableId, { rowIds: ids }, newMutationContext());
+              await ctx.writes.undeleteRows(tableId, { rowIds: ids }, newMutationContext());
             },
           },
           bridge,
@@ -87,7 +89,7 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
     const successors = original.slice(from + 1).map((row) => row.rowId);
     const settle = project({ kind: "move", rowId, beforeRowId });
     try {
-      const receipt = await bridge.batchRows(
+      const receipt = await ctx.writes.batchRows(
         tableId,
         { ops: [{ op: "move", rowId, beforeRowId, ...casOf(rowId) }] },
         newMutationContext()
@@ -96,11 +98,12 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
       // of the dead one — the entry and the refetch belong to it.
       if (!tail()) return;
       settle(receipt.committedSeq);
+      recordReceiptRevisions(ctx.revisionsRef.current, receipt);
       pushUndo(
         {
           label: `move row ${rowId}`,
           forward: async () => {
-            await bridge.batchRows(tableId, { ops: [{ op: "move", rowId, beforeRowId }] }, newMutationContext());
+            await ctx.writes.batchRows(tableId, { ops: [{ op: "move", rowId, beforeRowId }] }, newMutationContext());
           },
           inverse: async () => {
             // The inverse stands the ORIGINAL SEAT: the move's anchor
@@ -112,7 +115,11 @@ function createRowStructureOps(ctx: RowStructureContext): RowStructureOps {
             // none survive).
             const current = rowsRef.current;
             const seat = successors.find((id) => current.some((row) => row.rowId === id)) ?? null;
-            await bridge.batchRows(tableId, { ops: [{ op: "move", rowId, beforeRowId: seat }] }, newMutationContext());
+            await ctx.writes.batchRows(
+              tableId,
+              { ops: [{ op: "move", rowId, beforeRowId: seat }] },
+              newMutationContext()
+            );
           },
         },
         bridge,

@@ -47,6 +47,34 @@ describe("the mount resync", () => {
     unsubscribe();
   });
 
+  it.each(["indent", "list", "type"])("updates the sequence stamp for a missed %s change", (field) => {
+    const doc = createDoc({ id: "doc-gap", createdAt: CREATED_AT });
+    doc.insertBlock("paragraph");
+    const id = doc.insertBlock("list-item", { list: "bullet" });
+    const store = createEditorStore(doc);
+    const before = store.getState();
+    if (field === "indent") doc.updateBlock(id, { indent: 1 });
+    if (field === "list") doc.updateBlock(id, { list: "number" });
+    if (field === "type") doc.changeBlockType(id, "paragraph");
+
+    store.getState().resync();
+
+    expect(store.getState().rootChildren).toBe(before.rootChildren);
+    expect(store.getState().seqStamp).toBe(before.seqStamp + 1);
+  });
+
+  it("does not invalidate the sequence for a missed content-only change", () => {
+    const doc = createDoc({ id: "doc-gap", createdAt: CREATED_AT });
+    const id = doc.insertBlock("paragraph");
+    const store = createEditorStore(doc);
+    const before = store.getState();
+    doc.insertText(id, 0, "new content");
+    store.getState().resync();
+    expect(store.getState().seqStamp).toBe(before.seqStamp);
+    expect(store.getState().chromeStamp).toBe(before.chromeStamp);
+    expect(store.getState().blocks[id]).not.toBe(before.blocks[id]);
+  });
+
   it("keeps every reference when the doc did not move", () => {
     const { doc, store } = setup();
     doc.insertBlock("paragraph");

@@ -1,6 +1,6 @@
 {
   "name": "docblocks-react-ui",
-  "version": "0.37.1",
+  "version": "0.43.3",
   "description": "React rendering + editing layer for docblocks: hooks, block renderers, caret/selection, keyboard, clipboard.",
   "type": "module",
   "license": "MIT",
@@ -8,11 +8,23 @@
     "dist",
     "!dist/.tmp",
     "theme.css",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "DATABASE-EXTENSIONS.md",
+    "conformance/dbx-v1/X01.json",
+    "conformance/dbx-v1/X02.json",
+    "conformance/dbx-v1/X03.json",
+    "conformance/dbx-v1/X04.json",
+    "conformance/dbx-v1/X05.json",
+    "conformance/dbx-v1/X06.json",
+    "conformance/dbx-v1/X07.json",
+    "conformance/dbx-v1/X08.json",
+    "conformance/dbx-v1/X09.json",
+    "conformance/dbx-v1/manifest.json"
   ],
   "sideEffects": [
     "**/*.css",
     "dist/*.mjs",
+    "dist/formula/index.mjs",
     "dist/mermaid/index.mjs",
     "dist/pdf/index.mjs"
   ],
@@ -20,6 +32,10 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./formula": {
+      "types": "./dist/formula/index.d.mts",
+      "import": "./dist/formula/index.mjs"
     },
     "./mermaid": {
       "types": "./dist/mermaid/index.d.mts",
@@ -30,13 +46,14 @@
       "import": "./dist/pdf/index.mjs"
     },
     "./styles.css": "./dist/styles.css",
-    "./theme.css": "./theme.css"
+    "./theme.css": "./theme.css",
+    "./conformance/dbx-v1/*.json": "./conformance/dbx-v1/*.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "peerDependencies": {
-    "docblocks-core": "^0.17.0",
+    "docblocks-core": "^0.19.3",
     "framer-motion": "^11.0.0 || ^12.0.0 || ^13.0.0 || ^14.0.0",
     "mermaid": "^12.0.0",
     "pdfjs-dist": "^6.0.0",

@@ -1,201 +1,136 @@
-/**
- * The grid's data rows: the cell's map (the draft session's pin, the
- * selection's stand, the column drag's parting preview), the row's menu
- * (the move / the remove — the read-only's stand is the empty's track),
- * the load-more's continuation, and the empty's stand (the filter's
- * none-filtered's text). The cell commits stand the read-only's gate +
- * the rejection's no-rethrow (the cell's commit has no caller to handle
- * it).
- */
 import { useTranslation } from "react-i18next";
 
-import { Fragment, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
-
-import type { DatabaseFilterPayload } from "docblocks-core";
+import { Fragment, memo, useMemo, useState } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { cn } from "../../shared/ui/cn";
-import type { BridgeColumn } from "../bridge";
-import { useDatabaseTable } from "../use-database-table";
-import type { DatabaseTableRow } from "../use-database-table/models";
-import { cellKeyOf } from "./cell-text";
-import { DatabaseCell, RowMenuCell } from "./cells";
+import { GridDataRow } from "./GridDataRow";
+import { cellIdsOf } from "./cell-text";
 import { GRID_CHROME_FRAME } from "./constants";
-import type { DatabaseRowHeight } from "./row-height";
-import { cellValueOf, isSystemColumn } from "./system-columns";
-import type { RefTableDataMap } from "./use-ref-tables";
-import { refEntryKey, refEntryOf } from "./use-ref-tables";
+import type { GridTableProps } from "./models";
+import { useGridActions } from "./use-grid-actions";
+import { useGridRowWindow } from "./use-grid-row-window";
 
-/** The column drag's live preview (the hook's stand — the dragged
- *  column's dx + the drop's index + the press's width). */
-interface GridColumnDragPreview {
-  id: string;
-  dx: number;
-  toIndex: number | null;
-  startWidth: number;
+interface GridRowsProps extends Pick<
+  GridTableProps,
+  | "rows"
+  | "columns"
+  | "scrollerRef"
+  | "tableRef"
+  | "data"
+  | "selectedCells"
+  | "pasteRange"
+  | "editingCell"
+  | "setEditingCell"
+  | "onCellPointerDown"
+  | "booleanPressRef"
+  | "pendingRowId"
+  | "refTableData"
+  | "readOnly"
+  | "sorted"
+  | "rowHeight"
+  | "frozenCount"
+  | "filter"
+> {
+  onExpand?: (id: string) => void;
+  rowTrackPx: number;
 }
 
-interface GridRowsProps {
-  rows: DatabaseTableRow[];
-  columns: BridgeColumn[];
-  data: ReturnType<typeof useDatabaseTable>;
-  selectedCells: Set<string>;
-  pasteRange: Set<string>;
-  editingCell: string | null;
-  setEditingCell: (key: string | null) => void;
-  onCellPointerDown: (
-    rowId: string,
-    columnId: string,
-    rowIndex: number,
-    colIndex: number
-  ) => (event: ReactPointerEvent<HTMLDivElement>) => void;
-  booleanPressRef: { current: { armed: boolean; toggledTs: number } };
-  drag: GridColumnDragPreview | null;
-  dragShiftOf: (index: number) => number;
-  pendingRowId: string | null;
-  refTableData: RefTableDataMap;
-  filter?: DatabaseFilterPayload;
-  readOnly?: boolean;
-  /** The resolved data-row height preset (the text cell's line-clamp). */
-  rowHeight?: DatabaseRowHeight;
-  /** The visible frozen columns' count (the sticky prefix's length). */
-  frozenCount?: number;
-  /** The frozen columns' cumulative left offsets (px, per visible index). */
-  frozenLefts?: number[];
+// Only rows intersecting the selection receive a set. Moving a single selection
+// therefore invalidates its old and new rows, not the entire virtual window.
+function groupCells(keys: Set<string>) {
+  const groups = new Map<string, Set<string>>();
+  for (const key of keys) {
+    const [row, column] = cellIdsOf(key);
+    let group = groups.get(row);
+    if (!group) {
+      group = new Set();
+      groups.set(row, group);
+    }
+    group.add(column);
+  }
+  return groups;
 }
 
-function GridRows({
-  rows,
-  columns,
-  data,
-  selectedCells,
-  pasteRange,
-  editingCell,
-  setEditingCell,
-  onCellPointerDown,
-  booleanPressRef,
-  drag,
-  dragShiftOf,
-  pendingRowId,
-  refTableData,
-  filter,
-  readOnly = false,
-  rowHeight = "normal",
-  frozenCount = 0,
-  frozenLefts,
-}: GridRowsProps) {
+function GridRows(props: GridRowsProps) {
+  const {
+    rows,
+    columns,
+    scrollerRef,
+    tableRef,
+    rowTrackPx,
+    data,
+    selectedCells,
+    pasteRange,
+    editingCell,
+    booleanPressRef,
+    pendingRowId,
+    refTableData,
+    filter,
+    readOnly = false,
+    sorted = false,
+    rowHeight = "normal",
+    frozenCount = 0,
+  } = props;
   const { t } = useTranslation("database");
   const [rowMenu, setRowMenu] = useState<string | null>(null);
+  const [start, end] = useGridRowWindow(scrollerRef, tableRef, rows.length, rowTrackPx);
+  const selected = useMemo(() => groupCells(selectedCells), [selectedCells]);
+  const pasted = useMemo(() => groupCells(pasteRange), [pasteRange]);
+  const editing = editingCell === null ? null : cellIdsOf(editingCell);
+  const actions = useGridActions(props);
 
-  const lastRowId = rows.length > 0 ? rows[rows.length - 1]!.rowId : null;
-
-  const cellChange = (row: DatabaseTableRow, column: BridgeColumn) => (value: unknown, expectedRevision?: string) => {
-    // Every cell commit crosses this gate, including immediate boolean toggles.
-    // A system column's cell stands read-only (the value is the row's own
-    // system field — the bridge owns it).
-    if (readOnly || isSystemColumn(column)) return;
-    // The rejection's stand: the error stands the hook's state (the
-    // rollback + the refetch apply over it) — the rethrow is the caller's
-    // contract, not the grid's (the cell's commit has no caller to
-    // handle it).
-    void data.updateRow(row.rowId, { [column.id]: value }, expectedRevision).catch(() => undefined);
-  };
-  const cellEditStart = (cellKey: string, column: BridgeColumn) => () => {
-    // The read-only stand (view / published) and the system column's
-    // stand: the edit's session's entry is off (the double press stands no
-    // stand).
-    if (readOnly || isSystemColumn(column)) return;
-    setEditingCell(cellKey);
-  };
-  const cellEditEnd = () => setEditingCell(null);
-  // The row mutations report bridge failures through the grid's error note.
-  const rowMoveUp = (row: DatabaseTableRow) => () => {
-    const index = rows.indexOf(row);
-    if (index > 0) void data.moveRow(row.rowId, rows[index - 1]!.rowId).catch(() => undefined);
-  };
-  const rowMoveDown = (row: DatabaseTableRow) => () => {
-    const index = rows.indexOf(row);
-    if (index < rows.length - 1)
-      void data.moveRow(row.rowId, index + 2 < rows.length ? rows[index + 2]!.rowId : null).catch(() => undefined);
-  };
-  const rowRemove = (row: DatabaseTableRow) => () => void data.removeRow(row.rowId).catch(() => undefined);
-
+  const indices = new Set<number>();
+  for (let index = start; index < end; index++) indices.add(index);
+  for (const id of [editing?.[0], pendingRowId]) {
+    if (id == null) continue;
+    const index = rows.findIndex((row) => row.rowId === id);
+    if (index >= 0) indices.add(index);
+  }
+  let previous = -1;
+  const visible = [...indices]
+    .sort((a, b) => a - b)
+    .map((index) => {
+      const gap = index - previous - 1;
+      previous = index;
+      const row = rows[index]!;
+      const id = row.rowId;
+      const pending = id === pendingRowId;
+      return (
+        <Fragment key={id}>
+          {gap > 0 && <div aria-hidden style={{ gridColumn: "1 / -1", gridRow: `span ${gap}` }} />}
+          <GridDataRow
+            row={row}
+            rowIndex={index}
+            columns={columns}
+            refTableData={refTableData}
+            actions={actions}
+            selected={selected.get(id)}
+            singleSelected={selectedCells.size === 1 && selected.has(id)}
+            pasted={pasted.get(id)}
+            editing={editing?.[0] === id ? editing[1] : undefined}
+            revision={editing?.[0] === id ? data.revisionOf(id) : undefined}
+            booleanPressRef={booleanPressRef}
+            rowHeight={rowHeight}
+            frozenCount={frozenCount}
+            lastRow={index === rows.length - 1}
+            filterPending={pending}
+            menuOpen={rowMenu === id}
+            setRowMenu={setRowMenu}
+            canMoveUp={!pending && index > 0}
+            canMoveDown={!pending && index < rows.length - 1 && rows[index + 1]?.rowId !== pendingRowId}
+            expandable={!!props.onExpand}
+            sorted={sorted}
+            readOnly={readOnly}
+          />
+        </Fragment>
+      );
+    });
+  const trailing = rows.length - previous - 1;
   return (
     <>
-      {rows.map((row, rowIndex) => (
-        <Fragment key={row.rowId}>
-          {columns.map((column, index) => {
-            const key = cellKeyOf(row.rowId, column.id);
-            // The row's live revision (the cell's draft session pins
-            // it at the open — the mid-session's refetch re-baselines
-            // it over the peer's commit).
-            return (
-              <DatabaseCell
-                key={column.id}
-                rowId={row.rowId}
-                column={column}
-                value={cellValueOf(row, column)}
-                revision={data.revisionOf(row.rowId)}
-                rowIndex={rowIndex}
-                colIndex={index}
-                first={index === 0}
-                lastRow={row.rowId === lastRowId}
-                filterPending={row.rowId === pendingRowId}
-                dragDx={drag !== null && drag.id === column.id ? drag.dx : dragShiftOf(index)}
-                dragShifted={drag !== null && drag.id !== column.id}
-                selected={selectedCells.has(key)}
-                pasteHighlighted={pasteRange.has(key)}
-                singleSelected={selectedCells.has(key) && selectedCells.size === 1}
-                editing={editingCell === key}
-                onChange={cellChange(row, column)}
-                onPointerDown={onCellPointerDown(row.rowId, column.id, rowIndex, index)}
-                onEditStart={cellEditStart(key, column)}
-                refTableData={refTableData[refEntryKey(refEntryOf(column) ?? { tableId: "" })]}
-                onEditEnd={cellEditEnd}
-                booleanPress={booleanPressRef}
-                rowHeight={rowHeight}
-                frozen={index < frozenCount}
-                frozenLeft={index < frozenCount ? frozenLefts?.[index] : undefined}
-              />
-            );
-          })}
-          {readOnly ? (
-            // The read-only stand (view / published): the row's menu's
-            // stand is off (the track stands the empty's stand).
-            <div
-              data-slot="docblocks/database-row-menu"
-              data-filter-pending={row.rowId === pendingRowId ? "true" : undefined}
-              className={cn(
-                `
-                  sticky right-0 z-10 flex w-10 items-center justify-center
-                  border-l-(length:--docblocks-table-border-width) border-(--docblocks-table-border-color) bg-card
-                `,
-                row.rowId !== lastRowId && "border-b-(length:--docblocks-table-border-width)",
-                row.rowId === lastRowId && "rounded-br-(--docblocks-radius)"
-              )}
-            />
-          ) : (
-            <RowMenuCell
-              row={row}
-              rowMenu={rowMenu}
-              setRowMenu={setRowMenu}
-              canMoveUp={row.rowId !== pendingRowId && rows.indexOf(row) > 0}
-              canMoveDown={
-                row.rowId !== pendingRowId &&
-                rows.indexOf(row) < rows.length - 1 &&
-                rows[rows.indexOf(row) + 1]?.rowId !== pendingRowId
-              }
-              onMoveUp={rowMoveUp(row)}
-              onMoveDown={rowMoveDown(row)}
-              onRemove={rowRemove(row)}
-              lastRow={row.rowId === lastRowId}
-              filterPending={row.rowId === pendingRowId}
-            />
-          )}
-        </Fragment>
-      ))}
-
+      {visible}
+      {trailing > 0 && <div aria-hidden style={{ gridColumn: "1 / -1", gridRow: `span ${trailing}` }} />}
       {data.nextCursor !== null && (
         <div
           data-slot="docblocks/database-load-more-row"
@@ -234,5 +169,7 @@ function GridRows({
   );
 }
 
-export { GridRows };
+const MemoGridRows = memo(GridRows);
+
+export { MemoGridRows as GridRows };
 export type { GridRowsProps };

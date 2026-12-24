@@ -12,13 +12,16 @@ import type { Block, OpaqueBlock, TextRun } from "@docblocks-core/schema";
 import { derivedZIndex } from "../commands";
 import { readAttrStand } from "../commands/legacy-attrs";
 import { readWidthEntry } from "../commands/table/widths";
-import { LAYOUT_BLOCK_KEYS } from "../layout";
+import { LAYOUT_BLOCK_KEYS, columnIdsOf } from "../layout";
+import { effectiveBlockType } from "../layout/column-order";
+import { bodyOf } from "../layout/converted-paragraph";
 import { normalizeRuns } from "../normalize";
 import { attrsToMarkSet } from "../text-model";
 import type { TextDeltaOp } from "../text-model";
 import type { BlockDraft } from "./models";
 import { readOpaqueBlock } from "./read-opaque";
-import { getBlockMap, readChildren, readRuns } from "./read-text";
+import { readChildren, readRuns } from "./read-text";
+import { visibleBlockMap } from "./table-projection";
 import { dedupeOrder, isKnownBlockType, readPlainValue } from "./values";
 
 /**
@@ -31,9 +34,9 @@ import { dedupeOrder, isKnownBlockType, readPlainValue } from "./values";
  * empty).
  */
 function readBlock(ydoc: Y.Doc, id: string): Block | null {
-  const yblock = getBlockMap(ydoc, id);
+  const yblock = visibleBlockMap(ydoc, id);
   if (!yblock) return null;
-  const type = yblock.get("type");
+  const type = effectiveBlockType(yblock);
   // The typed accessor: an unknown type (a future minor's data) is not a
   // Block the reader can type, so it returns null (the full export —
   // readBlockSnapshot — preserves it as opaque data; the cross-minor stand).
@@ -42,11 +45,10 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
   const spec = BLOCK_REGISTRY[blockType];
   const block: BlockDraft = { type: blockType };
 
-  const order = spec.columnOrder ? yblock.get("columnOrder") : null;
-  const columnIds =
-    order instanceof Y.Array ? dedupeOrder(order.toArray().filter((id): id is string => typeof id === "string")) : [];
+  const columnIds = spec.columnOrder ? columnIdsOf(yblock.get("columnOrder")) : [];
   if (spec.attrs) {
-    const attrs = yblock.get("attrs");
+    const body = bodyOf(ydoc, yblock);
+    const attrs = body.get("attrs");
     const entries: Array<[string, unknown]> = [];
     if (attrs instanceof Y.Map) {
       // Sorted keys: the Y.Map iteration order is process-dependent (the
@@ -58,12 +60,12 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
         // columnOrder below, not read as an attr value. An empty map is the
         // widthless stand: it never materializes the attr (nor an empty
         // attrs record — the export drops an empty attrs stand).
-        if (spec.columnOrder && key === "columnWidths" && value instanceof Y.Map) return;
+        if (yblock.has("columnOrder") && key === "columnWidths" && value instanceof Y.Map) return;
         entries.push([key, readPlainValue(value)]);
       });
     }
     // Recover keys orphaned by concurrent map creation on legacy snapshots.
-    for (const [key, value] of readAttrStand(ydoc, yblock)) {
+    for (const [key, value] of readAttrStand(ydoc, body)) {
       entries.push([key, readPlainValue(value)]);
     }
     // Derive widths before sorting so both the attrs object and its keys
@@ -132,7 +134,13 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
 
   if (spec.children) {
     const children = readChildren(ydoc, id);
-    if (children.length > 0 || blockType === "root") block.children = children;
+    if (
+      children.length > 0 ||
+      blockType === "root" ||
+      (blockType === "table-row" && yblock.get("children") instanceof Y.Array)
+    ) {
+      block.children = children;
+    }
   }
 
   if (spec.rows) {
@@ -222,10 +230,10 @@ function readBlock(ydoc: Y.Doc, id: string): Block | null {
  * uses `readBlock` (null for the unknown type).
  */
 function readBlockSnapshot(ydoc: Y.Doc, id: string): Block | OpaqueBlock | null {
-  const yblock = getBlockMap(ydoc, id);
+  const yblock = visibleBlockMap(ydoc, id);
   if (!yblock) return null;
   const type = yblock.get("type");
-  if (!isKnownBlockType(type)) return readOpaqueBlock(yblock, type);
+  if (!isKnownBlockType(type)) return readOpaqueBlock(ydoc, yblock, type);
   return readBlock(ydoc, id);
 }
 

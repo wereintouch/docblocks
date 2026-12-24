@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
-import { editorContext, openPane, twoPanes } from "./helpers";
+import { editorContext, expectStays, openPane, twoPanes } from "./helpers";
 
 const SETTLE = { timeout: 20_000 };
 const FIXTURE = new URL("./fixtures/sample.pdf", import.meta.url).pathname;
@@ -84,6 +85,23 @@ test("the pdf subtype stands the first-page canvas preview after the upload", as
   } finally {
     await close();
   }
+});
+
+test("downloads the original PDF in edit mode when the preview worker is unavailable", async ({ page }) => {
+  await page.route(/\/pdf\.worker\.min\.mjs(?:[?#]|$)/, (route) => route.abort());
+  await openPane(page, "a", "pdf-download-worker-unavailable", { first: true });
+  const editor = page.getByTestId("doc-a");
+  await editor.locator('[data-slot="docblocks/block-content"]').first().click();
+  await page.keyboard.type("/file");
+  await uploadPdf(page, FIXTURE);
+  const preview = editor.locator('[data-slot="docblocks/image-pdf-preview"]');
+  await expect(preview).toHaveAttribute("data-phase", "error", SETTLE);
+  const link = preview.getByRole("link", { name: "sample.pdf", exact: true });
+  const editorUrl = page.url();
+  const [download] = await Promise.all([page.waitForEvent("download", SETTLE), link.click()]);
+  expect(download.suggestedFilename()).toBe("sample.pdf");
+  expect(await readFile(await download.path())).toEqual(await readFile(FIXTURE));
+  await expectStays(() => expect(page).toHaveURL(editorUrl));
 });
 
 test("the jbig2 text layers of a scanned pdf stand in the canvas preview", async ({ browser }) => {

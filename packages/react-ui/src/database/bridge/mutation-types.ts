@@ -11,6 +11,8 @@ import type {
   SubscriptionHandle,
   SubscriptionObserver,
 } from "./event-types";
+import type { DatabaseBridgeExtensions } from "./extensions/descriptor";
+import type { DatabaseProjection, ProjectedDatabaseBridge } from "./extensions/projection";
 import type {
   CellMap,
   Column,
@@ -33,6 +35,14 @@ type BatchOp =
   | { op: "delete"; rowId: Id; expectedRevision?: Revision }
   | { op: "move"; rowId: Id; beforeRowId: Id | null; expectedRevision?: Revision };
 
+/** Optional column attributes that can be removed from the stored schema. */
+type ColumnResetKey = "operators" | "reference" | "numberDisplay";
+
+type ColumnUpdatePatch = Partial<Omit<Column, "id" | "revision" | "formula">> & {
+  /** Requires `columnSettingsReset`. Remove these attributes atomically with the patch. */
+  clear?: readonly ColumnResetKey[];
+};
+
 /**
  * The bridge contract (all methods async; a failure rejects with a
  * `BridgeError`). `snapshotTable` is the sole initial read; `queryNextPage`
@@ -47,6 +57,9 @@ type BatchOp =
  * executed again.
  */
 interface DatabaseBridge {
+  /** Select the scalar codec before reads, writes or watches. An unsupported offer rejects with protocol_mismatch. */
+  openProjection?(offer: DatabaseProjection): Promise<ProjectedDatabaseBridge>;
+  extensions?: DatabaseBridgeExtensions;
   /** The protocol descriptor (the version + the capabilities + the
    *  limits): the client negotiates it before any use — a version /
    *  baseline-capability mismatch stands the `protocol_mismatch`, not a
@@ -80,12 +93,11 @@ interface DatabaseBridge {
    *  `reference` — the client never creates the catalog's structures nor
    *  names them. */
   createColumn(tableId: Id, input: ColumnCreateInput, ctx: MutationContext): Promise<MutationReceipt<Column>>;
-  /** Patch the column's attributes (the rename stands the `name` key —
-   *  the name is an attribute). */
+  /** Patch column attributes, including `name`. A patch cannot both set and clear the same attribute. */
   updateColumn(
     tableId: Id,
     columnId: Id,
-    patch: Partial<Omit<Column, "id" | "revision">>,
+    patch: ColumnUpdatePatch,
     ctx: MutationContext
   ): Promise<MutationReceipt<Column>>;
   /** Remove a column. The consumer MAY stand the soft-delete posture
@@ -130,4 +142,4 @@ interface DatabaseBridge {
   getOperationStatus(operationId: Id): Promise<OperationStatus>;
 }
 
-export type { BatchOp, DatabaseBridge };
+export type { BatchOp, ColumnResetKey, ColumnUpdatePatch, DatabaseBridge };

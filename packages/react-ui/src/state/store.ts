@@ -20,6 +20,12 @@ function chromeFieldsMoved(prev: Block, fresh: Block): boolean {
   return !deepEqual(prevRest, freshRest);
 }
 
+function structureMoved(prev: Block, fresh: Block): boolean {
+  const prevAttrs = ("attrs" in prev ? prev.attrs : undefined) as { indent?: unknown; list?: unknown } | undefined;
+  const freshAttrs = ("attrs" in fresh ? fresh.attrs : undefined) as { indent?: unknown; list?: unknown } | undefined;
+  return prev.type !== fresh.type || prevAttrs?.indent !== freshAttrs?.indent || prevAttrs?.list !== freshAttrs?.list;
+}
+
 function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
   const { blocks: allBlocks, ...initialMeta } = doc.toJSON();
   const initialBlocks = knownBlocks(allBlocks);
@@ -83,18 +89,8 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
             chromeChanged = true;
           }
         }
-        if (prev !== undefined && fresh !== null && rootChildIds.has(id)) {
-          const prevAttrs = ("attrs" in prev ? prev.attrs : undefined) as
-            { indent?: unknown; list?: unknown } | undefined;
-          const freshAttrs = ("attrs" in fresh ? fresh.attrs : undefined) as
-            { indent?: unknown; list?: unknown } | undefined;
-          if (
-            prev.type !== fresh.type ||
-            prevAttrs?.indent !== freshAttrs?.indent ||
-            prevAttrs?.list !== freshAttrs?.list
-          ) {
-            seqStructureAffected = true;
-          }
+        if (prev !== undefined && fresh !== null && rootChildIds.has(id) && structureMoved(prev, fresh)) {
+          seqStructureAffected = true;
         }
       }
       if (blocksChanged) patch.blocks = blocks;
@@ -218,6 +214,8 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
     const blocks: Record<BlockId, Block> = {};
     let blocksChanged = false;
     let chromeChanged = false;
+    let seqStructureAffected = false;
+    const rootChildIds = new Set(state.rootChildren);
     for (const [id, block] of Object.entries(fresh)) {
       const prev = state.blocks[id];
       const next = prev !== undefined && deepEqual(prev, block) ? prev : block;
@@ -225,6 +223,7 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
       if (next === prev) continue;
       blocksChanged = true;
       if (prev === undefined || chromeFieldsMoved(prev, next)) chromeChanged = true;
+      if (prev !== undefined && rootChildIds.has(id) && structureMoved(prev, next)) seqStructureAffected = true;
     }
     // A vanished block changed the set even when every survivor matched.
     if (!blocksChanged && Object.keys(state.blocks).length !== Object.keys(blocks).length) {
@@ -247,7 +246,7 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
 
     if (patch.blocks === undefined && patch.rootChildren === undefined && patch.meta === undefined) return;
     patch.changeStamp = state.changeStamp + 1;
-    if (patch.rootChildren !== undefined) patch.seqStamp = state.seqStamp + 1;
+    if (patch.rootChildren !== undefined || seqStructureAffected) patch.seqStamp = state.seqStamp + 1;
     if (chromeChanged) patch.chromeStamp = state.chromeStamp + 1;
     store.setState(patch);
   };

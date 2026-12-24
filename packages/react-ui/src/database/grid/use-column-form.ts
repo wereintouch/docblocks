@@ -15,10 +15,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BridgeColumn, ColumnSystem, DatabaseBridge } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
 import { commitColumnFormCreate, commitSystemColumnShow } from "./column-form-create";
+import { emptyColumnForm } from "./column-form-draft";
 import { commitColumnFormEdit } from "./column-form-edit";
 import { REF_NONE_PICK } from "./constants";
 import type { AddColumnFormDraft, AddColumnTypeEntry, EnumOptionDraft } from "./models";
 import { useBridgeTables } from "./use-bridge-tables";
+import { useDisplayColumns } from "./use-display-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
 
@@ -29,25 +31,6 @@ interface UseColumnFormContext {
   refTableData: RefTableDataMap;
   readColumnOrder: () => string[] | undefined;
   onViewChange: (patch: Record<string, unknown>) => void;
-}
-
-/** The form draft over a catalog entry and its localized display name. */
-function emptyColumnForm(entry: AddColumnTypeEntry, name: string): AddColumnFormDraft {
-  return {
-    key: entry.key,
-    type: entry.type,
-    name,
-    numberKind: entry.numberKind,
-    decimals: entry.numberKind === "decimal" ? 2 : 0,
-    thousands: false,
-    prefix: "",
-    suffix: "",
-    allowNegative: true,
-    refKind: entry.refKind,
-    refMany: entry.refMany,
-    refPick: "",
-    newTableName: "",
-  };
 }
 
 function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, onViewChange }: UseColumnFormContext) {
@@ -75,7 +58,20 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   const saving = () => saveRef.current?.identity === identity && saveRef.current.epoch === formEpochRef.current;
   const ready = data.phase === "ready" && data.table !== null;
   const bridgeTables = useBridgeTables(bridge, catalogRefresh, ready);
+  const displayColumns = useDisplayColumns(
+    bridge,
+    columnForm?.refPick ?? "",
+    columnFormOpen && columnForm?.refKind === "row"
+  );
   const bumpCatalogRefresh = useCallback(() => setCatalogRefresh((key) => key + 1), []);
+
+  const editableCatalog = (column: BridgeColumn) => {
+    const entry = refEntryOf(column);
+    if (entry === undefined) return;
+    const ref = refTableData[refEntryKey(entry)];
+    if (ref === undefined || ref.loading || ref.approval?.aborted) return;
+    return ref;
+  };
 
   const close = useCallback(() => {
     formEpochRef.current += 1;
@@ -106,6 +102,22 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   const commitColumnForm = () => {
     const draft = columnForm;
     if (!ready || draft === null || draft.name.trim() === "" || saving()) return;
+    let refApproval: AbortSignal | undefined;
+    if (draft.editColumnId !== undefined) {
+      const column = data.table?.columns.find((item) => item.id === draft.editColumnId);
+      if (
+        column === undefined ||
+        column.refKind !== draft.refKind ||
+        column.refTableId !== draft.refPick ||
+        (column.refMany === true) !== (draft.refMany === true)
+      )
+        return;
+      if (column.refKind === "enum") {
+        const ref = editableCatalog(column);
+        if (ref === undefined) return;
+        refApproval = ref.approval;
+      }
+    }
     setColumnFormError(null);
     const save = { identity, epoch: formEpochRef.current };
     saveRef.current = save;
@@ -128,6 +140,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
         ? commitColumnFormEdit(
             {
               ...session,
+              refApproval,
               onCreatedOption: (uid, rowId) => {
                 if (isCurrent()) bindCreatedEnumOption(uid, rowId);
               },
@@ -155,15 +168,30 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
    *  table): the draft prefills from the column + the ref table's data
    *  (the row order's stand, the `name`'s display, the `color`'s hex). */
   const openColumnFormEdit = (column: BridgeColumn) => {
-    if (column.refKind !== "enum" || column.refTableId === undefined) return;
-    const refEntry = refEntryOf(column);
-    if (refEntry === undefined) return;
+    if (column.refTableId === undefined) return;
+    if (column.refKind === "row") {
+      formEpochRef.current += 1;
+      setColumnForm({
+        ...emptyColumnForm(
+          { key: column.id, type: column.type, labelKey: "", refKind: "row", refMany: column.refMany },
+          column.name
+        ),
+        refPick: column.refTableId,
+        refDisplayColumn: column.refDisplayColumn,
+        editColumnId: column.id,
+      });
+      setColumnFormError(null);
+      setColumnFormOpen(true);
+      return;
+    }
+    if (column.refKind !== "enum") return;
+    const refData = editableCatalog(column);
+    if (refData === undefined) return;
     formEpochRef.current += 1;
-    const refData = refTableData[refEntryKey(refEntry)];
-    const options = (refData?.rowIds ?? []).map((rowId) => ({
+    const options = refData.rowIds.map((rowId) => ({
       rowId,
-      name: refData?.displays[rowId] ?? rowId,
-      color: refData?.colors[rowId] ?? null,
+      name: refData.displays[rowId] ?? rowId,
+      color: refData.colors[rowId] ?? null,
     }));
     setColumnForm({
       key: column.id,
@@ -229,7 +257,8 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
       ),
     });
   const onColumnRefPickChange = (next: string) =>
-    patchColumnForm({ refPick: next === REF_NONE_PICK ? "" : next, newTableName: "" });
+    patchColumnForm({ refPick: next === REF_NONE_PICK ? "" : next, newTableName: "", refDisplayColumn: undefined });
+  const onColumnDisplayChange = (next: string) => patchColumnForm({ refDisplayColumn: next || undefined });
   const onColumnNewTableNameChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     patchColumnForm({ newTableName: event.target.value });
 
@@ -242,6 +271,8 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     columnFormNumber,
     columnFormRef,
     bridgeTables,
+    displayColumns,
+    onColumnDisplayChange,
     commitColumnForm,
     openCreateForm,
     openColumnFormEdit,

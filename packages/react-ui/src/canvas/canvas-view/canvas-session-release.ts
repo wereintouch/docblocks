@@ -46,6 +46,10 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     const live = ctx.viewport.store.getState();
     if (
       ctx.sessionRef.current === null &&
+      !live.moveSession &&
+      !live.resizeSession &&
+      live.connectorSegment === null &&
+      ctx.cycleStepRef.current === null &&
       live.movePreview === null &&
       live.resizePreview === null &&
       live.marquee === null &&
@@ -68,6 +72,11 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
   };
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (ctx.sessionRef.current?.kind === "pan") {
+      if ((event.buttons & ctx.sessionRef.current.buttonMask) === 0) ctx.sessionRef.current = null;
+      return;
+    }
+    if (event.button !== 0) return;
     ctx.cardPressRef.current = false;
 
     // The connector endpoint's drag release: the commit (the port snap
@@ -103,9 +112,7 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
       (ctx.viewport.pendingConnector !== null || ctx.viewport.pendingFree !== null)
     ) {
       const canvasPoint = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
-      const item = ctx.standItemAt(event.target);
-      const id = item?.getAttribute("data-block-id") ?? null;
-      const standId = id ?? ctx.portBlockAt(canvasPoint);
+      const standId = ctx.connectorBlockAt(event.target, ctx.edgeAt(canvasPoint));
       if (standId !== null && standId !== ctx.viewport.pendingConnector && standId !== ctx.viewport.pendingSource) {
         ctx.viewport.onConnectorCommit({ blockId: standId }, canvasPoint);
       } else if (standId === null) {
@@ -137,11 +144,7 @@ function createReleaseHandlers(ctx: CanvasSessionContext): CanvasReleaseHandlers
     ctx.sessionRef.current = null;
 
     if (session.kind === "place") {
-      // The release commits: a sub-threshold drag is the click place (the
-      // default size), a real drag lands the dragged box at the drag's
-      // midpoint (one transact, the tool resets, the preview drops); the
-      // shift stands the same 1:1 box as the preview (the no-jump contract
-      // — the preview's stand is the commit's stand).
+      // A click centers the default box; a drag keeps the pressed corner fixed.
       const current = screenToCanvas(ctx.centerRelativePoint(event), ctx.viewport.zoom, ctx.viewport.pan);
       if (Math.hypot(event.clientX - session.startClientX, event.clientY - session.startClientY) < MOVE_THRESHOLD_PX) {
         ctx.viewport.onPlace(session.start);

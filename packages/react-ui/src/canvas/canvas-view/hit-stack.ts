@@ -11,7 +11,7 @@
  * stands a normal figure (the box): only the explicitly transparent figure
  * passes the press through its interior. The STACK zones answer what the drill-down
  * cycles: the same shape / canvas-text zones, a container / a frame by the
- * whole box, the connector never (a direct grab of the line is its access).
+ * whole box. Alt-click includes line strokes so covered connectors stay reachable.
  *
  * The tolerance is screen px (`HIT_TOL_PX / zoom`): a band's on-screen width
  * stands the same at any zoom. The stack's order is the paint order (the
@@ -131,7 +131,7 @@ function connectorPressHit(
 /** The direct press's zone (what a plain click selects). */
 function pressHitOf(block: Block, box: Box, point: { x: number; y: number }, tol: number): boolean {
   if (block.type === "group" || block.type === "frame") return onBorderBand(point, box, tol);
-  if (block.type === "canvas-text") return boxHolds(point, box);
+  if (block.type === "canvas-text" || (block.type === "image" && block.geometry)) return boxHolds(point, box);
   if (block.type === "shape") return shapePressHit(block, box, point, tol);
   return false;
 }
@@ -177,15 +177,20 @@ function blockMapOf(children: readonly BlockId[], doc: Doc): Record<BlockId, Blo
  * member lifted above every container that lists it (transitively, the
  * mutual membership's loop guarded).
  */
-function hitStackAt(doc: Doc, point: { x: number; y: number }, zoom: number): HitCandidate[] {
+function hitStackAt(doc: Doc, point: { x: number; y: number }, zoom: number, includeLines = false): HitCandidate[] {
   const tol = HIT_TOL_PX / zoom;
   const candidates: HitCandidate[] = [];
+  const maps = new Map<BlockId, Record<BlockId, Block>>();
   let z = 0;
-  for (const { id, surfaceId, block } of paintOrderOf(doc)) {
+  for (const { id, surfaceId, block, children } of paintOrderOf(doc)) {
     z += 1;
-    if (block.type === "connector") continue;
     const box = effectiveGeometry(block);
-    if (!stackHitOf(block, box, point, tol)) continue;
+    if (block.type === "connector") {
+      if (!includeLines) continue;
+      const blocks = maps.get(surfaceId) ?? blockMapOf(children, doc);
+      maps.set(surfaceId, blocks);
+      if (!connectorPressHit(id, block, children, blocks, point, tol)) continue;
+    } else if (!stackHitOf(block, box, point, tol)) continue;
     candidates.push({ id, surfaceId, type: block.type, box, z });
   }
   return promoteMembers(doc, candidates.reverse());
@@ -263,7 +268,9 @@ function pressHitAt(doc: Doc, point: { x: number; y: number }, zoom: number): Hi
       hit = pressHitOf(block, box, point, tol);
     }
     if (!hit) continue;
-    if (best === null || z > best.z) best = { id, surfaceId, type: block.type, box, z };
+    // A border cannot mask the line's only direct grab zone. Alt-click still reaches the container.
+    if (best?.type === "connector" && (block.type === "group" || block.type === "frame")) continue;
+    best = { id, surfaceId, type: block.type, box, z };
   }
   return best;
 }

@@ -13,6 +13,7 @@ import { connectorPreviewFrom, connectorPreviewPoint, zPositionOf } from "../../
 import type { CanvasViewportState } from "../../canvas";
 import { useDarkTheme } from "../../shared/dark-theme";
 import { useBlockContextValue } from "../../shared/providers/block-context";
+import { connectorLineGeometryOf } from "../connector-line-geometry";
 import { connectorMidOf, connectorStrokeWidthOf, effectiveConnectorStrokeOf } from "../connector-utils";
 import { connectorHandlePoints, edgePointOf, effectiveGeometry } from "../geometry";
 
@@ -55,10 +56,7 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
 
   const pageContext = useBlockContextValue(rootBlockId, pageChildren, "root");
 
-  // The handles' target: a single block selection with an effective box
-  // (the stored geometry or the synthesized default; the connector is
-  // excluded — it carries no own geometry). The container (the reworked
-  // group) carries its own box: the eight resize handles stand it.
+  // Connectors have endpoint handles rather than a resize box.
   const handleTarget = useMemo(() => {
     if (storeSelection?.kind !== "blocks" || storeSelection.ids.length !== 1) return null;
     const id = storeSelection.ids[0]!;
@@ -71,10 +69,7 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
       ? viewport.resizePreview.box
       : (handleTarget?.box ?? null);
 
-  // The multi-selection's summary box: the union of the selected items'
-  // effective boxes (the connector is excluded — it carries no own
-  // geometry). Hidden while a move preview is in flight (the union is
-  // stale then, like the single-selection handles).
+  // Connectors do not contribute a box to the selection bounds.
   const multiSelectionBox = useMemo(() => {
     if (storeSelection?.kind !== "blocks" || storeSelection.ids.length < 2) return null;
     let minX = Infinity;
@@ -127,10 +122,7 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
     };
   })();
 
-  // The text toolbar's target: a single `canvas-text` selection (the
-  // font / color / style / size / align attrs + the z-order stand); absent
-  // for the other canvas types, the multi selection, an active tool, or an
-  // in-flight session (the shape toolbar's parity).
+  // Text controls only apply to a single idle canvas text block.
   const textToolbarTarget = (() => {
     if (handleTarget === null || viewport.activeTool !== null) return null;
     if (viewport.movePreview !== null || viewport.resizePreview !== null) return null;
@@ -151,11 +143,7 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
     };
   })();
 
-  // The z-order toolbar's target (the container / the frame's unified's
-  // stand): a single `group` / `frame` selection — the shape toolbar's
-  // session's guards (no active tool, no in-flight session). The group /
-  // frame carry no style attrs of their own, so the target stands the
-  // z-order's stand only (the arrange menu's full's content).
+  // A lone container or frame still has title controls.
   const arrangeToolbarTarget = (() => {
     if (handleTarget === null || viewport.activeTool !== null) return null;
     if (viewport.movePreview !== null || viewport.resizePreview !== null) return null;
@@ -165,16 +153,10 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
     if (surface === undefined) return null;
     const zStand = zPositionOf(surface.children, blocks, handleTarget.id);
     if (zStand === null) return null;
-    // The menu's own guard's parity: a lone canvas element (count < 2)
-    // stands no reorder stand — the empty pill's stand off.
-    if (zStand.count < 2) return null;
     return { id: handleTarget.id, kind: block.type, zStand };
   })();
 
-  // The connector type toolbar's target: a single `connector` selection
-  // whose endpoints resolve within the surface (the toolbar seats at the
-  // line's midpoint; absent for the multi selection, an active tool, or
-  // an in-flight session).
+  // Placement and editing share the selected connector's live route.
   const connectorToolbarTarget = (() => {
     if (viewport.activeTool !== null) return null;
     if (viewport.movePreview !== null || viewport.resizePreview !== null) return null;
@@ -185,17 +167,14 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
     const surface = surfaces.find((entry) => entry.children.includes(id));
     if (surface === undefined) return null;
     const childIds = surface.children;
-    // The midpoint's live stand (the endpoint drag's re-draw + the segment's
-    // parallel drag — the same inputs as the line, so the toolbar follows the
-    // line mid-drag; the move / resize's stand is the toolbar's absence above).
-    const mid = connectorMidOf(id, block, childIds, blocks, {
+    const geometry = connectorLineGeometryOf(id, block, childIds, blocks, {
       movePreview: null,
       resizePreview: null,
       endpointDrag: viewport.connectorEndpoint,
       endpointPreview: viewport.connectorEndpointPreview,
       segmentDrag: viewport.connectorSegment,
     });
-    if (mid === null) return null;
+    if (geometry === null) return null;
     return {
       id,
       variant: block.attrs.variant,
@@ -204,7 +183,8 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
       strokeStyle: block.attrs.strokeStyle,
       arrowHead: block.attrs.arrowHead,
       arrowStart: block.attrs.arrowStart,
-      mid,
+      mid: geometry.mid,
+      path: geometry.path,
       childIds,
       zStand: zPositionOf(childIds, blocks, id),
     };
@@ -265,7 +245,8 @@ function useCanvasTargets({ rootChildren, blocks, storeSelection, viewport, root
         : connectorPreviewFrom(
             previewStandBlock === undefined ? null : effectiveGeometry(previewStandBlock),
             viewport.pendingPort,
-            viewport.connectorPreview.point
+            viewport.connectorPreview.point,
+            viewport.pendingPortT
           );
   const previewSnap = viewport.connectorPreview?.snap ?? null;
   const previewSnapBlock = previewSnap !== null ? blocks[previewSnap.blockId] : undefined;

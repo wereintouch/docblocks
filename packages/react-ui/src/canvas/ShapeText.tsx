@@ -10,6 +10,7 @@ import { contrastTextOf } from "./canvas-color";
 import { useCanvasTextEdit } from "./canvas-text-edit-context";
 import type { ShapeBlockView } from "./geometry";
 import { DEFAULT_CANVAS_ITEM_SIZE } from "./geometry";
+import { LinkedLabel } from "./label-controls";
 
 /** The shape's narrowed block view (the attrs stand). */
 /** The shape's text padding (the figure's edge inset): the text wraps at
@@ -45,7 +46,7 @@ function shapeTextStyle(block: ShapeBlockView, w: number, h: number, isDark: boo
     fontFamily: attrs?.fontFamily !== undefined ? (SHAPE_FONT_STACKS[attrs.fontFamily] ?? attrs.fontFamily) : undefined,
     fontSize: attrs?.fontSize ?? SHAPE_TEXT_DEFAULT_SIZE,
     color: textColor,
-    fontWeight: textStyle.fontWeight,
+    fontWeight: attrs?.bold ? 700 : textStyle.fontWeight,
     fontStyle: textStyle.fontStyle,
     textAlign: attrs?.textAlign ?? "center",
     padding: `${pxY}px ${pxX}px`,
@@ -145,7 +146,7 @@ function ShapeText({ id, block, box }: { id: BlockId; block: ShapeBlockView; box
     />
   ) : (
     <div className="w-full" data-slot="docblocks/shape-text">
-      {text}
+      <LinkedLabel text={text} links={block.attrs?.textLinks} />
     </div>
   );
   // The overlay is always pointer-receiving (the dblclick's edit entry,

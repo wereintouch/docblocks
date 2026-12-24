@@ -59,10 +59,19 @@ a bare `tsc`-only setup needs a one-line `declare module "*.css"` shim.
 Canvas editing uses a 10-world-pixel grid and 20-pixel dot spacing. Ordinary
 boxes have grid-aligned centers and dimensions in multiples of 20; freehand
 pen strokes align their centers without resizing their recorded geometry.
+Dragging to create a shape, frame, or container fixes the starting corner at the
+nearest grid point. Holding Shift constrains the box to a square without moving
+that corner. A click centers a default-sized item at the snapped point instead.
 Connector free points and route points align to the grid, and edge anchors
 use grid-spaced positions along their sides. Paste translates copied geometry
 and connector routes together, remaps internal references, and turns external
 references into free endpoints. It is one undoable edit.
+
+Grouping a selection creates a grid-aligned container around its members.
+Connectors can attach anywhere along a group edge and follow the group as it
+moves or resizes. The nearest edge wins; where a figure shares the group’s
+edge, the connector attaches to the figure. Ungrouping leaves the attached
+endpoints at their last positions; undo restores the group and its connections.
 
 Entering an editable canvas repairs existing off-grid geometry and connector
 routes in one synced maintenance transaction without an undo step. An already
@@ -120,6 +129,7 @@ mention catalog). The full props list:
 | `blobLoading?`               | The blob loading policy: `lazy` (default) resolves a block's bytes only when it enters the viewport's preload band; `eager` resolves every block at mount. The metadata lookup always runs at mount (see Blobs below).                                                                                                                                                                              |
 | `scrollContainer?`           | The element that scrolls the document when the editor renders inside the consumer's own `overflow` box instead of the page — the lazy preload band and the first screen measure against it. `null` (default) stands the window. Read per render: pass a stable reference.                                                                                                                           |
 | `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                                              |
+| `databaseProjection?`        | Original offer for an already opened database handle. Omit for an original bridge.                                                                                                                                                                                                                                                                                                                  |
 | `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                                              |
 | `databaseTableSection?`      | The per-table section settings: `getHeaderHeight(tableId)` + `setHeaderHeight(tableId, height)` + optional `getRowCount(tableId)` (see Database below). The grid reads the header-row height and authoritative total row count per table; a block's own header-height attr wins over the section value.                                                                                             |
 | `syncEmbedResolver?`         | `(ref) => Doc \| null` — resolves a `sync-embed` block's ref to the master doc (see below).                                                                                                                                                                                                                                                                                                         |
@@ -412,15 +422,20 @@ function App() {
   arriving, not a local seed pushed into the room, so an unchanged document
   gains no version. The opened doc's reads are empty and its writes throw
   until that state lands.
-- `WsSyncProvider` speaks standard y-protocols over WebSocket (the
-  y-websocket wire, wire-compatible with a standard y-websocket server);
-  `options: { token?, webSocketImpl?, maxPendingBytes?, maxFrameBytes? }`
-  (the client-side backpressure ceilings — the buffered local updates
-  over the not-open socket, the one incoming frame; the defaults are
-  4 MiB each, and the overflow flag is reported through `getPendingStats`). Any object
-  implementing the core `SyncProvider` interface (connect / disconnect /
-  sendUpdate / onUpdate / getLocalStateVector / setAwareness / onAwareness)
-  works in its place.
+- `WsSyncProvider` uses the standard y-websocket wire and accepts
+  `options: { token?, webSocketImpl?, maxPendingBytes?, maxFrameBytes?, onInitialSync?, onFrameTooLarge? }`.
+  `connect()` signals socket open and sync step1 sent, not initial sync completion.
+  `onInitialSync` runs after the first step2 reply is applied on each connection.
+  The incoming `maxFrameBytes` limit defaults to 16 MiB. An oversized message
+  is not applied, even in part: the provider closes the connection before
+  calling the optional `onFrameTooLarge({ frameBytes, maxFrameBytes })`.
+  Reconnect explicitly; if the snapshot exceeds the limit, attach and connect
+  a new provider with a higher `maxFrameBytes`.
+- `maxPendingBytes` defaults to 4 MiB. Exceeding it sets the offline
+  overflow flag reported by `getPendingStats`. Any object implementing
+  the core `SyncProvider` interface (connect / disconnect / sendUpdate /
+  onUpdate / getLocalStateVector / setAwareness / onAwareness) works in place
+  of `WsSyncProvider`.
 - Presence rides the provider's awareness channel: the editor publishes its
   own selection automatically (debounced) and renders the remote peers'
   carets. `usePresence()` reads the per-peer state (peer id, selection,
@@ -610,6 +625,10 @@ interface BlobStore {
 
 ### Database
 
+For [shared and personal named views](./DATABASE-EXTENSIONS.md#named-views), supply per-table grants and the `namedViewsV1` extension on an exact projection. The standalone table supports explicit saves and private copies. A linked document block offers the common view (layout locked) and **Block view** (saved in the document). Personal views are not available in a block. Add `kanbanV1` and the `board` extension for [kanban boards](./DATABASE-EXTENSIONS.md#kanban-boards) with single-select lanes, formula cards and reversible moves.
+
+Use [`DatabaseImportWizard`](./DATABASE-EXTENSIONS.md#host-boundary) in a catalog, or set `databaseCanImport` on `EditorProvider` to offer it in the `/database` picker. Both require a create grant and an original bridge that can open a projection with import support. Supplying `databaseProjection` enables listing and creation on the existing handle, but not inline import. Finishing an import creates a catalog table; only selecting it calls the host or links it to a document. With a confirmed `exact-v1` projection, `formulaV1`, the `formulas` extension and an explicit table edit grant (`DatabaseTable.grants` or `EditorProvider.databaseTableGrants`), editable grids also offer a [formula editor](./DATABASE-EXTENSIONS.md#formula-editor). Saving requires `reversibleEditsV1` and both private history methods. Computed cells display the bridge’s results and remain read-only.
+
 The `database` block has two forms. The **inline** form keeps its columns
 and rows in the document. The **external** form keeps only a `tableId`
 reference; the schema and the rows live in the consumer's database behind
@@ -622,7 +641,11 @@ retries:
 - protocol: `describeProtocol` (the version + the capabilities + the
   limits) — the client negotiates it before any use; a version /
   baseline-capability mismatch stands the `protocol_mismatch`, not a
-  silent downgrade
+  silent downgrade. When the original bridge implements `openProjection`,
+  the standalone and embedded grids negotiate a separate [exact-v1 handle](DATABASE-EXTENSIONS.md#selecting-the-scalar-profile)
+  per mount. For an already opened handle, pass the original offer as
+  `DatabaseTable.projection` or `EditorProvider.databaseProjection`.
+  Without this method or an explicit offer the grid requires classic protocol 2.
 - catalog: `listTables`, `createTable`, `renameTable`, `describeTable`.
   The table name is a display label, never the identity: the consumer
   assigns the id and duplicate names are legal — the package derives
@@ -678,7 +701,8 @@ package root: `BridgeError` (the structured error type) with
 (the client-issued `operationId` per op), `PROTOCOL_VERSION` /
 `BASELINE_CAPABILITIES` / `validateProtocolDescriptor` (the negotiation),
 `isDatabaseBridge`, and `useDatabaseTable(bridge, tableId, filter?, sort?)` —
-the grid controller for a consumer-owned grid over the bridge. The filter's
+the classic protocol 2 controller for a consumer-owned grid. This hook does not
+open a projection or accept a projected handle. The filter's
 utilities are exported as well: `emptyFilter`, `filterIsComplete`,
 `conditionMatches` (the filter's evaluation over a row), `parseCellValue` /
 `cellValueEqual` (the cell's typed comparison), and `columnAnnotation`
@@ -759,6 +783,8 @@ commits the draft as the view's `filter` attr (the block's write stand);
 new snapshot arrives; loading and empty states remain limited to the initial
 load and the arrived result.
 
+When creating a single or multiple row link, select a table and optionally a **Display column**. Choose **Edit link** in the column menu to change the label or restore the bridge default. The column reference stores `displayColumnId`; cells still store row IDs. The host scopes the catalog and enforces read access to each target. Select a linked chip in the grid, on a board or in row details to inspect the target row in a read-only dialog. Closing it returns to the previous card. A missing or inaccessible row cannot be opened.
+
 Enum and row-link labels resolve from the referenced table (the option
 dictionary / the linked table), loaded separately from the grid's own page.
 Until that first load lands, the ref cells and the filter's value trigger
@@ -770,9 +796,12 @@ linked row, a failed reference load) keeps the lenient raw-id display.
 Deleting a column drops it from the block's view before the bridge call: the
 filter's conditions over it (and the nested groups left empty), the sort keys,
 the `columnOrder` / `hiddenColumns` entries and the positional width all leave
-the view in the same action (one doc write; a failed delete rolls the prune
-back), so the delete's refetch — and every client over the doc sync — never
-sends the deleted column to the consumer. The rendered filter / sort also
+the view in the same action (one doc write), so the delete's refetch — and every
+client over the doc sync — never sends the deleted column to the consumer. If
+deletion fails, unchanged pruned fields are restored and newer values are kept.
+Related layout fields are restored together only while their layout remains
+unchanged. In read-only mode restoration waits until the same mounted grid is
+editable; unmounting or relinking discards it. The rendered filter / sort also
 derive over the live schema, so a stale view's residue (a column deleted
 outside the grid) is never displayed or sent.
 
@@ -875,7 +904,7 @@ function TablesSection({ bridge }: { bridge: DatabaseBridge }) {
 }
 ```
 
-- `DatabaseTable({ bridge, tableId, readOnly?, view?, onViewChange?,
+- `DatabaseTable({ bridge, projection?, tableId, readOnly?, view?, onViewChange?,
 className?, tableSection? })` —
   the live grid over the bridge's table id (the same data stand as the
   document block: the schema, the rows, the live events, the optimistic
@@ -913,7 +942,8 @@ rename }`: the `listTables` catalog (the system tables stand excluded —
   the contract's catalog excludes them; the hook stands no filter of its
   own), the
   `createTable` / `renameTable` mutations (the fresh `operationId` per op;
-  they reject with the `BridgeError`), and the catalog's re-read —
+  they reject with a `BridgeError`). If the bridge changes or the hook unmounts
+  during protocol negotiation, the pending write is not sent. The catalog is re-read —
   automatic over the hook's own successful mutations + manual over
   `refresh` (the contract's catalog stands no push channel).
 
@@ -985,9 +1015,10 @@ import { PdfFirstPage } from "docblocks-react-ui/pdf";
 The renderer receives `{ id, blockType, url, name }`: the block id, `file` for
 new PDF blocks or `image` for legacy ones, the library-owned object URL, and
 the store's authoritative name. It stamps `data-block-id={id}` and
-`data-block-type={blockType}` on its root. Without the prop a PDF block stands
-the native iframe viewer; a failed preview render falls back to it, so the
-document always stays viewable.
+`data-block-type={blockType}` on its root. Without `pdfPreview`, the block renders
+an embedded native viewer and a download link to the same file. The built-in
+preview offers the same fallback on failure. The link works independently of
+whether the browser permits PDF embedding.
 
 ### Mentions
 
@@ -1109,7 +1140,21 @@ block with its child elements, each optionally carrying the `geometry`
 — `x` / `y` / `w` / `h`), created in the editor (the bottom dock's
 insert menu, the drag / resize / nudge / fit / draw sessions) or
 programmatically through the core's block commands. The viewport's zoom
-and pan are view state — they never reach the document.
+and pan are view state — they never reach the document. Drag with the right
+mouse button to pan without changing tools, including in read-only mode.
+
+Use **Image** in the dock to place a PNG, JPEG or WebP at the viewport
+center. The editor uses the configured blob store, fits the image inside its
+box and keeps the file ID when copying it. Drag the handles to resize it.
+
+Select a shape with text, canvas text, a container, a frame or a labeled
+connector to toggle **Bold**. Container and frame titles keep their screen
+font size when the box or zoom changes; set the size on the selection toolbar.
+Choose **Edit link**, select the fragment in the dialog and enter its address.
+Click the linked fragment to open it. For connectors, **Connector label**
+opens the editor even over another object's text. If a filled shape covers
+the line, Alt-click repeatedly on the line to select it. **Arrows at both ends**
+changes the markers together without changing the route.
 
 ### Localization
 

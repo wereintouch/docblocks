@@ -2,8 +2,8 @@
  * The canvas frame's renderer: the frame's boundary — the rectangle that
  * defines the region the page-frame block renders. The CanvasItem's wrapper
  * carries the geometry + the selection + the move/resize preview; the box
- * stands the container's thin rounded border (the selection's color on the
- * selection) over the canvas's own background. The frame renders the
+ * stands the container's thin rounded resting border over the canvas's own
+ * background. The frame renders the
  * boundary only — no content copy: the canvas's own figures stand behind the
  * transparent box (the canvas frame is a region marker, not a window), and
  * the content's mirror (the surface's children clipped to the frame's
@@ -46,25 +46,20 @@ function FrameBlock({
     // and the gone block: the lenient placeholder.
     return <PlaceholderBlock type="frame" />;
   }
-  const selectedColor = "var(--docblocks-canvas-selection-border-color)";
-  const ringColor = selected ? selectedColor : "var(--docblocks-canvas-group-border-color)";
   const boxStyle: CSSProperties = {
-    // The boundary's border (the container's thin rounded border — the
-    // selection's color on the selection). The box is transparent: the
+    // The resting boundary's thin rounded border. The box is transparent: the
     // canvas's own figures stand behind it (the frame is a region marker,
     // not a window's content).
-    boxShadow: `inset 0 0 0 var(--docblocks-canvas-group-border-width) ${ringColor}`,
-    // The selection's outline (the token's width — the shared stand over
-    // the canvas items' outlines).
-    outline: selected ? `var(--docblocks-canvas-selection-border-width) solid ${selectedColor}` : undefined,
-    outlineOffset: 1,
+    boxShadow: selected
+      ? undefined
+      : "inset 0 0 0 var(--docblocks-canvas-group-border-width) var(--docblocks-canvas-group-border-color)",
   };
   // The border's wide hit band's half (px): each of the four strips stands
   // the edge straddled (the half in, the half out).
   const HIT_HALF = BORDER_HIT_PX / 2;
   return (
     <div data-slot="docblocks/frame" data-block-id={id} className="pointer-events-none h-full w-full">
-      {/* The visual border (the 1px ring + the selected outline):
+      {/* The resting visual border:
           pointer-TRANSPARENT — the interior stands the figures' press (a
           full-box hit band would shield the figures under the frame). */}
       <div

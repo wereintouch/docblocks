@@ -2,9 +2,7 @@
  * The canvas container's floating toolbar (the single `group` / the single
  * `frame` selection): the standard toolbar's chrome over the z-order's menu
  * — the same mechanism over the shapes (the four reorder's picks, one
- * `setZOrder` each). The container and the frame carry no style attrs of
- * their own (the group's border / the frame's boundary stand the fixed's
- * stand), so the z-order's menu is the toolbar's whole content. The toolbar
+ * `setZOrder` each) alongside the title controls. The toolbar
  * is canvas chrome (its own pointers; a press on it starts no canvas
  * session). The canvas view places it over the box's top edge (the
  * shape toolbar's placement's stand).
@@ -16,6 +14,7 @@ import type { CSSProperties } from "react";
 import type { BlockId } from "docblocks-core";
 
 import { ZOrderMenu } from "./ZOrderMenu";
+import { CanvasLabelControls } from "./label-controls";
 import { onToolbarBodyMouseDown } from "./shape-toolbar/utils";
 
 function ZOrderToolbar({
@@ -47,6 +46,7 @@ function ZOrderToolbar({
           bg-(--docblocks-formatbar-background) p-1 text-(--docblocks-text-color) shadow-(--docblocks-formatbar-shadow)
         "
       >
+        <CanvasLabelControls key={id} id={id} />
         <ZOrderMenu targetId={id} position={zStand.position} count={zStand.count} label={label} />
       </div>
     </div>

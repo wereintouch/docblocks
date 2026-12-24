@@ -1,0 +1,3755 @@
+{
+  "id": "X09",
+  "revision": "DBX/1",
+  "scalarProfile": "exact-v1",
+  "semantics": {
+    "action": "the validate then evaluate stand over the registry descriptors (the registry data is the agreed registry-1 table)",
+    "rejected": "the static rejection reason (the save rejects atomically with it, no schema change, no event)",
+    "resultType": "the static inference over the validated expression (null when absent)",
+    "value": "the canonical wire value (null = the NULL cell); error = the intrinsic cell error over the null value"
+  },
+  "cases": [
+    {
+      "name": "The integer add over the BIGINT upper bound overflows",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "add",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "9223372036854775807"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "integer",
+        "value": null,
+        "error": {
+          "code": "numeric_overflow"
+        }
+      }
+    },
+    {
+      "name": "The integer sub under the BIGINT lower bound overflows",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "sub",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "-9223372036854775808"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "integer",
+        "value": null,
+        "error": {
+          "code": "numeric_overflow"
+        }
+      }
+    },
+    {
+      "name": "The integer mul over the BIGINT bounds overflows",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "mul",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "-9223372036854775808"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "-1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "integer",
+        "value": null,
+        "error": {
+          "code": "numeric_overflow"
+        }
+      }
+    },
+    {
+      "name": "The mixed integer numeric add promotes to the numeric domain",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "add",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "9223372036854775807"
+            },
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "9223372036854775808"
+      }
+    },
+    {
+      "name": "The integer division stands its decimal 18 place rounding",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "div",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "1"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "2"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "0.5"
+      }
+    },
+    {
+      "name": "The round over the integer value stands the numeric unit result",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "1"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "0"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "1"
+      }
+    },
+    {
+      "name": "The division over the 1000 digit numerator overflows the numeric domain",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "div",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+            },
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "0.1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": null,
+        "error": {
+          "code": "numeric_overflow"
+        }
+      }
+    },
+    {
+      "name": "The negative scale round stands the tie away from zero",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "-150"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "-2"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "-200"
+      }
+    },
+    {
+      "name": "The scale upper bound keeps the value unchanged",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "1.2"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "128"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "1.2"
+      }
+    },
+    {
+      "name": "The scale lower bound rounds the finite value to zero",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "1.2"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "-1000"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "0"
+      }
+    },
+    {
+      "name": "The scale lower bound over the 1000 digit value overflows",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "-1000"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": null,
+        "error": {
+          "code": "numeric_overflow"
+        }
+      }
+    },
+    {
+      "name": "The scale above the bound yields the scale range error",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "1.2"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "129"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": null,
+        "error": {
+          "code": "round_scale_out_of_range"
+        }
+      }
+    },
+    {
+      "name": "The scale below the bound yields the scale range error",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "1.2"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "-1001"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": null,
+        "error": {
+          "code": "round_scale_out_of_range"
+        }
+      }
+    },
+    {
+      "name": "The numeric scale argument rejects the invalid argument type",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "1.2"
+            },
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "2"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_argument_type"
+      }
+    },
+    {
+      "name": "The round without the scale argument rejects the invalid arity",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "round",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "1.2"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_arity"
+      }
+    },
+    {
+      "name": "The concat without the second argument rejects the invalid arity",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "concat",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "a"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_arity"
+      }
+    },
+    {
+      "name": "The coalesce without the second argument rejects the invalid arity",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "coalesce",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_arity"
+      }
+    },
+    {
+      "name": "The 255 argument concat fits the node budget",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "concat",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "text",
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "name": "The 256 argument concat exceeds the node budget with the limit code",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "concat",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "x"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "limit_exceeded"
+      }
+    },
+    {
+      "name": "The concat joins without the separator",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "concat",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "a"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": ""
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "b"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "text",
+        "value": "ab"
+      }
+    },
+    {
+      "name": "The integer argument rejects the concat text only set",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "concat",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "a"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_argument_type"
+      }
+    },
+    {
+      "name": "The text integer pair rejects the comparison compatibility",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "eq",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "1"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "1"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "incompatible_argument_types"
+      }
+    },
+    {
+      "name": "The integer numeric equality promotes exactly",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "eq",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "2"
+            },
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "2"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "boolean",
+        "value": true
+      }
+    },
+    {
+      "name": "The boolean argument rejects the ordering set",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "lt",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "kind": "literal",
+              "type": "boolean",
+              "value": true
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_argument_type"
+      }
+    },
+    {
+      "name": "The text order stands the scalar lexicographic comparison",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "lt",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "Z"
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "a"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "boolean",
+        "value": true
+      }
+    },
+    {
+      "name": "The date timestamptz pair rejects the comparison compatibility",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "eq",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "date",
+              "value": "2024-01-01"
+            },
+            {
+              "kind": "literal",
+              "type": "timestamptz",
+              "value": "2024-01-01T00:00:00Z"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "incompatible_argument_types"
+      }
+    },
+    {
+      "name": "The if over the null branch keeps the promoted result",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "if",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "3"
+            },
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": null
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "3"
+      }
+    },
+    {
+      "name": "The coalesce over the typed null stands the first non null",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "coalesce",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "3"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": null
+            },
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": "4.5"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": "3"
+      }
+    },
+    {
+      "name": "The coalesce rejects the incompatible tail over the unevaluated branch",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "coalesce",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "3"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": null
+            },
+            {
+              "kind": "literal",
+              "type": "text",
+              "value": "4"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "incompatible_argument_types"
+      }
+    },
+    {
+      "name": "The division over the null numerator stands the error free null",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "div",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": null
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "0"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": null
+      }
+    },
+    {
+      "name": "The add over the errored child propagates the division error",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "add",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "numeric",
+              "value": null
+            },
+            {
+              "kind": "call",
+              "fn": "div",
+              "args": [
+                {
+                  "kind": "literal",
+                  "type": "integer",
+                  "value": "1"
+                },
+                {
+                  "kind": "literal",
+                  "type": "integer",
+                  "value": "0"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "numeric",
+        "value": null,
+        "error": {
+          "code": "division_by_zero"
+        }
+      }
+    },
+    {
+      "name": "The errored condition stands neither branch evaluation",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "if",
+          "args": [
+            {
+              "kind": "call",
+              "fn": "eq",
+              "args": [
+                {
+                  "kind": "call",
+                  "fn": "div",
+                  "args": [
+                    {
+                      "kind": "literal",
+                      "type": "integer",
+                      "value": "1"
+                    },
+                    {
+                      "kind": "literal",
+                      "type": "integer",
+                      "value": "0"
+                    }
+                  ]
+                },
+                {
+                  "kind": "literal",
+                  "type": "integer",
+                  "value": "1"
+                }
+              ]
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "2"
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "3"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "integer",
+        "value": null,
+        "error": {
+          "code": "division_by_zero"
+        }
+      }
+    },
+    {
+      "name": "The is empty over the errored child propagates the error",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "is_empty",
+          "args": [
+            {
+              "kind": "call",
+              "fn": "div",
+              "args": [
+                {
+                  "kind": "literal",
+                  "type": "integer",
+                  "value": "1"
+                },
+                {
+                  "kind": "literal",
+                  "type": "integer",
+                  "value": "0"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "boolean",
+        "value": null,
+        "error": {
+          "code": "division_by_zero"
+        }
+      }
+    },
+    {
+      "name": "The field reference rejects the unknown field over the dead branch",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "if",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "kind": "literal",
+              "type": "integer",
+              "value": "2"
+            },
+            {
+              "kind": "field",
+              "columnId": "otherTableOrComputed"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_field_ref"
+      }
+    },
+    {
+      "name": "The offset timestamptz normalizes to the canonical UTC form",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "literal",
+          "type": "timestamptz",
+          "value": "2024-02-29T01:00:00.1+01:00"
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "timestamptz",
+        "value": "2024-02-29T00:00:00.100000Z"
+      }
+    },
+    {
+      "name": "The offset and canonical forms compare equal at the microsecond",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "call",
+          "fn": "eq",
+          "args": [
+            {
+              "kind": "literal",
+              "type": "timestamptz",
+              "value": "2024-02-29T01:00:00.1+01:00"
+            },
+            {
+              "kind": "literal",
+              "type": "timestamptz",
+              "value": "2024-02-29T00:00:00.100000Z"
+            }
+          ]
+        }
+      },
+      "when": {
+        "action": "evaluateFormula"
+      },
+      "then": {
+        "resultType": "boolean",
+        "value": true
+      }
+    },
+    {
+      "name": "The seven digit fraction rejects the timestamptz grammar",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "literal",
+          "type": "timestamptz",
+          "value": "2024-02-29T01:00:00.1234567Z"
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_scalar"
+      }
+    },
+    {
+      "name": "The absent timezone rejects the naive time",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "literal",
+          "type": "timestamptz",
+          "value": "2024-02-29T01:00:00"
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_scalar"
+      }
+    },
+    {
+      "name": "The absent calendar date rejects the timestamptz",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "literal",
+          "type": "timestamptz",
+          "value": "2023-02-29T01:00:00Z"
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_scalar"
+      }
+    },
+    {
+      "name": "The leap second rejects the timestamptz seconds",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "literal",
+          "type": "timestamptz",
+          "value": "2024-02-29T01:00:60Z"
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_scalar"
+      }
+    },
+    {
+      "name": "The 24 offset hour rejects the timestamptz offset",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "literal",
+          "type": "timestamptz",
+          "value": "2024-02-29T01:00:00+24:00"
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_scalar"
+      }
+    },
+    {
+      "name": "The UTC underflow rejects the offset conversion",
+      "given": {
+        "registryVersion": "registry-1",
+        "expr": {
+          "kind": "literal",
+          "type": "timestamptz",
+          "value": "0001-01-01T00:00:00+00:01"
+        }
+      },
+      "when": {
+        "action": "validateFormula"
+      },
+      "then": {
+        "rejected": "invalid_scalar"
+      }
+    }
+  ]
+}
