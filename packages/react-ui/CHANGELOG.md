@@ -1,5 +1,11 @@
 # docblocks-react-ui
 
+## 0.43.3
+
+### Patch Changes
+
+- 3439f41: Keep translucent native table borders visible over colored rows and columns in dark themes.
+
 ## 0.43.2
 
 ### Patch Changes
