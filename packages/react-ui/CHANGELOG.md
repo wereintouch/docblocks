@@ -1,5 +1,11 @@
 # docblocks-react-ui
 
+## 0.43.4
+
+### Patch Changes
+
+- 94e0e00: Use “колонка” consistently in the Russian interface for database tables and the import wizard.
+
 ## 0.43.3
 
 ### Patch Changes
