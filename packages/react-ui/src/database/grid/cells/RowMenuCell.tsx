@@ -12,6 +12,13 @@ import {
 import { cn } from "../../../shared/ui/cn";
 import { Ellipsis, Expand } from "../../../shared/ui/icons";
 
+const ROW_ACTION = `
+  pointer-events-none h-6 w-1/2 max-w-6 cursor-pointer rounded-(--docblocks-radius) opacity-0 transition-none
+  group-data-row-hover/row-menu:pointer-events-auto group-data-row-hover/row-menu:opacity-100
+  focus-visible:pointer-events-auto focus-visible:opacity-100
+  data-[state=open]:pointer-events-auto data-[state=open]:opacity-100
+`;
+
 interface RowMenuCellProps {
   readOnly?: boolean;
   onExpand?: (id: string) => void;
@@ -45,6 +52,7 @@ function RowMenuCell({
 }: RowMenuCellProps) {
   const { t } = useTranslation("database");
   const onRowMenuChange = (open: boolean) => setRowMenu(open ? rowId : null);
+  const expand = () => onExpand?.(rowId);
 
   return (
     <div
@@ -69,14 +77,8 @@ function RowMenuCell({
           variant="ghost"
           aria-label={t("databaseBoard:rowDetails")}
           title={t("databaseBoard:rowDetails")}
-          className="
-            pointer-events-none absolute right-full size-6 border border-border bg-card opacity-0 shadow-xs
-            transition-none
-            group-data-row-hover/row-menu:pointer-events-auto group-data-row-hover/row-menu:opacity-100
-            focus-visible:pointer-events-auto focus-visible:opacity-100
-            dark:hover:bg-accent
-          "
-          onClick={() => onExpand(rowId)}
+          className={cn(ROW_ACTION, "bg-card dark:hover:bg-accent")}
+          onClick={expand}
         >
           <Expand className="size-4" />
         </Button>
@@ -88,11 +90,8 @@ function RowMenuCell({
               data-slot="docblocks/database-row-menu-trigger"
               variant="ghost"
               size="icon"
-              className="
-                size-5 cursor-pointer rounded-(--docblocks-radius) p-0.5 text-(--docblocks-placeholder-color)
-                hover:bg-transparent hover:text-(--docblocks-text-color)
-                dark:hover:bg-transparent
-              "
+              aria-label={t("table:handle.rowMenu")}
+              className={cn(ROW_ACTION, "text-(--docblocks-placeholder-color) hover:text-(--docblocks-text-color)")}
             >
               <Ellipsis className="size-4" />
             </Button>

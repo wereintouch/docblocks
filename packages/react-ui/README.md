@@ -780,6 +780,10 @@ is the current client-side window, not a server-side filtered total. The
 consumer re-renders the provider when its authoritative count changes; the
 grid also re-reads it after its own table mutations.
 
+Hover over a row to highlight it and reveal its actions on the right. **Row details**
+opens the row dialog. The adjacent **Row options** menu offers row actions in
+editable grids. Keyboard focus also reveals each button.
+
 The grid's **Filter** control edits a recursive and/or condition tree: one
 row per condition (the field / the operator / the value over the column's
 annotation, a single line), the nested groups over bordered cards, and the

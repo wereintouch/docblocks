@@ -20,6 +20,36 @@ async function open(readOnly = false) {
   return { dialog, bridge, tableId, row, nameColumnId, expand };
 }
 
+it("marks only the hovered row, including its inline actions, from nested cell targets", async () => {
+  const bridge = createMemoryDatabaseBridge();
+  const { tableId } = await seed(bridge);
+  await bridge.createColumn(tableId, { column: { name: "Notes", type: "text", position: 1, nullable: true } }, ctx());
+  const { container } = render(<DatabaseTable bridge={bridge} tableId={tableId} />);
+  const alice = await screen.findByText("Alice");
+  const table = container.querySelector('[data-slot="docblocks/database-table"]')!;
+  const rails = table.querySelectorAll('[data-slot="docblocks/database-row-menu"]');
+  const expand = rails[0]!.querySelector('[data-slot="docblocks/database-row-expand"]')!;
+  const menu = rails[0]!.querySelector('[data-slot="docblocks/database-row-menu-trigger"]')!;
+  expect(expand.nextElementSibling).toBe(menu);
+  expect(expand.classList.contains("absolute")).toBe(false);
+  expect(menu.classList.contains("opacity-0")).toBe(true);
+  const hovered = () => Array.from(table.querySelectorAll("[data-row-hover]"));
+  expect(hovered()).toHaveLength(0);
+  fireEvent.pointerOver(alice);
+  expect(hovered()).toEqual([...table.querySelectorAll('[data-row="0"]'), rails[0]]);
+  fireEvent.pointerOver(menu.querySelector("svg")!);
+  expect(hovered()).toHaveLength(3);
+  await act(async () => {
+    await bridge.createColumn(tableId, { column: { name: "Extra", type: "text", position: 2, nullable: true } }, ctx());
+  });
+  await waitFor(() => expect(table.querySelectorAll('[data-row="0"]')).toHaveLength(3));
+  expect(hovered()).toHaveLength(4);
+  fireEvent.pointerOver(screen.getByText("Bob"));
+  expect(hovered()).toEqual([...table.querySelectorAll('[data-row="1"]'), rails[1]]);
+  fireEvent.pointerLeave(table);
+  expect(hovered()).toHaveLength(0);
+});
+
 it("allows inspection without providing data actions to a read-only grid", async () => {
   const { dialog } = await open(true);
   expect(dialog.getByText("Alice")).toBeTruthy();

@@ -15,11 +15,25 @@ test("hover opens the grid row dialog; idle, blur and close each commit the acti
     const grid = page.locator(`[data-block-id='${blockId}']`);
     const title = grid.locator(`${slot("database-cell")}[data-column-id='${titleId}']`).first();
     const expand = grid.locator(slot("database-row-expand"));
+    const menu = grid.locator(slot("database-row-menu-trigger"));
+    const rail = grid.locator(slot("database-row-menu")).first();
     await expect(title).toHaveText("First task", SETTLE);
     for (const dark of [false, true]) {
       await page.evaluate((enabled) => document.documentElement.classList.toggle("dark", enabled), dark);
+      await grid.locator(slot("database-header-cell")).first().hover();
+      await expect(menu.first()).toHaveCSS("opacity", "0");
+      const idle = await title.evaluate((cell) => getComputedStyle(cell).backgroundColor);
       await title.hover();
+      await expect(title).not.toHaveCSS("background-color", idle);
       await expect(expand.first()).toHaveCSS("opacity", "1");
+      await expect(menu.first()).toHaveCSS("opacity", "1");
+      await expect(menu.nth(1)).toHaveCSS("opacity", "0");
+      const left = (await expand.first().boundingBox())!;
+      const right = (await menu.first().boundingBox())!;
+      const bounds = (await rail.boundingBox())!;
+      expect(left.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+      expect(right.x + right.width).toBeLessThanOrEqual(bounds.x + bounds.width);
       const opaque = async () => {
         const color = await expand.first().evaluate((button) => getComputedStyle(button).backgroundColor);
         expect(color).not.toMatch(/rgba\(|\/|transparent/);

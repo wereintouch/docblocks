@@ -24,7 +24,8 @@ import { useGridColumnDrag } from "./use-grid-column-drag";
 import { useGridFrozenShadow } from "./use-grid-frozen-shadow";
 import { useGridHeaderActions } from "./use-grid-header-actions";
 import { useGridHeaderResize } from "./use-grid-header-resize";
-import { hoverRow, useGridRowDetails } from "./use-grid-row-details";
+import { useGridRowDetails } from "./use-grid-row-details";
+import { useGridRowHover } from "./use-grid-row-hover";
 import { useGridSeamResize } from "./use-grid-seam-resize";
 import { useSingleLineHeaderHeight } from "./use-single-line-header-height";
 
@@ -70,6 +71,7 @@ function GridTable({
   scrollerRef,
 }: GridTableProps) {
   const lockView = layoutLocked ?? readOnly;
+  const rowHover = useGridRowHover(columns);
   const details = useGridRowDetails({ cards, rows, columns, allColumns, data, refTableData, readOnly });
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel } =
     useGridSeamResize({ columns, columnWidths, updateView: onViewChange });
@@ -178,8 +180,7 @@ function GridTable({
         // ScrollArea's horizontal scroll, a narrower one never stretches to
         // the container.
         className={cn(GRID_CHROME_FRAME, "grid w-max outline-none select-none")}
-        onPointerOver={hoverRow}
-        onPointerLeave={hoverRow}
+        {...rowHover}
         onKeyDown={onTableKeyDown}
         onPaste={onTablePaste}
         onContextMenu={onTableContextMenu}

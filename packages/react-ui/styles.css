@@ -249,6 +249,11 @@
      column type stands the one height — the cell's trigger / the input fit
      the content box, the row never grows over its content). */
   --docblocks-database-row-height: 32px;
+  --docblocks-database-row-hover-background: color-mix(
+    in srgb,
+    var(--docblocks-text-color) 5%,
+    var(--card, var(--background, Canvas))
+  );
   /* The frozen group's right-edge separator shadow (the sticky left group's
      stand): one strip along the frozen edge, cast only while the content
      has scrolled under the frozen group (the grid's `scrollLeft` gate), the
@@ -723,6 +728,11 @@
   height: 1em;
   margin-right: 0.25em;
   vertical-align: -0.125em;
+}
+
+[data-slot="docblocks/database-cell"][data-row-hover]:not([data-selected]),
+[data-slot="docblocks/database-row-menu"][data-row-hover] {
+  background-color: var(--docblocks-database-row-hover-background);
 }
 
 /* The flat grid has no row element: the pending row's outline is composed
