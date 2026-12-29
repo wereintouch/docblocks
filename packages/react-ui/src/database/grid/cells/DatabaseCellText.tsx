@@ -1,9 +1,4 @@
-/**
- * The multi-line text's edit stand (the floating editor over the cell —
- * a portaled layer): the caret's seat over the session's open, the
- * draft's commit over the close (the popover's own close stand), the
- * Escape's cancel (no write over the wire).
- */
+/** The floating text editor saves on Enter or blur, inserts a newline on Shift+Enter, and cancels on Escape. */
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -56,24 +51,9 @@ function DatabaseCellText({
     }
   };
 
-  // The multi-line text's edit stand (the text's cell): the double press
-  // opens the floating editor over the cell (a portaled layer: the
-  // editor's top edge stands a few px over the
-  // cell's top edge, the width stands the cell's, the 6-row's box stands
-  // over the rows below — the scroller's clip is out, the rows stand no
-  // shift). The opaque stand (the popover's background) keeps the
-  // covered rows out of the sight. The Enter stands the soft break (the
-  // raw \n — no commit), the close (the real blur / the outside press /
-  // the session's teardown) commits the draft in one updateRow, the
-  // Escape cancels (no write — the content's onEscapeKeyDown keeps the
-  // radix's own close commit out).
   const multiOnOpenChange = (open: boolean) => {
     if (!open) {
-      // The popover's own close (the real blur / the outside press)
-      // commits the draft over its own stand; the session's teardown
-      // (the other cell's / the outside press over the grid's pointer
-      // model) commits over the teardown's effect — the settled ref
-      // keeps the repeat commit a no-write.
+      // A popover close settles the draft before teardown can commit it again.
       if (!textCancelledRef.current) {
         textSettledRef.current = true;
         commitTextDraft();
@@ -83,7 +63,24 @@ function DatabaseCellText({
   };
   const onMultiChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => setTextDraft(event.target.value);
   const onMultiKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Escape") cancelTextDraft();
+    if (event.key === "Escape") {
+      cancelTextDraft();
+      return;
+    }
+    if (
+      event.defaultPrevented ||
+      event.key !== "Enter" ||
+      event.nativeEvent.isComposing ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Enter ends the session like blur; teardown owns the draft commit.
+    onEditEnd();
   };
 
   return (

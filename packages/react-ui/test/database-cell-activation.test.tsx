@@ -94,6 +94,68 @@ it("activates only a single selection and leaves the input's arrow keys alone", 
   await waitFor(() => expect(writes).toHaveBeenCalledTimes(1));
 });
 
+it("opens a selected text cell with Enter, then commits the draft once and closes on Enter", async () => {
+  const writes = await setup();
+  click(cell(0));
+  key("Enter");
+  const editor = screen.getByRole("textbox");
+  expect(editor).toBeInstanceOf(HTMLTextAreaElement);
+  expect(document.activeElement).toBe(editor);
+  expect(writes).not.toHaveBeenCalled();
+
+  const draft = "First line\nSecond line";
+  fireEvent.change(editor, { target: { value: draft } });
+  const allowDefault = fireEvent.keyDown(editor, { key: "Enter" });
+  expect(cell(0).dataset.editing).toBeUndefined();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(allowDefault).toBe(false);
+  expect(cell(0).dataset.selected).toBe("true");
+  await waitFor(() => expect(cell(0).textContent).toBe(draft));
+  expect(writes).toHaveBeenCalledTimes(1);
+});
+
+it.each(["shiftKey", "ctrlKey", "altKey", "metaKey", "isComposing"])(
+  "leaves Enter with %s to the text editor without committing",
+  async (flag) => {
+    const writes = await setup();
+    click(cell(0));
+    key("Enter");
+    const editor = screen.getByRole("textbox");
+    fireEvent.change(editor, { target: { value: "Draft" } });
+
+    expect(fireEvent.keyDown(editor, { key: "Enter", [flag]: true })).toBe(true);
+    expect(cell(0).dataset.editing).toBe("true");
+    expect(document.activeElement).toBe(editor);
+    expect(writes).not.toHaveBeenCalled();
+  }
+);
+
+it("commits the numeric draft and closes on Enter", async () => {
+  const writes = await setup();
+  click(cell(1));
+  key("Enter");
+  const editor = screen.getByRole("textbox");
+  expect(editor).toBeInstanceOf(HTMLInputElement);
+  expect(document.activeElement).toBe(editor);
+  fireEvent.change(editor, { target: { value: "42" } });
+
+  fireEvent.keyDown(editor, { key: "Enter" });
+  expect(cell(1).dataset.editing).toBeUndefined();
+  await waitFor(() => expect(cell(1).textContent).toBe("42"));
+  expect(writes).toHaveBeenCalledTimes(1);
+});
+
+it("inserts and selects a new row on Shift+Enter when no editor is open", async () => {
+  const writes = await setup();
+  click(cell(0));
+  key("Enter", true);
+
+  const inserted = () => document.querySelector<HTMLElement>(`${slot("cell")}[data-row='1'][data-col='0']`);
+  await waitFor(() => expect(inserted()?.dataset.selected).toBe("true"));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(writes).toHaveBeenCalledTimes(1);
+});
+
 it("does not toggle the selected checkbox on modified clicks", async () => {
   const writes = await setup();
   const target = cell(2);

@@ -896,6 +896,10 @@ once. System and computed cells can be selected but not edited. The separate
 contact link opens directly. Drag to select a range without activating a cell;
 clicking inside a range first reduces it to a single cell.
 
+While editing a text cell, **Enter** saves and closes the editor, **Shift+Enter**
+inserts a line break, and **Escape** cancels the draft. In a numeric cell,
+**Enter** also saves and closes the editor. Pickers keep their own shortcuts.
+
 Use the **arrow keys** to move the selection by one row or visible column and
 **Shift+arrow** to extend or shrink it. An open editor or picker handles its own
 arrows. **Escape** closes the editor and retains the selection; pressing it again

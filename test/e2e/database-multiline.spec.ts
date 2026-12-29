@@ -1,12 +1,10 @@
-// The long text's cell's editor's stand (the Baserow's stand): the
-// floating 6-row's box over the cell's top edge (the rows' no-shift,
-// the covered rows' opaque), the Enter's break, the outside press's
-// commit, the Escape's cancel.
+// The six-row text editor overlays the grid without shifting rows.
+// Shift+Enter inserts a newline, Enter and outside clicks save, and Escape cancels.
 import { expect, test } from "@playwright/test";
 
 import { SETTLE, editorContext, openPane } from "./helpers";
 
-test("the long text's cell: the double press stands the floating 6-row editor (the Baserow's stand: the box over the cell's top edge, the width = the cell's, the rows stand no shift, the covered rows' stand opaque; the Enter's break; the outside press's commit; the Escape's cancel)", async ({
+test("the floating text editor supports Shift+Enter for newlines, Enter and outside clicks to save, and Escape to cancel", async ({
   browser,
 }) => {
   const context = await editorContext(browser);
@@ -148,13 +146,12 @@ test("the long text's cell: the double press stands the floating 6-row editor (t
     expect(draftValue.endsWith("line seven")).toBe(true);
     await expect(textarea).toBeVisible(SETTLE);
 
-    // The Enter stands the soft break (the raw \n — the session stands
-    // open, no commit).
-    await a.keyboard.press("Enter");
+    // Shift+Enter inserts a native newline without closing the editor.
+    await a.keyboard.press("Shift+Enter");
     await a.keyboard.type("Appended");
-    await expect(textarea).toBeVisible(SETTLE);
-    const draftLines = await textarea.evaluate((el) => (el as HTMLTextAreaElement).value.split("\n").length);
-    expect(draftLines).toBe(8);
+    await expect(textarea).toBeFocused(SETTLE);
+    const appended = "Line one\nline two\nline three\nline four\nline five\nline six\nline seven\nAppended";
+    await expect(textarea).toHaveValue(appended, SETTLE);
 
     // The outside press (the real mouse): the session's teardown commits
     // the draft in one updateRow (the commit stands over the pane's
@@ -169,7 +166,7 @@ test("the long text's cell: the double press stands the floating 6-row editor (t
       },
       { id: tableId, columnId: bodyColId }
     );
-    expect(committed).toBe("Line one\nline two\nline three\nline four\nline five\nline six\nline seven\nAppended");
+    expect(committed).toBe(appended);
 
     // The Escape's cancel (the short cell): the typed draft stands no
     // write.
@@ -191,9 +188,7 @@ test("the long text's cell: the double press stands the floating 6-row editor (t
     );
     expect(afterCancel).toBe("Short");
 
-    // The short cell's commit stands the same session (the outside
-    // press's teardown commits the draft; the caret stands the end — the
-    // autoFocus's start seat is out).
+    // Enter saves the draft and closes the editor without adding a newline.
     await shortCell.dblclick();
     await expect(shortEditor).toBeVisible(SETTLE);
     await shortEditor.evaluate((el) => {
@@ -201,7 +196,7 @@ test("the long text's cell: the double press stands the floating 6-row editor (t
       ta.setSelectionRange(ta.value.length, ta.value.length);
     });
     await a.keyboard.type(" X");
-    await a.mouse.click(box!.x - 40, box!.y + 10);
+    await a.keyboard.press("Enter");
     await expect(shortEditor).toBeHidden(SETTLE);
     const afterCommit = await a.evaluate(
       async ({ id, columnId }) => {
