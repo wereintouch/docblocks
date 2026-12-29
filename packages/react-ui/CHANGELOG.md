@@ -1,5 +1,14 @@
 # docblocks-react-ui
 
+## 0.44.1
+
+### Patch Changes
+
+- 787e9aa: Column menus show the same localized types as the column picker, including single and multiple enums and row links.
+- 13ea976: Hovering over a grid row highlights it and reveals the row details button beside the row menu in the right rail. Keyboard focus also reveals the buttons.
+- d964e6a: In a grid text editor, Enter saves and closes the cell. Shift+Enter inserts a line break.
+- c3db80b: Deleting a column no longer marks a saved view as edited. Existing unsaved view changes remain in the draft.
+
 ## 0.44.0
 
 ### Minor Changes
