@@ -5,18 +5,22 @@
 import { useTranslation } from "react-i18next";
 
 import { useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 
 import { useBlock } from "../../hooks";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
 import { cn } from "../../shared/ui/cn";
 import { preventDefault } from "../../shared/utils";
 import { locatePosition } from "../dom-offset";
+import { menuItemHoverIndex } from "../menu-item-hover";
 import { blockInnerOf, blockTextOf, liveCaretOf } from "../phrase";
 import { DatabaseSlashPicker } from "./DatabaseSlashPicker";
 import { FrameSlashPicker } from "./FrameSlashPicker";
 import { SlashEmbedForm } from "./SlashEmbedForm";
 import type { SlashDerivation, SlashMenuProps } from "./models";
 import { deriveSlash, filterCommands } from "./utils";
+
+const SLASH_ITEM_SELECTOR = '[data-slot="docblocks/slash-item"]';
 
 /**
  * The floating command list: a plain absolutely-positioned div inside the
@@ -63,7 +67,8 @@ function SlashMenu({
   }, [text, state, rootRef, onClose, databasePick, framePick, embedForm]);
 
   const items = derived === null ? [] : filterCommands(derived.query, databaseAvailable, t);
-  const visible = items.length > 0 || databasePick || framePick || embedForm;
+  const pickerOpen = databasePick || framePick || embedForm;
+  const visible = items.length > 0 || pickerOpen;
   const active = Math.min(state.active, Math.max(items.length - 1, 0));
 
   // Anchor at the "/" character: below the line, or above it when the
@@ -108,12 +113,15 @@ function SlashMenu({
   // position on the next commit).
   useLayoutEffect(() => {
     if (!visible || position === null) return;
-    const activeEl = menuRef.current?.querySelector<HTMLElement>("[data-slot='docblocks/slash-item'][data-active]");
+    const activeEl = menuRef.current?.querySelector<HTMLElement>(`${SLASH_ITEM_SELECTOR}[data-active]`);
     activeEl?.scrollIntoView?.({ block: "nearest" });
   }, [active, visible, position]);
 
   if (!visible) return null;
-  const hoverAt = (index: number) => () => onHover(index);
+  const hoverItem = (event: MouseEvent<HTMLDivElement>) => {
+    const index = menuItemHoverIndex(event, SLASH_ITEM_SELECTOR);
+    if (index !== undefined) onHover(index);
+  };
   const pickAt = (index: number) => () => onPick(index);
 
   return (
@@ -121,6 +129,7 @@ function SlashMenu({
       ref={menuRef}
       role="menu"
       data-slot="docblocks/slash-menu"
+      onMouseOver={pickerOpen ? undefined : hoverItem}
       className={cn(
         "absolute z-modal max-h-80 min-w-32 overflow-x-hidden rounded-md border border-border bg-popover p-1",
         "text-popover-foreground shadow-md",
@@ -148,13 +157,13 @@ function SlashMenu({
               key={command.label}
               role="menuitem"
               data-slot="docblocks/slash-item"
+              data-menu-index={index}
               data-active={index === active || undefined}
               className={cn(
                 "relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm select-none",
                 "[&_svg]:pointer-events-none [&_svg]:shrink-0",
                 index === active && "bg-accent text-accent-foreground"
               )}
-              onMouseEnter={hoverAt(index)}
               onMouseDown={preventDefault}
               onClick={pickAt(index)}
             >

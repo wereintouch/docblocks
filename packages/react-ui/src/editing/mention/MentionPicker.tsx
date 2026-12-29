@@ -5,6 +5,7 @@
 import { useTranslation } from "react-i18next";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 
 import type { MentionEntry } from "../../editor-provider";
 import { useEditorContext } from "../../editor-provider";
@@ -14,12 +15,14 @@ import { ScrollArea } from "../../shared/ui/ScrollArea";
 import { cn } from "../../shared/ui/cn";
 import { preventDefault } from "../../shared/utils";
 import { locatePosition } from "../dom-offset";
+import { menuItemHoverIndex } from "../menu-item-hover";
 import { blockInnerOf, blockTextOf, liveCaretOf } from "../phrase";
 import type { MentionDerivation, MentionMenuProps, MentionPick } from "./models";
 import { deriveMention } from "./utils";
 
 /** The debounce between the query change and the search request. */
 const SEARCH_DEBOUNCE_MS = 120;
+const MENTION_ITEM_SELECTOR = '[data-slot="docblocks/mention-item"]';
 
 type MentionResult = { users: MentionEntry[]; docs: MentionEntry[] };
 
@@ -139,13 +142,16 @@ function MentionPicker(props: MentionMenuProps) {
   // list (the minimal scroll; jsdom has no scrollIntoView — the guard stands).
   useLayoutEffect(() => {
     if (!visible || position === null) return;
-    const activeEl = menuRef.current?.querySelector<HTMLElement>("[data-slot='docblocks/mention-item'][data-active]");
+    const activeEl = menuRef.current?.querySelector<HTMLElement>(`${MENTION_ITEM_SELECTOR}[data-active]`);
     activeEl?.scrollIntoView?.({ block: "nearest" });
   }, [activeIndex, visible, position]);
 
   if (!visible) return null;
 
-  const hoverItem = (index: number) => () => onHover(index);
+  const hoverItem = (event: MouseEvent<HTMLDivElement>) => {
+    const index = menuItemHoverIndex(event, MENTION_ITEM_SELECTOR);
+    if (index !== undefined) onHover(index);
+  };
   const pickItem = (item: MentionPick) => () => onPick(item);
   const retrySearch = () => setRetry((n) => n + 1);
 
@@ -154,12 +160,12 @@ function MentionPicker(props: MentionMenuProps) {
       key={`${item.kind}-${item.id}`}
       role="menuitem"
       data-slot="docblocks/mention-item"
+      data-menu-index={index}
       data-active={index === activeIndex || undefined}
       className={cn(
         "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm select-none",
         index === activeIndex && "bg-accent text-accent-foreground"
       )}
-      onMouseEnter={hoverItem(index)}
       onMouseDown={preventDefault}
       onClick={pickItem(item)}
     >
@@ -178,6 +184,7 @@ function MentionPicker(props: MentionMenuProps) {
       ref={menuRef}
       role="menu"
       data-slot="docblocks/mention-menu"
+      onMouseOver={hoverItem}
       className={cn(
         "absolute z-modal max-h-80 w-64 overflow-x-hidden rounded-md border border-border bg-popover p-1",
         "text-popover-foreground shadow-md",
