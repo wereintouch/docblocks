@@ -194,6 +194,7 @@ interface GridTableProps {
   /** The column's removal (the caller fixes the view's params before the
    *  bridge call — the view's prune stands in `GridBody`). */
   onDeleteColumn: (columnId: string) => void;
+  columnDeleteDisabled?: boolean;
   convertColumn?: (column: BridgeColumn) => (() => void) | undefined;
   OptionsEditor: ComponentType<{
     options: EnumOptionDraft[];
@@ -250,6 +251,10 @@ interface GridBodyProps {
    *  stand: the internal state's merge + the consumer's `onViewChange`
    *  persistence hook). */
   onViewChange: (patch: Record<string, unknown>) => void;
+  /** Only one optimistic column repair can own the draft at a time. */
+  columnDeleteDisabled?: boolean;
+  /** Prunes a removed column or restores its settings after a failed delete. */
+  onColumnRepair?: (patch: Record<string, unknown>) => void;
   /** Persists an automatic filter repair without creating a document undo step. */
   onFilterRepair?: (patch: Record<string, unknown>) => void;
   /** The current column order's read at call time (the async tail's stand

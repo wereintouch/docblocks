@@ -7,8 +7,10 @@ import { useDatabaseTableSession } from "../use-database-table";
 import { BlockViewBar } from "./BlockViewBar";
 import { NamedViewBar } from "./NamedViewBar";
 import { blockLayoutPatch, blockPreferences } from "./block-preferences";
+import type { ViewPatchSource } from "./named-views-state";
 import { gridPreferences, patchPreferences, prunePreferences } from "./preferences";
 import { useNamedViews } from "./use-named-views";
+import { usePendingColumnDeletes } from "./use-pending-column-deletes";
 
 type Query = Pick<GridViewAttrs, "filter" | "sort" | "summaries">;
 
@@ -58,6 +60,7 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
   const controller = watch && state.verified !== watch ? { ...state, list: undefined, draft: undefined } : state;
   const { draft, readDraft, patch, dirty } = controller;
   const columns = data.table?.columns;
+  const removal = usePendingColumnDeletes(columns, data.deleteColumn);
   const block = props.blockAttrs;
   const local = block?.viewSource === "block";
   const config = useMemo(() => {
@@ -158,9 +161,10 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
       <NamedViewBar
         controller={{
           ...controller,
-          save: () => controller.save(readConfig()),
-          copy: (name) => controller.copy(name, readConfig()),
+          save: async () => !removal.pending && controller.save(readConfig()),
+          copy: async (name) => !removal.pending && controller.copy(name, readConfig()),
         }}
+        saveDisabled={removal.pending}
         grants={grants}
       />
     );
@@ -168,12 +172,12 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
     const current = readConfig();
     return current && gridPreferences(current);
   };
-  const onViewChange = (change: Record<string, unknown>) => {
+  const onViewChange = (change: Record<string, unknown>, source?: ViewPatchSource) => {
     const current = readConfig();
-    if (!props.lockView && current) patch(patchPreferences(current, change));
+    if (!props.lockView && current) patch(patchPreferences(current, change), source);
   };
   return {
-    session,
+    session: { ...session, data: { ...data, deleteColumn: removal.deleteColumn } },
     bar,
     viewId: draft?.id,
     layout:
@@ -191,6 +195,8 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
       readView,
       readColumnOrder: () => readView()?.columnOrder,
       onViewChange,
+      columnDeleteDisabled: removal.pending || controller.busy,
+      onColumnRepair: (change: Record<string, unknown>) => onViewChange(change, "repair"),
       // A clean saved filter is repaired by the bridge and refreshed via the schema event.
       onFilterRepair: (change: Record<string, unknown>) => {
         if (dirty) onViewChange(change);

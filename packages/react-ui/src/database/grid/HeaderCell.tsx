@@ -50,6 +50,7 @@ interface HeaderCellProps {
   onHide: () => void;
   onShow: () => void;
   onDelete: () => void;
+  deleteDisabled?: boolean;
   hidden: boolean;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -80,6 +81,7 @@ function HeaderCell({
   onHide,
   onShow,
   onDelete,
+  deleteDisabled,
   hidden,
   onPointerDown,
   onPointerMove,
@@ -259,7 +261,7 @@ function HeaderCell({
                   {hidden ? t("header.show") : t("header.hide")}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem data-destructive onClick={onDeletePress}>
+              <DropdownMenuItem data-destructive disabled={deleteDisabled} onClick={onDeletePress}>
                 {t("header.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>

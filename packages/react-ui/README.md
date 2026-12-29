@@ -823,7 +823,10 @@ Related layout fields are restored together only while their layout remains
 unchanged. In read-only mode restoration waits until the same mounted grid is
 editable; unmounting or relinking discards it. The rendered filter / sort also
 derive over the live schema, so a stale view's residue (a column deleted
-outside the grid) is never displayed or sent.
+outside the grid) is never displayed or sent. In a standalone named view,
+removing a column does not mark the view as edited. Existing unsaved edits
+remain in the draft. Wait for the deletion to finish before deleting another
+column, saving the view, or making a copy. Both save and copy omit deleted columns.
 
 A failed write keeps its surface: the bridge's typed rejection (the
 consumer's localized `message`) stands an overlay note at the grid's

@@ -65,6 +65,7 @@ function GridTable({
   form,
   OptionsEditor,
   onDeleteColumn,
+  columnDeleteDisabled,
   convertColumn,
   scrollerRef,
 }: GridTableProps) {
@@ -200,6 +201,7 @@ function GridTable({
           <GridHeaderCell
             key={column.id}
             actions={actions}
+            deleteDisabled={columnDeleteDisabled}
             readOnly={readOnly}
             lockView={lockView}
             column={column}

@@ -42,9 +42,14 @@ function patchPreferences(config: NamedViewConfig, patch: Record<string, unknown
   let sort = config.sort;
   if ("sort" in patch) {
     const keys = (patch.sort as DatabaseSortKey[] | null | undefined) ?? [];
-    sort = keys.map(({ columnId, direction }) => {
-      const previous = config.sort.find(({ fieldId }) => fieldId === columnId);
-      return { fieldId: columnId, direction, ...(previous?.nulls === undefined ? {} : { nulls: previous.nulls }) };
+    sort = keys.map((key) => {
+      const { columnId, direction } = key;
+      // A rollback restores the original key after the draft has already dropped it.
+      const nulls =
+        "nulls" in key && (key.nulls === "first" || key.nulls === "last")
+          ? key.nulls
+          : config.sort.find(({ fieldId }) => fieldId === columnId)?.nulls;
+      return { fieldId: columnId, direction, ...(nulls === undefined ? {} : { nulls }) };
     });
   }
   return { ...config, filter, sort, grid };

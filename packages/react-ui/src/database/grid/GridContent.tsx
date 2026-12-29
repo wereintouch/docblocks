@@ -37,12 +37,12 @@ import { useGridViewChange } from "./use-grid-view-change";
 
 function GridContent(
   props: GridBodyProps &
-    Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout"> & {
+    Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout" | "viewId"> & {
       expected?: DatabaseProjection;
       viewport?: { grid: GridAnchorMemory; board: BoardAnchorMemory };
     }
 ) {
-  const { blockId, session, bar, layout, viewport, expected, tableId } = props;
+  const { blockId, session, bar, layout, viewport, expected, tableId, viewId } = props;
   const { filter, sort, summaries, columnOrder, hiddenColumns, columnWidths, frozenColumns } = props;
   const { height, headerHeight, rowHeight, sectionHeaderHeight, getRowCount, onHeightChange } = props;
   const { onHeaderHeightChange, onHeaderHeightReset, readColumnOrder, readView } = props;
@@ -59,10 +59,12 @@ function GridContent(
   const schema = data.phase === "ready" ? data.table?.columns : undefined;
   const { refTableData, OptionsEditor } = useGridRefTables(bridge, schema, expected);
 
-  const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
+  const viewSession = useMemo(() => ({ blockId, bridge, tableId, viewId }), [blockId, bridge, tableId, viewId]);
   const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly: lockView, onViewChange });
   const repairScope = { blockId, bridge, tableId, readOnly: readOnly || lockView };
   const repair = useGridViewChange({ ...repairScope, onViewChange: onFilterRepair });
+  const columnRepair = props.onColumnRepair ?? onViewChange;
+  const repairColumns = useGridViewChange({ ...viewSession, readOnly: lockView, onViewChange: columnRepair });
   const beginTypeChange = useFormulaFilters({
     schemaRevision: data.schemaRevision,
     captureTail,
@@ -88,9 +90,10 @@ function GridContent(
     filter,
     sort,
     summaries,
-    onViewChange: updateView,
+    onViewChange: repairColumns,
     readView,
-    readOnly,
+    // A named view can still restore a draft after data editing is revoked.
+    readOnly: props.onColumnRepair ? lockView : readOnly,
     viewSession,
     removeColumn: (columnId) => data.deleteColumn(columnId),
     normalizedView: bar || data.table === null ? undefined : data.normalizedView,
@@ -265,6 +268,7 @@ function GridContent(
                   form={form}
                   OptionsEditor={OptionsEditor}
                   onDeleteColumn={deleteColumn}
+                  columnDeleteDisabled={props.columnDeleteDisabled}
                   convertColumn={conversion.openFor}
                 />
               </ScrollArea>
