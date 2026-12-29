@@ -4,12 +4,12 @@ import { deepEqual } from "../../state";
 import type { NamedViewConfig } from "../bridge";
 
 function blockPreferences(attrs: DatabaseAttrs): NamedViewConfig {
-  const { columnOrder, columnWidths, hiddenColumns, frozenColumns } = attrs;
+  const { columnOrder, columnWidths, hiddenColumns, frozenColumns, summaries } = attrs;
   return {
     kind: attrs.viewType === "kanban" ? "kanban" : "grid",
     filter: attrs.filter ?? { logic: "and", conditions: [] },
     sort: (attrs.sort ?? []).map(({ columnId, direction }) => ({ fieldId: columnId, direction })),
-    grid: { columnOrder, columnWidths, hiddenColumns, frozenColumns },
+    grid: { columnOrder, columnWidths, hiddenColumns, frozenColumns, summaries },
     board: {
       groupColumnId: attrs.boardGroupColumnId ?? null,
       titleColumnId: attrs.boardTitleColumnId || null,

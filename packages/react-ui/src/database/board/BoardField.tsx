@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
 
-import { type Ref, useRef } from "react";
+import { type Ref, useContext, useRef } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import type { BridgeColumn } from "../bridge";
+import { GridMentionContext } from "../grid/mention-context";
 import { columnDisplayName } from "../grid/system-columns";
 import { refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import type { RefTableDataMap } from "../grid/use-ref-tables";
@@ -24,11 +25,11 @@ interface Props {
 function BoardField({ row, column, refs, edit, onEdit, onSave, onCancel, editorRef }: Props) {
   const { t, i18n } = useTranslation("databaseBoard");
   const { t: databaseT } = useTranslation("database");
+  const mentionProvider = useContext(GridMentionContext);
   const label = columnDisplayName(column, databaseT);
   const entry = refEntryOf(column);
   const data = entry === undefined ? undefined : refs[refEntryKey(entry)];
   const error = row.cellErrors?.[column.id] !== undefined;
-  const display = error ? t("formulaError") : cardValue(row, column, refs, i18n.language, t) || t("empty");
   const value = row.cells[column.id];
   const populated = Array.isArray(value) ? value.length > 0 : !!value;
   const linked = column.refKind === "row" && data?.target && populated;
@@ -61,6 +62,7 @@ function BoardField({ row, column, refs, edit, onEdit, onSave, onCancel, editorR
         />
       );
     if (!onEdit || data?.denied || error) return content;
+    const display = cardValue(row, column, refs, i18n.language, t, mentionProvider) || t("empty");
     return (
       <>
         {linked && content}

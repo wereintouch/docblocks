@@ -33,6 +33,7 @@ import { Card, CardContent } from "../../shared/ui/Card";
 import { deepEqual } from "../../state";
 import { GridBody } from "./GridBody";
 import { gridSessionKey } from "./grid-session-key";
+import { GridMentionContext } from "./mention-context";
 import { storedFilter } from "./view-state";
 
 /** The no-bridge stand: the consumer supplied no `databaseBridge` — the
@@ -63,8 +64,15 @@ function DatabaseDisconnected({ name }: { name?: string }) {
 }
 
 function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) {
-  const { doc, databaseBridge, databaseProjection, databaseTableGrants, databaseTableSection, viewMode } =
-    useEditorContext();
+  const {
+    doc,
+    databaseBridge,
+    databaseProjection,
+    databaseTableGrants,
+    databaseTableSection,
+    viewMode,
+    mentionProvider,
+  } = useEditorContext();
   const tableId = block.attrs.tableId;
   if (tableId === undefined) {
     // The inline form: the built-in placeholder card stands (the caller
@@ -102,59 +110,62 @@ function DatabaseGrid({ id, block }: { id: BlockId; block: DatabaseBlockType }) 
     }
   };
   return (
-    <GridBody
-      key={gridSessionKey(databaseBridge, tableId, databaseProjection)}
-      projection={databaseProjection}
-      blockId={id}
-      blockAttrs={block.attrs}
-      bridge={databaseBridge}
-      tableId={tableId}
-      grants={grants}
-      filter={block.attrs.filter}
-      sort={block.attrs.sort}
-      columnOrder={block.attrs.columnOrder}
-      hiddenColumns={block.attrs.hiddenColumns}
-      columnWidths={block.attrs.columnWidths}
-      frozenColumns={block.attrs.frozenColumns}
-      rowHeight={block.attrs.rowHeight}
-      height={block.attrs.height}
-      // The header-row height: the block's own attr (the document-level
-      // stand) over the table section's value (the consumer's per-table
-      // persistence — one height over every block of the table).
-      headerHeight={block.attrs.headerHeight}
-      sectionHeaderHeight={databaseTableSection?.getHeaderHeight?.(tableId)}
-      getRowCount={databaseTableSection?.getRowCount}
-      onHeightChange={(height) => doc.updateBlock(id, { height })}
-      // The drag's commit: the block's attr over the document (CRDT data,
-      // one undo step, the wire update).
-      onHeaderHeightChange={(height) => doc.updateBlock(id, { headerHeight: height })}
-      // The double-click's reset (the default height's return): the
-      // block's own attr stands first (its removal stands the section's
-      // value / the auto's stand over it); an absent attr stands the
-      // section's value's clear (the resolved stand's provider); the
-      // auto's stand (no attr, no section's value) stands the no-op's
-      // stand (no write).
-      onHeaderHeightReset={() => {
-        const current = doc.getBlock(id);
-        if (current === null || current.type !== "database") return;
-        if (current.attrs.headerHeight !== undefined) {
-          doc.removeBlockAttr(id, "headerHeight");
-        } else if (databaseTableSection?.getHeaderHeight?.(tableId) !== undefined) {
-          databaseTableSection.setHeaderHeight?.(tableId, undefined);
-        }
-      }}
-      // The view-attrs' write stand: one `updateBlock` (the CRDT data,
-      // the undo step, the wire update).
-      onViewChange={updateView}
-      onFilterRepair={repairFilter}
-      // Read the linked view's current order when an async column write settles.
-      readColumnOrder={() => readLinkedBlock()?.attrs.columnOrder}
-      readView={() => readLinkedBlock()?.attrs}
-      // The read-only stand (view / published): the grid's data stands
-      // rendered, the editing's paths stand off.
-      readOnly={readOnly}
-      lockView={viewMode}
-    />
+    <GridMentionContext value={mentionProvider ?? undefined}>
+      <GridBody
+        summaries={block.attrs.summaries}
+        key={gridSessionKey(databaseBridge, tableId, databaseProjection)}
+        projection={databaseProjection}
+        blockId={id}
+        blockAttrs={block.attrs}
+        bridge={databaseBridge}
+        tableId={tableId}
+        grants={grants}
+        filter={block.attrs.filter}
+        sort={block.attrs.sort}
+        columnOrder={block.attrs.columnOrder}
+        hiddenColumns={block.attrs.hiddenColumns}
+        columnWidths={block.attrs.columnWidths}
+        frozenColumns={block.attrs.frozenColumns}
+        rowHeight={block.attrs.rowHeight}
+        height={block.attrs.height}
+        // The header-row height: the block's own attr (the document-level
+        // stand) over the table section's value (the consumer's per-table
+        // persistence — one height over every block of the table).
+        headerHeight={block.attrs.headerHeight}
+        sectionHeaderHeight={databaseTableSection?.getHeaderHeight?.(tableId)}
+        getRowCount={databaseTableSection?.getRowCount}
+        onHeightChange={(height) => doc.updateBlock(id, { height })}
+        // The drag's commit: the block's attr over the document (CRDT data,
+        // one undo step, the wire update).
+        onHeaderHeightChange={(height) => doc.updateBlock(id, { headerHeight: height })}
+        // The double-click's reset (the default height's return): the
+        // block's own attr stands first (its removal stands the section's
+        // value / the auto's stand over it); an absent attr stands the
+        // section's value's clear (the resolved stand's provider); the
+        // auto's stand (no attr, no section's value) stands the no-op's
+        // stand (no write).
+        onHeaderHeightReset={() => {
+          const current = doc.getBlock(id);
+          if (current === null || current.type !== "database") return;
+          if (current.attrs.headerHeight !== undefined) {
+            doc.removeBlockAttr(id, "headerHeight");
+          } else if (databaseTableSection?.getHeaderHeight?.(tableId) !== undefined) {
+            databaseTableSection.setHeaderHeight?.(tableId, undefined);
+          }
+        }}
+        // The view-attrs' write stand: one `updateBlock` (the CRDT data,
+        // the undo step, the wire update).
+        onViewChange={updateView}
+        onFilterRepair={repairFilter}
+        // Read the linked view's current order when an async column write settles.
+        readColumnOrder={() => readLinkedBlock()?.attrs.columnOrder}
+        readView={() => readLinkedBlock()?.attrs}
+        // The read-only stand (view / published): the grid's data stands
+        // rendered, the editing's paths stand off.
+        readOnly={readOnly}
+        lockView={viewMode}
+      />
+    </GridMentionContext>
   );
 }
 

@@ -11,6 +11,7 @@ import type { Column, TableEvent } from "docblocks-react-ui";
 import { BridgeError } from "docblocks-react-ui";
 
 import type { MemoryRow, MemoryTable } from "./models";
+import { isRatingSettingsValid } from "./special-columns";
 import { clone } from "./utils";
 
 /** The pre-batch table state (the `batchRows`'s rollback stand). */
@@ -130,6 +131,12 @@ function validateColumnSpec(
     throw new BridgeError("validation", "The column operators must be strings.");
   }
   validateReference(tables, spec);
+  if (!isRatingSettingsValid(spec)) {
+    throw new BridgeError(
+      "validation",
+      "Rating settings require a non-reference rating column, a supported style, a #RRGGBB color and a valid integer maximum."
+    );
+  }
   if (spec.numberDisplay !== undefined) {
     const display = spec.numberDisplay;
     if (

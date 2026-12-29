@@ -40,7 +40,7 @@ interface HeaderCellProps {
   menuOpen: boolean;
   onMenuChange: (open: boolean) => void;
   onRename: (name: string) => void;
-  /** Edit enum options or the display column of a row link. */
+  /** Edit a column's type-specific settings. */
   onEditOptions?: () => void;
   onConvert?: () => void;
   /** The pin / unpin's commit (the header's menu — the same write as the
@@ -90,11 +90,9 @@ function HeaderCell({
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
   const openFormula = useGridFormula();
-  // The host owns system column definitions, not their layout.
   const isSystem = column.system !== undefined;
-  // The header's label (the system column's stands the package's localized
-  // label — the consumer's wire name is the schema's identity).
   const label = columnDisplayName(column, t);
+  const editOptionsKey = column.refKind === "row" ? "header.editReference" : "header.editOptions";
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
   const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const commitRename = (value: string): void => {
@@ -246,7 +244,7 @@ function HeaderCell({
               )}
               {onEditOptions !== undefined && !isSystem && (
                 <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
-                  {t(column.refKind === "row" ? "header.editReference" : "header.editOptions")}
+                  {t(column.type === "rating" && !column.refKind ? "header.editRating" : editOptionsKey)}
                 </DropdownMenuItem>
               )}
               {!lockView && (

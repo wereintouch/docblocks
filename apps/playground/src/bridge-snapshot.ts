@@ -1,5 +1,9 @@
 import type { Column, RowWire } from "docblocks-react-ui";
 
+import { isRatingSettingsValid, isSpecialCellValid, specialColumnType } from "./memory-bridge/special-columns";
+
+const SNAPSHOT_SCHEMA_VERSION = 1;
+const LEGACY_TYPE_PREFIX = "legacy:";
 const STORAGE_KEY = "docblocks-playground-bridge-v2";
 const BACKUP_STORAGE_KEY = `${STORAGE_KEY}-backup`;
 const ISO_INSTANT = /^(?:\d{4}|[+-]\d{6})-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
@@ -10,6 +14,7 @@ interface SnapshotTable {
   system?: boolean;
   columns: Column[];
   rows: RowWire[];
+  schemaVersion?: typeof SNAPSHOT_SCHEMA_VERSION;
   /** Older snapshots contain only live records, without allocator high-water marks. */
   nextRowSeq?: number;
   nextColumnSeq?: number;
@@ -23,10 +28,12 @@ interface SnapshotInput {
 }
 
 interface Snapshot extends SnapshotInput {
-  tables: SnapshotTable[];
+  tables: (SnapshotTable & { schemaVersion: typeof SNAPSHOT_SCHEMA_VERSION })[];
 }
 
 type StoredSnapshot = { storage: Storage; raw: string | null; snapshot?: SnapshotInput };
+type UncheckedSnapshotColumn = Omit<Column, "rating"> & { rating?: unknown };
+type UncheckedSnapshotTable = Omit<SnapshotTable, "columns"> & { columns: UncheckedSnapshotColumn[] };
 
 function isSnapshotRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -58,7 +65,7 @@ function isSnapshotNumberDisplay(value: unknown): boolean {
   );
 }
 
-function isSnapshotColumn(value: unknown): value is Column {
+function isSnapshotColumn(value: unknown): value is UncheckedSnapshotColumn {
   return (
     isSnapshotRecord(value) &&
     typeof value.id === "string" &&
@@ -108,13 +115,14 @@ function isSnapshotRow(value: unknown, jsonIds: ReadonlySet<string>): value is R
 }
 
 /** Only native JSON fields admit nested objects and arrays. */
-function isSnapshotTable(value: unknown): value is SnapshotTable {
+function isSnapshotTable(value: unknown): value is UncheckedSnapshotTable {
   if (!isSnapshotRecord(value) || !Array.isArray(value.columns) || !value.columns.every(isSnapshotColumn)) return false;
   const jsonIds = new Set(value.columns.filter((column) => column.type === "json").map((column) => column.id));
   return (
     typeof value.id === "string" &&
     value.id !== "" &&
     typeof value.name === "string" &&
+    (value.schemaVersion === undefined || value.schemaVersion === SNAPSHOT_SCHEMA_VERSION) &&
     (value.system === undefined || typeof value.system === "boolean") &&
     [value.nextRowSeq, value.nextColumnSeq, value.revisionCounter].every(
       (count) => count === undefined || isSnapshotCounter(count)
@@ -125,6 +133,30 @@ function isSnapshotTable(value: unknown): value is SnapshotTable {
     Array.isArray(value.rows) &&
     value.rows.every((row) => isSnapshotRow(row, jsonIds))
   );
+}
+
+function readSnapshotTable(value: unknown): SnapshotTable | undefined {
+  if (!isSnapshotTable(value)) return undefined;
+  const columns: Column[] = [];
+  for (const saved of value.columns) {
+    const specialType = specialColumnType(saved);
+    if (
+      isRatingSettingsValid(saved) &&
+      (specialType === undefined ||
+        saved.formula !== undefined ||
+        value.rows.every((row) => isSpecialCellValid(saved, row.cells[saved.id])))
+    ) {
+      columns.push(saved);
+      continue;
+    }
+    if (value.schemaVersion !== undefined) return undefined;
+    // Legacy custom types could reuse a special name. Preserve their cells under an opaque type.
+    const column: Column = { ...saved, rating: undefined };
+    delete column.rating;
+    if (specialType !== undefined) column.type = `${LEGACY_TYPE_PREFIX}${specialType}`;
+    columns.push(column);
+  }
+  return { ...value, columns };
 }
 
 function loadSnapshot(): StoredSnapshot | undefined {
@@ -163,5 +195,5 @@ function backupSnapshot(storage: Storage, raw: string): boolean {
   }
 }
 
-export { STORAGE_KEY, backupSnapshot, isSnapshotTable, loadSnapshot };
+export { SNAPSHOT_SCHEMA_VERSION, STORAGE_KEY, backupSnapshot, loadSnapshot, readSnapshotTable };
 export type { Snapshot, SnapshotInput, SnapshotTable };

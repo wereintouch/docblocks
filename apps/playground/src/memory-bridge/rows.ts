@@ -13,6 +13,7 @@ import { BridgeError } from "docblocks-react-ui";
 import { validateExactNumber } from "./exact-number";
 import { computedCellStands } from "./formulas";
 import type { MemoryRow, MemoryTable } from "./models";
+import { isSpecialCellValid } from "./special-columns";
 import { clone, physicalCompare } from "./utils";
 
 function tableRefOf(table: MemoryTable): TableRef {
@@ -201,6 +202,7 @@ function validateCells(
       }
     }
     if (value === null && !column.nullable) fail("validation", `The column "${column.name}" is not nullable.`);
+    if (!isSpecialCellValid(column, value)) fail("validation", `Invalid ${column.type} value for "${column.name}".`);
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {
       fail("validation", `The column "${column.name}" holds scalar values (or an id array for a many reference).`);
     }

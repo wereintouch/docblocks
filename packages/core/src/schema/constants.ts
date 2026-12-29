@@ -1,10 +1,43 @@
+import type { DatabaseRating } from "./database";
 import type { AttributeType } from "./types";
 
 /** The registry's constants: the database cell types, the alignment + indent
  *  specs, the default table column width, and the callout icon catalog. */
 
 /** The database cell value contracts (the column `type` values). */
-const DATABASE_CELL_TYPES = ["text", "number", "checkbox", "select", "multi-select", "date"] as const;
+const DATABASE_CELL_TYPES = [
+  "text",
+  "number",
+  "checkbox",
+  "select",
+  "multi-select",
+  "date",
+  "user",
+  "url",
+  "email",
+  "phone",
+  "rating",
+] as const;
+
+const DATABASE_RATING_STYLES = ["star", "heart", "thumbs-up", "flag", "smile"] as const;
+const MIN_DATABASE_RATING = 1;
+const MAX_DATABASE_RATING = 100;
+const DEFAULT_DATABASE_RATING = Object.freeze({ style: "star", color: "#eab308", max: 5 } satisfies DatabaseRating);
+
+const DATABASE_SUMMARY_OPS = [
+  "countEmpty",
+  "countFilled",
+  "percentEmpty",
+  "percentFilled",
+  "unique",
+  "max",
+  "min",
+  "average",
+  "sum",
+  "median",
+  "earliest",
+  "latest",
+] as const;
 
 /**
  * The document attribute's type vocabulary (the `AttributeType` union as a
@@ -69,7 +102,12 @@ export {
   ATTRIBUTE_TYPES,
   CALLOUT_ICONS,
   DATABASE_CELL_TYPES,
+  DATABASE_RATING_STYLES,
+  DATABASE_SUMMARY_OPS,
+  DEFAULT_DATABASE_RATING,
   DEFAULT_TABLE_COLUMN_WIDTH,
   INDENT,
+  MAX_DATABASE_RATING,
+  MIN_DATABASE_RATING,
   RESERVED_DOC_ATTRIBUTE_KEYS,
 };

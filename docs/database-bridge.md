@@ -44,7 +44,7 @@ in-repo reference implementation used by the playground harness.
   any of them is a `protocol_mismatch`; `BASELINE_CAPABILITIES`) is
   `orderedRows`, `snapshotReplay`, `idempotentWrites`, `structuredErrors`,
   `viewInvalidation`** (all required). The optional capabilities — `cas`,
-  `rowRestore`, `columnRestore`, `columnSettingsReset`, `serverSort`,
+  `rowRestore`, `columnRestore`, `columnSettingsReset`, `columnSummariesV1`, `serverSort`,
   `mixedBatch`, `materializedWindow` — gate only the UI paths that need them; their
   absence is not a mismatch.
 - `limits` holds finite, enforced ceilings: `maxFilterDepth`,
@@ -71,7 +71,7 @@ in-repo reference implementation used by the playground harness.
   initial load**: the schema plus the first page from ONE consistent
   snapshot (`TableDescription` + `PageSnapshot` — `RowPage` +
   `QuerySemantics`; `page.asOfSeq` is the `R` both represent). The query is
-  a `PageQuery { filter?, sort?, limit? }` (filter — a recursive and/or
+  a `PageQuery { filter?, sort?, limit?, summaries? }` (filter — a recursive and/or
   `FilterInput`; sort — ordered keys with per-key null ordering; the client
   sorts only through the server, and the `serverSort` capability gates the
   UI control). **`limit` is an optional chunk size**: the client does not
@@ -101,6 +101,28 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
 - `QuerySemantics` carries the server's query semantics (canonicalization:
   `semanticsVersion` / `collation` / `timezone` / `nullOrdering` /
   `operatorsByColumnType` — the per-type operator catalog).
+
+### Column summaries
+
+With `columnSummariesV1`, `snapshotTable` accepts `summaries: DatabaseSummary[]` and returns
+`TableSnapshot.summaries` entries `{ columnId, op, value }`. Compute each requested operation once on the same
+**authorized, filtered rows** as the page, before pagination, at `page.asOfSeq`. Validate the request and reject
+duplicate column IDs. Omit deleted columns and operations incompatible with the current schema. A continuation
+does not request or repeat summaries. Without the capability, the grid reads the remaining pages of the filtered
+snapshot for local calculation only when a summary is configured. A failed or inconsistent page never yields a partial total.
+
+- `countEmpty`, `countFilled`, `percentEmpty`, `percentFilled`, `unique`: missing cells, `null`, `""` and empty arrays
+  are empty; zero and false are filled. Percentages are numbers from 0 to 100. Unique counts exclude empty values;
+  multi-reference cells compare as sets of IDs. Formula errors are excluded from all calculations, including denominators.
+- `max`, `min`, `average`, `sum`, `median`: numeric columns and ratings, excluding empty cells. An even median is the mean
+  of the middle pair. Exact integer and decimal aggregates use decimal strings, with division rounded half away from zero
+  to 18 fractional places. Counts, percentages, ratings and classic numeric aggregates use JSON numbers.
+- `earliest`, `latest`: dates and timestamps, including system timestamps, return the original date or instant string.
+- With no contributing rows, counts, percentages and sums are zero. Other operations return `null`.
+
+The package exports `summaryOps(column)` and `summarizeRows(columns, rows, requests)` for consumers with a complete
+filtered row set. These helpers take grid columns (`BridgeColumn`, including `exactNumber` for projected numbers)
+and wire rows. The grid stores only selections in `summaries` on the block or standalone view, or in a named view's `grid`.
 
 ## 4. Writing
 
@@ -186,7 +208,7 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
   the definition, anchor position, and row values are preserved. The `field.deleted` event carries `before`.
   `restoreDeletedColumn` (capability `columnRestore`) restores the schema, position, and values.
 - **Clearing column settings** (`columnSettingsReset`): a bridge that advertises this optional capability accepts
-  `ColumnUpdatePatch.clear` for `operators`, `reference`, and/or `numberDisplay`. Cleared attributes are removed
+  `ColumnUpdatePatch.clear` for `operators`, `reference`, `rating`, and/or `numberDisplay`. Cleared attributes are removed
   and omitted from returned columns, not stored as `null` or replaced with defaults. Omission from the patch leaves
   an attribute unchanged. A supplied `reference` or `numberDisplay` replaces the object; the grid builds replacements
   from the current schema to preserve nested keys it did not edit.
@@ -204,6 +226,14 @@ Promise<Record<Id, string | null>>`** resolves row-link cells (rowId →
   catalog. `reference` holds `kind: enum | row`, `tableId` (catalog or linked table), `many`, `displayColumnId?` (label),
   `colorColumnId?` (enum chip color), and `junctionTableId?` (consumer-owned junction, when present). `numberDisplay?`
   supplies the formatter with `decimals`, `thousands`, `prefix`, `suffix`, and `allowNegative`.
+- **User** (`user`): one opaque, nonblank user ID, not a display name. The host scopes user searches and validates IDs
+  independently of the mention UI. Filters compare IDs, not formatted labels.
+- **Rating** (`rating`): a JSON integer from 1 through `rating.max` in both profiles. The optional `Column.rating`
+  object has `style` (`star`, `heart`, `thumbs-up`, `flag`, or `smile`), `color` (`#RRGGBB`), and integer `max` (1–100).
+  Omission means a gold star with maximum 5. Updating the object replaces all three settings. Reject a lower maximum
+  that would invalidate retained scores rather than silently truncating data.
+- **Contacts** (`url`, `email`, `phone`): strings, with text filters. The grid only links HTTP(S) addresses, simple
+  email addresses and telephone numbers. Unrecognized values remain editable text.
 - **System columns** (`system?: "id" | "created" | "updated"`) read the row's `id`, `createdAt`, or `updatedAt`,
   never a cell. They are read-only: selection and copying remain available, with display text in `text/plain` and raw
   row ids or instants in the structured payload. Writing, clearing, pasting, renaming, and options editing are disabled.

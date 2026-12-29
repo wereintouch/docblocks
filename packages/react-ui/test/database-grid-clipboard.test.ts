@@ -37,6 +37,27 @@ const refData = refTableData[refEntryKey({ tableId: "refs" })];
 const frame = { anchorR: 0, anchorC: 0, cursorR: 0, cursorC: 5 };
 
 describe("the database grid clipboard payload", () => {
+  it("keeps user identities in structured copies and rejects arbitrary mention text and invalid scores", () => {
+    const user = { id: "author", name: "Author", type: "user" };
+    const rating = { id: "stars", name: "Score", type: "rating" };
+    const clipboard = buildDatabaseGridClipboard({
+      tableId: "table",
+      rows: [{ rowId: "r", cells: { author: "u1" } }],
+      columns: [user],
+      selectionFrame: { ...frame, cursorC: 0 },
+      refTableData,
+      locale: "en",
+      resolveLabel: () => "Grace",
+    });
+    expect(clipboard?.text).toBe("@Grace");
+    expect(parseDatabaseGridPayload(clipboard!.payload, "table")).toEqual([["u1"]]);
+    expect(resolveTextGridCell(user, "@Grace").ok).toBe(false);
+    expect(resolveStructuredGridCell(user, "u1")).toEqual({ ok: true, value: "u1" });
+    expect(resolveStructuredGridCell(rating, 6).ok).toBe(false);
+    expect(resolveTextGridCell(rating, "2.5").ok).toBe(false);
+    expect(resolveTextGridCell(rating, "5")).toEqual({ ok: true, value: 5 });
+  });
+
   it("writes display TSV beside raw structured values", () => {
     const clipboard = buildDatabaseGridClipboard({
       tableId: "table",

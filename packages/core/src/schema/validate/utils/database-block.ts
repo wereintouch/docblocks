@@ -52,7 +52,7 @@ function validateDatabaseBlock(
   if (attrs !== undefined && attrs.sort !== undefined) {
     checkDatabaseSort(attrs.sort, `${path}.attrs.sort`, errors);
   }
-  const columns: Array<{ id: string; type: string; options?: string[] }> = [];
+  const columns: Array<{ id: string; type: string; options?: string[]; rating?: unknown }> = [];
   if (external && attrs !== undefined && attrs.columns !== undefined) {
     errors.push({
       path: `${path}.attrs.columns`,
@@ -79,13 +79,13 @@ function validateDatabaseBlock(
       const options = Array.isArray(column.options)
         ? column.options.filter((option): option is string => typeof option === "string")
         : undefined;
-      columns.push({ id, type: typeof column.type === "string" ? column.type : "", options });
+      const type = typeof column.type === "string" ? column.type : "";
+      columns.push({ id, type, options, rating: column.rating });
 
       // The type-dependent options presence: required for the option-based
       // types (an empty option list would admit no valid value), absent for
       // the rest. A future (unknown) column type stands unchecked over a
       // lenient load — its options contract is unknown to this reader.
-      const type = typeof column.type === "string" ? column.type : "";
       const knownType = isKnownDatabaseColumnType(type);
       if (type === "select" || type === "multi-select") {
         if (!Array.isArray(column.options) || column.options.length === 0) {
@@ -155,7 +155,7 @@ function validateDatabaseBlock(
         // The future column type (the cross-minor additive): its value
         // contract cannot be checked over a lenient load (the data stands).
         if (lenient && !isKnownDatabaseColumnType(column.type)) continue;
-        const violation = checkDatabaseCellValue(column.type, column.options, value);
+        const violation = checkDatabaseCellValue(column, value);
         if (violation !== null) {
           errors.push({
             path: `${path}.rows.${rowId}.${colId}`,

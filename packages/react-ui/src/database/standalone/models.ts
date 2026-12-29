@@ -1,4 +1,4 @@
-import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey, DatabaseSummary } from "docblocks-core";
 
 import type { BridgeError, TableRef } from "../bridge";
 
@@ -29,6 +29,8 @@ interface DatabaseTableView {
   frozenColumns?: string[];
   /** The data-row height preset (absent = "normal"). */
   rowHeight?: "normal" | "medium" | "large";
+  /** Summary operations keyed by column, including hidden columns. */
+  summaries?: DatabaseSummary[];
 }
 
 /** The `useTableList`'s return: the catalog's read projection + the create / rename's mutations. */

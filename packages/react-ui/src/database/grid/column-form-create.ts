@@ -9,6 +9,8 @@
  * open (the retry is the form's own create press) with the cause over the
  * form's error line; the catalog re-reads over the partial's stand.
  */
+import type { DatabaseRating } from "docblocks-core";
+
 import type { BridgeColumn, ColumnSystem, DatabaseBridge, EnumOptionInput } from "../bridge";
 import { toBridgeError } from "../bridge";
 import { newMutationContext } from "../use-database-table";
@@ -51,7 +53,11 @@ async function commitSystemColumnShow(ctx: SystemColumnShowContext, role: Column
   if (currentOrder !== undefined) ctx.onViewChange({ columnOrder: [...currentOrder, liveColumnId] });
 }
 
-async function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddColumnFormDraft): Promise<void> {
+async function commitColumnFormCreate(
+  ctx: ColumnFormCreateContext,
+  draft: AddColumnFormDraft,
+  rating?: DatabaseRating
+): Promise<void> {
   const { bridge, data, readColumnOrder, onViewChange, bumpCatalogRefresh, close, onError, isCurrent } = ctx;
   if (draft.name.trim() === "") return;
   const name = draft.name.trim();
@@ -60,6 +66,7 @@ async function commitColumnFormCreate(ctx: ColumnFormCreateContext, draft: AddCo
     if (!isCurrent()) return;
     const columnSuffix = String((data.table?.columns.length ?? 0) + 1);
     const column: BridgeColumn = { id: `col${columnSuffix}`, name, type: draft.type };
+    if (rating !== undefined) column.rating = rating;
     if (draft.numberKind !== undefined) {
       column.thousands = draft.thousands;
       if (draft.prefix !== "") column.prefix = draft.prefix;

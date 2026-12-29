@@ -6,9 +6,19 @@
  * reference — the rows and the schema live in the consumer's relational
  * database, and the block holds only the reference).
  */
+import type { DATABASE_CELL_TYPES, DATABASE_RATING_STYLES, DATABASE_SUMMARY_OPS } from "./constants";
 
 /** The cell value contract of a database column. */
-type DatabaseCellType = "text" | "number" | "checkbox" | "select" | "multi-select" | "date";
+type DatabaseCellType = (typeof DATABASE_CELL_TYPES)[number];
+
+/** Display settings for a rating column and its inclusive upper bound. */
+interface DatabaseRating {
+  style: (typeof DATABASE_RATING_STYLES)[number];
+  /** Six-digit hex color (#RRGGBB). */
+  color: string;
+  /** Maximum cell rating, an integer from 1 to 100. */
+  max: number;
+}
 
 /** A database column; cell values in `rows` are keyed by its `id`. */
 interface DatabaseColumn {
@@ -20,9 +30,11 @@ interface DatabaseColumn {
   type: DatabaseCellType;
   /** Option values; `select` / `multi-select` only (required for them). */
   options?: string[];
+  /** Rating settings; only for `rating` columns. Absent settings use the defaults. */
+  rating?: DatabaseRating;
 }
 
-/** A database cell value per the column type (rich-text cells are v2). */
+/** A value per column type. A `user` cell stores an opaque user mention ID. */
 type DatabaseCellValue = string | number | boolean | string[];
 
 /** A single filter condition (the column id, the operator, the value). */
@@ -52,14 +64,20 @@ interface DatabaseSortKey {
   direction: "asc" | "desc";
 }
 
-/** A saved view (a per-block snapshot of the filter + the sort + the
- *  column display state). */
+/** The summary operation for a column in a database view. */
+interface DatabaseSummary {
+  columnId: string;
+  op: (typeof DATABASE_SUMMARY_OPS)[number];
+}
+
+/** A saved view (a per-block snapshot of the filter, sort, summaries, and column display state). */
 interface DatabaseSavedView {
   /** The view id (local to the block). */
   id: string;
   name: string;
   filter?: DatabaseFilterPayload;
   sort?: DatabaseSortKey[];
+  summaries?: DatabaseSummary[];
   columnOrder?: string[];
   hiddenColumns?: string[];
   /** The data-row height preset (absent = "normal"). */
@@ -89,6 +107,8 @@ interface DatabaseAttrs {
    *  physical order. The structure is checked by the validator's database
    *  branch. */
   sort?: DatabaseSortKey[];
+  /** Optional per-column summary operations for the current view. */
+  summaries?: DatabaseSummary[];
   /** The column display order (the column ids; absent = the schema's
    *  order). */
   columnOrder?: string[];
@@ -150,6 +170,8 @@ export type {
   DatabaseColumn,
   DatabaseFilterCondition,
   DatabaseFilterPayload,
+  DatabaseRating,
   DatabaseSavedView,
   DatabaseSortKey,
+  DatabaseSummary,
 };

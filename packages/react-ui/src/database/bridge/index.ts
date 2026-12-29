@@ -84,6 +84,7 @@ export type {
   PersonalViewObserver,
   ViewsExtension,
 } from "./extensions/views";
+export { summarizeRows, summaryOps } from "./summaries";
 export { TEXT_TYPES, VALUELESS_OPERATORS, columnAnnotation } from "./annotation";
 export { conditionMatches, parseCellValue } from "./filter";
 export { ENUM_OPTION_COLOR_COLUMN, ENUM_OPTION_NAME_COLUMN, ENUM_OPTION_PALETTE } from "./enum";

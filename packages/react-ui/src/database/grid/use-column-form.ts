@@ -1,24 +1,22 @@
-/**
- * The add-column form's state session: the draft (the create / the edit's
- * stand — the edit's prefill from the column + the ref table's data), the
- * open's stand (the close drops the draft — the next open stands a fresh
- * one), the field updaters (each patches its own key), the table catalog
- * (the ref form's pick list; the new-table creation stands the fresh
- * catalog over the refresh bump), and the create / edit commits (the
- * button's press only — the outside press / the Escape close without the
- * commit).
- */
 import { useTranslation } from "react-i18next";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { DEFAULT_DATABASE_RATING, MAX_DATABASE_RATING } from "docblocks-core";
+
 import type { BridgeColumn, ColumnSystem, DatabaseBridge } from "../bridge";
 import { useDatabaseTable } from "../use-database-table";
 import { commitColumnFormCreate, commitSystemColumnShow } from "./column-form-create";
-import { emptyColumnForm } from "./column-form-draft";
+import {
+  MIN_RATING_MAX,
+  emptyColumnForm,
+  parseRatingMax,
+  parseRatingSettings,
+  ratingSettingsDraft,
+} from "./column-form-draft";
 import { commitColumnFormEdit } from "./column-form-edit";
 import { REF_NONE_PICK } from "./constants";
-import type { AddColumnFormDraft, AddColumnTypeEntry, EnumOptionDraft } from "./models";
+import type { AddColumnFormDraft, AddColumnTypeEntry, EnumOptionDraft, RatingSettingsDraft } from "./models";
 import { useBridgeTables } from "./use-bridge-tables";
 import { useDisplayColumns } from "./use-display-columns";
 import type { RefTableDataMap } from "./use-ref-tables";
@@ -96,19 +94,25 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     );
   };
 
-  /** The form's create commit (the button's press only): the edit stands
-   *  the enum's options' commit (the existing system table's diff), the
-   *  rest stands the column's create over the type-specific block. */
   const commitColumnForm = () => {
     const draft = columnForm;
     if (!ready || draft === null || draft.name.trim() === "" || saving()) return;
+    const rating = draft.rating === undefined ? undefined : parseRatingSettings(draft.rating);
+    if (draft.rating !== undefined && rating === undefined) {
+      const message =
+        parseRatingMax(draft.rating.max) === undefined
+          ? t("form.rating.invalidMax", { min: MIN_RATING_MAX, max: MAX_DATABASE_RATING })
+          : t("form.rating.invalidSettings");
+      setColumnFormError(message);
+      return;
+    }
     let refApproval: AbortSignal | undefined;
     if (draft.editColumnId !== undefined) {
       const column = data.table?.columns.find((item) => item.id === draft.editColumnId);
       if (
         column === undefined ||
+        (rating !== undefined ? column.type !== "rating" : column.refTableId !== draft.refPick) ||
         column.refKind !== draft.refKind ||
-        column.refTableId !== draft.refPick ||
         (column.refMany === true) !== (draft.refMany === true)
       )
         return;
@@ -125,6 +129,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     const session = {
       bridge,
       data,
+      isCurrent,
       bumpCatalogRefresh: () => {
         if (isCurrent()) bumpCatalogRefresh();
       },
@@ -145,76 +150,68 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
                 if (isCurrent()) bindCreatedEnumOption(uid, rowId);
               },
             },
-            draft
+            draft,
+            rating
           )
-        : commitColumnFormCreate({ ...session, readColumnOrder, onViewChange, isCurrent }, draft);
+        : commitColumnFormCreate({ ...session, readColumnOrder, onViewChange }, draft, rating);
     void commit.finally(() => {
       if (saveRef.current === save) saveRef.current = null;
     });
   };
 
-  /** The create form's entry press (the menu's pick): every entry stands
-   *  the create form (the name input + the type-specific block over it) —
-   *  the create commits on the form's button only. */
-  const openCreateForm = (entry: AddColumnTypeEntry) => {
+  const openForm = (draft: AddColumnFormDraft) => {
     formEpochRef.current += 1;
-    setColumnForm(emptyColumnForm(entry, t(entry.labelKey)));
-    setAddingColumn(false);
+    setColumnForm(draft);
     setColumnFormError(null);
     setColumnFormOpen(true);
   };
+  const openCreateForm = (entry: AddColumnTypeEntry) => {
+    setAddingColumn(false);
+    openForm(emptyColumnForm(entry, t(entry.labelKey)));
+  };
 
-  /** The edit form's open (the enum's options over the column's system
-   *  table): the draft prefills from the column + the ref table's data
-   *  (the row order's stand, the `name`'s display, the `color`'s hex). */
   const openColumnFormEdit = (column: BridgeColumn) => {
+    const draft = emptyColumnForm(
+      { key: column.id, type: column.type, labelKey: "", refKind: column.refKind, refMany: column.refMany },
+      column.name
+    );
+    if (column.type === "rating" && column.refKind === undefined) {
+      const settings = { ...(column.rating ?? DEFAULT_DATABASE_RATING) };
+      openForm({
+        ...draft,
+        rating: ratingSettingsDraft(settings),
+        ratingAtOpen: { name: column.name, settings },
+        editColumnId: column.id,
+      });
+      return;
+    }
     if (column.refTableId === undefined) return;
     if (column.refKind === "row") {
-      formEpochRef.current += 1;
-      setColumnForm({
-        ...emptyColumnForm(
-          { key: column.id, type: column.type, labelKey: "", refKind: "row", refMany: column.refMany },
-          column.name
-        ),
+      openForm({
+        ...draft,
         refPick: column.refTableId,
         refDisplayColumn: column.refDisplayColumn,
         editColumnId: column.id,
       });
-      setColumnFormError(null);
-      setColumnFormOpen(true);
       return;
     }
     if (column.refKind !== "enum") return;
     const refData = editableCatalog(column);
     if (refData === undefined) return;
-    formEpochRef.current += 1;
     const options = refData.rowIds.map((rowId) => ({
       rowId,
       name: refData.displays[rowId] ?? rowId,
       color: refData.colors[rowId] ?? null,
     }));
-    setColumnForm({
-      key: column.id,
+    openForm({
+      ...draft,
       type: "enum",
-      name: column.name,
-      decimals: 0,
-      thousands: false,
-      prefix: "",
-      suffix: "",
-      allowNegative: true,
-      refKind: "enum",
-      refMany: column.refMany === true,
       refPick: column.refTableId,
-      newTableName: "",
       enumOptions: options,
-      // The seen's set (the form's open's snapshot): the commit's delete
-      // set never touches an option added concurrently over the open
-      // form (the user never saw it — the silent-loss's stand).
+      // Only options visible when the form opened can be removed by this save.
       enumSeenRowIds: options.map((option) => option.rowId),
       editColumnId: column.id,
     });
-    setColumnFormError(null);
-    setColumnFormOpen(true);
   };
 
   /** The add-column menu's system entry (the role the schema does not
@@ -240,6 +237,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
   };
   const onColumnNameChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     patchColumnForm({ name: event.target.value });
+  const onColumnRatingChange = (rating: RatingSettingsDraft) => patchColumnForm({ rating });
   const onColumnDecimalsChange = (event: React.ChangeEvent<HTMLInputElement>) =>
     patchColumnForm({ decimals: Number(event.target.value) || 0 });
   const onColumnThousandsChange = (checked: boolean | "indeterminate") =>
@@ -279,6 +277,7 @@ function useColumnForm({ bridge, tableId, data, refTableData, readColumnOrder, o
     showSystemColumn,
     onColumnFormOpenChange,
     onColumnNameChange,
+    onColumnRatingChange,
     onColumnDecimalsChange,
     onColumnThousandsChange,
     onColumnPrefixChange,

@@ -7,11 +7,14 @@
  * over the cell's value).
  */
 import type { Column, PageQuery, PageSnapshot, TableSnapshot } from "docblocks-react-ui";
-import { BridgeError, TEXT_TYPES } from "docblocks-react-ui";
+import { BridgeError, TEXT_TYPES, summarizeRows } from "docblocks-react-ui";
+
+import { validateBlockAttrs } from "docblocks-core";
 
 import { DEFAULT_LIMIT, MAX_REQUEST_BYTES } from "./constants";
 import type { MemoryBridgeCore } from "./core";
 import { verifyCursor } from "./cursor";
+import { columnAsBridge, exactType } from "./exact-query";
 import { projectRow, projectionSchema, requireCompatible } from "./projection";
 import { buildCursor, orderedQueryRows, queryFingerprint, semanticsOf, validateQuery } from "./query";
 import { formatCellDisplay, liveRowOf, rowWireOf, tableRefOf } from "./rows";
@@ -30,11 +33,26 @@ async function snapshotTable(
     throw new BridgeError("payload_too_large", `The query exceeds the request limit of ${MAX_REQUEST_BYTES} bytes.`);
   }
   validateQuery(table, query, exact);
+  if (query.summaries !== undefined && validateBlockAttrs("database", { summaries: query.summaries }).length) {
+    throw new BridgeError("validation", "Invalid column summaries.");
+  }
   const limit = query.limit ?? DEFAULT_LIMIT;
   const R = table.headSeq;
   const rows = orderedQueryRows(table, query.filter, query.sort, exact);
   const pageRows = rows.slice(0, limit);
+  const summaries =
+    query.summaries &&
+    summarizeRows(
+      table.columns.map((column) => ({
+        ...columnAsBridge(column),
+        system: column.system,
+        exactNumber: exact ? exactType(column) : undefined,
+      })),
+      rows.map((row) => projectRow(schema, rowWireOf(table, row), exact)),
+      query.summaries
+    );
   return {
+    ...(summaries && { summaries }),
     table: tableRefOf(table),
     columns: clone(table.columns),
     schemaRevision: table.schemaRevision,

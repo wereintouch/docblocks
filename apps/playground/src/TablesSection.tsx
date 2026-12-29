@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 
 import { databaseBridge } from "./database-seed";
 import { databaseTableSection } from "./database-table-section";
+import { mentionProvider } from "./mention-provider";
 
 const TABLE_GRANTS: DatabaseTableGrants = {
   read: true,
@@ -85,6 +86,7 @@ function TablesSection() {
             <DatabaseTable
               bridge={databaseBridge}
               tableId={selected.id}
+              mentionProvider={mentionProvider}
               grants={TABLE_GRANTS}
               readOnly={readOnly}
               className="tables-table"

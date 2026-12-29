@@ -101,7 +101,11 @@ The commands translate into `Y.Doc` mutations inside a transaction:
   `renameAttribute`, `reorderAttributes` (the `meta.attributes` record);
   a block's own attrs over `removeBlockAttr`.
 - **Database rows** — the row commands (`insertRow`, `setCell`,
-  `removeRow`, `moveRow`, …).
+  `removeRow`, `moveRow`, …). Inline `user` cells store a mention ID;
+  `url`, `email`, and `phone` store non-empty strings. A `rating` is an integer
+  from 1 to `column.rating.max` (default 5). `DatabaseRating` also specifies
+  the icon style and hex color. A view's `summaries` array stores only the
+  selected operations and column IDs, never the computed values.
 - **Tables** — `insertTable` creates a populated native table; `insertTableRow`, `removeTableRow`,
   `insertTableColumn`, `removeTableColumn`, the move / duplicate / color /
   width commands, and `setTableRowColor`.

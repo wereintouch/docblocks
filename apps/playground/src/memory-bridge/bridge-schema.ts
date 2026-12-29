@@ -24,6 +24,7 @@ import { assertFormulaColumnRestorable, assertFormulaFieldUnreferenced } from ".
 import type { MemoryTable } from "./models";
 import { assertCas, nextRevision } from "./rows";
 import { columnIdAt, reindexColumns, validateColumnSpec } from "./schema";
+import { validateSpecialColumnTransition } from "./special-columns";
 import { clone, deepEqual } from "./utils";
 
 function resolveColumnSpec(
@@ -115,6 +116,7 @@ function createColumn(
       ...(columnSpec.system !== undefined ? { system: columnSpec.system } : {}),
       ...(columnSpec.reference !== undefined ? { reference: clone(columnSpec.reference) } : {}),
       ...(columnSpec.numberDisplay !== undefined ? { numberDisplay: clone(columnSpec.numberDisplay) } : {}),
+      ...(columnSpec.rating !== undefined ? { rating: clone(columnSpec.rating) } : {}),
     };
     table.columns.splice(position, 0, column);
     reindexColumns(table);
@@ -170,7 +172,7 @@ async function updateColumn(
       }
     }
     for (const key of requested as readonly unknown[]) {
-      if (key !== "operators" && key !== "reference" && key !== "numberDisplay") {
+      if (key !== "operators" && key !== "reference" && key !== "numberDisplay" && key !== "rating") {
         throw new BridgeError("validation", "Column clear contains an unsupported setting.");
       }
       if (changes[key] !== undefined) throw new BridgeError("validation", `Column patch both sets and clears ${key}.`);
@@ -179,6 +181,7 @@ async function updateColumn(
     }
     // Validate the final shape and prepare copies before touching the live column.
     validateColumnSpec(core.tables, table, spec, columnId);
+    validateSpecialColumnTransition(table, column, spec);
     if (spec.type !== column.type || spec.system !== column.system || !deepEqual(spec.reference, column.reference)) {
       assertFormulaFieldUnreferenced(table, columnId);
     }

@@ -8,10 +8,10 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey, DatabaseSummary } from "docblocks-core";
 
 import type { BridgeColumn } from "../bridge";
-import { filterOverColumns, pruneColumnFromView, sortOverColumns } from "./view-state";
+import { filterOverColumns, pruneColumnFromView, sortOverColumns, summariesOverColumns } from "./view-state";
 import type { GridViewAttrs } from "./view-state";
 
 interface UseColumnViewOptions extends GridViewAttrs {
@@ -35,12 +35,14 @@ interface UseColumnViewOptions extends GridViewAttrs {
 interface ColumnView {
   effectiveFilter: DatabaseFilterPayload | undefined;
   effectiveSort: DatabaseSortKey[] | undefined;
+  effectiveSummaries: DatabaseSummary[] | undefined;
   deleteColumn: (columnId: string) => void;
 }
 
 function useColumnView({
   filter,
   sort,
+  summaries,
   columnOrder,
   hiddenColumns,
   columnWidths,
@@ -82,6 +84,13 @@ function useColumnView({
     () => (schemaColumns === undefined ? sort : sortOverColumns(sort, schemaColumns)),
     [sort, schemaColumns]
   );
+  const effectiveSummaries = useMemo(
+    () =>
+      schemaColumns === undefined || summaries === undefined
+        ? summaries
+        : summariesOverColumns(summaries, schemaColumns),
+    [summaries, schemaColumns]
+  );
 
   // The stale view's repair: the bootstrap normalized the view over the
   // fresh schema (a column deleted outside the grid) — the attrs heal in
@@ -95,7 +104,7 @@ function useColumnView({
   }, [normalizedView, onViewChange]);
 
   const removeColumn = (columnId: string) => {
-    const attrs: GridViewAttrs = { filter, sort, columnOrder, hiddenColumns, columnWidths, frozenColumns };
+    const attrs: GridViewAttrs = { filter, sort, summaries, columnOrder, hiddenColumns, columnWidths, frozenColumns };
     const patch = pruneColumnFromView(attrs, columnId, columns, schemaColumns);
     const previous: Record<string, unknown> = {};
     for (const key of Object.keys(patch)) {
@@ -130,7 +139,7 @@ function useColumnView({
     });
   };
 
-  return { effectiveFilter, effectiveSort, deleteColumn: removeColumn };
+  return { effectiveFilter, effectiveSort, effectiveSummaries, deleteColumn: removeColumn };
 }
 
 function structurallyEqual(left: unknown, right: unknown): boolean {

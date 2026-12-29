@@ -22,6 +22,8 @@ import type { RefTableData } from "../use-ref-tables";
 import { CellError } from "./CellError";
 import { DatabaseCellContent } from "./DatabaseCellContent";
 import { DatabaseCellText } from "./DatabaseCellText";
+import { SpecialPickerCell } from "./SpecialPickerCell";
+import { contactKind } from "./contact-value";
 import { useCellEditSession } from "./use-cell-edit-session";
 
 interface DatabaseCellProps {
@@ -85,7 +87,7 @@ function DatabaseCell({
   selected,
   pasteHighlighted,
   singleSelected,
-  editing,
+  editing: requestedEditing,
   onChange,
   onPointerDown,
   onEditStart,
@@ -99,16 +101,16 @@ function DatabaseCell({
   const annotation: BridgeColumnAnnotation = columnAnnotation(column);
   const system = column.system !== undefined;
   const computed = column.computed !== undefined;
+  const editing = requestedEditing && !system && !computed;
+  const specialPicker = !system && !column.refKind && (column.type === "user" || column.type === "rating");
   const { t } = useTranslation("database");
-  // The errored cell's stand (the error's note over the empty's stand —
-  // the `cellErrors`' entry distinguishes the error from the empty).
   const errorText =
     cellError !== undefined ? t(`formula.errors.${cellError.code}`, { defaultValue: cellError.code }) : null;
   const empty = value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
   const isDate = annotation.valueInput === "date";
   const isDateTime = annotation.valueInput === "datetime";
-  const isText = annotation.valueInput === "text";
-  const isNumber = annotation.valueInput === "number";
+  const isText = !specialPicker && annotation.valueInput === "text";
+  const isNumber = !specialPicker && annotation.valueInput === "number";
   const dateValue = isDate || isDateTime ? parseCellDateTime(value) : null;
   const rawValue = value === undefined || value === null ? "" : String(value);
   const isManyRef = column.refKind !== undefined && column.refMany === true;
@@ -118,10 +120,9 @@ function DatabaseCell({
     setTextDraft,
     commitTextDraft,
     cancelTextDraft,
+    beginTextDraft,
     textCancelledRef,
     textSettledRef,
-    openValueRef,
-    openRevisionRef,
     draftDate,
     setDraftDate,
     draftTime,
@@ -172,10 +173,11 @@ function DatabaseCell({
     />
   );
 
-  // The errored cell's stand: the error's note over the value's stand
-  // (the computed column's `cellErrors` entry — the error is not an
-  // empty, and the cell renders the note, not the typed editor).
-  const display = errorText !== null ? <CellError text={errorText} /> : content;
+  let display = content;
+  if (errorText !== null) display = <CellError text={errorText} />;
+  else if (specialPicker) {
+    display = <SpecialPickerCell {...{ column, value, revision, rowHeight, onChange, onEditEnd }} open={editing} />;
+  }
 
   const onCellClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (annotation.valueInput !== "enum") return;
@@ -187,9 +189,7 @@ function DatabaseCell({
     }
   };
   const onCellDoubleClick = () => {
-    // The system / the computed column stands no edit session (the
-    // read-only's stand).
-    if (system || computed) return;
+    if (system || computed || editing) return;
     if (annotation.valueInput === "boolean") {
       // The interactive click's toggle already stands over the double
       // press (over the browser's double-click window) — the dblclick
@@ -198,19 +198,7 @@ function DatabaseCell({
       onChange(value === true ? false : true);
       return;
     }
-    // The text / number's draft stands from the value at the open (the
-    // double press is the session's single entry; the mid-session value
-    // changes stand the draft untouched until the close commits).
-    if (isText || isNumber) {
-      textCancelledRef.current = false;
-      textSettledRef.current = false;
-      openValueRef.current = rawValue;
-      openRevisionRef.current = readRevision ? readRevision() : revision;
-      setTextDraft(rawValue);
-    }
-    // The datetime's drafts stand from the value at the open over the
-    // session hook's open stand (the grid-opened edits share the entry:
-    // the hook's editing effect pins + initializes every open).
+    if (isText || isNumber) beginTextDraft(readRevision ? readRevision() : revision);
     onEditStart();
   };
   const cell = (
@@ -262,7 +250,7 @@ function DatabaseCell({
       {pasteHighlighted && <span aria-hidden data-slot="docblocks/database-paste-range" className={CELL_PASTE_RANGE} />}
     </div>
   );
-  if (isText) {
+  if (isText && contactKind(column.type) === undefined) {
     return (
       <DatabaseCellText
         cell={cell}

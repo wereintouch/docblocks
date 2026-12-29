@@ -4,29 +4,38 @@
  * setCell command), the recursive and/or filter's payload shape (the
  * `filter` attribute), and the sort keys' shape (the `sort` attribute).
  */
-import { DATABASE_CELL_TYPES } from "../../constants";
+import {
+  DATABASE_CELL_TYPES,
+  DEFAULT_DATABASE_RATING,
+  MAX_DATABASE_RATING,
+  MIN_DATABASE_RATING,
+} from "../../constants";
 import { MAX_DATABASE_FILTER_DEPTH } from "../constants";
 import type { ValidationError } from "../models";
-import { isPlainObject, show } from "./common";
+import { isHexColor, isPlainObject, show } from "./common";
 
-/**
- * The cell value contract of a database column type (text / date: a
- * non-empty string, date being a plain string in v1; number: a finite
- * number; checkbox: a boolean; select: a string from the column options;
- * multi-select: an array of the column options, possibly empty). Shared
- * by the validator's database branch and the setCell command. Returns the
- * violation clause, or null when the value is valid.
- */
+/** Returns the violation clause for a cell value, or null when valid. */
 function checkDatabaseCellValue(
-  columnType: string,
-  options: readonly string[] | undefined,
+  column: { type: string; options?: readonly string[]; rating?: unknown },
   value: unknown
 ): string | null {
-  const optionList = JSON.stringify(options ?? []);
-  switch (columnType) {
+  const { type, options, rating } = column;
+  switch (type) {
+    case "user":
+      return typeof value === "string" && value.trim().length > 0 ? null : "must be a non-blank user ID";
     case "text":
     case "date":
+    case "url":
+    case "email":
+    case "phone":
       return typeof value === "string" && value.length > 0 ? null : "must be a non-empty string";
+    case "rating": {
+      const max = rating === undefined ? DEFAULT_DATABASE_RATING.max : isPlainObject(rating) ? rating.max : undefined;
+      if (!isIntegerInRatingRange(max, MAX_DATABASE_RATING)) {
+        return "cannot be checked (invalid rating maximum)";
+      }
+      return isIntegerInRatingRange(value, max) ? null : `must be an integer from ${MIN_DATABASE_RATING} to ${max}`;
+    }
     case "number":
       return typeof value === "number" && Number.isFinite(value) ? null : "must be a finite number";
     case "checkbox":
@@ -34,20 +43,67 @@ function checkDatabaseCellValue(
     case "select":
       return typeof value === "string" && (options?.includes(value) ?? false)
         ? null
-        : `must be one of the column options ${optionList}`;
+        : `must be one of the column options ${JSON.stringify(options ?? [])}`;
     case "multi-select":
       return Array.isArray(value) &&
         value.every((item): item is string => typeof item === "string" && (options?.includes(item) ?? false))
         ? null
-        : `must be an array of the column options ${optionList}`;
+        : `must be an array of the column options ${JSON.stringify(options ?? [])}`;
     default:
-      return `cannot be checked (unknown column type ${show(columnType)})`;
+      return `cannot be checked (unknown column type ${show(type)})`;
   }
+}
+
+function isIntegerInRatingRange(value: unknown, max: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= MIN_DATABASE_RATING && value <= max;
 }
 
 /** The column type is a known v1 type (its value contract stands checked; a future type is the cross-minor additive — the lenient load skips its value check, the data stands). */
 function isKnownDatabaseColumnType(type: string): boolean {
   return (DATABASE_CELL_TYPES as readonly string[]).includes(type);
+}
+
+function checkDatabaseRatingColumns(value: unknown, path: string, errors: ValidationError[], lenient: boolean): void {
+  if (!Array.isArray(value)) return;
+  value.forEach((column, index) => {
+    if (!isPlainObject(column) || !("rating" in column)) return;
+    const ratingPath = `${path}[${index}].rating`;
+    if (column.type !== "rating") {
+      if (!lenient || (typeof column.type === "string" && isKnownDatabaseColumnType(column.type))) {
+        errors.push({ path: ratingPath, message: "Rating settings are only allowed on a rating column." });
+      }
+      return;
+    }
+    if (!isPlainObject(column.rating)) return;
+    const { color, style } = column.rating;
+    if (typeof color === "string" && (color.length !== 7 || !isHexColor(color))) {
+      errors.push({ path: `${ratingPath}.color`, message: "A rating color must be a hex color #RRGGBB." });
+    }
+    if (lenient) checkDatabaseEnumString(style, `${ratingPath}.style`, errors);
+  });
+}
+
+function checkDatabaseSummaryEntries(value: unknown, path: string, errors: ValidationError[], lenient: boolean): void {
+  if (!Array.isArray(value)) return;
+  const seen = new Set<string>();
+  value.forEach((summary, index) => {
+    if (!isPlainObject(summary)) return;
+    const { columnId, op } = summary;
+    const itemPath = `${path}[${index}]`;
+    if (lenient) checkDatabaseEnumString(op, `${itemPath}.op`, errors);
+    if (typeof columnId !== "string" || columnId.length === 0) return;
+    if (seen.has(columnId)) {
+      errors.push({ path: `${itemPath}.columnId`, message: `Duplicate summary for column ${show(columnId)}.` });
+    }
+    seen.add(columnId);
+  });
+}
+
+// A reader accepts future enum names, not values of a different shape.
+function checkDatabaseEnumString(value: unknown, path: string, errors: ValidationError[]): void {
+  if (value !== undefined && value !== null && (typeof value !== "string" || value.length === 0)) {
+    errors.push({ path, message: `Expected a non-empty string (got ${show(value)}).` });
+  }
 }
 
 /**
@@ -168,6 +224,8 @@ export {
   checkDatabaseCellValue,
   checkDatabaseFilter,
   checkDatabaseLanes,
+  checkDatabaseRatingColumns,
   checkDatabaseSort,
+  checkDatabaseSummaryEntries,
   isKnownDatabaseColumnType,
 };

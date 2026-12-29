@@ -1,4 +1,4 @@
-import { isSnapshotTable } from "../bridge-snapshot";
+import { SNAPSHOT_SCHEMA_VERSION, readSnapshotTable } from "../bridge-snapshot";
 import type { Snapshot, SnapshotInput } from "../bridge-snapshot";
 import type { MemoryRow, MemoryTable } from "./models";
 import { liveRows, nowInstant, rowWireOf } from "./rows";
@@ -24,6 +24,7 @@ function captureSnapshot(tables: ReadonlyMap<string, MemoryTable>): Snapshot {
       return {
         id: table.id,
         name: table.name,
+        schemaVersion: SNAPSHOT_SCHEMA_VERSION,
         ...(table.system ? { system: true } : {}),
         columns,
         rows,
@@ -45,8 +46,9 @@ function sequenceOf(id: string, prefix: string): number {
   return sequence;
 }
 
-function restoreTable(saved: unknown): MemoryTable {
-  if (!isSnapshotTable(saved)) throw new Error("Invalid saved table.");
+function restoreTable(input: unknown): MemoryTable {
+  const saved = readSnapshotTable(input);
+  if (!saved) throw new Error("Invalid saved table.");
   let nextColumnSeq = saved.nextColumnSeq ?? 0;
   let nextRowSeq = saved.nextRowSeq ?? 0;
   let revisionCounter = saved.revisionCounter ?? 0;

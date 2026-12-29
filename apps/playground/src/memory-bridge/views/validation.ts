@@ -1,6 +1,6 @@
 import { BridgeError } from "docblocks-react-ui";
 
-import { BLOCK_REGISTRY } from "docblocks-core";
+import { BLOCK_REGISTRY, validateBlockAttrs } from "docblocks-core";
 
 const ROW_HEIGHTS = BLOCK_REGISTRY.database.attrs?.rowHeight?.values;
 
@@ -62,6 +62,8 @@ function validateViewConfig(value: unknown): void {
         (item.nulls === undefined || item.nulls === "first" || item.nulls === "last")
     ) ||
     !record(value.grid) ||
+    (value.grid.summaries !== undefined &&
+      validateBlockAttrs("database", { summaries: value.grid.summaries }).length > 0) ||
     (value.grid.rowHeight !== undefined &&
       (typeof value.grid.rowHeight !== "string" || !ROW_HEIGHTS?.includes(value.grid.rowHeight))) ||
     (value.grid.columnWidths !== undefined &&

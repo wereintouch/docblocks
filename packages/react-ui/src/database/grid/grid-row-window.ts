@@ -18,7 +18,8 @@ function revealGridRow(table: HTMLElement, index: number) {
   const viewport = scroller.getBoundingClientRect();
   const header = table.querySelector<HTMLElement>('[data-slot="docblocks/database-header-cell"]');
   const first = viewport.top + (header?.getBoundingClientRect().height ?? 0);
-  const bottom = viewport.top + scroller.clientHeight;
+  const footer = table.querySelector<HTMLElement>('[data-slot="docblocks/database-summaries"]');
+  const bottom = viewport.top + scroller.clientHeight - (footer?.getBoundingClientRect().height ?? 0);
   if (top < first) scroller.scrollTop += top - first;
   else if (top + rect.height > bottom) scroller.scrollTop += top + rect.height - bottom;
 }

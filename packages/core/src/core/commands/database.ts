@@ -79,7 +79,7 @@ function setCell(
     localTransact(ydoc, () => row.delete(colId));
     return;
   }
-  const violation = checkDatabaseCellValue(column.type, column.options, value);
+  const violation = checkDatabaseCellValue(column, value);
   if (violation !== null) {
     throw new InvalidCellValueError(
       `Invalid cell value for row "${rowId}", column "${colId}": ${violation} (got ${JSON.stringify(value) ?? String(value)}).`

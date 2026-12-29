@@ -708,6 +708,26 @@ utilities are exported as well: `emptyFilter`, `filterIsComplete`,
 `cellValueEqual` (the cell's typed comparison), and `columnAnnotation`
 (the column's type annotation over the filter's value editor).
 
+**User, rating and contact columns.** A `user` cell selects one `@mention` from
+`mentionProvider.searchUsers` and stores its ID. Supply `mentionProvider` to
+`EditorProvider` or directly to the standalone `DatabaseTable`. The grid uses
+`resolveLabel("user", id)` for display, falling back to `@id`. Without a provider
+there is no user search. A `rating` stores a whole score from 1 through its maximum.
+Choose the color, icon (star, heart, thumbs-up, flag or smile) and maximum (1–100,
+default 5) when adding the column or editing it from the header menu. Clear a score
+to leave the cell empty. `url`, `email` and `phone` preserve the entered text and
+offer a separate link for recognized addresses or numbers.
+
+**Column summaries.** In table view, choose **Calculate** under a column. Each
+column can show the count or percentage of empty or filled cells, or the number of
+distinct non-empty values. Numbers and ratings also offer minimum, maximum, average,
+sum and median. Dates and timestamps offer earliest and latest. Choose **No summary**
+to remove a calculation. The footer follows all rows matching the filter, not just
+those loaded in the grid. Empty strings count as empty; zero and false count as filled.
+Read-only views show saved results without editing controls. For large tables, implement
+`columnSummariesV1` to return aggregates with the first snapshot; otherwise the grid
+reads all matching pages when a calculation is active.
+
 The grid's **Columns** control lists every column, restores hidden columns,
 and reorders them by dragging their grips or pressing ArrowUp/ArrowDown on a
 focused grip. Header drag and the popover share one full column order, and
@@ -905,11 +925,11 @@ function TablesSection({ bridge }: { bridge: DatabaseBridge }) {
 ```
 
 - `DatabaseTable({ bridge, projection?, tableId, readOnly?, view?, onViewChange?,
-className?, tableSection? })` —
+className?, tableSection?, mentionProvider? })` —
   the live grid over the bridge's table id (the same data stand as the
   document block: the schema, the rows, the live events, the optimistic
   cell layer). The view's settings (`filter`, `columnOrder`,
-  `hiddenColumns`, `columnWidths`) stand the internal state (seeded from
+  `hiddenColumns`, `columnWidths`, `summaries`) stand the internal state (seeded from
   the optional `view` prop at mount); `onViewChange(patch)` receives one
   patch per change for the consumer's persistence (the controlled mode
   stands absent — the state is never external). `readOnly` gates the

@@ -4,6 +4,7 @@ import { BridgeError } from "docblocks-react-ui";
 import type { MemoryBridgeCore } from "../core";
 import { clone } from "../utils";
 import type { ViewEntry, ViewSessionOptions, ViewWatch } from "./models";
+import { pruneViewSummaries } from "./summaries";
 import { validateViewConfig } from "./validation";
 
 function defaultConfig(): NamedViewConfig {
@@ -49,13 +50,21 @@ function buildViewStore(core: MemoryBridgeCore) {
   const revision = () => `view-rev-${++counter}`;
 
   function ensureEntries(tableId: string): ViewEntry[] {
-    core.tableOf(tableId);
+    const { columns } = core.tableOf(tableId);
     let found = views.get(tableId);
     if (!found) {
       found = [{ view: { id: id(), scope: "common", name: "Default", revision: revision(), config: defaultConfig() } }];
       views.set(tableId, found);
     }
+    for (const entry of found) {
+      const config = pruneViewSummaries(entry.view.config, columns);
+      if (config !== entry.view.config) entry.view = { ...entry.view, config, revision: revision() };
+    }
     return found;
+  }
+
+  function storedConfig(tableId: string, config: NamedViewConfig): NamedViewConfig {
+    return clone(pruneViewSummaries(config, core.tableOf(tableId).columns));
   }
 
   function entries(tableId: string): ViewEntry[] {
@@ -80,11 +89,12 @@ function buildViewStore(core: MemoryBridgeCore) {
       const migrationKey = key(tableId, ownerId);
       if (!migrated.has(migrationKey)) {
         if (options.legacyPreferences !== undefined && Object.keys(options.legacyPreferences).length > 0) {
-          const config = { ...defaultConfig(), ...options.legacyPreferences };
-          validateViewConfig(config);
+          const legacy = { ...defaultConfig(), ...options.legacyPreferences };
+          validateViewConfig(legacy);
+          const config = storedConfig(tableId, legacy);
           ensureEntries(tableId).push({
             ownerId,
-            view: { id: id(), scope: "personal", name: "My view", revision: revision(), config: clone(config) },
+            view: { id: id(), scope: "personal", name: "My view", revision: revision(), config },
           });
         }
         migrated.add(migrationKey);
@@ -154,7 +164,7 @@ function buildViewStore(core: MemoryBridgeCore) {
               scope: "personal",
               name: input.name,
               revision: revision(),
-              config: clone(input.config),
+              config: storedConfig(tableId, input.config),
             };
             all.push({ ownerId, view });
             return view;
@@ -173,6 +183,13 @@ function buildViewStore(core: MemoryBridgeCore) {
         validateName(input?.name);
         validateViewConfig(input?.config);
         const entry = find(tableId, viewId);
+        const save = () => {
+          revisionCheck(input.expectedRevision, ctx, entry.view.revision);
+          const config = storedConfig(tableId, input.config);
+          const view = { ...entry.view, name: input.name, config, revision: revision() };
+          replace(tableId, view);
+          return view;
+        };
         if (entry.view.scope === "common") {
           if (!grants.saveCommonView) denied();
           const fingerprint = core.fingerprintOf("saveCommonView", {
@@ -182,24 +199,11 @@ function buildViewStore(core: MemoryBridgeCore) {
             expectedRevision: ctx.expectedRevision,
           });
           return core.idempotent(ctx, fingerprint, (stage) => {
-            revisionCheck(input.expectedRevision, ctx, entry.view.revision);
-            const view = { ...entry.view, name: input.name, config: clone(input.config), revision: revision() };
-            replace(tableId, view);
-            return stage(core.tableOf(tableId), view, {}, [], true, true, sessionId);
+            return stage(core.tableOf(tableId), save(), {}, [], true, true, sessionId);
           }).result;
         }
         if (!grants.managePersonalViews) denied();
-        const result = privateMutation(
-          ctx,
-          body,
-          () => {
-            revisionCheck(input.expectedRevision, ctx, entry.view.revision);
-            const view = { ...entry.view, name: input.name, config: clone(input.config), revision: revision() };
-            replace(tableId, view);
-            return view;
-          },
-          tableId
-        );
+        const result = privateMutation(ctx, body, save, tableId);
         return clone(result);
       },
       async deleteView(tableId, viewId, input, ctx) {

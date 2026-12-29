@@ -4,11 +4,13 @@
  * block type, and the runs content array.
  */
 import type { BlockType } from "../../block-union";
+import { DATABASE_SUMMARIES_SPEC } from "../../database-registry";
 import type { AttrSpec, BlockSpec } from "../../registry";
 import type { ValidationError } from "../models";
 import { validateCanvasTextLinks } from "./canvas-text-links";
 import { isHexColor, isPlainObject, show } from "./common";
 import { validateMarks } from "./content-marks";
+import { checkDatabaseRatingColumns, checkDatabaseSummaryEntries } from "./database-contract";
 
 function validateAttrValue(
   name: string,
@@ -221,12 +223,27 @@ function validateAttrs(
       }
       continue;
     }
-    validateAttrValue(name, attrSpec, value, `${path}.${name}`, errors, keyLenient);
+    const attrPath = `${path}.${name}`;
+    validateAttrValue(name, attrSpec, value, attrPath, errors, keyLenient);
     if (name === "textLinks") {
       const previous = isPlainObject(previousAttrs) ? previousAttrs.textLinks : undefined;
-      validateCanvasTextLinks(value, `${path}.${name}`, errors, keyLenient, previous);
+      validateCanvasTextLinks(value, attrPath, errors, keyLenient, previous);
     }
+    if (type !== "database") continue;
+    if (name === "columns") checkDatabaseRatingColumns(value, attrPath, errors, keyLenient);
+    if (name === "summaries") checkDatabaseSummaryEntries(value, attrPath, errors, keyLenient);
+    if (name === "views") validateSavedViewSummaries(value, attrPath, errors, keyLenient);
   }
+}
+
+function validateSavedViewSummaries(value: unknown, path: string, errors: ValidationError[], lenient: boolean): void {
+  if (!Array.isArray(value)) return;
+  value.forEach((view, index) => {
+    if (!isPlainObject(view) || !("summaries" in view)) return;
+    const summaryPath = `${path}[${index}].summaries`;
+    validateAttrValue("summaries", DATABASE_SUMMARIES_SPEC, view.summaries, summaryPath, errors, lenient);
+    checkDatabaseSummaryEntries(view.summaries, summaryPath, errors, lenient);
+  });
 }
 
 function validateContent(

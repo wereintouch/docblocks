@@ -11,10 +11,14 @@ import {
   CircleCheck,
   CircleChevronDown,
   Hash,
+  Link,
   ListChecks,
+  Star,
   Type,
+  User,
 } from "../../shared/ui/icons";
 import type { ColumnSystem } from "../bridge";
+import { ColumnEmailIcon, ColumnPhoneIcon } from "./column-scalar-icons";
 
 function columnTypeIcon(type: string, refKind?: "enum" | "row", refMany?: boolean): IconComponent {
   if (refKind === "enum") return refMany ? ListChecks : CircleChevronDown;
@@ -23,6 +27,11 @@ function columnTypeIcon(type: string, refKind?: "enum" | "row", refMany?: boolea
   if (type === "boolean") return CircleCheck;
   if (type === "date") return CalendarIcon;
   if (type === "timestamptz") return CalendarClock;
+  if (type === "user") return User;
+  if (type === "rating") return Star;
+  if (type === "url") return Link;
+  if (type === "email") return ColumnEmailIcon;
+  if (type === "phone") return ColumnPhoneIcon;
   return Type;
 }
 

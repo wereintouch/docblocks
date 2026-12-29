@@ -16,14 +16,14 @@ import type { BlockView } from "./view-over-schema";
 /** Each subscription owns one replay cursor. Snapshot reads also have a token
  * so a newer page can supersede an earlier request without closing the stream. */
 function useTableStream(ctx: TableStreamContext) {
-  const { bridge, tableId, filter, sort, wireQuery, filterKey, sortKey, loadVersion, state, noteError } = ctx;
+  const { bridge, tableId, filter, sort, wireQuery, queryKey, loadVersion, state, noteError } = ctx;
   const { loadTokenRef, subGenRef, expectedProjection, readiness } = state;
   const recovery = readiness.recovery;
   const currentView = (): BlockView =>
     recovery === readiness.recovery ? viewOverSchema({ filter, sort }, state.descriptionRef.current?.columns) : {};
   const loadedIdentityRef = useRef<{ bridge: DatabaseBridge; tableId: string } | null>(null);
   const appliedQuery = useRef<string>(undefined);
-  const query = JSON.stringify([filterKey, sortKey, loadVersion]);
+  const query = JSON.stringify([queryKey, loadVersion]);
   const observedRef = useRef<{ bridge: DatabaseBridge; tableId: string; seq: number } | null>(null);
 
   useEffect(() => {
@@ -66,6 +66,7 @@ function useTableStream(ctx: TableStreamContext) {
 
     let resuming = false;
     const refetch = async () => {
+      state.setSummarySnapshot?.(undefined);
       const token = ++loadTokenRef.current;
       const errorVersion = state.errorRef.current;
       try {
@@ -84,6 +85,7 @@ function useTableStream(ctx: TableStreamContext) {
       } catch (error) {
         if (disposed || token !== loadTokenRef.current) return;
         if (isFatalTableError(error)) return die(error);
+        state.setSummarySnapshot?.(null);
         if (resuming || !loadedIdentityRef.current) state.setPhase("broken");
         noteError(error);
         state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
@@ -103,7 +105,8 @@ function useTableStream(ctx: TableStreamContext) {
       try {
         const descriptor = await bridge.describeProtocol();
         if (!current() || token !== loadTokenRef.current) return;
-        validateProtocolDescriptor(descriptor, expectedProjection);
+        const negotiated = validateProtocolDescriptor(descriptor, expectedProjection);
+        readiness.supportsSummaries = negotiated.has("columnSummariesV1");
         let repair: BlockView | undefined;
         state.setNormalizedView(undefined);
         const snapshot = await bootstrapSnapshotOf({
@@ -275,7 +278,7 @@ function useTableStream(ctx: TableStreamContext) {
       loadTokenRef.current++;
       unsubscribe();
     };
-  }, [bridge, tableId, filterKey, sortKey, loadVersion, expectedProjection]);
+  }, [bridge, tableId, queryKey, loadVersion, expectedProjection]);
   const loaded = loadedIdentityRef.current;
   const hasCurrentTable = loaded?.bridge === bridge && loaded.tableId === tableId;
   return { hasCurrentTable, refreshing: hasCurrentTable && appliedQuery.current !== query };

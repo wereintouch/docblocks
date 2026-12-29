@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 
+import type { MentionProvider } from "../../editor-provider";
 import { DocblocksI18nProvider } from "../../i18n";
 import { cn } from "../../shared/ui/cn";
 import type { DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
 import { GridBody } from "../grid/GridBody";
 import { gridSessionKey } from "../grid/grid-session-key";
+import { GridMentionContext } from "../grid/mention-context";
 import type { DatabaseTableSection } from "../table-section";
 import type { DatabaseTableView } from "./models";
 
@@ -36,6 +38,8 @@ interface DatabaseTableProps {
    *  table itself carries (the document blocks reference the same table id
    *  and read the same stand over their provider's `databaseTableSection`). */
   tableSection?: DatabaseTableSection;
+  /** User search and label resolution for mention columns. */
+  mentionProvider?: MentionProvider;
 }
 
 /**
@@ -56,12 +60,14 @@ function DatabaseTable(props: DatabaseTableProps) {
   if (props.grants !== undefined && !props.grants.read) return null;
   const readOnly = props.readOnly === true || props.grants?.editData === false;
   return (
-    <DatabaseTableSession
-      key={gridSessionKey(props.bridge, props.tableId)}
-      {...props}
-      lockView={props.readOnly}
-      readOnly={readOnly}
-    />
+    <GridMentionContext value={props.mentionProvider}>
+      <DatabaseTableSession
+        key={gridSessionKey(props.bridge, props.tableId)}
+        {...props}
+        lockView={props.readOnly}
+        readOnly={readOnly}
+      />
+    </GridMentionContext>
   );
 }
 
@@ -147,6 +153,7 @@ function DatabaseTableSession({
           grants={grants}
           filter={viewState.filter}
           sort={viewState.sort}
+          summaries={viewState.summaries}
           columnOrder={viewState.columnOrder}
           hiddenColumns={viewState.hiddenColumns}
           columnWidths={viewState.columnWidths}

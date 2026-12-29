@@ -1,8 +1,10 @@
+import type { MentionProvider } from "../../editor-provider";
 import type { BridgeColumn, CellValueParse } from "../bridge";
 import { columnAnnotation, parseCellValue } from "../bridge";
 import { parseExactNumberValue } from "../number-format";
 import type { DatabaseTableRow } from "../use-database-table/models";
 import { cellTextOf } from "./cell-text";
+import { ratingConfig, ratingValue } from "./cells/rating-value";
 import { cellValueOf, systemCellText } from "./system-columns";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
 import { refEntryKey, refEntryOf } from "./use-ref-tables";
@@ -19,6 +21,7 @@ interface DatabaseGridClipboard {
 
 interface BuildGridClipboardContext {
   tableId: string;
+  resolveLabel?: MentionProvider["resolveLabel"];
   rows: DatabaseTableRow[];
   columns: BridgeColumn[];
   selectionFrame: GridCellSelectionFrame;
@@ -32,8 +35,14 @@ function refDataOf(column: BridgeColumn, refs: RefTableDataMap): RefTableData | 
   return entry === undefined ? undefined : refs[refEntryKey(entry)];
 }
 
-function displayTextOf(column: BridgeColumn, value: unknown, refs: RefTableDataMap, locale: string): string {
+function displayTextOf(
+  column: BridgeColumn,
+  value: unknown,
+  { refTableData: refs, locale, resolveLabel }: BuildGridClipboardContext
+): string {
   if (column.system !== undefined) return systemCellText(column, value, locale);
+  if (!column.refKind && column.type === "user" && typeof value === "string" && value)
+    return `@${resolveLabel?.("user", value) || value}`;
   // TSV copies the raw number, not its grouped, rounded or affixed display.
   if (column.refKind === undefined) return cellTextOf(value);
   const data = refDataOf(column, refs);
@@ -46,7 +55,7 @@ function displayTextOf(column: BridgeColumn, value: unknown, refs: RefTableDataM
 
 /** Builds the standard display TSV and the same-table raw-value payload. */
 function buildDatabaseGridClipboard(ctx: BuildGridClipboardContext): DatabaseGridClipboard | null {
-  const { tableId, rows, columns, selectionFrame, refTableData, locale } = ctx;
+  const { tableId, rows, columns, selectionFrame } = ctx;
   const rMin = Math.min(selectionFrame.anchorR, selectionFrame.cursorR);
   const rMax = Math.max(selectionFrame.anchorR, selectionFrame.cursorR);
   const cMin = Math.min(selectionFrame.anchorC, selectionFrame.cursorC);
@@ -66,7 +75,7 @@ function buildDatabaseGridClipboard(ctx: BuildGridClipboardContext): DatabaseGri
       // still never writes a system column (the target's gate).
       const value = row === undefined || column === undefined ? null : cellValueOf(row, column);
       rawCells.push(value ?? null);
-      textCells.push(column === undefined ? "" : displayTextOf(column, value, refTableData, locale));
+      textCells.push(column === undefined ? "" : displayTextOf(column, value, ctx));
     }
     textRows.push(textCells.join("\t"));
     rawRows.push(rawCells);
@@ -121,6 +130,8 @@ function resolveTextGridCell(column: BridgeColumn, raw: string, refs?: RefTableD
   const input = columnAnnotation(column).valueInput;
   if (input === "none") return invalid("The column does not accept values");
   if (input === "enum" || input === "row-link") return resolveReferenceText(column, raw, refs);
+  if (column.type === "user" && raw !== "") return invalid("User labels do not identify a user");
+  if (column.type === "rating" && raw !== "") return resolveStructuredGridCell(column, Number(raw));
   return parseCellValue(input, raw);
 }
 
@@ -140,6 +151,9 @@ function resolveStructuredGridCell(column: BridgeColumn, raw: unknown): CellValu
     }
     return typeof raw === "string" ? { ok: true, value: raw } : invalid("The reference is invalid");
   }
+  if (column.type === "user" && (typeof raw !== "string" || !raw.trim())) return invalid("Invalid user ID");
+  if (column.type === "rating" && ratingValue(raw, ratingConfig(column.rating).max) === null)
+    return invalid("Invalid rating");
   if (input === "number") {
     return typeof raw === "number" && Number.isFinite(raw)
       ? { ok: true, value: raw }

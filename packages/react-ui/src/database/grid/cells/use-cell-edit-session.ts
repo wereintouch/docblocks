@@ -12,6 +12,7 @@ import { parseCellValue } from "../../bridge";
 import type { BridgeColumn } from "../../bridge";
 import { parseExactNumberValue } from "../../number-format";
 import { dateOnly, formatCellDateTime, hasTime } from "../cell-datetime";
+import { contactKind } from "./contact-value";
 
 /** The session's inputs (the cell's props' stand over the draft's state). */
 interface CellEditSessionParams {
@@ -56,18 +57,22 @@ function useCellEditSession({
   // unchanged test + the CAS stand the open-time value + revision — the
   // stale pin's rejection stands the conflict, not a silent overwrite.
   const openValueRef = useRef<string | null>(null);
+  const openTypeRef = useRef<string | null>(null);
   const openDateRef = useRef<Date | null>(null);
   const openRevisionRef = useRef<string | undefined>(undefined);
 
-  // A grid-initiated edit (a newly inserted row) uses the same draft and
-  // revision initialization as the double-press entry.
-  useEffect(() => {
-    if (!editing || (!isText && !isNumber) || openValueRef.current !== null) return;
+  function beginTextDraft(expectedRevision: string | undefined) {
     textCancelledRef.current = false;
     textSettledRef.current = false;
     openValueRef.current = rawValue;
-    openRevisionRef.current = revision;
+    openTypeRef.current = column.type;
+    openRevisionRef.current = expectedRevision;
     setTextDraft(rawValue);
+  }
+
+  // Grid-initiated edits use the same baseline as double-click edits.
+  useEffect(() => {
+    if (editing && (isText || isNumber) && openValueRef.current === null) beginTextDraft(revision);
   }, [editing]);
 
   /** The draft's close commit (the single commit path — the blur and the
@@ -78,10 +83,13 @@ function useCellEditSession({
    * open-time stand (the mid-session's peer's commit stands no clobber). */
   const commitTextDraft = () => {
     const draft = textDraft;
-    if (draft === null || draft === openValueRef.current) return;
-    if (column.exactNumber !== undefined) {
+    if (draft === null || draft === openValueRef.current || openTypeRef.current !== column.type) return;
+    const expectedRevision = openRevisionRef.current;
+    // A changed contact value invalidates the draft even on bridges without CAS.
+    if (contactKind(column.type) !== undefined && rawValue !== openValueRef.current) return;
+    if (isNumber && column.exactNumber !== undefined) {
       const result = parseExactNumberValue(draft === "" ? null : draft, column.exactNumber, column.allowNegative);
-      if (result.ok) onChange(result.value, openRevisionRef.current);
+      if (result.ok) onChange(result.value, expectedRevision);
       return;
     }
     const result = parseCellValue(isNumber ? "number" : "text", draft);
@@ -89,7 +97,7 @@ function useCellEditSession({
     const parsed = result.value;
     const rejected = isNumber && column.allowNegative === false && parsed !== null && Number(parsed) < 0;
     if (rejected) return;
-    onChange(parsed, openRevisionRef.current);
+    onChange(parsed, expectedRevision);
   };
 
   /** The Escape's cancel: the session closes without a commit (no write
@@ -106,10 +114,13 @@ function useCellEditSession({
   // The draft + the value stand as of the flip's render: a later draft
   // change is impossible (the input unmounts with the close).
   useEffect(() => {
-    if (editing) return;
-    if (textDraft === null || textCancelledRef.current || textSettledRef.current) return;
-    textSettledRef.current = true;
-    commitTextDraft();
+    if (editing || openValueRef.current === null) return;
+    if (textDraft !== null && !textCancelledRef.current && !textSettledRef.current) {
+      textSettledRef.current = true;
+      commitTextDraft();
+    }
+    openValueRef.current = null;
+    setTextDraft(null);
   }, [editing]);
 
   // The datetime's drafts stand from the value at the session's open (the
@@ -186,10 +197,9 @@ function useCellEditSession({
     setTextDraft,
     commitTextDraft,
     cancelTextDraft,
+    beginTextDraft,
     textCancelledRef,
     textSettledRef,
-    openValueRef,
-    openRevisionRef,
     draftDate,
     setDraftDate,
     draftTime,

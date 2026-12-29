@@ -48,6 +48,7 @@ type ProtocolCapability =
   | "rowRestore"
   | "columnRestore"
   | "columnSettingsReset"
+  | "columnSummariesV1"
   | "serverSort"
   | "mixedBatch"
   | "materializedWindow"

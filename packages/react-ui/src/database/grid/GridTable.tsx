@@ -29,6 +29,7 @@ import { useGridSeamResize } from "./use-grid-seam-resize";
 import { useSingleLineHeaderHeight } from "./use-single-line-header-height";
 
 function GridTable({
+  footer,
   cards,
   columns,
   allColumns,
@@ -255,6 +256,7 @@ function GridTable({
           rowHeight={rowHeight}
           frozenCount={frozenCount}
         />
+        {footer}
       </div>
       {details.dialog}
     </div>

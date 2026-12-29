@@ -13,11 +13,13 @@ import type { DatabaseRowHeight } from "../row-height";
 import { systemCellText } from "../system-columns";
 import type { RefTableData } from "../use-ref-tables";
 import { CellDisplay } from "./CellDisplay";
+import { ContactCell } from "./ContactCell";
 import { BooleanCell, DateCell, DateTimeCell, NumberCell } from "./DatabaseCellPickers";
 import { EnumPicker } from "./EnumPicker";
 import { RefManyValue } from "./RefManyValue";
 import { RowLinkChips } from "./RowLinkChips";
 import { RowLinkPicker } from "./RowLinkPicker";
+import { contactKind } from "./contact-value";
 import type { RefOption } from "./models";
 import { useCellContentActions } from "./use-cell-content-actions";
 
@@ -103,6 +105,22 @@ function DatabaseCellContent({
     booleanPress,
   });
   const lines = DATABASE_ROW_HEIGHT_LINES[rowHeight];
+  const contact = contactKind(column.type);
+  if (contact !== undefined && column.system === undefined && column.refKind === undefined) {
+    return (
+      <ContactCell
+        kind={contact}
+        label={column.name}
+        value={typeof value === "string" ? value : ""}
+        lines={lines}
+        editing={editing}
+        draft={textDraft ?? ""}
+        onDraftChange={setTextDraft}
+        onEnd={onEditEnd}
+        onCancel={cancelTextDraft}
+      />
+    );
+  }
   // The ref table's stand (the enum's options — the option's row id stands
   // the value, the display stands the label (the dict's legacy PK-as-label
   // stand stands the display too), the `color` column stands the chip's

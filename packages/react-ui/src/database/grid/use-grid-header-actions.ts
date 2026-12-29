@@ -61,10 +61,11 @@ function useGridHeaderActions({
   const columnMenuChange = (column: BridgeColumn) => (open: boolean) => setColumnMenu(open ? column.id : null);
   const columnRename = (column: BridgeColumn) => (renameName: string) =>
     void data.renameColumn(column.id, renameName).catch(() => undefined);
-  const columnEditOptions = (column: BridgeColumn) =>
-    (column.refKind === "enum" || column.refKind === "row") && column.refTableId !== undefined
-      ? () => form.openColumnFormEdit(column)
-      : undefined;
+  const columnEditOptions = (column: BridgeColumn) => {
+    if (readOnly || column.system !== undefined) return;
+    const reference = column.refKind !== undefined && column.refTableId !== undefined;
+    if (reference || column.type === "rating") return () => form.openColumnFormEdit(column);
+  };
   const columnHide = (column: BridgeColumn) => () => {
     if (columns.length <= 1) return;
     updateView({ hiddenColumns: [...(hiddenColumns ?? []), column.id] });

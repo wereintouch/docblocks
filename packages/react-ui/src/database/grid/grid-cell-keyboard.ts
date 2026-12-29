@@ -10,6 +10,7 @@
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from "react";
 
 import { shortcutLetter } from "../../editing/shortcut-letter";
+import type { MentionProvider } from "../../editor-provider";
 import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
 import { clearGridCells } from "./grid-cell-actions";
@@ -22,6 +23,7 @@ import type { RefTableDataMap } from "./use-ref-tables";
  * data — the stand's inputs). */
 interface GridCellKeyboardContext {
   tableId: string;
+  provider?: MentionProvider;
   refTableData: RefTableDataMap;
   /** The read-only stand (view / published): the keyboard's paths stand off. */
   readOnly: boolean;
@@ -77,6 +79,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     event.stopPropagation();
     const clipboard = buildDatabaseGridClipboard({
       tableId,
+      resolveLabel: ctx.provider?.resolveLabel?.bind(ctx.provider),
       rows,
       columns,
       selectionFrame,

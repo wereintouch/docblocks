@@ -242,7 +242,7 @@ describe("the number column (the display format + the create form)", () => {
     expect(priceCell!.textContent).toBe("1000.5");
     expect(unitsCell!.textContent).toBe("1000");
   });
-  it("stands the 10-type catalog (the plain types + the relation declarations)", async () => {
+  it("lists the column catalog (the plain types + the relation declarations)", async () => {
     await renderGrid();
     const trigger = document.querySelector<HTMLElement>("[data-slot='docblocks/database-add-column-trigger']")!;
     fireEvent.pointerDown(trigger, { clientX: 10, clientY: 5 });
@@ -260,6 +260,11 @@ describe("the number column (the display format + the create form)", () => {
       "multi-enum",
       "row-link",
       "row-links",
+      "user",
+      "rating",
+      "url",
+      "email",
+      "phone",
     ];
     for (const entry of entries) {
       expect(document.querySelector(`[data-column-entry='${entry}']`)).not.toBeNull();

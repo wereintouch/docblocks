@@ -16,6 +16,11 @@ const ADD_COLUMN_TYPES: AddColumnTypeEntry[] = [
   { key: "multi-enum", type: "text", labelKey: "columnTypes.multiEnum", refKind: "enum", refMany: true },
   { key: "row-link", type: "text", labelKey: "columnTypes.rowLink", refKind: "row" },
   { key: "row-links", type: "text", labelKey: "columnTypes.rowLinks", refKind: "row", refMany: true },
+  { key: "user", type: "user", labelKey: "columnTypes.user" },
+  { key: "rating", type: "rating", labelKey: "columnTypes.rating" },
+  { key: "url", type: "url", labelKey: "columnTypes.url" },
+  { key: "email", type: "email", labelKey: "columnTypes.email" },
+  { key: "phone", type: "phone", labelKey: "columnTypes.phone" },
 ];
 /** The "new table" entry of the ref form's pick (the table id stand the
  *  created id, the `createTable` commit over the form's button). */

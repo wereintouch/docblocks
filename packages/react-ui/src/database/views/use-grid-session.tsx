@@ -10,10 +10,11 @@ import { blockLayoutPatch, blockPreferences } from "./block-preferences";
 import { gridPreferences, patchPreferences, prunePreferences } from "./preferences";
 import { useNamedViews } from "./use-named-views";
 
-type Query = Pick<GridViewAttrs, "filter" | "sort">;
+type Query = Pick<GridViewAttrs, "filter" | "sort" | "summaries">;
 
-function queryOf({ filter, sort }: Query): Query {
+function queryOf({ filter, sort, summaries }: Query): Query {
   return {
+    summaries: summaries?.length ? summaries : undefined,
     filter: filter?.conditions.length || filter?.groups?.length ? filter : undefined,
     sort: sort?.length ? sort : undefined,
   };
@@ -25,7 +26,7 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
   const { tableId, grants, blockId } = props;
   const eligible = !!expected && !!grants?.read && !!source.extensions?.views;
   const [query, setQuery] = useState<Query & { local?: boolean }>({});
-  const { filter, sort } = eligible ? query : props;
+  const { filter, sort, summaries } = eligible ? query : props;
   const session = useDatabaseTableSession(
     source,
     tableId,
@@ -33,7 +34,8 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
     sort,
     expected,
     !props.readOnly && grants?.editData === true,
-    eligible
+    eligible,
+    summaries
   );
   const { data, views, viewVersion, recovery } = session;
   // Refresh private registration only after the table's replacement handshake.
@@ -41,7 +43,7 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
   const [resumed, setResumed] = useState(0);
   if (eligible && data.phase === "ready" && resumed !== recovery) {
     setResumed(recovery);
-    if (query.filter || query.sort) setQuery({});
+    if (query.filter || query.sort || query.summaries) setQuery({});
   }
   const watch = useMemo(() => (eligible && views ? { ...views } : undefined), [eligible, views, resumed]);
   const revoked = data.phase === "broken" && (data.errorCode === "forbidden" || data.errorCode === "not_found");
@@ -66,15 +68,19 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
   const named = eligible && !!views;
   // During a reset, keep the query stable. Changing it would restart a terminal
   // subscription or issue a legacy query before the new handshake completes.
-  if (revoked && (query.filter || query.sort)) {
+  if (revoked && (query.filter || query.sort || query.summaries)) {
     // Do not change subscription keys until an explicit retry. The next session
     // must establish access before using any personal settings again.
     return { session: { ...session, data: { ...data, retry: () => setQuery({}) } }, props };
   }
   if (eligible && data.phase === "ready" && resumed === recovery && (!named || attrs)) {
     const next = named ? queryOf(attrs ?? {}) : props;
-    if (JSON.stringify([query.filter, query.sort]) !== JSON.stringify([next.filter, next.sort])) {
-      setQuery({ filter: next.filter, sort: next.sort, local });
+    const summaries = config?.kind === "kanban" ? undefined : next.summaries;
+    if (
+      JSON.stringify([query.filter, query.sort, query.summaries]) !==
+      JSON.stringify([next.filter, next.sort, summaries])
+    ) {
+      setQuery({ filter: next.filter, sort: next.sort, summaries, local });
     }
   }
   const blockBar =
@@ -102,7 +108,7 @@ function useGridSession(props: GridBodyProps, source: DatabaseBridge, expected?:
       const filter = { logic: "and" as const, conditions: [] };
       if (local) props.onViewChange({ filter });
       else if (!block) patch({ filter });
-      setQuery({ sort: query.sort });
+      setQuery({ sort: query.sort, summaries: query.summaries });
     };
     return {
       session,

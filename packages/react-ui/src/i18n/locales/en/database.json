@@ -1,4 +1,33 @@
 {
+  "special": {
+    "userSearch": "Search users",
+    "userLoading": "Searching…",
+    "userEmpty": "No users found",
+    "userError": "Could not load users. Try another search.",
+    "userUnavailable": "User directory unavailable",
+    "userClear": "Remove user",
+    "ratingValue": "{value} out of {max}",
+    "ratingClear": "Clear rating"
+  },
+  "summary": {
+    "button": "Summary for {name}",
+    "add": "Calculate",
+    "none": "No summary",
+    "countEmpty": "Count empty",
+    "countFilled": "Count filled",
+    "percentEmpty": "Percent empty",
+    "percentFilled": "Percent filled",
+    "unique": "Count unique",
+    "max": "Maximum",
+    "min": "Minimum",
+    "average": "Average",
+    "sum": "Sum",
+    "median": "Median",
+    "earliest": "Earliest date",
+    "latest": "Latest date",
+    "result": "{label}: {value}",
+    "failed": "Summary unavailable"
+  },
   "history": {
     "inactive": "The table edit session is no longer active.",
     "expired": "This history step has expired and cannot be reversed.",
@@ -68,7 +97,12 @@
     "enum": "Enum",
     "multiEnum": "Multi-enum",
     "rowLink": "Row link",
-    "rowLinks": "Row links"
+    "rowLinks": "Row links",
+    "user": "User",
+    "rating": "Rating",
+    "url": "URL",
+    "email": "Email",
+    "phone": "Phone"
   },
   "form": {
     "name": "Name",
@@ -85,7 +119,21 @@
     "displayColumnDefault": "Default",
     "newTableName": "New table name",
     "save": "Save",
-    "addColumn": "Add column"
+    "addColumn": "Add column",
+    "rating": {
+      "style": "Rating style",
+      "color": "Rating color",
+      "max": "Maximum rating",
+      "invalidMax": "Enter a whole number from {min} to {max}.",
+      "invalidSettings": "Choose a valid rating style and color.",
+      "styles": {
+        "star": "Star",
+        "heart": "Heart",
+        "thumbs-up": "Thumbs up",
+        "flag": "Flag",
+        "smile": "Smile"
+      }
+    }
   },
   "enum": {
     "options": "Options",
@@ -97,6 +145,7 @@
   "header": {
     "editOptions": "Edit options",
     "editReference": "Edit link",
+    "editRating": "Edit rating settings",
     "show": "Show column",
     "pin": "Pin column",
     "unpin": "Unpin column",

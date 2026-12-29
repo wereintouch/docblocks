@@ -8,7 +8,7 @@
  * and the press-outside's teardown (the view state resets, the edit session
  * closes). The selection's set + the frame's state + the editing cell's
  * state + the boolean press's stand stand in the hook. */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 import type { BridgeColumn } from "../bridge";
@@ -17,6 +17,7 @@ import { cellKeyOf } from "./cell-text";
 import { DRAG_START_THRESHOLD_PX } from "./constants";
 import { handleGridCellKeyDown } from "./grid-cell-keyboard";
 import { handleGridCellPaste } from "./grid-cell-paste";
+import { GridMentionContext } from "./mention-context";
 import { useGridRangeMenu } from "./use-grid-range-menu";
 import type { RefTableDataMap } from "./use-ref-tables";
 
@@ -197,12 +198,11 @@ function useGridCellInteraction({
     };
   }, []);
 
-  /** The table's keydown stand (the grid's own gestures over the table's
-   *  focus — the editor root's blocks-selection gestures must not fire
-   *  over the stand). */
+  const provider = useContext(GridMentionContext);
   const onTableKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     clearPasteRange();
     handleGridCellKeyDown(event, {
+      provider,
       readOnly,
       rows,
       columns,
