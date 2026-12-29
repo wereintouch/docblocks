@@ -1,14 +1,5 @@
-/** The database grid's cell interaction: the cell selection (the single
- * click's one cell, the press-drag's rectangle over the frame's corners,
- * the double click's edit session), the keyboard's selection stand (the
- * arrow's region slide, the shift+arrow's extension, the Escape's clear,
- * the Delete / Backspace's one-commit clear — the whole clear as one
- * `updateRows` batch),
- * the undo / redo hotkey (the grid's own stack — the bridge operations),
- * and the press-outside's teardown (the view state resets, the edit session
- * closes). The selection's set + the frame's state + the editing cell's
- * state + the boolean press's stand stand in the hook. */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+/** Grid-local selection, pointer gestures, clipboard and keyboard focus. */
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 import type { BridgeColumn } from "../bridge";
@@ -17,23 +8,19 @@ import { cellKeyOf } from "./cell-text";
 import { DRAG_START_THRESHOLD_PX } from "./constants";
 import { handleGridCellKeyDown } from "./grid-cell-keyboard";
 import { handleGridCellPaste } from "./grid-cell-paste";
+import { GridMentionContext } from "./mention-context";
+import { plainCellEvent, useGridCellClick } from "./use-grid-cell-click";
 import { useGridRangeMenu } from "./use-grid-range-menu";
 import type { RefTableDataMap } from "./use-ref-tables";
 
 interface GridCellInteractionDeps {
   tableId: string;
   refTableData: RefTableDataMap;
-  /** The live rows (the selection's set + the keyboard's rows count). */
   rows: UseDatabaseTable["rows"];
-  /** The visible columns (the selection's set + the keyboard's cols count). */
   columns: BridgeColumn[];
-  /** The UI locale (the system instants' copy text — the cell's own). */
   locale: string;
-  /** The bridge table's data (the undo / redo / the clear's commit). */
   data: UseDatabaseTable;
-  /** The table element (the focus's seat + the press-outside's teardown). */
   tableRef: RefObject<HTMLDivElement | null>;
-  /** The read-only stand (the view / published's modes): the cells' selection / edit and the keyboard's / the paste's paths stand off (the data stands rendered, the editing's paths do not). */
   readOnly?: boolean;
 }
 
@@ -98,47 +85,42 @@ function useGridCellInteraction({
     return keys;
   }, [selectionFrame, rows, columns]);
   const cellDragRef = useRef<{
-    anchorR: number;
-    anchorC: number;
     startX: number;
     startY: number;
     moved: boolean;
   } | null>(null);
-  // The boolean cell's press stand: armed = the cell stood the sole
-  // selection at the press (the checkbox's press stands the toggle over
-  // it); toggledTs = the interactive click's toggle time (the dblclick
-  // over the same gesture stands no second toggle — the pointerdown's
-  // detail stands 0, so the gesture's pair is the click's own detail +
-  // the toggle's timestamp over the browser's double-click window).
-  const booleanPressRef = useRef<{ armed: boolean; toggledTs: number }>({ armed: false, toggledTs: 0 });
+  const { arm, cancel, acceptCellClick } = useGridCellClick(selectedCells, readOnly);
 
-  /** The cell press: the selection stand (the single cell at first; the
-   *  press-drag extends it to the rectangle). The window-level session (no
-   *  pointer capture: the capture would retarget the click / dblclick to
-   *  the table and stand the double press's edit entry). The focused
-   *  input keeps its own native stand (the text selection inside the input
-   *  is never captured). */
+  // A finished edit returns keyboard navigation to the grid, never stealing
+  // focus from another field that the user moved to explicitly.
+  const previousEdit = useRef(editingCell);
+  useLayoutEffect(() => {
+    const previous = previousEdit.current;
+    previousEdit.current = editingCell;
+    if (readOnly || !previous || editingCell || !selectedCells.has(previous)) return;
+    const active = document.activeElement;
+    // Portaled editors can still own focus during their exit animation.
+    if (active === document.body || active?.closest('[data-slot="popover-content"][data-state="closed"]')) {
+      tableRef.current?.focus({ preventScroll: true });
+    }
+  }, [editingCell, selectedCells, readOnly, tableRef]);
   const onCellPointerDown =
     (rowId: string, colId: string, r: number, c: number) => (event: ReactPointerEvent<HTMLDivElement>) => {
-      // The read-only stand (view / published): the cells' selection's
-      // path is off (the press stands no stand).
-      if (readOnly) return;
-      if (event.button !== 0) return;
+      cancel();
+      if (readOnly || !plainCellEvent(event)) return;
       clearPasteRange();
-      // The press inside the edit's own control (the number's input, the
-      // text's 6-row textarea) is the edit's interaction (the caret's
-      // seat, the text's selection) — the session stands, no teardown.
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-      // The press over the grid's own portaled content (the date / datetime
-      // pickers, the select list) is that content's interaction — the
-      // portaled nodes are not the cell's DOM descendants, but they stand
-      // below the cell in the React tree, so the press would reach here and
-      // tear the editing session down (the picker would close itself).
-      if (event.target instanceof Element && event.target.closest("[data-radix-popper-content-wrapper]") !== null)
-        return;
       const key = cellKeyOf(rowId, colId);
-      booleanPressRef.current.armed = selectedCells.size === 1 && selectedCells.has(key);
-      cellDragRef.current = { anchorR: r, anchorC: c, startX: event.clientX, startY: event.clientY, moved: false };
+      if (editingCell === key) {
+        // The second press of a double-click can land on the newly opened
+        // picker's anchor. It must not blur or dismiss the picker.
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      // An exiting picker must not schedule an outside-click dismissal for
+      // the gesture that reopens it before its animation has finished.
+      if (arm(key)) event.stopPropagation();
+      cellDragRef.current = { startX: event.clientX, startY: event.clientY, moved: false };
       setEditingCell(null);
       if (
         selectionFrame?.anchorR !== r ||
@@ -150,10 +132,7 @@ function useGridCellInteraction({
       tableRef.current?.focus({ preventScroll: true });
     };
 
-  // The press-drag's region extension (the window's pointer events: the
-  // press may leave the table while the drag stands). The handlers read the
-  // session from the ref and the region's keys from the DOM (the cells'
-  // data-key), so the component-lifetime listeners stand no stale closure.
+  // A drag can leave the table, but it cannot extend into another grid.
   useEffect(() => {
     const move = (moveEvent: PointerEvent) => {
       const session = cellDragRef.current;
@@ -164,6 +143,7 @@ function useGridCellInteraction({
         )
           return;
         session.moved = true;
+        cancel();
       }
       if (typeof document.elementFromPoint !== "function") return; // the headless DOM
       const el = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY);
@@ -171,7 +151,7 @@ function useGridCellInteraction({
         el instanceof Element
           ? el.closest<HTMLElement>("[data-slot='docblocks/database-cell'][data-row][data-col]")
           : null;
-      if (cellEl === null) return;
+      if (cellEl === null || !tableRef.current?.contains(cellEl)) return;
       const row = Number(cellEl.dataset.row);
       const col = Number(cellEl.dataset.col);
       if (!Number.isInteger(row) || !Number.isInteger(col)) return;
@@ -183,7 +163,8 @@ function useGridCellInteraction({
           : { ...frame, cursorR: row, cursorC: col }
       );
     };
-    const end = () => {
+    const end = (event: PointerEvent) => {
+      if (event.type === "pointercancel") cancel();
       cellDragRef.current = null;
     };
     window.addEventListener("pointermove", move);
@@ -197,12 +178,13 @@ function useGridCellInteraction({
     };
   }, []);
 
-  /** The table's keydown stand (the grid's own gestures over the table's
-   *  focus — the editor root's blocks-selection gestures must not fire
-   *  over the stand). */
+  const provider = useContext(GridMentionContext);
   const onTableKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Native editors and portaled pickers own their keyboard interaction.
+    if (event.target !== event.currentTarget) return;
     clearPasteRange();
     handleGridCellKeyDown(event, {
+      provider,
       readOnly,
       rows,
       columns,
@@ -247,12 +229,7 @@ function useGridCellInteraction({
     void commitPaste(event);
   };
 
-  // A press outside the table stands the selection no stand (the view
-  // state resets; the edit session closes with it). The press over the
-  // grid's own portaled content (the date / datetime pickers, the select
-  // list, the menus) is the grid's own interaction — the portaled nodes
-  // are not the table's descendants, so the Radix popper wrapper is the
-  // inside test.
+  // Outside presses dismiss selection; portaled pickers are part of the grid.
   useEffect(() => {
     if (selectionFrame === null) return;
     const onDown = (event: PointerEvent) => {
@@ -285,7 +262,7 @@ function useGridCellInteraction({
     setEditingCell: updateEditingCell,
     pasteRange,
     selectedCells,
-    booleanPressRef,
+    acceptCellClick,
     onCellPointerDown,
     onTableKeyDown,
     onTablePaste,

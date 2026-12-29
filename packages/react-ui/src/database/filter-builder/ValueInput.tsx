@@ -191,6 +191,8 @@ function ValueInput({ column, operator, value, onChange, refTableData }: ValueIn
       />
     );
   }
+  if (column.type === "user" && !column.refKind)
+    return <FilterValuePicker kind="user" value={value} onChange={onChange} />;
   switch (annotation.valueInput) {
     case "number":
       return <NumberValueInput value={value} onChange={onChange} />;

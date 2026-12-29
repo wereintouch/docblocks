@@ -31,6 +31,9 @@ const EQUALITY_OPERATORS = ["is", "is not"];
  *  the consumer's `operators` override always wins. */
 const TEXT_TYPES = new Set([
   "text",
+  "url",
+  "email",
+  "phone",
   "varchar",
   "character varying",
   "char",
@@ -55,6 +58,7 @@ const TEXT_TYPES = new Set([
 ]);
 const NUMBER_TYPES = new Set([
   "number",
+  "rating",
   "smallint",
   "integer",
   "int",
@@ -79,6 +83,7 @@ function baseType(type: string): string {
 /** The package's default operator catalog for a type name (undefined = the minimal fallback). */
 function operatorCatalog(type: string): string[] | undefined {
   const base = baseType(type);
+  if (base === "user") return ["is", "is not", "empty", "not empty"];
   if (TEXT_TYPES.has(base)) return TEXT_OPERATORS;
   if (NUMBER_TYPES.has(base)) return NUMBER_OPERATORS;
   if (BOOLEAN_TYPES.has(base)) return BOOLEAN_OPERATORS;

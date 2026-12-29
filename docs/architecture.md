@@ -214,14 +214,14 @@ cross-field branch — the mixed shape is rejected):
   machinery per row. The row commands are the core's
   `insertRow`/`setCell`/`removeRow`/`moveRow`; columns go through
   `updateBlock`. Cell types: `text | number | checkbox | select |
-multi-select | date` (a `select`/`multi-select` column carries its
+multi-select | date | user | rating | url | email | phone` (a `select`/`multi-select` column carries its
   `options` strings). The renderer (`blocks/DatabaseBlock.tsx`) stands the
   placeholder card (the column names + a live row count) — the package
   ships no inline-form grid.
 - **External form** — the `tableId` attr references the consumer's
   relational table; the rows and the schema live there. The block holds
   the reference and its view settings, including the filter, sort keys, column order,
-  visibility, widths, pinned columns, and row height. These settings are undoable CRDT
+  visibility, widths, pinned columns, summary operations, and row height. These settings are undoable CRDT
   data; see the [database block format](data-format.md#36-database) for the stored fields.
   The inline row commands refuse the external form with the typed
   `ExternalDatabaseError`; a raw `updateBlock({ tableId })` onto the

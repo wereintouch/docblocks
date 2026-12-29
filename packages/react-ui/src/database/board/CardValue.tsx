@@ -1,11 +1,16 @@
 import { useTranslation } from "react-i18next";
 
+import { useContext } from "react";
+
 import { CheckboxMark } from "../../shared/ui/Checkbox";
 import { type BridgeColumn, columnAnnotation } from "../bridge";
 import { CellDisplay } from "../grid/cells/CellDisplay";
 import { CellError } from "../grid/cells/CellError";
+import { RatingDisplay } from "../grid/cells/RatingDisplay";
 import { RefValueChips } from "../grid/cells/RefValueChips";
 import { RowLinkChips } from "../grid/cells/RowLinkChips";
+import { ratingConfig, ratingValue } from "../grid/cells/rating-value";
+import { GridMentionContext } from "../grid/mention-context";
 import { type RefTableDataMap, refEntryKey, refEntryOf } from "../grid/use-ref-tables";
 import { type CardRow, cardValue } from "./card-display";
 
@@ -18,9 +23,17 @@ interface Props {
 
 function CardValue({ row, column, refs, title }: Props) {
   const { t, i18n } = useTranslation("databaseBoard");
+  const mentionProvider = useContext(GridMentionContext);
   if (row.cellErrors?.[column.id]) return <CellError text={t("formulaError")} announce />;
-  const text = cardValue(row, column, refs, i18n.language, t);
   const value = row.cells[column.id];
+  const fallback = title ? t("untitled") : t("empty");
+  if (column.type === "rating" && column.system === undefined && column.refKind === undefined) {
+    const config = ratingConfig(column.rating);
+    const score = ratingValue(value, config.max);
+    if (score !== null) return <RatingDisplay value={score} config={config} />;
+    return <CellDisplay text={fallback} lines="all" />;
+  }
+  const text = cardValue(row, column, refs, i18n.language, t, mentionProvider);
   const kind = columnAnnotation(column).valueInput;
   if (kind === "boolean" && !column.system) {
     return (
@@ -45,7 +58,6 @@ function CardValue({ row, column, refs, title }: Props) {
     }));
     return <RefValueChips values={values} options={options} lines="all" loading={data.loading} />;
   }
-  const fallback = title ? t("untitled") : t("empty");
   return (
     <CellDisplay
       text={text || fallback}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { DATABASE_SUMMARY_OPS, InvalidAttrsError, validateBlockAttrs } from "../src";
+import type { DatabaseSummary } from "../src";
 import { createDoc, fromJSON } from "../src/core";
 import type { Doc } from "../src/core";
 import { BLOCK_REGISTRY, validateDoc } from "../src/schema";
@@ -60,6 +62,7 @@ describe("the view attrs (the external-form view state)", () => {
         "name",
         "rowHeight",
         "sort",
+        "summaries",
         "tableId",
         "views",
         "viewType",
@@ -121,6 +124,77 @@ describe("the view attrs (the external-form view state)", () => {
     expect(restored.attrs.filter).toEqual(filter);
     // The keys' order stands (the first key is the primary one).
     expect(restored.attrs.sort).toEqual(sort);
+  });
+
+  it("round-trips active and saved-view summaries independently", () => {
+    const summaries: DatabaseSummary[] = [{ columnId: "total", op: "sum" }];
+    const saved: DatabaseSummary[] = [{ columnId: "total", op: "median" }];
+    const doc = createDoc();
+    const id = doc.insertBlock("database", {
+      tableId: "t1",
+      summaries,
+      views: [{ id: "v1", name: "Totals", summaries: saved }],
+    });
+    doc.updateBlock(id, { summaries: [] });
+    expect((doc.getBlock(id) as DatabaseBlock).attrs.summaries).toEqual([]);
+    doc.undo();
+    const json = doc.toJSON();
+    expect(validateDoc(json)).toEqual([]);
+    expect(fromJSON(json).getBlock(id)).toMatchObject({ attrs: { summaries, views: [{ summaries: saved }] } });
+    expect(DATABASE_SUMMARY_OPS).toEqual([
+      "countEmpty",
+      "countFilled",
+      "percentEmpty",
+      "percentFilled",
+      "unique",
+      "max",
+      "min",
+      "average",
+      "sum",
+      "median",
+      "earliest",
+      "latest",
+    ]);
+  });
+
+  it.each([
+    ["not an array", {}],
+    ["empty column id", [{ columnId: "", op: "sum" }]],
+    ["missing operator", [{ columnId: "amount" }]],
+    ["unknown operator", [{ columnId: "amount", op: "range" }]],
+    [
+      "duplicate column id",
+      [
+        { columnId: "amount", op: "sum" },
+        { columnId: "amount", op: "max" },
+      ],
+    ],
+  ])("rejects invalid active and saved-view summaries: %s", (_, invalid) => {
+    const summaries = invalid as DatabaseSummary[];
+    const doc = createDoc();
+    const id = doc.insertBlock("database", { tableId: "t1" });
+    for (const patch of [{ summaries }, { views: [{ id: "v1", name: "Mine", summaries }] }]) {
+      expect(validate(external(patch))).not.toEqual([]);
+      expect(validateBlockAttrs("database", { tableId: "t1", ...patch })).not.toEqual([]);
+      expect(() => doc.insertBlock("database", { tableId: "t1", ...patch })).toThrow(InvalidAttrsError);
+      expect(() => doc.updateBlock(id, patch)).toThrow(InvalidAttrsError);
+    }
+    expect((doc.getBlock(id) as DatabaseBlock).attrs).toEqual({ tableId: "t1" });
+  });
+
+  it("preserves forward-compatible summaries while editing an unrelated attribute", () => {
+    const doc = createDoc();
+    const id = doc.insertBlock("database", { tableId: "t1" });
+    const json = doc.toJSON();
+    const future = [{ columnId: "unknown-column", op: "future-operator", format: "short" }];
+    const summaries = future as unknown as DatabaseSummary[];
+    const views = [{ id: "v1", name: "Future", summaries }];
+    (json.blocks[id] as DatabaseBlock).attrs = { tableId: "t1", summaries, views };
+    expect(validateDoc(json)).not.toEqual([]);
+    expect(validateDoc(json, true)).toEqual([]);
+    const restored = fromJSON(json);
+    restored.updateBlock(id, { name: "Renamed" });
+    expect(restored.toJSON().blocks[id]).toMatchObject({ attrs: { name: "Renamed", summaries: future, views } });
   });
 
   it("the name attr round-trips (the override and the empty-string removal idiom)", () => {

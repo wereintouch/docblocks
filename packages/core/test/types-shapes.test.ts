@@ -172,7 +172,17 @@ describe("type shapes", () => {
 
   it("database: the column type union, the cell value union, rows + rowOrder", () => {
     expectTypeOf<DatabaseColumn["type"]>().toEqualTypeOf<
-      "text" | "number" | "checkbox" | "select" | "multi-select" | "date"
+      | "text"
+      | "number"
+      | "checkbox"
+      | "select"
+      | "multi-select"
+      | "date"
+      | "rating"
+      | "user"
+      | "url"
+      | "email"
+      | "phone"
     >();
     expectTypeOf<DatabaseCellValue>().toEqualTypeOf<string | number | boolean | string[]>();
     expectTypeOf<DatabaseBlock["rows"]>().toEqualTypeOf<Record<string, Record<string, DatabaseCellValue>>>();

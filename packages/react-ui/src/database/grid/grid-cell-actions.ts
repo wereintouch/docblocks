@@ -1,6 +1,13 @@
-import type { BridgeColumn } from "../bridge";
+import { type BridgeColumn, columnAnnotation } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
 import { cellIdsOf } from "./cell-text";
+
+/** Pointer and keyboard activation share the same write and editor policy. */
+function activateGridCell(column: BridgeColumn, value: unknown, edit: () => void, change: (next: boolean) => void) {
+  if (column.system !== undefined || column.computed !== undefined) return;
+  if (columnAnnotation(column).valueInput === "boolean") change(value !== true);
+  else edit();
+}
 
 /** Clears every selected cell in one bridge batch and one history entry;
  *  the system columns' cells stand read-only (the bridge owns their
@@ -29,4 +36,4 @@ function selectedGridRowIds(selectedCells: Set<string>): string[] {
   return [...ids];
 }
 
-export { clearGridCells, selectedGridRowIds };
+export { activateGridCell, clearGridCells, selectedGridRowIds };

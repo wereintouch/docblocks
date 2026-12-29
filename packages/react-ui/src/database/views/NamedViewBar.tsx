@@ -20,9 +20,10 @@ import type { useNamedViews } from "./use-named-views";
 type NamedViewBarProps = {
   controller: ReturnType<typeof useNamedViews>;
   grants: DatabaseTableGrants;
+  saveDisabled?: boolean;
 };
 
-function NamedViewBar({ controller, grants }: NamedViewBarProps) {
+function NamedViewBar({ controller, grants, saveDisabled = false }: NamedViewBarProps) {
   const { t } = useTranslation("databaseViews");
   const [pending, setPending] = useState<string>();
   const [copying, setCopying] = useState(false);
@@ -118,7 +119,7 @@ function NamedViewBar({ controller, grants }: NamedViewBarProps) {
           data-slot="docblocks/database-view-save"
           size="sm"
           variant="outline"
-          disabled={busy || !dirty || conflict || !draft.name.trim()}
+          disabled={busy || saveDisabled || !dirty || conflict || !draft.name.trim()}
           onClick={() => void controller.save()}
         >
           {t("save")}
@@ -133,7 +134,7 @@ function NamedViewBar({ controller, grants }: NamedViewBarProps) {
           }}
           name={copyName}
           onNameChange={setCopyName}
-          busy={busy}
+          busy={busy || saveDisabled}
           onSubmit={() => void copy()}
         />
       )}
@@ -173,7 +174,7 @@ function NamedViewBar({ controller, grants }: NamedViewBarProps) {
         <SwitchViewDialog
           busy={busy}
           canSave={canSave && !conflict}
-          saveDisabled={!draft.name.trim()}
+          saveDisabled={saveDisabled || !draft.name.trim()}
           error={error}
           onSave={() => void saveAndSwitch()}
           onDiscard={discardAndSwitch}

@@ -53,8 +53,8 @@ test("a range selection raises the floating toolbar; a collapsed selection dismi
   await a.keyboard.up("Shift");
   await expect(toolbar(a, "a")).toBeVisible();
   // The control set: the five mark buttons, the link button, the three
-  // align buttons, the list-type button, and the palette button.
-  await expect(toolbar(a, "a").locator("button")).toHaveCount(11);
+  // align buttons, the list-type button, and two color buttons.
+  await expect(toolbar(a, "a").locator("button")).toHaveCount(12);
 
   // Collapsing the selection (a plain click) dismisses the toolbar.
   await inner.click();
@@ -96,13 +96,16 @@ test("the palette applies a background highlight, then a text color, then clears
   const bar = toolbar(a, "a");
   await expect(bar).toBeVisible();
 
-  // The palette opens at the palette button (the background target is the
-  // default) and a swatch applies the highlight mark. The palette content
-  // is portaled to the document body (radix), so the locator is page-scoped.
-  const paletteTrigger = bar.locator('[aria-label="Text and background color"]');
-  await paletteTrigger.click();
-  const palette = a.locator('[data-slot="docblocks/format-palette"]');
-  await expect(palette).toBeVisible();
+  const background = bar.getByRole("button", { name: "Background" });
+  const text = bar.getByRole("button", { name: "Text color" });
+  const palette = a.locator('[data-slot="docblocks/format-palette"][data-state="open"]');
+  await text.click();
+  await expect(palette).toHaveAccessibleName("Text color");
+  await expect(text).toHaveAttribute("aria-pressed", "false");
+  await background.click();
+  await expect(text).toHaveAttribute("aria-expanded", "false");
+  await expect(palette).toHaveAccessibleName("Background");
+  await expect(background).toHaveAttribute("aria-pressed", "false");
   // The reset's stand: the cross's button over the all colors (the
   // text's palette's explicit reset's affordance — the elements'
   // palettes keep the transparent's swatch).
@@ -123,11 +126,8 @@ test("the palette applies a background highlight, then a text color, then clears
     value: "#c96a6a",
   });
 
-  // The text target applies the color mark alongside the highlight (the
-  // pick's close stands: reopen before the switch).
-  await paletteTrigger.click();
-  await expect(palette).toBeVisible();
-  await a.locator('[data-target-btn="color"]').click();
+  await text.click();
+  await expect(palette).toHaveAccessibleName("Text color");
   await palette.locator('[data-color="var(--docblocks-palette-blue)"]').click();
   block = await firstBlock(a, "a");
   const worldRun = (block.content ?? []).find((run) => run.text === "hello world");
@@ -139,10 +139,9 @@ test("the palette applies a background highlight, then a text color, then clears
   await expect(span).toHaveCSS("color", "rgb(101, 133, 205)");
   await expect(span).toHaveCSS("background-color", "rgb(201, 106, 106)");
 
-  // The "no color" entry clears the active target's mark (color here):
-  // reopen the palette (the pick's close stands) and pick the none.
-  await paletteTrigger.click();
-  await expect(palette).toBeVisible();
+  // Resetting text color leaves the background in place.
+  await text.click();
+  await expect(palette.locator('[data-color="var(--docblocks-palette-blue)"]')).toHaveAttribute("aria-pressed", "true");
   await palette.locator('[data-color="none"]').click();
   block = await firstBlock(a, "a");
   const cleared = (block.content ?? []).find((run) => run.text === "hello world");

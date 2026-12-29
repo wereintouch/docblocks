@@ -10,11 +10,14 @@
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from "react";
 
 import { shortcutLetter } from "../../editing/shortcut-letter";
+import type { MentionProvider } from "../../editor-provider";
 import type { BridgeColumn } from "../bridge";
 import type { UseDatabaseTable } from "../use-database-table";
-import { clearGridCells } from "./grid-cell-actions";
+import { cellKeyOf } from "./cell-text";
+import { activateGridCell, clearGridCells } from "./grid-cell-actions";
 import { buildDatabaseGridClipboard, writeDatabaseGridClipboard } from "./grid-cell-clipboard";
-import { revealGridRow } from "./grid-row-window";
+import { revealGridColumn, revealGridRow } from "./grid-row-window";
+import { cellValueOf } from "./system-columns";
 import type { GridCellSelectionFrame } from "./use-grid-cell-interaction";
 import type { RefTableDataMap } from "./use-ref-tables";
 
@@ -22,6 +25,7 @@ import type { RefTableDataMap } from "./use-ref-tables";
  * data — the stand's inputs). */
 interface GridCellKeyboardContext {
   tableId: string;
+  provider?: MentionProvider;
   refTableData: RefTableDataMap;
   /** The read-only stand (view / published): the keyboard's paths stand off. */
   readOnly: boolean;
@@ -65,7 +69,8 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
   // The read-only stand (view / published): the keyboard's selection's
   // stand and the clipboard's copy / clear's commits stand off (the
   // selection stands no stand there).
-  if (readOnly) return;
+  if (readOnly || event.defaultPrevented || event.nativeEvent?.isComposing) return;
+  if (editingCell !== null) return;
   // The clipboard's copy (the TSV's stand — the paste's round-trip):
   // the selection's rectangle over the grid's own columns, the rows
   // top → bottom, the cells left → right. The edit's own input keeps its
@@ -77,6 +82,7 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     event.stopPropagation();
     const clipboard = buildDatabaseGridClipboard({
       tableId,
+      resolveLabel: ctx.provider?.resolveLabel?.bind(ctx.provider),
       rows,
       columns,
       selectionFrame,
@@ -98,13 +104,36 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
     return;
   }
   if (event.key === "Escape") {
-    if (selectionFrame === null && editingCell === null) return;
+    if (selectionFrame === null) return;
     // The grid owns the Escape (the cell selection / the edit session):
     // the editor root's blocks-selection gesture must not double-fire.
     event.preventDefault();
     event.stopPropagation();
     setSelectionFrame(null);
     setEditingCell(null);
+    return;
+  }
+  if (
+    (event.key === "Enter" || event.key === "F2") &&
+    !event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey
+  ) {
+    if (!selectionFrame || selectedCells.size !== 1) return;
+    const { anchorR, anchorC, cursorR, cursorC } = selectionFrame;
+    if (anchorR !== cursorR || anchorC !== cursorC) return;
+    const row = rows[cursorR];
+    const column = columns[cursorC];
+    if (!row || !column) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    revealGridRow(event.currentTarget, cursorR);
+    revealGridColumn(event.currentTarget, cursorC);
+    const edit = () => setEditingCell(cellKeyOf(row.rowId, column.id));
+    const toggle = (next: boolean) => void data.updateRow(row.rowId, { [column.id]: next }).catch(() => undefined);
+    activateGridCell(column, cellValueOf(row, column), edit, toggle);
     return;
   }
   // The Shift+Enter's row insert: a single-cell selection (the press / the
@@ -159,6 +188,11 @@ function handleGridCellKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, ctx: G
       const { cursorR, anchorR } = selectionFrame;
       const edge = event.shiftKey ? cursorR : dr < 0 ? Math.min(cursorR, anchorR) : Math.max(cursorR, anchorR);
       revealGridRow(event.currentTarget, Math.max(0, Math.min(edge + dr, rowsCount - 1)));
+    }
+    if (dc) {
+      const { cursorC, anchorC } = selectionFrame;
+      const edge = event.shiftKey ? cursorC : dc < 0 ? Math.min(cursorC, anchorC) : Math.max(cursorC, anchorC);
+      revealGridColumn(event.currentTarget, Math.max(0, Math.min(edge + dc, colsCount - 1)));
     }
     if (event.shiftKey) {
       setSelectionFrame((frame) =>

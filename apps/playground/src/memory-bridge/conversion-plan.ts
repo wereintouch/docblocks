@@ -33,6 +33,7 @@ function columnAfterConversion(source: Column, type: Column["type"], reference?:
   const column = { ...source, type };
   delete column.operators;
   if (type !== "integer" && type !== "numeric") delete column.numberDisplay;
+  if (type !== "rating") delete column.rating;
   if (reference === undefined) delete column.reference;
   else column.reference = reference;
   return column;

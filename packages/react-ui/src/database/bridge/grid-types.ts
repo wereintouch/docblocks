@@ -3,6 +3,8 @@
  * description's view over the wire's schema — the display attributes
  * flattened, the cell annotation + the value's parse contract).
  */
+import type { DatabaseRating } from "docblocks-core";
+
 import type { Expr } from "./extensions/formulas";
 import type { ColumnSystem, QueryOperator } from "./wire-types";
 
@@ -31,6 +33,7 @@ interface BridgeColumn {
   id: string;
   name: string;
   type: string;
+  rating?: DatabaseRating;
   /** Set only on projected integer and decimal columns. Values and filter operands use canonical strings. */
   exactNumber?: "integer" | "numeric";
   /** Operator IDs and operand shapes for exact-number filters, subject to the column's `operators` restriction. */

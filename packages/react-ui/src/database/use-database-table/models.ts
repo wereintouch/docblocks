@@ -8,7 +8,7 @@
  */
 import type { Dispatch, SetStateAction } from "react";
 
-import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseRating, DatabaseSortKey } from "docblocks-core";
 
 import type {
   BridgeColumn,
@@ -54,6 +54,14 @@ interface InverseOp {
 
 type UndoRecorder = (op: InverseOp, opBridge: DatabaseBridge, opTableId: string) => void;
 type FinishHistoryBoundary = (committed: boolean) => void;
+
+type RatingSettingsPatch = Partial<DatabaseRating>;
+type ColumnSettingsPatch = Partial<Omit<BridgeColumn, "id" | "name" | "rating">> & { rating?: RatingSettingsPatch };
+
+interface RatingSettingsInverse {
+  values: RatingSettingsPatch;
+  wasAbsent: boolean;
+}
 
 /** The public result of the hook (the grid renderer + the consumer UI read from it). */
 interface UseDatabaseTable {
@@ -120,7 +128,7 @@ interface UseDatabaseTable {
   /** Creates the column over the bridge → the bridge-assigned column id
    *  (the view state the caller appends to the block's `columnOrder`). */
   addColumn(column: BridgeColumn, enumOptions?: EnumOptionInput[], afterColumnId?: string): Promise<string>;
-  updateColumn(columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>): Promise<void>;
+  updateColumn(columnId: string, patch: ColumnSettingsPatch): Promise<void>;
   deleteColumn(columnId: string): Promise<void>;
   renameColumn(columnId: string, name: string): Promise<void>;
   /** Renames the table (the bridge's attribute — every block over the
@@ -214,11 +222,14 @@ interface ColumnOpsContext {
 
 export type {
   ColumnOpsContext,
+  ColumnSettingsPatch,
   DatabaseTableRow,
   DatabaseTablePhase,
   DetailRow,
   FinishHistoryBoundary,
   InverseOp,
+  RatingSettingsInverse,
+  RatingSettingsPatch,
   RefCell,
   RowOpsContext,
   RowRevision,

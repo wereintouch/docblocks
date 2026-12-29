@@ -5,7 +5,7 @@
  * back). */
 import { useMemo } from "react";
 
-import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey, DatabaseSummary } from "docblocks-core";
 
 import type { BridgeColumn } from "../bridge";
 import { frozenColumnIds, visibleColumns } from "./column-order";
@@ -23,6 +23,7 @@ interface GridColumnsContext {
   filter?: DatabaseFilterPayload;
   /** The row sort (the block's view attr). */
   sort?: DatabaseSortKey[];
+  summaries?: DatabaseSummary[];
   onViewChange: (patch: Record<string, unknown>) => void;
   readView: () => GridViewAttrs | undefined;
   readOnly: boolean;
@@ -44,6 +45,7 @@ interface GridColumns {
   frozenCount: number;
   effectiveFilter: DatabaseFilterPayload | undefined;
   effectiveSort: DatabaseSortKey[] | undefined;
+  effectiveSummaries: DatabaseSummary[] | undefined;
   /** The column's removal (the view's prune over the bridge call). */
   deleteColumn: (columnId: string) => void;
 }
@@ -56,6 +58,7 @@ function useGridColumns({
   frozenColumns,
   filter,
   sort,
+  summaries,
   onViewChange,
   readView,
   readOnly,
@@ -72,9 +75,10 @@ function useGridColumns({
   // The view over the live schema + the column's removal's prune (the
   // params stand fixed before the bridge call; a failed delete rolls the
   // prune back).
-  const { effectiveFilter, effectiveSort, deleteColumn } = useColumnView({
+  const { effectiveFilter, effectiveSort, effectiveSummaries, deleteColumn } = useColumnView({
     filter,
     sort,
+    summaries,
     columnOrder,
     hiddenColumns,
     columnWidths,
@@ -89,7 +93,7 @@ function useGridColumns({
     normalizedView,
   });
 
-  return { columns, frozenCount, effectiveFilter, effectiveSort, deleteColumn };
+  return { columns, frozenCount, effectiveFilter, effectiveSort, effectiveSummaries, deleteColumn };
 }
 
 export { useGridColumns };

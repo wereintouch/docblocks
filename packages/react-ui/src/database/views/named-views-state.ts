@@ -1,14 +1,9 @@
-import type {
-  DatabaseTableGrants,
-  MutationContext,
-  NamedView,
-  NamedViewConfig,
-  SubscriptionHandle,
-  ViewsExtension,
-} from "../bridge";
+import type { MutationContext, NamedView, NamedViewConfig, SubscriptionHandle } from "../bridge";
 import { listen, notify } from "./named-views-channel";
 import type { ViewOptions, ViewState } from "./named-views-utils";
 import { EMPTY, ambiguous, code, context, findView, message } from "./named-views-utils";
+
+type ViewPatchSource = "edit" | "repair";
 
 class NamedViewsState {
   state: ViewState = EMPTY;
@@ -25,7 +20,7 @@ class NamedViewsState {
   private unlisten?: () => void;
   private awaitingView?: { id: string; oldRevision?: string };
   constructor(private options: ViewOptions) {}
-  configure = (views: ViewsExtension | undefined, grants: DatabaseTableGrants | undefined) => {
+  configure = (views: ViewOptions["views"], grants: ViewOptions["grants"]) => {
     const changed = views !== this.options.views;
     this.options = { ...this.options, views, grants };
     if (changed && this.active) {
@@ -162,9 +157,10 @@ class NamedViewsState {
         this.options.views!.setLastView(this.options.tableId, id, ctx)
       );
   }
-  patch = (config: Partial<NamedViewConfig>) => {
-    if (!this.active || !this.state.draft || this.state.busy) return;
-    this.update({ draft: { ...this.state.draft, config: { ...this.state.draft.config, ...config } }, dirty: true });
+  patch = (config: Partial<NamedViewConfig>, source: ViewPatchSource = "edit") => {
+    const { draft, busy, dirty } = this.state;
+    if (!this.active || !draft || busy) return;
+    this.update({ draft: { ...draft, config: { ...draft.config, ...config } }, dirty: dirty || source === "edit" });
   };
   rename = (name: string) => {
     if (this.options.views && this.state.draft && !this.state.busy)
@@ -297,3 +293,4 @@ class NamedViewsState {
   };
 }
 export { NamedViewsState };
+export type { ViewPatchSource };

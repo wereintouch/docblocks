@@ -11,6 +11,7 @@ function resetStreamState(state: TableStreamState): void {
   state.descriptionRef.current = null;
   state.pageRef.current = { asOfSeq: 0, fingerprint: "" };
   state.setTable(null);
+  state.setSummarySnapshot?.(undefined);
   state.setCapabilities([]);
   state.setNormalizedView(undefined);
 }

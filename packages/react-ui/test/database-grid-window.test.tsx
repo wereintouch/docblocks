@@ -81,7 +81,7 @@ it("windows long grids and preserves logical indices while scrolling", () => {
     editingCell: null,
     setEditingCell: vi.fn(),
     onCellPointerDown: () => vi.fn(),
-    booleanPressRef: { current: { armed: false, toggledTs: 0 } },
+    acceptCellClick: vi.fn(),
     pendingRowId: null,
     refTableData: {},
     scrollerRef,

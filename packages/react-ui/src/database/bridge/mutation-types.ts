@@ -36,7 +36,7 @@ type BatchOp =
   | { op: "move"; rowId: Id; beforeRowId: Id | null; expectedRevision?: Revision };
 
 /** Optional column attributes that can be removed from the stored schema. */
-type ColumnResetKey = "operators" | "reference" | "numberDisplay";
+type ColumnResetKey = "operators" | "reference" | "numberDisplay" | "rating";
 
 type ColumnUpdatePatch = Partial<Omit<Column, "id" | "revision" | "formula">> & {
   /** Requires `columnSettingsReset`. Remove these attributes atomically with the patch. */

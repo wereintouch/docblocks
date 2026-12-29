@@ -1,6 +1,23 @@
 /** The database block's registry specification. */
-import { DATABASE_CELL_TYPES } from "./constants";
-import type { BlockSpec } from "./registry-specs";
+import {
+  DATABASE_CELL_TYPES,
+  DATABASE_RATING_STYLES,
+  DATABASE_SUMMARY_OPS,
+  MAX_DATABASE_RATING,
+  MIN_DATABASE_RATING,
+} from "./constants";
+import type { AttrSpec, BlockSpec } from "./registry-specs";
+
+const DATABASE_SUMMARIES_SPEC: AttrSpec = {
+  kind: "array",
+  items: {
+    kind: "object",
+    fields: {
+      columnId: { kind: "string", nonEmpty: true, required: true },
+      op: { kind: "enum", values: DATABASE_SUMMARY_OPS, required: true },
+    },
+  },
+};
 
 const DATABASE_BLOCK_SPEC: BlockSpec = {
   content: false,
@@ -23,6 +40,20 @@ const DATABASE_BLOCK_SPEC: BlockSpec = {
           // the type-dependent presence is checked by the validator's
           // database branch.
           options: { kind: "array", items: { kind: "string", nonEmpty: true } },
+          rating: {
+            kind: "object",
+            fields: {
+              style: { kind: "enum", values: DATABASE_RATING_STYLES, required: true },
+              color: { kind: "string", required: true },
+              max: {
+                kind: "number",
+                integer: true,
+                min: MIN_DATABASE_RATING,
+                max: MAX_DATABASE_RATING,
+                required: true,
+              },
+            },
+          },
         },
       },
     },
@@ -45,6 +76,7 @@ const DATABASE_BLOCK_SPEC: BlockSpec = {
     // entry structure is checked by the validator's database branch, like
     // the filter's recursion.
     sort: { kind: "array" },
+    summaries: DATABASE_SUMMARIES_SPEC,
     columnOrder: { kind: "array", items: { kind: "string", nonEmpty: true } },
     hiddenColumns: { kind: "array", items: { kind: "string", nonEmpty: true } },
     // The per-visible-column widths (px; absent entry = the reader's
@@ -76,4 +108,4 @@ const DATABASE_BLOCK_SPEC: BlockSpec = {
   },
 };
 
-export { DATABASE_BLOCK_SPEC };
+export { DATABASE_BLOCK_SPEC, DATABASE_SUMMARIES_SPEC };

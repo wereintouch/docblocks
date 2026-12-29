@@ -19,8 +19,7 @@ interface TableRefreshContext {
   sort?: DatabaseSortKey[];
   wireQuery: (view: BlockView) => { filter?: FilterInput; sort?: SortInput };
   identity: object;
-  filterKey: string;
-  sortKey: string;
+  queryKey: string;
   isCurrent: () => boolean;
   state: TableStreamState;
   controls: RefCell<{
@@ -31,20 +30,7 @@ interface TableRefreshContext {
 }
 
 function useTableRefresh(ctx: TableRefreshContext): (onApplied?: (snapshot: TableSnapshot) => void) => void {
-  const {
-    bridge,
-    tableId,
-    filter,
-    sort,
-    wireQuery,
-    identity,
-    filterKey,
-    sortKey,
-    isCurrent,
-    state,
-    controls,
-    noteError,
-  } = ctx;
+  const { bridge, tableId, filter, sort, wireQuery, identity, queryKey, isCurrent, state, controls, noteError } = ctx;
   return useCallback(
     (onApplied?: (snapshot: TableSnapshot) => void) => {
       const generation = state.sessionGenRef.current;
@@ -56,6 +42,7 @@ function useTableRefresh(ctx: TableRefreshContext): (onApplied?: (snapshot: Tabl
           : (snapshot: TableSnapshot) => {
               if (current()) onApplied(snapshot);
             };
+      state.setSummarySnapshot?.(undefined);
       if (controls.current?.deferRefresh(guardedCallback)) return;
       void (async () => {
         const token = ++state.loadTokenRef.current;
@@ -76,13 +63,14 @@ function useTableRefresh(ctx: TableRefreshContext): (onApplied?: (snapshot: Tabl
           if (token !== state.loadTokenRef.current || !current()) return;
           if (isFatalTableError(operationError)) controls.current?.die(operationError);
           else {
+            state.setSummarySnapshot?.(null);
             noteError(operationError);
             state.readFailureRef.current = { version: state.errorRef.current, cursor: null };
           }
         }
       })();
     },
-    [identity, filterKey, sortKey]
+    [identity, queryKey]
   );
 }
 

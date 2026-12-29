@@ -3,6 +3,8 @@
  * schema entries, the query's inputs — the filter / the sort / the page,
  * the ordered row's wire + the page / table's snapshots).
  */
+import type { DatabaseRating, DatabaseSummary } from "docblocks-core";
+
 import type { FormulaCellError, FormulaDefinition } from "./extensions/formulas";
 
 /** An opaque stable identifier (the table / row / field / operation id). */
@@ -73,6 +75,8 @@ interface Column {
   system?: ColumnSystem;
   /** Computed fields are never writable through ordinary row or column mutations. */
   formula?: FormulaDefinition;
+  /** Rating cells hold integers from one to the configured maximum (default five). */
+  rating?: DatabaseRating;
   /** The number column's display attributes. */
   numberDisplay?: {
     decimals?: number;
@@ -158,6 +162,8 @@ type SortInput = { fieldId: Id; direction: "asc" | "desc"; nulls?: "first" | "la
  *  (its `limits.maxPageSize` stands the ceiling); the cursor continues the
  *  query the snapshot was taken with. */
 interface PageQuery {
+  /** Requires columnSummariesV1. Evaluated after filtering and before pagination. */
+  summaries?: DatabaseSummary[];
   filter?: FilterInput;
   sort?: SortInput;
   /** The requested chunk size (optional): absent = the consumer's default
@@ -201,7 +207,10 @@ type PageSnapshot = RowPage & { semantics: QuerySemantics };
 
 /** The initial load: the schema and the first page from one consistent
  *  snapshot (the `page.asOfSeq` is the R both represent). */
-type TableSnapshot = TableDescription & { page: PageSnapshot };
+type TableSnapshot = TableDescription & {
+  page: PageSnapshot;
+  summaries?: (DatabaseSummary & { value: number | string | null })[];
+};
 
 export type {
   CellMap,

@@ -16,6 +16,11 @@ const ADD_COLUMN_TYPES: AddColumnTypeEntry[] = [
   { key: "multi-enum", type: "text", labelKey: "columnTypes.multiEnum", refKind: "enum", refMany: true },
   { key: "row-link", type: "text", labelKey: "columnTypes.rowLink", refKind: "row" },
   { key: "row-links", type: "text", labelKey: "columnTypes.rowLinks", refKind: "row", refMany: true },
+  { key: "user", type: "user", labelKey: "columnTypes.user" },
+  { key: "rating", type: "rating", labelKey: "columnTypes.rating" },
+  { key: "url", type: "url", labelKey: "columnTypes.url" },
+  { key: "email", type: "email", labelKey: "columnTypes.email" },
+  { key: "phone", type: "phone", labelKey: "columnTypes.phone" },
 ];
 /** The "new table" entry of the ref form's pick (the table id stand the
  *  created id, the `createTable` commit over the form's button). */
@@ -26,10 +31,6 @@ const NEW_TABLE_PICK = "__new__";
 const REF_NONE_PICK = "docblocks/ref-none";
 /** The drag's start threshold (px): below it the press is a menu click. */
 const DRAG_START_THRESHOLD_PX = 4;
-// The boolean's toggle guard: the interactive click's toggle and the
-// double press's dblclick stand over one gesture (the browser's
-// double-click window), not two toggles.
-const CHECKBOX_TOGGLE_GUARD_MS = 600;
 // The column widths (px): the fixed default track of a column without the
 // committed width (the sum of the tracks defines the grid's content width —
 // a wider table scrolls horizontally, a narrower one never stretches) and
@@ -122,7 +123,6 @@ export {
   CELL_SELECTED,
   CELL_SELECTED_MULTI,
   CELL_WRAP,
-  CHECKBOX_TOGGLE_GUARD_MS,
   DATABASE_RESIZE_KEY_STEP_PX,
   DEFAULT_DATABASE_COLUMN_WIDTH_PX,
   DATABASE_HEADER_WRAP_ATTR,

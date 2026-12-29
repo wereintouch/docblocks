@@ -1,21 +1,15 @@
-/** The cell content's actions (the date / the datetime / the boolean): the
- *  date pick's ISO commit, the datetime's deferred commit over the popover's
- *  close + the Escape's cancel, the Enter's commit stand, and the boolean's
- *  armed toggle. The cell content's renders take the returned handlers (the
- *  closures stay out of the render body). */
+/** Date selection commits immediately; date-time edits commit on close or Enter. */
 import { format } from "date-fns";
 
 import { dateOnly } from "../cell-datetime";
 
 interface CellContentActionsArgs {
-  value: unknown;
   onChange: (value: unknown, expectedRevision?: string) => void;
   onEditEnd: () => void;
   setDraftDate: (date: Date | null) => void;
   commitDateTime: () => void;
   closeCommittedRef: { current: boolean };
   dateTimeCancelledRef: { current: boolean };
-  booleanPress: { current: { armed: boolean; toggledTs: number } };
 }
 
 interface CellContentActions {
@@ -27,18 +21,15 @@ interface CellContentActions {
   dateTimeOnOpenChange: (open: boolean) => void;
   cancelDateTimeDraft: () => void;
   onDateTimePopoverKeyDown: (event: React.KeyboardEvent) => void;
-  onCheckboxPress: (event: React.MouseEvent<HTMLSpanElement>) => void;
 }
 
 function useCellContentActions({
-  value,
   onChange,
   onEditEnd,
   setDraftDate,
   commitDateTime,
   closeCommittedRef,
   dateTimeCancelledRef,
-  booleanPress,
 }: CellContentActionsArgs): CellContentActions {
   const noOp = () => undefined;
   const clearValue = () => onChange(null);
@@ -89,16 +80,6 @@ function useCellContentActions({
     commitDateTime();
     onEditEnd();
   };
-  // The press stands the toggle only over the armed stand (the cell stood
-  // the sole selection at the press — the selecting press stands no
-  // toggle; the double press's second click is the detail guard). The
-  // toggle's timestamp arms the wrapper's dblclick guard.
-  const onCheckboxPress = (event: React.MouseEvent<HTMLSpanElement>) => {
-    if (event.detail > 1) return;
-    if (!booleanPress.current.armed) return;
-    booleanPress.current.toggledTs = Date.now();
-    onChange(value === true ? false : true);
-  };
   return {
     noOp,
     clearValue,
@@ -108,7 +89,6 @@ function useCellContentActions({
     dateTimeOnOpenChange,
     cancelDateTimeDraft,
     onDateTimePopoverKeyDown,
-    onCheckboxPress,
   };
 }
 

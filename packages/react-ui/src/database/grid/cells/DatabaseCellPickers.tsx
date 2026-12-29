@@ -137,17 +137,13 @@ interface BooleanCellProps {
   value: unknown;
   editing: boolean;
   singleSelected: boolean;
-  onCheckboxPress: (event: React.MouseEvent<HTMLSpanElement>) => void;
   noOp: () => void;
 }
 
-function BooleanCell({ column, value, editing, singleSelected, onCheckboxPress, noOp }: BooleanCellProps) {
+function BooleanCell({ column, value, editing, singleSelected, noOp }: BooleanCellProps) {
   const { t } = useTranslation("database");
   const label = columnDisplayName(column, t);
-  // The checkbox's interactive stand: over the sole selection the
-  // press over the checkbox is the toggle (the pointer cursor);
-  // otherwise it stands pointer-transparent (the single press is the
-  // cell selection, the double press is the toggle over the wrapper).
+  // The entire cell owns activation, including clicks outside the checkbox.
   const checkboxInteractive = singleSelected && !editing;
   return (
     <span
@@ -156,11 +152,11 @@ function BooleanCell({ column, value, editing, singleSelected, onCheckboxPress, 
         "flex w-full items-center justify-center px-1",
         checkboxInteractive ? "cursor-pointer" : "pointer-events-none"
       )}
-      onClick={onCheckboxPress}
     >
       <Checkbox
         data-slot="docblocks/database-cell-checkbox"
         aria-label={label}
+        tabIndex={-1}
         checked={value === true}
         onCheckedChange={noOp}
         className="pointer-events-none"

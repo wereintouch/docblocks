@@ -1,5 +1,33 @@
 # docblocks-react-ui
 
+## 0.44.1
+
+### Patch Changes
+
+- 787e9aa: Column menus show the same localized types as the column picker, including single and multiple enums and row links.
+- 13ea976: Hovering over a grid row highlights it and reveals the row details button beside the row menu in the right rail. Keyboard focus also reveals the buttons.
+- d964e6a: In a grid text editor, Enter saves and closes the cell. Shift+Enter inserts a line break.
+- c3db80b: Deleting a column no longer marks a saved view as edited. Existing unsaved view changes remain in the draft.
+
+## 0.44.0
+
+### Minor Changes
+
+- 7bad436: Add user mentions, configurable ratings, URL, email and phone database columns. Table views can save a summary per column and calculate it across the full filtered result, including rows beyond the first page. Bridges can provide these results through the optional `columnSummariesV1` capability.
+
+### Patch Changes
+
+- 2412d58: The formatting toolbar now has separate text color and background buttons. Each shows the color applied across the selection and opens its own palette. Resetting one color preserves the other.
+- 135f266: Select a database cell with one click, then activate it with another click, Enter or F2. Arrow keys keep the selection in view, including beside frozen columns. Escape returns from editing to the selected cell.
+- Updated dependencies [7bad436]
+  - docblocks-core@0.20.0
+
+## 0.43.4
+
+### Patch Changes
+
+- 94e0e00: Use “колонка” consistently in the Russian interface for database tables and the import wizard.
+
 ## 0.43.3
 
 ### Patch Changes

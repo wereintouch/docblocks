@@ -6,7 +6,7 @@ import type { BoardLaneKey } from "./board";
 
 type GridViewPreferences = Pick<
   DatabaseAttrs,
-  "columnWidths" | "columnOrder" | "hiddenColumns" | "frozenColumns" | "rowHeight"
+  "columnWidths" | "columnOrder" | "hiddenColumns" | "frozenColumns" | "rowHeight" | "summaries"
 >;
 
 interface BoardViewPreferences {

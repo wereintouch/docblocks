@@ -1,13 +1,16 @@
 import { useTranslation } from "react-i18next";
 
-import { type FocusEvent, type KeyboardEvent, type Ref, useImperativeHandle } from "react";
+import { type FocusEvent, type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useRef } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { Checkbox } from "../../shared/ui/Checkbox";
 import { type BridgeColumn, columnAnnotation } from "../bridge";
+import { UserPicker } from "../grid/cells";
 import { CellEditInput } from "../grid/cells/CellEditInput";
 import { CellTextarea } from "../grid/cells/CellTextarea";
+import { RatingPicker } from "../grid/cells/RatingPicker";
 import { numberInputRulesOf } from "../grid/cells/number-input";
+import { ratingConfig, ratingValue } from "../grid/cells/rating-value";
 import type { RefTableData } from "../grid/use-ref-tables";
 import { CardDatePicker } from "./CardDatePicker";
 import { CardReferencePicker } from "./CardReferencePicker";
@@ -28,6 +31,11 @@ interface Props {
 function BoardFieldEditor({ column, value, revision, toggle, label, refs, onSave, onCancel, editorRef }: Props) {
   const { t } = useTranslation("databaseBoard");
   const kind = columnAnnotation(column).valueInput;
+  const isUser = column.type === "user" && column.refKind === undefined;
+  const rating = column.type === "rating" && column.refKind === undefined ? ratingConfig(column.rating) : undefined;
+  const ratingEditorRef = useRef<HTMLDivElement>(null);
+  const labelGroup =
+    column.refKind !== undefined || isUser || rating !== undefined || kind === "date" || kind === "datetime";
   const unavailable = !!column.refKind && (!refs || !!refs.loading || !!refs.approval?.aborted);
   const { draft, selected, error, setDraft, setSelected, flush } = useBoardFieldSave({
     column,
@@ -39,14 +47,25 @@ function BoardFieldEditor({ column, value, revision, toggle, label, refs, onSave
     onSave,
   });
   useImperativeHandle(editorRef, () => ({ flush }));
+  useEffect(() => {
+    // The modal opens after its children mount, so rating autofocus can be displaced by the initial dialog focus.
+    const editor = ratingEditorRef.current;
+    if (editor && !editor.contains(document.activeElement)) {
+      editor.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+    }
+  }, []);
   async function finish() {
     if (await flush()) onCancel();
+  }
+  function pick(next: string | number | null) {
+    setDraft(next === null ? "" : String(next));
+    void finish();
   }
   function leave(event: FocusEvent<HTMLDivElement>) {
     if (!event.currentTarget.contains(event.relatedTarget)) void flush();
   }
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.shiftKey) return;
+    if (event.defaultPrevented || event.key !== "Enter" || event.nativeEvent.isComposing || event.shiftKey) return;
     if ((event.target as HTMLElement).closest("button, [role=button]")) return;
     event.preventDefault();
     void flush();
@@ -69,6 +88,11 @@ function BoardFieldEditor({ column, value, revision, toggle, label, refs, onSave
           />
         </div>
       );
+    if (isUser) return <UserPicker value={draft || null} onChange={pick} />;
+    if (rating) {
+      const score = ratingValue(Number(draft), rating.max);
+      return <RatingPicker config={rating} value={score} onChange={pick} />;
+    }
     if (kind === "date" || kind === "datetime")
       return <CardDatePicker draft={draft} withTime={kind === "datetime"} onChange={setDraft} onPick={finish} />;
     if (kind === "boolean")
@@ -95,9 +119,10 @@ function BoardFieldEditor({ column, value, revision, toggle, label, refs, onSave
   }
   return (
     <div
+      ref={rating ? ratingEditorRef : undefined}
       data-slot="docblocks/card-editor"
       role="group"
-      aria-label={column.refKind || kind === "date" || kind === "datetime" ? label : undefined}
+      aria-label={labelGroup ? label : undefined}
       onKeyDown={keyDown}
       onBlur={leave}
       className="space-y-2"

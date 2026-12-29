@@ -8,14 +8,15 @@
  */
 import { useTranslation } from "react-i18next";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { Button } from "../../shared/ui/Button";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { cn } from "../../shared/ui/cn";
-import { OptionPickerList, RowLinkPickerList } from "../grid/cells";
+import { OptionPickerList, RowLinkPickerList, UserPicker } from "../grid/cells";
 import type { RefOption } from "../grid/cells";
+import { GridMentionContext } from "../grid/mention-context";
 import type { RefTableData } from "../grid/use-ref-tables";
 import { FilterTrigger } from "./FilterTrigger";
 
@@ -28,7 +29,7 @@ const BOOLEAN_OPTION_VALUES = ["true", "false"] as const;
 const NO_DISPLAYS: Record<string, string> = {};
 
 interface FilterValuePickerProps {
-  kind: "boolean" | "enum" | "row-link";
+  kind: "boolean" | "enum" | "row-link" | "user";
   /** The current value (the wire's boolean / the ref's id / the empty stand). */
   value: unknown;
   onChange: (value: unknown) => void;
@@ -46,12 +47,21 @@ function FilterValuePicker({ kind, value, onChange, refTable }: FilterValuePicke
     const color = refTable?.colors[rowId];
     return { value: rowId, label: displays[rowId] ?? rowId, ...(color === undefined ? {} : { color }) };
   });
-  const label =
-    current === null ? null : kind === "boolean" ? t(`filter.boolean.${current}`) : (displays[current] ?? current);
+  const provider = useContext(GridMentionContext);
+  function displayLabel(id: string) {
+    if (kind === "user") return `@${provider?.resolveLabel?.("user", id) || id}`;
+    if (kind === "boolean") return t(`filter.boolean.${id}`);
+    return displays[id] ?? id;
+  }
+  const label = current === null ? null : displayLabel(current);
   // The ref table's first load: the trigger stands a skeleton instead of
   // the raw row id, and the lists stand the skeleton rows.
   const loading = kind !== "boolean" && refTable?.loading === true;
   const close = () => setOpen(false);
+  const pickUser = (id: string | null) => {
+    close();
+    onChange(id ?? undefined);
+  };
   const noToggle = () => undefined;
   const pickRef = (rowId: string) => onChange(rowId);
   const clearRef = () => onChange(undefined);
@@ -74,6 +84,7 @@ function FilterValuePicker({ kind, value, onChange, refTable }: FilterValuePicke
         </FilterTrigger>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-60 p-2">
+        {kind === "user" && <UserPicker value={current} onChange={pickUser} onCancel={close} />}
         {kind === "boolean" && (
           <div className="flex flex-col gap-0.5">
             {BOOLEAN_OPTION_VALUES.map((option) => (

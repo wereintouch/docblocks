@@ -1,8 +1,9 @@
 /** Maps flat grid settings to wire attributes and rebases history patches on the current column. */
 import type { BridgeColumn, Column, ColumnCreateInput, ColumnResetKey, ColumnUpdatePatch } from "../bridge";
+import type { ColumnSettingsPatch, RatingSettingsInverse } from "./models";
+import { ratingInverseOf, ratingPatchOf, ratingUndoPatchOf } from "./rating-patch";
 import { columnToGrid } from "./utils";
 
-type ColumnSettingsPatch = Partial<Omit<BridgeColumn, "id" | "name">>;
 const NUMBER_KEYS = ["decimals", "thousands", "prefix", "suffix", "allowNegative"] as const;
 const OPTIONAL_REFERENCE_KEYS = [
   ["refDisplayColumn", "displayColumnId"],
@@ -25,6 +26,7 @@ interface ColumnSettingsInverse {
   absent: ReadonlySet<ColumnSettingKey>;
   numberDisplayWasAbsent: boolean;
   createdReference?: Column["reference"];
+  rating?: RatingSettingsInverse;
 }
 
 function overlayNumberDisplay(current: Column["numberDisplay"], patch: ColumnSettingsPatch): Column["numberDisplay"] {
@@ -49,6 +51,7 @@ function columnSpecOf(column: BridgeColumn, position: number): ColumnCreateInput
   const spec: ColumnCreateInput["column"] = {
     name: column.name,
     type: column.type,
+    ...(column.rating && { rating: { ...column.rating } }),
     position,
     // A boolean cell is never null (the always-a-checkbox stand); a system
     // role's value always exists (the row's own field).
@@ -80,6 +83,8 @@ function columnSpecOf(column: BridgeColumn, position: number): ColumnCreateInput
  *  patch stands no wire change (the write is a no-op). */
 function columnPatchOf(current: Column, patch: ColumnSettingsPatch): ColumnUpdatePatch | null {
   const wirePatch: ColumnUpdatePatch = {};
+  const rating = patch.rating === undefined ? undefined : ratingPatchOf(current.rating, patch.rating);
+  if (rating !== undefined) wirePatch.rating = rating;
   if (patch.operators !== undefined) wirePatch.operators = [...patch.operators];
   if (
     patch.refKind !== undefined ||
@@ -120,6 +125,7 @@ function columnInverseOf(
     !canReset &&
     ((wirePatch.operators !== undefined && current.operators === undefined) ||
       (wirePatch.numberDisplay !== undefined && numberDisplayWasAbsent) ||
+      (wirePatch.rating !== undefined && current.rating === undefined) ||
       createdReference !== undefined)
   ) {
     return null;
@@ -134,7 +140,8 @@ function columnInverseOf(
     else values[key] = value;
   };
   COLUMN_SETTING_KEYS.forEach(capture);
-  return { values, absent, numberDisplayWasAbsent, createdReference };
+  const rating = wirePatch.rating === undefined ? undefined : ratingInverseOf(current.rating, wirePatch.rating);
+  return { values, absent, numberDisplayWasAbsent, createdReference, rating };
 }
 
 /** A nested replacement is rebuilt from the fresh column, so only edited keys are removed. */
@@ -142,6 +149,11 @@ function columnUndoPatchOf(current: Column, inverse: ColumnSettingsInverse): Col
   const { values, absent, numberDisplayWasAbsent, createdReference } = inverse;
   const patch = columnPatchOf(current, values) ?? {};
   const clear: ColumnResetKey[] = [];
+  if (inverse.rating !== undefined) {
+    const rating = ratingUndoPatchOf(current.rating, inverse.rating);
+    if (rating === null) clear.push("rating");
+    else if (rating !== undefined) patch.rating = rating;
+  }
   if (absent.has("operators") && current.operators !== undefined) clear.push("operators");
 
   const absentNumberKeys = NUMBER_KEYS.filter((key) => absent.has(key));
@@ -182,4 +194,4 @@ function columnUndoPatchOf(current: Column, inverse: ColumnSettingsInverse): Col
 }
 
 export { columnInverseOf, columnPatchOf, columnSpecOf, columnUndoPatchOf };
-export type { ColumnSettingsInverse, ColumnSettingsPatch };
+export type { ColumnSettingsInverse };

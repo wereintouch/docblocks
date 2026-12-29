@@ -9,6 +9,7 @@ function createReadiness() {
   const pending = new Set<() => void>();
   return {
     retryHorizonSeconds: Infinity,
+    supportsSummaries: false,
     rebaselining: false,
     confirmed: false,
     recovery: 0,

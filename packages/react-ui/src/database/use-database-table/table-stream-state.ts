@@ -35,8 +35,7 @@ interface TableStreamContext extends BlockView {
   bridge: DatabaseBridge;
   tableId: string;
   wireQuery: (view: BlockView) => { filter?: FilterInput; sort?: SortInput };
-  filterKey: string;
-  sortKey: string;
+  queryKey: string;
   loadVersion: number;
   state: TableStreamState;
   noteError: (operationError: unknown) => void;
@@ -71,6 +70,7 @@ interface TableStreamState {
    *  failure's note, never the write's. */
   errorRef: RefCell<number>;
   readFailureRef: RefCell<{ version: number; cursor: string | null } | null>;
+  setSummarySnapshot?: (snapshot: TableSnapshot | null | undefined) => void;
   setTable: Dispatch<SetStateAction<GridSchemaSnapshot | null>>;
   setRows: Dispatch<SetStateAction<DatabaseTableRow[]>>;
   setPendingRow: Dispatch<SetStateAction<DatabaseTableRow | null>>;
@@ -129,6 +129,7 @@ function applySnapshotState(
   };
   // Row-only snapshots must not invalidate every column, picker and header.
   setTable((previous) => (deepEqual(previous, schema) ? previous : schema));
+  state.setSummarySnapshot?.(snapshot);
   setRows(rows.map((row) => rowOfWire(row)));
   state.rebaseRowStructure(asOfSeq);
   setPendingRow((current) => (current !== null && rows.some((row) => row.id === current.rowId) ? null : current));

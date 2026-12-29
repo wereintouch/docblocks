@@ -91,6 +91,7 @@ function AddColumnControl({ form, systemRoles, OptionsEditor, className, withLab
         OptionsEditor={OptionsEditor}
         onCommit={form.commitColumnForm}
         onNameChange={form.onColumnNameChange}
+        onRatingChange={form.onColumnRatingChange}
         onDecimalsChange={form.onColumnDecimalsChange}
         onThousandsChange={form.onColumnThousandsChange}
         onPrefixChange={form.onColumnPrefixChange}

@@ -245,7 +245,7 @@ describe("the grid's header (the table's name, the column menu, the column drag)
     await until(() => document.querySelector("[data-slot='docblocks/database-rename-input']") !== null, "the menu");
     const menuInput = document.querySelector<HTMLInputElement>("[data-slot='docblocks/database-rename-input']");
     const typeLine = document.querySelector("[data-slot='docblocks/database-column-type']");
-    expect(typeLine?.textContent).toBe("text");
+    expect(typeLine?.textContent).toBe("Text");
 
     // The rename commits on the blur (the bridge's column stands renamed).
     fireEvent.change(menuInput!, { target: { value: "Headline" } });

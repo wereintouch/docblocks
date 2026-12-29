@@ -7,7 +7,7 @@
  * key).
  */
 import type { FilterInput, PageQuery, QueryOperator, QuerySemantics, SortInput } from "docblocks-react-ui";
-import { BridgeError, columnAnnotation, conditionMatches } from "docblocks-react-ui";
+import { BridgeError, columnAnnotation } from "docblocks-react-ui";
 import { compareScalars } from "docblocks-react-ui/formula";
 
 import {
@@ -25,6 +25,7 @@ import { columnAsBridge, exactConditionMatches, exactType, validateExactOperand 
 import { computedCellStands } from "./formulas";
 import type { MemoryRow, MemoryTable } from "./models";
 import { liveRows } from "./rows";
+import { specialConditionMatches, usesNumericList, validateSpecialOperand } from "./special-columns";
 import { physicalCompare } from "./utils";
 
 function validateFilter(
@@ -70,7 +71,10 @@ function validateFilter(
       throw new BridgeError("invalid_filter", `The operator "${condition.op}" takes no value.`);
     }
     const type = exact && exactType(column);
-    if (type && !annotation.valueless.has(condition.op)) validateExactOperand(type, condition.op, condition.value);
+    if (!annotation.valueless.has(condition.op)) {
+      if (type) validateExactOperand(type, condition.op, condition.value);
+      else validateSpecialOperand(column, condition);
+    }
   }
   for (const group of filter.groups ?? []) validateFilter(table, group, exact, depth + 1, terms);
 }
@@ -136,10 +140,11 @@ function filterMatches(filter: FilterInput, row: MemoryRow, table: MemoryTable, 
     // The errored cell's stand: only the `formula_error` matches (the
     // `empty`'s non-match, the value's operator's non-match).
     if (stand.error !== undefined) return condition.op === "formula_error";
-    const type = exact && exactType(table.columns.find((column) => column.id === condition.columnId));
+    const column = table.columns.find(({ id }) => id === condition.columnId);
+    const type = exact && exactType(column);
     return type
       ? exactConditionMatches(type, condition.op, stand.value, condition.value)
-      : conditionMatches(condition.op, stand.value, condition.value);
+      : specialConditionMatches(column, condition, stand.value);
   });
   const groupResults = (filter.groups ?? []).map((group) => filterMatches(group, row, table, exact));
   const all = [...conditionResults, ...groupResults];
@@ -243,7 +248,7 @@ function semanticsOf(table: MemoryTable, exact = false): QuerySemantics {
       id: op,
       valueKind: annotation.valueless.has(op)
         ? "none"
-        : bridge.refMany || (exact && exactType(column) && ["between", "in", "not in"].includes(op))
+        : bridge.refMany || usesNumericList(column, op, exact && exactType(column) !== undefined)
           ? "list"
           : "scalar",
     }));

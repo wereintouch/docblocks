@@ -1,15 +1,6 @@
-/** The format toolbar's ACTIONS over the selection's target: the mark's
- * toggle (the cross-block's per-block segments), the alignment (set-only —
- * `updateBlock` never removes attrs, so "left" is how the default is
- * restored), the palette target's value mark (the pick's close stand —
- * the apply's commit / the no-op's confirm, the picker stands no
- * hanging), and the list-type menu's action (the `list` attr's update or
- * the type's change + the selection's re-seat over the remount). Every
- * action is doc command(s) inside one transaction (one undo step, one
- * wire update). The active stands: a mark is active when every run of the
- * range carries it; a swatch is active when the whole range is uniformly
- * marked with the value (a highlight without a value counts as the empty
- * value); the cross-block's stands over the range's uniform reads. */
+/** Toolbar commands apply to the selected range in one transaction per edit.
+ * A toggle mark is active when every selected run carries it. Alignment is
+ * set-only: `updateBlock` cannot remove attrs, so "left" restores the default. */
 import type { RefObject } from "react";
 
 import type { Block, Doc, TextAlign } from "docblocks-core";
@@ -23,8 +14,6 @@ import {
   clearMarkRange,
   rangeMarkAction,
   uniformAlignOfRange,
-  uniformMarkValue,
-  uniformMarkValueRange,
 } from "../format-range";
 import { type FormatMark, markToggleAction } from "../keyboard";
 import { uniformLinkHrefOf } from "../link";
@@ -37,24 +26,12 @@ interface FormatToolbarActions {
   range: ToolbarRange;
   /** The single target's block (the guard's stand; the cross's branches short-circuit before its read). */
   single: Block;
-  /** The palette's target (the text's `color` vs the background's `highlight`). */
-  target: PaletteTarget;
   rootRef: RefObject<HTMLElement | null>;
-  /** The palette's close (the pick's stand over the apply / the no-op). */
-  onPaletteClose: () => void;
   /** The list menu's close (the option's pick's stand). */
   onListMenuClose: () => void;
 }
 
-function createFormatToolbarActions({
-  doc,
-  range,
-  single,
-  target,
-  rootRef,
-  onPaletteClose,
-  onListMenuClose,
-}: FormatToolbarActions) {
+function createFormatToolbarActions({ doc, range, single, rootRef, onListMenuClose }: FormatToolbarActions) {
   /** Toggle a mark over the target (one undo step, one wire update). A cross-block range applies the mark actions over the range's per-block segments. */
   const onToggleMark = (mark: FormatMark): void => {
     if (range.kind === "cross") {
@@ -83,17 +60,12 @@ function createFormatToolbarActions({
   };
 
   /** Apply the palette target's mark with the value (or clear it). */
-  const onPaletteValue = (value: string | null): void => {
-    onPaletteClose();
+  const onPaletteValue = (target: PaletteTarget, value: string | null): void => {
     if (range.kind === "cross") {
-      const current = uniformMarkValueRange(doc, range.cross, target);
-      if (current === value) return;
       if (value === null) clearMarkRange(doc, range.cross, target);
       else applyValueMarkRange(doc, range.cross, target, value);
       return;
     }
-    const current = uniformMarkValue(single, range.from, range.to, target);
-    if (current === value) return;
     doc.transact(() => {
       if (value === null) doc.unsetMark(range.blockId, range.from, range.to, target);
       else if (target === "color") doc.setMark(range.blockId, range.from, range.to, { type: "color", value });
@@ -169,28 +141,9 @@ function createFormatToolbarActions({
   const alignActive = (align: TextAlign): boolean =>
     range.kind === "cross" ? uniformAlignOfRange(doc, range.cross) === align : alignOfBlock(single) === align;
 
-  // The swatch's active stand: the whole range is uniformly marked with
-  // the value (the empty value's parity over the highlight).
-  const paletteActive = (value: string | null): boolean =>
-    range.kind === "cross"
-      ? uniformMarkValueRange(doc, range.cross, target) === value
-      : uniformMarkValue(single, range.from, range.to, target) === value;
-
-  // The palette's current uniform value (a hex, null when no mark stands,
-  // or "mixed"): the selected swatch's seat. "mixed" matches no swatch.
-  const currentMarkValue =
-    range.kind === "cross"
-      ? uniformMarkValueRange(doc, range.cross, target)
-      : uniformMarkValue(single, range.from, range.to, target);
-
   // The link's uniform href over the range (the prefill's stand — the
   // absent / the mixed's stand stands `null`).
   const linkUniformHref = uniformLinkHrefOf(doc, range);
-
-  // The trigger's chip preview (the shared language — the canvas's stand):
-  // the uniform hex fills the chip; the absent mark and the mixed range
-  // stand the X (the no-uniform-color's stand).
-  const chipValue = currentMarkValue !== null && currentMarkValue !== "mixed" ? currentMarkValue : null;
 
   return {
     onToggleMark,
@@ -199,9 +152,6 @@ function createFormatToolbarActions({
     onListOption,
     markActive,
     alignActive,
-    paletteActive,
-    currentMarkValue,
-    chipValue,
     linkUniformHref,
   };
 }

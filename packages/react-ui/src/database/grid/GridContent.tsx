@@ -16,6 +16,7 @@ import { GridEmptyState } from "./GridEmptyState";
 import { GridErrorNote } from "./GridErrorNote";
 import { GridFormulaProvider } from "./GridFormulaProvider";
 import { GridBrokenCard, GridLoadingCard } from "./GridStateCards";
+import { GridSummaryFooter } from "./GridSummaryFooter";
 import { GridTable } from "./GridTable";
 import { GridToolbar } from "./GridToolbar";
 import { useGridConversion } from "./conversion";
@@ -34,39 +35,18 @@ import { useGridPendingRow } from "./use-grid-pending-row";
 import { useGridRefTables } from "./use-grid-ref-tables";
 import { useGridViewChange } from "./use-grid-view-change";
 
-function GridContent({
-  blockId,
-  session,
-  bar,
-  layout,
-  viewport,
-  expected,
-  tableId,
-  filter,
-  sort,
-  columnOrder,
-  hiddenColumns,
-  columnWidths,
-  frozenColumns,
-  height,
-  headerHeight,
-  rowHeight,
-  sectionHeaderHeight,
-  getRowCount,
-  onHeightChange,
-  onHeaderHeightChange,
-  onHeaderHeightReset,
-  onViewChange,
-  onFilterRepair = onViewChange,
-  readColumnOrder,
-  readView,
-  readOnly = false,
-  lockView: locked,
-}: GridBodyProps &
-  Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout"> & {
-    expected?: DatabaseProjection;
-    viewport?: { grid: GridAnchorMemory; board: BoardAnchorMemory };
-  }) {
+function GridContent(
+  props: GridBodyProps &
+    Pick<ReturnType<typeof useGridSession>, "session" | "bar" | "layout" | "viewId"> & {
+      expected?: DatabaseProjection;
+      viewport?: { grid: GridAnchorMemory; board: BoardAnchorMemory };
+    }
+) {
+  const { blockId, session, bar, layout, viewport, expected, tableId, viewId } = props;
+  const { filter, sort, summaries, columnOrder, hiddenColumns, columnWidths, frozenColumns } = props;
+  const { height, headerHeight, rowHeight, sectionHeaderHeight, getRowCount, onHeightChange } = props;
+  const { onHeaderHeightChange, onHeaderHeightReset, readColumnOrder, readView } = props;
+  const { onViewChange, onFilterRepair = onViewChange, readOnly = false, lockView: locked } = props;
   const { i18n } = useTranslation("database");
   const { data, captureTail, bridge, reversible } = session;
   const lockView = !!locked || (readOnly && !bar);
@@ -79,10 +59,12 @@ function GridContent({
   const schema = data.phase === "ready" ? data.table?.columns : undefined;
   const { refTableData, OptionsEditor } = useGridRefTables(bridge, schema, expected);
 
-  const viewSession = useMemo(() => ({ blockId, bridge, tableId }), [blockId, bridge, tableId]);
+  const viewSession = useMemo(() => ({ blockId, bridge, tableId, viewId }), [blockId, bridge, tableId, viewId]);
   const updateView = useGridViewChange({ blockId, bridge, tableId, readOnly: lockView, onViewChange });
   const repairScope = { blockId, bridge, tableId, readOnly: readOnly || lockView };
   const repair = useGridViewChange({ ...repairScope, onViewChange: onFilterRepair });
+  const columnRepair = props.onColumnRepair ?? onViewChange;
+  const repairColumns = useGridViewChange({ ...viewSession, readOnly: lockView, onViewChange: columnRepair });
   const beginTypeChange = useFormulaFilters({
     schemaRevision: data.schemaRevision,
     captureTail,
@@ -97,6 +79,7 @@ function GridContent({
     frozenCount,
     effectiveFilter: storedFilter,
     effectiveSort,
+    effectiveSummaries,
     deleteColumn,
   } = useGridColumns({
     schemaColumns: data.table?.columns,
@@ -106,9 +89,11 @@ function GridContent({
     frozenColumns,
     filter,
     sort,
-    onViewChange: updateView,
+    summaries,
+    onViewChange: repairColumns,
     readView,
-    readOnly,
+    // A named view can still restore a draft after data editing is revoked.
+    readOnly: props.onColumnRepair ? lockView : readOnly,
     viewSession,
     removeColumn: (columnId) => data.deleteColumn(columnId),
     normalizedView: bar || data.table === null ? undefined : data.normalizedView,
@@ -169,10 +154,22 @@ function GridContent({
     );
   }
 
-  const preferences = { columnOrder, hiddenColumns, columnWidths, frozenColumns };
+  const footer = (
+    <GridSummaryFooter
+      columns={columns}
+      frozenCount={frozenCount}
+      tableId={tableId}
+      session={session}
+      summaries={effectiveSummaries}
+      onChange={lockView ? undefined : updateView}
+    />
+  );
   const formulaContext = { tableId, columns: data.table.columns, readView, beginTypeChange, run: reversible.run };
   const shared = {
-    ...preferences,
+    columnOrder,
+    hiddenColumns,
+    columnWidths,
+    frozenColumns,
     data,
     refTableData,
     readOnly,
@@ -250,6 +247,7 @@ function GridContent({
                 className="min-h-0 flex-1 [overflow-anchor:none]"
               >
                 <GridTable
+                  footer={footer}
                   cards={session.cards}
                   lockView={blockId ? lockView : readOnly}
                   sorted={!!effectiveSort?.length}
@@ -270,6 +268,7 @@ function GridContent({
                   form={form}
                   OptionsEditor={OptionsEditor}
                   onDeleteColumn={deleteColumn}
+                  columnDeleteDisabled={props.columnDeleteDisabled}
                   convertColumn={conversion.openFor}
                 />
               </ScrollArea>

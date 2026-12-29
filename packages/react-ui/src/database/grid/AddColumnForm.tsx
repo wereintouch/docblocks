@@ -23,9 +23,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/Popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../shared/ui/Select";
 import { preventDefault } from "../../shared/utils";
 import type { Column, TableRef } from "../bridge";
+import { RatingSettings } from "./RatingSettings";
 import { RefDisplayColumnSelect } from "./RefDisplayColumnSelect";
 import { NEW_TABLE_PICK, PICKER_SIDE_OFFSET_PX, REF_NONE_PICK } from "./constants";
-import type { AddColumnFormDraft, EnumOptionDraft } from "./models";
+import type { AddColumnFormDraft, EnumOptionDraft, RatingSettingsDraft } from "./models";
 
 interface AddColumnFormProps {
   open: boolean;
@@ -41,6 +42,7 @@ interface AddColumnFormProps {
   OptionsEditor: ComponentType<{ options: EnumOptionDraft[]; onChange: (next: EnumOptionDraft[]) => void }>;
   onCommit: () => void;
   onNameChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onRatingChange: (value: RatingSettingsDraft) => void;
   onDecimalsChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onThousandsChange: (checked: boolean | "indeterminate") => void;
   onPrefixChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -64,6 +66,7 @@ function AddColumnForm({
   OptionsEditor,
   onCommit,
   onNameChange,
+  onRatingChange,
   onDecimalsChange,
   onThousandsChange,
   onPrefixChange,
@@ -115,6 +118,7 @@ function AddColumnForm({
               onChange={onNameChange}
             />
           </Label>
+          {form?.rating !== undefined && <RatingSettings value={form.rating} onChange={onRatingChange} />}
           {formNumber && (
             <>
               {form?.numberKind === "decimal" && (
@@ -237,7 +241,7 @@ function AddColumnForm({
             </>
           )}
           {error !== null && (
-            <div data-slot="docblocks/database-add-column-error" className="text-xs text-destructive">
+            <div data-slot="docblocks/database-add-column-error" role="alert" className="text-xs text-destructive">
               {error}
             </div>
           )}

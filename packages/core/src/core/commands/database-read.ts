@@ -56,6 +56,7 @@ interface DatabaseColumnView {
   name: string;
   type: string;
   options: string[] | undefined;
+  rating: unknown;
 }
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
@@ -80,6 +81,7 @@ function readColumns(block: Y.Map<unknown>): DatabaseColumnView[] {
       id,
       name: typeof name === "string" ? name : "",
       type,
+      rating: column.rating,
       options: Array.isArray(options)
         ? options.filter((option): option is string => typeof option === "string")
         : undefined,

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
-import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey, DatabaseSummary } from "docblocks-core";
 
 import { useDocblocksI18n } from "../../i18n";
 import type { DatabaseBridge, DatabaseProjection, ProtocolCapability, TableDescription } from "../bridge";
@@ -23,10 +23,11 @@ import { useDismissPendingRow } from "./use-dismiss-pending-row";
 import { useReversibleEdits } from "./use-reversible-edits";
 import { useRowState } from "./use-row-state";
 import { useTableError } from "./use-table-error";
+import { useTableQuery } from "./use-table-query";
 import { useTableRefresh } from "./use-table-refresh";
 import { useTableScope } from "./use-table-scope";
 import { useTableStream } from "./use-table-stream";
-import { type BlockView, wireQuery } from "./view-over-schema";
+import type { BlockView } from "./view-over-schema";
 
 /** Composes one grid's negotiated stream, mutations, and independent undo history. */
 function useDatabaseTable(
@@ -45,7 +46,8 @@ function useDatabaseTableSession(
   sort?: DatabaseSortKey[],
   expectedProjection?: DatabaseProjection,
   canEdit = false,
-  namedViews = false
+  namedViews = false,
+  summaries?: DatabaseSummary[]
 ) {
   const scope = useTableScope(source, tableId, expectedProjection);
   const { bridge, identity, sameIdentity, captureTail, sessionGenRef, streamAliveRef, readiness } = scope;
@@ -84,13 +86,12 @@ function useDatabaseTableSession(
   const subGenRef = useRef(0);
   const projection = useRowProjection(identity, pageRef, rows, pendingRow);
 
-  const filterKey = filter === undefined ? "" : JSON.stringify(filter);
-  const sortKey = sort === undefined ? "" : JSON.stringify(sort);
-  const viewRef = useRef({ filterKey, sortKey });
-  if (viewRef.current.filterKey !== filterKey || viewRef.current.sortKey !== sortKey) {
-    viewRef.current = { filterKey, sortKey };
-  }
-  const view = viewRef.current;
+  const { summarySnapshot, setSummarySnapshot, query, isCurrentQuery } = useTableQuery(
+    readiness,
+    filter,
+    sort,
+    summaries
+  );
 
   const streamState = {
     namedViews,
@@ -108,6 +109,7 @@ function useDatabaseTableSession(
     errorRef,
     readFailureRef,
     setTable,
+    setSummarySnapshot,
     setRows,
     setPendingRow,
     setNextCursor,
@@ -124,33 +126,12 @@ function useDatabaseTableSession(
     resetHistory: () => resetHistoryRef.current(),
   };
 
-  const { hasCurrentTable, refreshing } = useTableStream({
-    bridge: source,
-    tableId,
-    filter,
-    sort,
-    wireQuery,
-    filterKey,
-    sortKey,
-    loadVersion,
-    state: streamState,
-    noteError,
-    controls,
-  });
-
+  const read = { ...query, bridge: source, tableId, state: streamState, noteError, controls };
+  const { hasCurrentTable, refreshing } = useTableStream({ ...read, loadVersion });
   const refreshTable = useTableRefresh({
-    bridge: source,
-    tableId,
-    filter,
-    sort,
-    wireQuery,
+    ...read,
     identity,
-    filterKey,
-    sortKey,
-    isCurrent: () => sameIdentity() && viewRef.current === view,
-    state: streamState,
-    controls,
-    noteError,
+    isCurrent: () => sameIdentity() && isCurrentQuery(),
   });
 
   const refresh: RowOpsContext["refresh"] = (onApplied) => {
@@ -286,7 +267,19 @@ function useDatabaseTableSession(
   };
   const recovery = readiness.recovery;
   const cards = boardRowWrites(rowWrite, history.edit);
-  return { data, cards, refreshing, captureTail, bridge, reversible, views, viewVersion, ...boardSession, recovery };
+  return {
+    data,
+    cards,
+    refreshing,
+    captureTail,
+    bridge,
+    reversible,
+    views,
+    viewVersion,
+    ...boardSession,
+    recovery,
+    summarySnapshot,
+  };
 }
 
 export { useDatabaseTable, useDatabaseTableSession };

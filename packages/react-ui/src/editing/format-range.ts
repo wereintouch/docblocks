@@ -1,5 +1,5 @@
 import { BLOCK_REGISTRY } from "docblocks-core";
-import type { Block, BlockId, Doc, MarkName, Selection, TextAlign, TextPoint, TextRun } from "docblocks-core";
+import type { Block, BlockId, Doc, MarkName, Selection, TextAlign, TextPoint } from "docblocks-core";
 
 import { markToggleAction } from "./keyboard";
 import type { FormatMark } from "./keyboard";
@@ -168,56 +168,34 @@ function alignOfBlock(block: Block): TextAlign | undefined {
 }
 
 /**
- * The uniform value of the `color` / `highlight` mark over [from, to): the
- * value when every overlapping run carries the mark with it (a highlight
- * without a value reads as the empty string), null when no overlapping run
- * carries the mark, "mixed" otherwise.
+ * Read selected runs from the editor snapshots. An absent mark (null) differs
+ * from a highlight without a value (""), which can still be cleared.
  */
-function uniformMarkValue(
-  block: Block,
-  from: number,
-  to: number,
+function uniformMarkValueRange(
+  blocks: Readonly<Record<BlockId, Block>>,
+  range: ToolbarRange,
   mark: "color" | "highlight"
-): string | null | "mixed" {
-  if (!("content" in block)) return "mixed";
-  const runs: TextRun[] = block.content ?? [];
-  let pos = 0;
+): string | null {
+  const chain = range.kind === "single" ? [range.blockId] : range.cross.chain;
+  const from = range.kind === "single" ? range.from : range.cross.from.offset;
+  const to = range.kind === "single" ? range.to : range.cross.to.offset;
   let value: string | null | undefined;
-  let seen = false;
-  for (const run of runs) {
-    const start = pos;
-    pos += run.text.length;
-    if (pos <= from || start >= to) continue;
-    const read = run.marks[mark];
-    const here = read === undefined ? null : (read.value ?? "");
-    if (!seen) {
+  for (const [index, id] of chain.entries()) {
+    const block = blocks[id];
+    if (block === undefined) return "mixed";
+    if (!("content" in block)) continue;
+    let pos = 0;
+    for (const run of block.content ?? []) {
+      if (index === chain.length - 1 && pos >= to) break;
+      pos += run.text.length;
+      if (run.text.length === 0 || (index === 0 && pos <= from)) continue;
+      const read = run.marks[mark];
+      const here = read === undefined ? null : (read.value ?? "");
+      if (value !== undefined && value !== here) return "mixed";
       value = here;
-      seen = true;
-    } else if (value !== here) {
-      return "mixed";
     }
   }
-  return seen ? (value ?? "") : null;
-}
-
-/** The uniform value of the palette target's mark over the range (null = none, "mixed"). */
-function uniformMarkValueRange(doc: Doc, range: CrossRange, mark: "color" | "highlight"): string | null | "mixed" {
-  let value: string | null | undefined;
-  let seen = false;
-  for (const [blockId, from, to] of rangeSegments(doc, range)) {
-    if (from >= to) continue;
-    const block = doc.getBlock(blockId);
-    if (block === null) return "mixed";
-    const here = uniformMarkValue(block, from, to, mark);
-    if (here === "mixed") return "mixed";
-    if (!seen) {
-      value = here;
-      seen = true;
-    } else if (value !== here) {
-      return "mixed";
-    }
-  }
-  return seen ? (value ?? "") : null;
+  return value ?? null;
 }
 
 export {
@@ -233,7 +211,6 @@ export {
   rangeSegments,
   toolbarRangeOf,
   uniformAlignOfRange,
-  uniformMarkValue,
   uniformMarkValueRange,
 };
 export type { CrossRange, ToolbarRange };

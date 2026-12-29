@@ -63,6 +63,8 @@ export {
   TEXT_TYPES,
   cellValueEqual,
   columnAnnotation,
+  summarizeRows,
+  summaryOps,
   conditionMatches,
   emptyFilter,
   ENUM_OPTION_COLOR_COLUMN,

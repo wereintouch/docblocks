@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import type { BridgeColumn, NamedViewConfig } from "../src/database/bridge";
+import { useGridColumns } from "../src/database/grid/use-grid-columns";
+import { type GridViewAttrs, pruneColumnFromView } from "../src/database/grid/view-state";
+import { blockPreferences } from "../src/database/views/block-preferences";
 import { gridPreferences, patchPreferences, prunePreferences } from "../src/database/views/preferences";
+import { deferred } from "./database-stream-recovery.helpers";
 
 const config: NamedViewConfig = {
   kind: "kanban",
@@ -23,6 +29,74 @@ const columns: BridgeColumn[] = [
   { id: "a", name: "A", type: "text" },
   { id: "b", name: "B", type: "text" },
 ];
+
+const summaries = [
+  { columnId: "a", op: "countFilled" },
+  { columnId: "gone", op: "max" },
+] satisfies NonNullable<GridViewAttrs["summaries"]>;
+
+it("retains block and named summaries, prunes only missing IDs, and supports reset", () => {
+  const block = blockPreferences({ hiddenColumns: ["a"], summaries });
+  expect(block.grid.summaries).toEqual(summaries);
+  expect(gridPreferences(block).summaries).toEqual(summaries);
+  const draft = patchPreferences(block, { summaries });
+  expect(draft.grid.summaries).toEqual(summaries);
+  expect(prunePreferences(draft, columns).grid.summaries).toEqual([summaries[0]]);
+  expect(patchPreferences(draft, { summaries: [] }).grid.summaries).toEqual([]);
+  expect(patchPreferences(draft, { summaries: null }).grid).not.toHaveProperty("summaries");
+  expect(prunePreferences(config, columns).grid).not.toHaveProperty("summaries");
+});
+
+it("prunes deleted summaries with the full schema and omits an unchanged field from the patch", () => {
+  const visible = [{ id: "b" }];
+  const schema = [...columns, { id: "gone" }];
+  expect(pruneColumnFromView({ summaries }, "gone", visible, schema)).toEqual({ summaries: [summaries[0]] });
+  expect(pruneColumnFromView({ summaries }, "b", visible, schema)).toEqual({});
+  expect(pruneColumnFromView({}, "gone", visible, schema)).toEqual({});
+});
+
+it.each([false, true])("rolls back a failed delete without overwriting newer summaries (%s)", async (edit) => {
+  let attrs: GridViewAttrs = { summaries, hiddenColumns: ["a"] };
+  const schemaColumns: BridgeColumn[] = [...columns, { id: "gone", name: "Gone", type: "text" }];
+  const { gate, release } = deferred();
+  let atDelete: GridViewAttrs["summaries"];
+  const removeColumn = vi.fn(async () => {
+    atDelete = attrs.summaries;
+    await gate;
+    throw new Error("Cannot delete");
+  });
+  const viewSession = {};
+  const onViewChange = (patch: Record<string, unknown>) => {
+    attrs = { ...attrs, ...patch };
+  };
+  const { result, unmount } = renderHook(() =>
+    useGridColumns({
+      ...attrs,
+      schemaColumns,
+      readView: () => attrs,
+      readOnly: false,
+      viewSession,
+      onViewChange,
+      removeColumn,
+    })
+  );
+  try {
+    expect(result.current.effectiveSummaries).toEqual(summaries);
+    act(() => result.current.deleteColumn("gone"));
+    expect(removeColumn).toHaveBeenCalledWith("gone");
+    expect(atDelete).toEqual([summaries[0]]);
+    expect(attrs.summaries).toEqual([summaries[0]]);
+    const newer = [{ columnId: "b", op: "unique" }] satisfies NonNullable<GridViewAttrs["summaries"]>;
+    if (edit) onViewChange({ summaries: newer });
+    await act(async () => {
+      release();
+      await gate;
+    });
+    expect(attrs.summaries).toEqual(edit ? newer : summaries);
+  } finally {
+    unmount();
+  }
+});
 
 describe("named view preferences", () => {
   it("maps wire filter and sort into grid attributes without changing exact operands", () => {

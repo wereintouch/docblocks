@@ -11,7 +11,7 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 
-import type { BlockId, DatabaseAttrs, DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { BlockId, DatabaseAttrs, DatabaseFilterPayload, DatabaseRating, DatabaseSortKey } from "docblocks-core";
 
 import type { CardWrites } from "../board/use-row-details";
 import type { BridgeColumn, DatabaseBridge, DatabaseProjection, DatabaseTableGrants } from "../bridge";
@@ -21,11 +21,7 @@ import type { DatabaseRowHeight } from "./row-height";
 import type { useColumnForm } from "./use-column-form";
 import type { RefTableDataMap } from "./use-ref-tables";
 
-/** The add-column type catalog (the 10 types — the plain PostgreSQL
- *  columns + the relation declarations). Every entry stands the create
- *  form (the name input + the type-specific block over it — the
- *  number's display attributes for the integer / the decimal, the ref
- *  table's pick for the enum / the row-link). */
+/** An add-column menu entry supplies the type and initial form settings. */
 interface AddColumnTypeEntry {
   /** The stable entry key (the `data-column-entry` attribute). */
   key: string;
@@ -41,10 +37,9 @@ interface AddColumnTypeEntry {
   refKind?: "enum" | "row";
   refMany?: boolean;
 }
-/** The add-column form draft (the field name + the type-specific block
- *  — the number's display attributes stand the bridge's column data;
- *  the ref table's pick / the new-table creation stand the relation's
- *  data). */
+type RatingSettingsDraft = Omit<DatabaseRating, "max"> & { max: string };
+
+/** The add-column form draft includes the name and type-specific settings. */
 interface AddColumnFormDraft {
   key: string;
   type: string;
@@ -55,6 +50,9 @@ interface AddColumnFormDraft {
   prefix: string;
   suffix: string;
   allowNegative: boolean;
+  rating?: RatingSettingsDraft;
+  /** Open-time values used to identify edits in the rating form. */
+  ratingAtOpen?: { name: string; settings: DatabaseRating };
   refKind?: "enum" | "row";
   refMany?: boolean;
   /** The ref pick ("" = none, the `NEW_TABLE_PICK` stand, or a table id). */
@@ -138,6 +136,7 @@ interface GridHeaderResizeSession {
  * cells / the add-column's chip / the data rows over the grid's shared
  * pointer model). */
 interface GridTableProps {
+  footer: import("react").ReactNode;
   lockView?: boolean;
   cards: CardWrites;
   columns: BridgeColumn[];
@@ -163,7 +162,7 @@ interface GridTableProps {
     rowIndex: number,
     colIndex: number
   ) => (event: ReactPointerEvent<HTMLDivElement>) => void;
-  booleanPressRef: { current: { armed: boolean; toggledTs: number } };
+  acceptCellClick: (key: string, event: MouseEvent<HTMLDivElement>) => boolean;
   pendingRowId: string | null;
   refTableData: RefTableDataMap;
   filter?: DatabaseFilterPayload;
@@ -195,6 +194,7 @@ interface GridTableProps {
   /** The column's removal (the caller fixes the view's params before the
    *  bridge call — the view's prune stands in `GridBody`). */
   onDeleteColumn: (columnId: string) => void;
+  columnDeleteDisabled?: boolean;
   convertColumn?: (column: BridgeColumn) => (() => void) | undefined;
   OptionsEditor: ComponentType<{
     options: EnumOptionDraft[];
@@ -206,6 +206,7 @@ interface GridTableProps {
  *  block's view attrs — the standalone's stand: the internal state's
  *  merge + the consumer's `onViewChange` persistence hook). */
 interface GridBodyProps {
+  summaries?: DatabaseAttrs["summaries"];
   blockAttrs?: DatabaseAttrs;
   /** Document viewing and explicit read-only hosts also lock personal layout controls. */
   lockView?: boolean;
@@ -250,6 +251,10 @@ interface GridBodyProps {
    *  stand: the internal state's merge + the consumer's `onViewChange`
    *  persistence hook). */
   onViewChange: (patch: Record<string, unknown>) => void;
+  /** Only one optimistic column repair can own the draft at a time. */
+  columnDeleteDisabled?: boolean;
+  /** Prunes a removed column or restores its settings after a failed delete. */
+  onColumnRepair?: (patch: Record<string, unknown>) => void;
   /** Persists an automatic filter repair without creating a document undo step. */
   onFilterRepair?: (patch: Record<string, unknown>) => void;
   /** The current column order's read at call time (the async tail's stand
@@ -270,4 +275,5 @@ export type {
   GridHeaderResizeSession,
   GridTableProps,
   EnumOptionDraft,
+  RatingSettingsDraft,
 };

@@ -13,7 +13,15 @@ export {
   isRegisteredMarkName,
 } from "./registry";
 export type { AttrSpec, BlockSpec, MarkFieldSpec, MarkSpec } from "./registry";
-export { ATTRIBUTE_TYPES, RESERVED_DOC_ATTRIBUTE_KEYS } from "./constants";
+export {
+  ATTRIBUTE_TYPES,
+  DATABASE_RATING_STYLES,
+  DATABASE_SUMMARY_OPS,
+  DEFAULT_DATABASE_RATING,
+  MAX_DATABASE_RATING,
+  RESERVED_DOC_ATTRIBUTE_KEYS,
+} from "./constants";
+export type { DatabaseRating, DatabaseSummary } from "./database";
 export { flattenDoc } from "./flatten";
 export { ownsIndent } from "./utils";
 export { isReservedId, RESERVED_ID_KEYS } from "./id-safety";

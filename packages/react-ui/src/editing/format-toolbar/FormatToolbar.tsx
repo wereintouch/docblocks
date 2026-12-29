@@ -16,9 +16,8 @@
  * Controls (shared/ui primitives): the five toggle marks (bold, monospace
  * = the exclusive code mark, italic, underline, strikethrough) and the
  * three text alignments as ghost icon buttons, the list-type menu (the
- * single-block targets only — the `FormatListMenu`), and the color palette
- * (the text's `color` vs the background's `highlight` — the
- * `FormatPalette`). The actions stand in the actions' module (one doc
+ * single-block targets only — the `FormatListMenu`), and separate text
+ * and background palettes. The actions stand in the actions' module (one doc
  * command's set inside one transaction — one undo step, one wire
  * update). The portaled popovers — like the bar — suppress the default
  * mousedown so the editor's text selection stays alive while a swatch or
@@ -52,9 +51,8 @@ function FormatToolbar({ rootRef, palette }: FormatToolbarProps) {
   const selection = useSelection();
   const linkApi = useLinkPopoverApi();
   const barRef = useRef<HTMLDivElement | null>(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [openPalette, setOpenPalette] = useState<PaletteTarget | null>(null);
   const [listMenuOpen, setListMenuOpen] = useState(false);
-  const [target, setTarget] = useState<PaletteTarget>("highlight");
 
   // The toolbar's target: a range inside a single block, or a cross-block
   // range whose chain text blocks are all toolbar-eligible (the shared
@@ -71,7 +69,7 @@ function FormatToolbar({ rootRef, palette }: FormatToolbarProps) {
       ? `${selection.from.blockId}:${selection.from.offset}:${selection.to?.blockId ?? ""}:${selection.to?.offset ?? "caret"}`
       : selection.kind;
   useEffect(() => {
-    setPaletteOpen(false);
+    setOpenPalette(null);
     setListMenuOpen(false);
   }, [selectionKey]);
 
@@ -96,11 +94,21 @@ function FormatToolbar({ rootRef, palette }: FormatToolbarProps) {
     doc,
     range,
     single,
-    target,
     rootRef,
-    onPaletteClose: () => setPaletteOpen(false),
     onListMenuClose: () => setListMenuOpen(false),
   });
+
+  const renderPalette = (target: PaletteTarget) => (
+    <FormatPalette
+      key={target}
+      target={target}
+      open={openPalette === target}
+      onOpenChange={setOpenPalette}
+      onValue={actions.onPaletteValue}
+      palette={palette}
+      range={range}
+    />
+  );
 
   // The list-type radio state (single-block eligible targets only — the
   // menu renders for paragraph, heading, and list-item blocks; the
@@ -205,17 +213,7 @@ function FormatToolbar({ rootRef, palette }: FormatToolbarProps) {
           </>
         )}
       <Separator orientation="vertical" className="h-5" />
-      <FormatPalette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
-        target={target}
-        onTargetChange={setTarget}
-        onValue={actions.onPaletteValue}
-        palette={palette}
-        paletteActive={actions.paletteActive}
-        currentMarkValue={actions.currentMarkValue}
-        chipValue={actions.chipValue}
-      />
+      {(["color", "highlight"] as const).map(renderPalette)}
     </div>
   );
 }

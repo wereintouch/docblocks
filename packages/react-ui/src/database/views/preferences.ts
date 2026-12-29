@@ -2,7 +2,7 @@ import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
 
 import type { BridgeColumn, NamedViewConfig } from "../bridge";
 import { DATABASE_ROW_HEIGHT_LINES } from "../grid/row-height";
-import { type GridViewAttrs, storedFilter } from "../grid/view-state";
+import { type GridViewAttrs, storedFilter, summariesOverColumns } from "../grid/view-state";
 
 function gridPreferences(config: NamedViewConfig): GridViewAttrs {
   return {
@@ -11,6 +11,7 @@ function gridPreferences(config: NamedViewConfig): GridViewAttrs {
     hiddenColumns: config.grid.hiddenColumns,
     frozenColumns: config.grid.frozenColumns,
     rowHeight: config.grid.rowHeight,
+    summaries: config.grid.summaries,
     filter: config.filter,
     sort: config.sort.map(({ fieldId, ...key }) => ({ columnId: fieldId, ...key })),
   };
@@ -18,7 +19,14 @@ function gridPreferences(config: NamedViewConfig): GridViewAttrs {
 
 function patchPreferences(config: NamedViewConfig, patch: Record<string, unknown>): NamedViewConfig {
   const grid = { ...config.grid };
-  for (const key of ["columnWidths", "columnOrder", "hiddenColumns", "frozenColumns", "rowHeight"] as const) {
+  for (const key of [
+    "columnWidths",
+    "columnOrder",
+    "hiddenColumns",
+    "frozenColumns",
+    "rowHeight",
+    "summaries",
+  ] as const) {
     if (!(key in patch)) continue;
     const value = patch[key];
     if (value == null) delete grid[key];
@@ -34,9 +42,14 @@ function patchPreferences(config: NamedViewConfig, patch: Record<string, unknown
   let sort = config.sort;
   if ("sort" in patch) {
     const keys = (patch.sort as DatabaseSortKey[] | null | undefined) ?? [];
-    sort = keys.map(({ columnId, direction }) => {
-      const previous = config.sort.find(({ fieldId }) => fieldId === columnId);
-      return { fieldId: columnId, direction, ...(previous?.nulls === undefined ? {} : { nulls: previous.nulls }) };
+    sort = keys.map((key) => {
+      const { columnId, direction } = key;
+      // A rollback restores the original key after the draft has already dropped it.
+      const nulls =
+        "nulls" in key && (key.nulls === "first" || key.nulls === "last")
+          ? key.nulls
+          : config.sort.find(({ fieldId }) => fieldId === columnId)?.nulls;
+      return { fieldId: columnId, direction, ...(nulls === undefined ? {} : { nulls }) };
     });
   }
   return { ...config, filter, sort, grid };
@@ -79,6 +92,7 @@ function prunePreferences(config: NamedViewConfig, columns: BridgeColumn[]): Nam
   for (const key of ["columnOrder", "hiddenColumns", "frozenColumns"] as const) {
     if (grid[key] !== undefined) grid[key] = grid[key].filter((id) => known.has(id));
   }
+  if (grid.summaries !== undefined) grid.summaries = summariesOverColumns(grid.summaries, columns);
   const board = {
     ...config.board,
     groupColumnId:

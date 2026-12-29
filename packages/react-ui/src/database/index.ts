@@ -14,6 +14,8 @@ export {
   DBX_REVISION,
   getDatabaseExtension,
   columnAnnotation,
+  summarizeRows,
+  summaryOps,
   conditionMatches,
   parseCellValue,
   TEXT_TYPES,

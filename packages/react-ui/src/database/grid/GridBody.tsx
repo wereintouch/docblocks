@@ -80,6 +80,7 @@ function GridSession({
       key={props.blockId && viewId}
       {...active}
       session={session}
+      viewId={viewId}
       bar={bar}
       viewport={viewport.current}
       layout={layout}

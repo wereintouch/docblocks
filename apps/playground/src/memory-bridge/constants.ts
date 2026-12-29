@@ -47,6 +47,7 @@ const PROTOCOL_CAPABILITIES: readonly ProtocolCapability[] = [
   "rowRestore",
   "columnRestore",
   "columnSettingsReset",
+  "columnSummariesV1",
   "serverSort",
   "mixedBatch",
 ];

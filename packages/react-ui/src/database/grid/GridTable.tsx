@@ -24,11 +24,13 @@ import { useGridColumnDrag } from "./use-grid-column-drag";
 import { useGridFrozenShadow } from "./use-grid-frozen-shadow";
 import { useGridHeaderActions } from "./use-grid-header-actions";
 import { useGridHeaderResize } from "./use-grid-header-resize";
-import { hoverRow, useGridRowDetails } from "./use-grid-row-details";
+import { useGridRowDetails } from "./use-grid-row-details";
+import { useGridRowHover } from "./use-grid-row-hover";
 import { useGridSeamResize } from "./use-grid-seam-resize";
 import { useSingleLineHeaderHeight } from "./use-single-line-header-height";
 
 function GridTable({
+  footer,
   cards,
   columns,
   allColumns,
@@ -45,7 +47,7 @@ function GridTable({
   editingCell,
   setEditingCell,
   onCellPointerDown,
-  booleanPressRef,
+  acceptCellClick,
   pendingRowId,
   refTableData,
   filter,
@@ -64,10 +66,12 @@ function GridTable({
   form,
   OptionsEditor,
   onDeleteColumn,
+  columnDeleteDisabled,
   convertColumn,
   scrollerRef,
 }: GridTableProps) {
   const lockView = layoutLocked ?? readOnly;
+  const rowHover = useGridRowHover(columns);
   const details = useGridRowDetails({ cards, rows, columns, allColumns, data, refTableData, readOnly });
   const { resizePreview, onSeamPointerDown, onSeamPointerMove, onSeamPointerUp, onSeamPointerCancel } =
     useGridSeamResize({ columns, columnWidths, updateView: onViewChange });
@@ -166,6 +170,7 @@ function GridTable({
       <div
         ref={tableRef}
         data-slot="docblocks/database-table"
+        data-frozen-count={frozenCount}
         data-header-wrap={headerWrap ? "true" : undefined}
         tabIndex={0}
         // The grid's pointer model stands the cell / column selection —
@@ -175,8 +180,7 @@ function GridTable({
         // ScrollArea's horizontal scroll, a narrower one never stretches to
         // the container.
         className={cn(GRID_CHROME_FRAME, "grid w-max outline-none select-none")}
-        onPointerOver={hoverRow}
-        onPointerLeave={hoverRow}
+        {...rowHover}
         onKeyDown={onTableKeyDown}
         onPaste={onTablePaste}
         onContextMenu={onTableContextMenu}
@@ -198,6 +202,7 @@ function GridTable({
           <GridHeaderCell
             key={column.id}
             actions={actions}
+            deleteDisabled={columnDeleteDisabled}
             readOnly={readOnly}
             lockView={lockView}
             column={column}
@@ -246,7 +251,7 @@ function GridTable({
           editingCell={editingCell}
           setEditingCell={setEditingCell}
           onCellPointerDown={onCellPointerDown}
-          booleanPressRef={booleanPressRef}
+          acceptCellClick={acceptCellClick}
           pendingRowId={pendingRowId}
           refTableData={refTableData}
           filter={filter}
@@ -255,6 +260,7 @@ function GridTable({
           rowHeight={rowHeight}
           frozenCount={frozenCount}
         />
+        {footer}
       </div>
       {details.dialog}
     </div>

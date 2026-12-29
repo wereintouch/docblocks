@@ -13,6 +13,7 @@ import { Ellipsis, SquareFunction } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
 import { useGridFormula } from "./GridFormulaProvider";
 import { columnTypeIcon } from "./column-type-icon";
+import { columnTypeLabel } from "./column-type-label";
 import { PICKER_SIDE_OFFSET_PX } from "./constants";
 import { columnDragStyle } from "./drag-style";
 import { columnDisplayName } from "./system-columns";
@@ -40,7 +41,7 @@ interface HeaderCellProps {
   menuOpen: boolean;
   onMenuChange: (open: boolean) => void;
   onRename: (name: string) => void;
-  /** Edit enum options or the display column of a row link. */
+  /** Edit a column's type-specific settings. */
   onEditOptions?: () => void;
   onConvert?: () => void;
   /** The pin / unpin's commit (the header's menu — the same write as the
@@ -49,6 +50,7 @@ interface HeaderCellProps {
   onHide: () => void;
   onShow: () => void;
   onDelete: () => void;
+  deleteDisabled?: boolean;
   hidden: boolean;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -79,6 +81,7 @@ function HeaderCell({
   onHide,
   onShow,
   onDelete,
+  deleteDisabled,
   hidden,
   onPointerDown,
   onPointerMove,
@@ -90,11 +93,10 @@ function HeaderCell({
 }: HeaderCellProps) {
   const { t } = useTranslation("database");
   const openFormula = useGridFormula();
-  // The host owns system column definitions, not their layout.
   const isSystem = column.system !== undefined;
-  // The header's label (the system column's stands the package's localized
-  // label — the consumer's wire name is the schema's identity).
   const label = columnDisplayName(column, t);
+  const typeLabel = columnTypeLabel(column, t);
+  const editOptionsKey = column.refKind === "row" ? "header.editReference" : "header.editOptions";
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
   const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const commitRename = (value: string): void => {
@@ -226,7 +228,7 @@ function HeaderCell({
                 >
                   <ColumnIcon className="size-3.5 shrink-0" />
                   {column.formula && <SquareFunction className="size-3.5 shrink-0" />}
-                  {column.type}
+                  {typeLabel}
                 </span>
               </div>
               <Separator />
@@ -246,7 +248,7 @@ function HeaderCell({
               )}
               {onEditOptions !== undefined && !isSystem && (
                 <DropdownMenuItem data-slot="docblocks/database-column-edit-options" onClick={onEditOptionsPress}>
-                  {t(column.refKind === "row" ? "header.editReference" : "header.editOptions")}
+                  {t(column.type === "rating" && !column.refKind ? "header.editRating" : editOptionsKey)}
                 </DropdownMenuItem>
               )}
               {!lockView && (
@@ -259,7 +261,7 @@ function HeaderCell({
                   {hidden ? t("header.show") : t("header.hide")}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem data-destructive onClick={onDeletePress}>
+              <DropdownMenuItem data-destructive disabled={deleteDisabled} onClick={onDeletePress}>
                 {t("header.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>

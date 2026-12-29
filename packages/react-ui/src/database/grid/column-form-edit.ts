@@ -9,19 +9,23 @@
  * retry is the form's own save press) with the cause over the form's error
  * line + the catalog's re-read (the partial's stand).
  */
+import type { DatabaseRating } from "docblocks-core";
+
 import type { BatchOp, BridgeColumn, DatabaseBridge } from "../bridge";
 import { ENUM_OPTION_COLOR_COLUMN, ENUM_OPTION_NAME_COLUMN, toBridgeError } from "../bridge";
 import { newMutationContext } from "../use-database-table";
-import type { CatalogApproval } from "../use-database-table";
+import type { CatalogApproval, useDatabaseTable } from "../use-database-table";
+import { ratingSettingsChanges } from "./column-form-draft";
 import type { AddColumnFormDraft } from "./models";
 import { loadFullPages } from "./use-ref-tables";
 
 interface ColumnFormEditContext {
   bridge: DatabaseBridge;
+  isCurrent: () => boolean;
   data: {
     table: { columns: readonly BridgeColumn[] } | null;
     renameColumn(columnId: string, name: string, approval?: CatalogApproval): Promise<void>;
-    updateColumn(columnId: string, patch: Partial<Omit<BridgeColumn, "id" | "name">>): Promise<void>;
+    updateColumn: ReturnType<typeof useDatabaseTable>["updateColumn"];
     capabilities: readonly string[];
   };
   bumpCatalogRefresh: () => void;
@@ -35,24 +39,37 @@ interface ColumnFormEditContext {
   onError: (message: string) => void;
 }
 
-function commitColumnFormEdit(ctx: ColumnFormEditContext, draft: AddColumnFormDraft): Promise<void> {
+function commitColumnFormEdit(
+  ctx: ColumnFormEditContext,
+  draft: AddColumnFormDraft,
+  rating?: DatabaseRating
+): Promise<void> {
   const { bridge, data, bumpCatalogRefresh, refApproval, onCreatedOption, close, onError } = ctx;
   const columnId = draft.editColumnId;
   const refTableId = draft.refPick;
   const column = data.table?.columns.find((entry) => entry.id === columnId);
-  if (columnId === undefined || refTableId === "" || column === undefined) return Promise.resolve();
-  if (draft.refKind === "row") {
+  if (columnId === undefined || column === undefined) return Promise.resolve();
+  if (rating !== undefined || draft.refKind === "row") {
     return (async () => {
       try {
-        if (column.refDisplayColumn !== draft.refDisplayColumn)
+        const { ratingAtOpen } = draft;
+        if (rating !== undefined && ratingAtOpen !== undefined) {
+          const changes = ratingSettingsChanges(ratingAtOpen.settings, rating);
+          if (changes !== undefined) await data.updateColumn(columnId, { rating: changes });
+        } else if (draft.refKind === "row" && column.refDisplayColumn !== draft.refDisplayColumn) {
           await data.updateColumn(columnId, { refDisplayColumn: draft.refDisplayColumn });
-        if (column.name !== draft.name.trim()) await data.renameColumn(columnId, draft.name.trim());
+        }
+        const name = draft.name.trim();
+        if (ctx.isCurrent() && name !== column.name && name !== ratingAtOpen?.name.trim()) {
+          await data.renameColumn(columnId, name);
+        }
         close();
       } catch (error) {
         onError(toBridgeError(error).message);
       }
     })();
   }
+  if (draft.refKind !== "enum" || refTableId === "") return Promise.resolve();
   const sendBatch = (ops: BatchOp[]) => {
     refApproval?.throwIfAborted();
     return bridge.batchRows(refTableId, { ops }, newMutationContext());

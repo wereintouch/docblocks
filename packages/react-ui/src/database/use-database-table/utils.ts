@@ -49,6 +49,7 @@ function columnToGrid(column: Column, semantics?: QuerySemantics): BridgeColumn 
     id: column.id,
     name: column.name,
     type: column.type,
+    ...(column.rating && { rating: { ...column.rating } }),
     ...(semantics && !column.reference && !column.system && (column.type === "integer" || column.type === "numeric")
       ? {
           exactNumber: column.type,

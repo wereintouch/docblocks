@@ -3,8 +3,8 @@ import { BridgeError, getDatabaseExtension, isBridgeError, toBridgeError } from 
 import type { BridgeColumn, Column, ColumnUpdatePatch, EnumOptionInput } from "../bridge";
 import { columnCreationHistory } from "./column-create-history";
 import { columnInverseOf, columnPatchOf, columnSpecOf, columnUndoPatchOf } from "./column-spec";
-import type { ColumnSettingsInverse, ColumnSettingsPatch } from "./column-spec";
-import type { ColumnOpsContext, FinishHistoryBoundary, TailCheck } from "./models";
+import type { ColumnSettingsInverse } from "./column-spec";
+import type { ColumnOpsContext, ColumnSettingsPatch, FinishHistoryBoundary, TailCheck } from "./models";
 import { createAttemptContext, newMutationContext } from "./utils";
 
 interface CatalogApproval {
@@ -101,7 +101,11 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
   const updateColumn = async (columnId: string, patch: ColumnSettingsPatch): Promise<void> => {
     const tail = captureTail();
     if (columnOf(columnId) === undefined) return;
-    const settings = { ...patch, ...(patch.operators !== undefined ? { operators: [...patch.operators] } : {}) };
+    const settings = {
+      ...patch,
+      ...(patch.operators !== undefined ? { operators: [...patch.operators] } : {}),
+      ...(patch.rating !== undefined ? { rating: { ...patch.rating } } : {}),
+    };
     const apply = async (isRedo: boolean): Promise<ColumnSettingsInverse | null | undefined> => {
       let previous: ColumnSettingsInverse | null | undefined;
       let finishBoundary: FinishHistoryBoundary | undefined;
@@ -110,6 +114,7 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
         await updateColumnWithCas(
           columnId,
           (column) => {
+            previous = undefined;
             const wirePatch = columnPatchOf(column, settings);
             if (wirePatch === null) return null;
             const canReset = capabilitiesRef.current.includes("columnSettingsReset");
@@ -121,7 +126,8 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
             }
             return wirePatch;
           },
-          isRedo || !capabilitiesRef.current.includes("cas")
+          // A stale snapshot cannot detect a rating no-op: no write would reach CAS.
+          isRedo || settings.rating !== undefined || !capabilitiesRef.current.includes("cas")
         );
         committed = previous === null && tail();
         return previous;
@@ -132,14 +138,19 @@ function createColumnOps(ctx: ColumnOpsContext): ColumnOps {
     try {
       const previous = await apply(false);
       if (!tail() || previous === null || previous === undefined) return;
-      let inverse = previous;
+      let inverse: ColumnSettingsInverse | undefined = previous;
       pushUndo(
         {
           label: `update column ${columnId}`,
           forward: async () => {
-            inverse = (await apply(true)) ?? inverse;
+            inverse = (await apply(true)) ?? undefined;
           },
-          inverse: () => updateColumnWithCas(columnId, (column) => columnUndoPatchOf(column, inverse), true),
+          inverse: async () => {
+            const previous = inverse;
+            if (previous !== undefined) {
+              await updateColumnWithCas(columnId, (column) => columnUndoPatchOf(column, previous), true);
+            }
+          },
         },
         bridge,
         tableId

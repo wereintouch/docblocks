@@ -33,12 +33,10 @@ test("a cross-block selection raises the toolbar; bold marks the per-block segme
   expect(sel!.endBlock).toBe(second.id);
   expect(sel!.endOffset).toBe(3);
 
-  // The toolbar is up for the cross range; the list-type menu (single-block
-  // only) is absent: six marks (the link's included) + three aligns + the
-  // palette = 10 buttons.
+  // Cross-block ranges have both palettes but no list-type menu.
   const bar = toolbar(a, "a");
   await expect(bar).toBeVisible();
-  await expect(bar.locator("button")).toHaveCount(10);
+  await expect(bar.locator("button")).toHaveCount(11);
 
   await bar.locator('[data-mark="bold"]').click();
 
@@ -60,6 +58,43 @@ test("a cross-block selection raises the toolbar; bold marks the per-block segme
   await bar.locator('[data-mark="bold"]').click();
   expect((await blockOf(a, "a", second.id))?.content?.some((run) => run.marks.bold === true)).toBe(false);
   await close();
+});
+
+test("cross-block color changes affect only the selected segments and the chosen mark", async ({ browser }) => {
+  const { a, close } = await twoPanes(browser, "cross-colors");
+  try {
+    await typeTwoBlocks(a, "a");
+    const blocks = await blocksOf(a, "a");
+    await a.evaluate(
+      (id) => window.__paneDocs?.a?.setMark(id, 0, 5, { type: "color", value: "#123456" }),
+      blocks[0]!.id
+    );
+    await selectAcrossBlocks(a, "a", 3);
+    const bar = toolbar(a, "a");
+    const background = bar.getByRole("button", { name: "Background" });
+    const text = bar.getByRole("button", { name: "Text color" });
+    const palette = a.locator('[data-slot="docblocks/format-palette"][data-state="open"]');
+    await background.click();
+    await palette.locator('[data-color="var(--docblocks-palette-red)"]').click();
+    await text.click();
+    await expect(palette.getByRole("button", { name: "Reset color" })).toHaveAttribute("aria-pressed", "false");
+    await palette.locator('[data-color="var(--docblocks-palette-blue)"]').click();
+    await expect(background).toHaveAttribute("aria-pressed", "true");
+    await expect(text).toHaveAttribute("aria-pressed", "true");
+
+    await background.click();
+    await palette.getByRole("button", { name: "Reset color" }).click();
+    await expect(background).toHaveAttribute("aria-pressed", "false");
+    await expect(text).toHaveAttribute("aria-pressed", "true");
+    const marks = { color: { value: "#6585cd" } };
+    expect((await blockOf(a, "a", blocks[0]!.id))?.content).toEqual([{ text: blocks[0]!.text, marks }]);
+    expect((await blockOf(a, "a", blocks[1]!.id))?.content).toEqual([
+      { text: blocks[1]!.text.slice(0, 3), marks },
+      { text: blocks[1]!.text.slice(3), marks: {} },
+    ]);
+  } finally {
+    await close();
+  }
 });
 
 test("typing over the cross range replaces it; one Control+z restores it", async ({ browser }) => {

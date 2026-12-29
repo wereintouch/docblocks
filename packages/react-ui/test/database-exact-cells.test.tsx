@@ -38,7 +38,7 @@ function renderCell(column: BridgeColumn, value: string | null) {
         onPointerDown={() => {}}
         onEditStart={() => setEditing(true)}
         onEditEnd={() => setEditing(false)}
-        booleanPress={{ current: { armed: false, toggledTs: 0 } }}
+        acceptCellClick={() => true}
       />
     );
   }

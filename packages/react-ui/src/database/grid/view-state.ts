@@ -5,7 +5,7 @@
  * unknown column to the consumer) and on a column's delete (the attrs
  * heal in the document).
  */
-import type { DatabaseFilterPayload, DatabaseSortKey } from "docblocks-core";
+import type { DatabaseFilterPayload, DatabaseSortKey, DatabaseSummary } from "docblocks-core";
 
 import type { GridViewPreferences } from "../bridge";
 
@@ -60,6 +60,13 @@ function sortOverColumns(
   return keys.length === 0 ? undefined : keys;
 }
 
+/** Summary settings are filtered against the full schema, not just visible columns. */
+function summariesOverColumns(summaries: DatabaseSummary[], columns: ReadonlyArray<ColumnId>): DatabaseSummary[] {
+  const known = knownColumnIds(columns);
+  const kept = summaries.filter(({ columnId }) => known.has(columnId));
+  return kept.length === summaries.length ? summaries : kept;
+}
+
 interface GridViewAttrs extends GridViewPreferences {
   filter?: DatabaseFilterPayload;
   sort?: DatabaseSortKey[];
@@ -87,6 +94,9 @@ function pruneColumnFromView(
   }
   if (attrs.sort !== undefined) {
     patch.sort = sortOverColumns(attrs.sort, remaining) ?? [];
+  }
+  if (attrs.summaries?.some((summary) => summary.columnId === columnId)) {
+    patch.summaries = attrs.summaries.filter((summary) => summary.columnId !== columnId);
   }
   if (attrs.columnOrder !== undefined && attrs.columnOrder.includes(columnId)) {
     patch.columnOrder = attrs.columnOrder.filter((id) => id !== columnId);
@@ -117,5 +127,5 @@ function storedFilter({ logic, conditions, groups }: DatabaseFilterPayload): Dat
   };
 }
 
-export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns, storedFilter };
+export { filterOverColumns, normalizeFilter, pruneColumnFromView, sortOverColumns, storedFilter, summariesOverColumns };
 export type { ColumnId, GridViewAttrs };
