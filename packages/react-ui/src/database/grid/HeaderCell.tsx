@@ -13,6 +13,7 @@ import { Ellipsis, SquareFunction } from "../../shared/ui/icons";
 import type { BridgeColumn } from "../bridge";
 import { useGridFormula } from "./GridFormulaProvider";
 import { columnTypeIcon } from "./column-type-icon";
+import { columnTypeLabel } from "./column-type-label";
 import { PICKER_SIDE_OFFSET_PX } from "./constants";
 import { columnDragStyle } from "./drag-style";
 import { columnDisplayName } from "./system-columns";
@@ -92,6 +93,7 @@ function HeaderCell({
   const openFormula = useGridFormula();
   const isSystem = column.system !== undefined;
   const label = columnDisplayName(column, t);
+  const typeLabel = columnTypeLabel(column, t);
   const editOptionsKey = column.refKind === "row" ? "header.editReference" : "header.editOptions";
   const ColumnIcon = columnTypeIcon(column.type, column.refKind, column.refMany);
   const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
@@ -224,7 +226,7 @@ function HeaderCell({
                 >
                   <ColumnIcon className="size-3.5 shrink-0" />
                   {column.formula && <SquareFunction className="size-3.5 shrink-0" />}
-                  {column.type}
+                  {typeLabel}
                 </span>
               </div>
               <Separator />

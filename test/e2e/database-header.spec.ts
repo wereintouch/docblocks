@@ -80,7 +80,7 @@ test("the header: the type stands in the menu only, the widths align with the ro
   await titleHeader.locator("[data-slot='docblocks/database-column-menu']").click();
   const menuType = a.locator("[data-slot='docblocks/database-column-type']");
   await expect(menuType).toBeVisible(SETTLE);
-  await expect(menuType).toHaveText("text");
+  await expect(menuType).toHaveText("Text");
   // The menu's content resolves the standard tokens in the body portal:
   // the rename line stands a tinted background, not the UA border.
   const renameBg = await a

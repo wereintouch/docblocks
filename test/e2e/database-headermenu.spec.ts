@@ -88,7 +88,7 @@ test("the header's menu opens only over the Ellipsis (the name's press stands no
       .click();
     const rename = a.locator("[data-slot='docblocks/database-rename-input']");
     await expect(rename).toBeVisible(SETTLE);
-    await expect(a.locator("[data-slot='docblocks/database-column-type']")).toHaveText("text", SETTLE);
+    await expect(a.locator("[data-slot='docblocks/database-column-type']")).toHaveText("Text", SETTLE);
     await a.keyboard.press("Escape");
     await expect(rename).toHaveCount(0, SETTLE);
 
