@@ -45,12 +45,8 @@
       "hexAria": "Background hex value"
     },
     "color": {
-      "trigger": "Text and background color",
-      "targetGroupAria": "Color target",
-      "highlightAria": "Highlight the background",
-      "textAria": "Color the text",
-      "highlightLabel": "bg",
-      "textLabel": "text"
+      "text": "Text color",
+      "highlight": "Background"
     },
     "palette": {
       "callout": "callout",

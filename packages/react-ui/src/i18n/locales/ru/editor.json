@@ -45,12 +45,8 @@
       "hexAria": "Цвет фона в hex-формате"
     },
     "color": {
-      "trigger": "Цвет текста и фона",
-      "targetGroupAria": "Объект изменения цвета",
-      "highlightAria": "Выделить фон",
-      "textAria": "Окрасить текст",
-      "highlightLabel": "фон",
-      "textLabel": "текст"
+      "text": "Цвет текста",
+      "highlight": "Фон"
     },
     "palette": {
       "callout": "выноска",
