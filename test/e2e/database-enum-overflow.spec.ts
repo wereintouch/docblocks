@@ -1,6 +1,4 @@
-// The enum's overflow's stands: the single press's picker over the
-// clipped value (the wide cell keeps the double press) and the multi's
-// tall's list over the clipped chips (the wide's stand stays the compact).
+// Clipping affects picker height, not the selection and activation gestures.
 import { type Page, expect, test } from "@playwright/test";
 
 import { SETTLE, editorContext, expectStays, openPane } from "./helpers";
@@ -44,16 +42,13 @@ async function setColumnWidth(page: Page, blockId: string, colId: string, width:
  *  stacked's stand). */
 const pickerPopover = (page: Page) => page.locator("[data-slot='popover-content']").last();
 
-test("the enum's overflow's stand: the single press stands the picker (the clipped value; the wide cell keeps the double press)", async ({
-  browser,
-}) => {
+test("wide and clipped enum cells both select before opening the picker", async ({ browser }) => {
   const context = await editorContext(browser);
   const a = await context.newPage();
   try {
     await openPane(a, "a", `enum-overflow-${Math.random().toString(36).slice(2, 8)}`);
     const demo = await bridgeDemoTable(a);
-    // The long's option (the value's display stands over the clip's
-    // ellipsis — the single press's trigger's stand).
+    // The same option fits the wide column but not the narrow one.
     const { longColId, shortId } = await a.evaluate(async (tableId) => {
       const bridge = window.__bridge!;
       const ctx = () => ({ operationId: crypto.randomUUID(), issuedAt: new Date().toISOString() });
@@ -130,8 +125,9 @@ test("the enum's overflow's stand: the single press stands the picker (the clipp
     await a.keyboard.press("Escape");
     await expect(pickerPopover(a)).toBeHidden(SETTLE);
 
-    // The clipped's stand: the narrow's column (the value's ellipsis) —
-    // the single press stands the picker.
+    await expect(cell).toHaveAttribute("data-selected", "true");
+    await a.keyboard.press("ArrowLeft");
+    await expect(cell).not.toHaveAttribute("data-selected", "true");
     await setColumnWidth(a, blockId, longColId, 110);
     await expect
       .poll(
@@ -142,6 +138,9 @@ test("the enum's overflow's stand: the single press stands the picker (the clipp
         SETTLE
       )
       .toBe(true);
+    await cell.click();
+    await expect(cell).toHaveAttribute("data-selected", "true");
+    await expectStays(async () => expect(await popoverVisible()).toBe(false));
     await cell.click();
     await expect.poll(popoverVisible, SETTLE).toBe(true);
     // The picked's stand (the regression): the option's row's pick stands

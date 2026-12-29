@@ -2,21 +2,16 @@
  *  (the selection / the edit) over the column's value input. */
 import { useTranslation } from "react-i18next";
 
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { cn } from "../../../shared/ui/cn";
 import { columnAnnotation } from "../../bridge";
 import type { BridgeColumn, BridgeColumnAnnotation } from "../../bridge";
 import { parseCellDateTime } from "../cell-datetime";
 import { cellKeyOf } from "../cell-text";
-import {
-  CELL_PASTE_RANGE,
-  CELL_SELECTED,
-  CELL_SELECTED_MULTI,
-  CELL_WRAP,
-  CHECKBOX_TOGGLE_GUARD_MS,
-} from "../constants";
+import { CELL_PASTE_RANGE, CELL_SELECTED, CELL_SELECTED_MULTI, CELL_WRAP } from "../constants";
 import { columnDragStyle } from "../drag-style";
+import { activateGridCell } from "../grid-cell-actions";
 import type { DatabaseRowHeight } from "../row-height";
 import type { RefTableData } from "../use-ref-tables";
 import { CellError } from "./CellError";
@@ -57,8 +52,7 @@ interface DatabaseCellProps {
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   onEditStart: () => void;
   onEditEnd: () => void;
-  /** The boolean's press stand (the grid's ref: the toggle's guards). */
-  booleanPress: { current: { armed: boolean; toggledTs: number } };
+  acceptCellClick: (key: string, event: MouseEvent<HTMLDivElement>) => boolean;
   /** The ref table's data (the enum's dict options + the row-link's
    *  displays — the grid loads it per the column's `refTableId`). */
   refTableData?: RefTableData;
@@ -92,7 +86,7 @@ function DatabaseCell({
   onPointerDown,
   onEditStart,
   onEditEnd,
-  booleanPress,
+  acceptCellClick,
   refTableData,
   rowHeight = "normal",
   frozen = false,
@@ -113,7 +107,6 @@ function DatabaseCell({
   const isNumber = !specialPicker && annotation.valueInput === "number";
   const dateValue = isDate || isDateTime ? parseCellDateTime(value) : null;
   const rawValue = value === undefined || value === null ? "" : String(value);
-  const isManyRef = column.refKind !== undefined && column.refMany === true;
   const dragStyle = columnDragStyle(dragDx, dragShifted, frozen);
   const {
     textDraft,
@@ -150,7 +143,6 @@ function DatabaseCell({
       value={value}
       editing={editing}
       singleSelected={singleSelected}
-      booleanPress={booleanPress}
       refTableData={refTableData}
       annotation={annotation}
       empty={empty}
@@ -179,28 +171,21 @@ function DatabaseCell({
     display = <SpecialPickerCell {...{ column, value, revision, rowHeight, onChange, onEditEnd }} open={editing} />;
   }
 
-  const onCellClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (annotation.valueInput !== "enum") return;
-    const prober = isManyRef
-      ? event.currentTarget.querySelector<HTMLElement>('[data-slot="docblocks/database-ref-chips"]')
-      : event.currentTarget.querySelector<HTMLElement>('[data-slot="docblocks/database-ref-chip"]');
-    if (prober !== null && prober.scrollWidth > prober.clientWidth + 1) {
-      onEditStart();
-    }
-  };
-  const onCellDoubleClick = () => {
-    if (system || computed || editing) return;
-    if (annotation.valueInput === "boolean") {
-      // The interactive click's toggle already stands over the double
-      // press (over the browser's double-click window) — the dblclick
-      // stands no second toggle.
-      if (Date.now() - booleanPress.current.toggledTs < CHECKBOX_TOGGLE_GUARD_MS) return;
-      onChange(value === true ? false : true);
-      return;
-    }
+  function startEditor() {
     if (isText || isNumber) beginTextDraft(readRevision ? readRevision() : revision);
     onEditStart();
-  };
+  }
+  function keepPickerOpen(event: MouseEvent<HTMLDivElement>) {
+    if (!editing || event.detail < 2 || !(event.target instanceof Element)) return;
+    if (event.target.closest("input, textarea, a")) return;
+    if (event.currentTarget.contains(event.target) || event.target.matches('[data-slot="popover-content"]')) {
+      event.preventDefault();
+    }
+  }
+  function onCellClick(event: MouseEvent<HTMLDivElement>) {
+    if (editing || !acceptCellClick(cellKeyOf(rowId, column.id), event)) return;
+    activateGridCell(column, value, startEditor, onChange);
+  }
   const cell = (
     <div
       data-slot="docblocks/database-cell"
@@ -243,8 +228,10 @@ function DatabaseCell({
           : {}),
       }}
       onPointerDown={onPointerDown}
+      onMouseDownCapture={keepPickerOpen}
+      onClickCapture={keepPickerOpen}
       onClick={onCellClick}
-      onDoubleClick={onCellDoubleClick}
+      onDoubleClick={onCellClick}
     >
       {display}
       {pasteHighlighted && <span aria-hidden data-slot="docblocks/database-paste-range" className={CELL_PASTE_RANGE} />}

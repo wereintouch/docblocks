@@ -46,7 +46,7 @@ function GridTable({
   editingCell,
   setEditingCell,
   onCellPointerDown,
-  booleanPressRef,
+  acceptCellClick,
   pendingRowId,
   refTableData,
   filter,
@@ -167,6 +167,7 @@ function GridTable({
       <div
         ref={tableRef}
         data-slot="docblocks/database-table"
+        data-frozen-count={frozenCount}
         data-header-wrap={headerWrap ? "true" : undefined}
         tabIndex={0}
         // The grid's pointer model stands the cell / column selection —
@@ -247,7 +248,7 @@ function GridTable({
           editingCell={editingCell}
           setEditingCell={setEditingCell}
           onCellPointerDown={onCellPointerDown}
-          booleanPressRef={booleanPressRef}
+          acceptCellClick={acceptCellClick}
           pendingRowId={pendingRowId}
           refTableData={refTableData}
           filter={filter}

@@ -23,7 +23,7 @@ interface GridRowsProps extends Pick<
   | "editingCell"
   | "setEditingCell"
   | "onCellPointerDown"
-  | "booleanPressRef"
+  | "acceptCellClick"
   | "pendingRowId"
   | "refTableData"
   | "readOnly"
@@ -63,7 +63,6 @@ function GridRows(props: GridRowsProps) {
     selectedCells,
     pasteRange,
     editingCell,
-    booleanPressRef,
     pendingRowId,
     refTableData,
     filter,
@@ -110,7 +109,6 @@ function GridRows(props: GridRowsProps) {
             pasted={pasted.get(id)}
             editing={editing?.[0] === id ? editing[1] : undefined}
             revision={editing?.[0] === id ? data.revisionOf(id) : undefined}
-            booleanPressRef={booleanPressRef}
             rowHeight={rowHeight}
             frozenCount={frozenCount}
             lastRow={index === rows.length - 1}

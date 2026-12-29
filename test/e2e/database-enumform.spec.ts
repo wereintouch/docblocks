@@ -217,13 +217,12 @@ test("the enum's create form (the options' editor: the reorder / the color / the
     expect(await rows.nth(0).textContent()).toContain("high");
     await expect(a.locator("[data-slot='docblocks/database-enum-picker-clear']")).toBeVisible(SETTLE);
 
-    // The pick commits the option's id (the chip stands in the pane's
-    // grid), the undo reverts (the focus stands over the cell's press).
+    // Picking commits the option ID and returns keyboard focus to the grid.
     await optionRow("high").click();
     const chipA = cell.locator("[data-slot='docblocks/database-ref-chip']");
     await expect(chipA).toHaveText("high", SETTLE);
     expect(await chipA.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(247, 168, 168)");
-    await cell.click();
+    await expect(gridA.locator("[data-slot='docblocks/database-table']")).toBeFocused(SETTLE);
     await a.keyboard.press("Control+Z");
     // The undo's chip-removal stands over the window (a late re-add lands
     // after a single sample).

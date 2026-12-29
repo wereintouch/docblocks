@@ -162,7 +162,7 @@ interface GridTableProps {
     rowIndex: number,
     colIndex: number
   ) => (event: ReactPointerEvent<HTMLDivElement>) => void;
-  booleanPressRef: { current: { armed: boolean; toggledTs: number } };
+  acceptCellClick: (key: string, event: MouseEvent<HTMLDivElement>) => boolean;
   pendingRowId: string | null;
   refTableData: RefTableDataMap;
   filter?: DatabaseFilterPayload;

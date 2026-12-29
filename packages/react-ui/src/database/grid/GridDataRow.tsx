@@ -10,7 +10,7 @@ import { DatabaseCell, RowMenuCell } from "./cells";
 import { cellValueOf, isComputedColumn, isSystemColumn } from "./system-columns";
 import { type RefTableData, refEntryKey, refEntryOf } from "./use-ref-tables";
 
-interface SharedProps extends Pick<GridRowsProps, "booleanPressRef" | "rowHeight"> {
+interface SharedProps extends Pick<GridRowsProps, "rowHeight"> {
   actions: RefObject<GridRowsProps | null>;
   rowIndex: number;
   lastRow: boolean;
@@ -54,9 +54,15 @@ function sameDisplay<T extends object>(before: T, after: T, payload: keyof T) {
 }
 
 const GridCell = memo(
-  function GridCell({ actions, booleanPressRef, errorCode, ...props }: CellProps) {
+  function GridCell({ actions, errorCode, ...props }: CellProps) {
     const { rowId, column, rowIndex, colIndex } = props;
+    const acceptCellClick: GridRowsProps["acceptCellClick"] = (key, event) =>
+      actions.current?.acceptCellClick(key, event) ?? false;
     const editable = !isSystemColumn(column) && !isComputedColumn(column);
+    function endEdit() {
+      const current = actions.current;
+      if (current?.editingCell === cellKeyOf(rowId, column.id)) current.setEditingCell(null);
+    }
     return (
       <DatabaseCell
         {...props}
@@ -66,13 +72,13 @@ const GridCell = memo(
         dragDx={0}
         dragShifted={false}
         gridPreview
-        booleanPress={booleanPressRef}
+        acceptCellClick={acceptCellClick}
         onPointerDown={(event) => actions.current?.onCellPointerDown(rowId, column.id, rowIndex, colIndex)(event)}
         onEditStart={() => {
           const current = actions.current;
           if (current && !current.readOnly && editable) current.setEditingCell(cellKeyOf(rowId, column.id));
         }}
-        onEditEnd={() => actions.current?.setEditingCell(null)}
+        onEditEnd={endEdit}
         onChange={(value, revision) => {
           const current = actions.current;
           if (!current || current.readOnly || !editable) return;
@@ -147,7 +153,6 @@ const GridDataRow = memo(
               lastRow={props.lastRow}
               filterPending={props.filterPending}
               actions={actions}
-              booleanPressRef={props.booleanPressRef}
               refTableData={entry && refTableData[refEntryKey(entry)]}
               rowHeight={props.rowHeight}
               frozen={index < props.frozenCount}

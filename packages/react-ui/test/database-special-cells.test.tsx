@@ -76,7 +76,7 @@ function renderCell(column: BridgeColumn, initial: CellProps, wrap?: (cell: Reac
         onPointerDown={end}
         onEditStart={() => setEditing(true)}
         onEditEnd={end}
-        booleanPress={{ current: { armed: false, toggledTs: 0 } }}
+        acceptCellClick={() => true}
       />
     );
     return wrap?.(cell, props) ?? cell;

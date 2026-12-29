@@ -29,8 +29,6 @@ interface DatabaseCellContentProps {
   value: unknown;
   editing: boolean;
   singleSelected: boolean;
-  /** The boolean's press stand (the grid's ref: the toggle's guards). */
-  booleanPress: { current: { armed: boolean; toggledTs: number } };
   /** The ref table's data (the enum's dict options + the row-link's displays). */
   refTableData?: RefTableData;
   annotation: BridgeColumnAnnotation;
@@ -60,7 +58,6 @@ function DatabaseCellContent({
   value,
   editing,
   singleSelected,
-  booleanPress,
   refTableData,
   annotation,
   empty,
@@ -93,16 +90,13 @@ function DatabaseCellContent({
     dateTimeOnOpenChange,
     cancelDateTimeDraft,
     onDateTimePopoverKeyDown,
-    onCheckboxPress,
   } = useCellContentActions({
-    value,
     onChange,
     onEditEnd,
     setDraftDate,
     commitDateTime,
     closeCommittedRef,
     dateTimeCancelledRef,
-    booleanPress,
   });
   const lines = DATABASE_ROW_HEIGHT_LINES[rowHeight];
   const contact = contactKind(column.type);
@@ -225,14 +219,7 @@ function DatabaseCellContent({
         break;
       case "boolean":
         content = (
-          <BooleanCell
-            column={column}
-            value={value}
-            editing={editing}
-            singleSelected={singleSelected}
-            onCheckboxPress={onCheckboxPress}
-            noOp={noOp}
-          />
+          <BooleanCell column={column} value={value} editing={editing} singleSelected={singleSelected} noOp={noOp} />
         );
         break;
       case "enum":

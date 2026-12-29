@@ -24,4 +24,20 @@ function revealGridRow(table: HTMLElement, index: number) {
   else if (top + rect.height > bottom) scroller.scrollTop += top + rect.height - bottom;
 }
 
-export { gridRowWindow, revealGridRow };
+/** Headers stay mounted even when the target row is outside the virtual window. */
+function revealGridColumn(table: HTMLElement, index: number) {
+  const frozen = Number(table.dataset.frozenCount ?? 0);
+  if (index < frozen) return;
+  const scroller = table.closest<HTMLElement>('[data-slot="docblocks/database-grid"]');
+  const headers = table.querySelectorAll<HTMLElement>('[data-slot="docblocks/database-header-cell"]');
+  const rect = headers[index]?.getBoundingClientRect();
+  if (!scroller || !rect) return;
+  const viewport = scroller.getBoundingClientRect();
+  const left = headers[frozen - 1]?.getBoundingClientRect().right ?? viewport.left;
+  const right = viewport.left + scroller.clientWidth;
+  if (right <= left) return;
+  if (rect.left < left || rect.width > right - left) scroller.scrollLeft += rect.left - left;
+  else if (rect.right > right) scroller.scrollLeft += rect.right - right;
+}
+
+export { gridRowWindow, revealGridColumn, revealGridRow };

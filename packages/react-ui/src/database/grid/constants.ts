@@ -31,10 +31,6 @@ const NEW_TABLE_PICK = "__new__";
 const REF_NONE_PICK = "docblocks/ref-none";
 /** The drag's start threshold (px): below it the press is a menu click. */
 const DRAG_START_THRESHOLD_PX = 4;
-// The boolean's toggle guard: the interactive click's toggle and the
-// double press's dblclick stand over one gesture (the browser's
-// double-click window), not two toggles.
-const CHECKBOX_TOGGLE_GUARD_MS = 600;
 // The column widths (px): the fixed default track of a column without the
 // committed width (the sum of the tracks defines the grid's content width —
 // a wider table scrolls horizontally, a narrower one never stretches) and
@@ -127,7 +123,6 @@ export {
   CELL_SELECTED,
   CELL_SELECTED_MULTI,
   CELL_WRAP,
-  CHECKBOX_TOGGLE_GUARD_MS,
   DATABASE_RESIZE_KEY_STEP_PX,
   DEFAULT_DATABASE_COLUMN_WIDTH_PX,
   DATABASE_HEADER_WRAP_ATTR,

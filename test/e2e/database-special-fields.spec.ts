@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, openPane } from "./helpers";
+import { SETTLE, expectStays, openPane } from "./helpers";
 
 const COLUMN_WIDTH = 240;
 const SCROLL_DISTANCE = 120;
@@ -104,8 +104,11 @@ test("a user column stores the catalog selection and displays its @label", async
   await saveColumnForm(form);
   const columnId = await columnIdOf(headerNamed(grid, "Reviewer"));
   const cell = cellsOf(grid, columnId).first();
-  await cell.dblclick();
+  await cell.click();
   const picker = slot(page, "database-user-picker");
+  await expect(cell).toHaveAttribute("data-selected", "true");
+  await expectStays(async () => expect(await picker.count()).toBe(0));
+  await cell.click();
   await picker.getByRole("combobox").fill("Hopper");
   await expect(picker.getByRole("option")).toHaveText(["@Grace Hopper"], SETTLE);
   await picker.getByRole("option", { name: "@Grace Hopper", exact: true }).click();
@@ -140,7 +143,8 @@ test("a rating uses the chosen style, color and maximum and keeps its score afte
 
   const header = headerNamed(grid, "Impact");
   const cell = cellsOf(grid, await columnIdOf(header)).first();
-  await cell.dblclick();
+  await cell.click();
+  await page.keyboard.press("F2");
   const options = slot(page, "database-rating-options");
   await expect(options.getByRole("button")).toHaveCount(4, SETTLE);
   await options.getByRole("button", { name: "3 out of 4", exact: true }).click();
@@ -157,6 +161,63 @@ test("a rating uses the chosen style, color and maximum and keeps its score afte
   await expect(display.locator(`svg[fill='${updated.color}']`)).toHaveCount(3);
   await expect(display.locator("svg[fill='none']")).toHaveCount(2);
   await expectRatingSettings(await editRatingForm(header), updated);
+});
+
+test("Escape keeps the selection and returns arrow navigation to the grid", async ({ page }) => {
+  const { grid } = await openDemoGrid(page);
+  const cell = (r: number, c: number) =>
+    slot(grid, "database-cell").and(grid.locator(`[data-row='${r}'][data-col='${c}']`));
+  const first = cell(0, 0);
+  await first.click();
+  await expectStays(async () => expect(await first.getAttribute("data-editing")).toBeNull());
+  await first.click();
+  const text = slot(page, "database-cell-multiline");
+  await expect(text).toBeFocused();
+  await text.fill("Uncommitted draft");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Escape");
+  await expect(first).toHaveText("First task");
+  await expect(first).toHaveAttribute("data-selected", "true");
+  await expect(slot(grid, "database-table")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(cell(0, 1)).toHaveAttribute("data-selected", "true");
+  await page.keyboard.press("Enter");
+  const input = slot(grid, "database-cell-input");
+  await expect(input).toHaveValue("1");
+  await input.fill("12");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(cell(0, 1)).toHaveText("1");
+  await expect(slot(grid, "database-table")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(cell(1, 2)).toHaveAttribute("data-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(cell(0, 1)).toHaveAttribute("data-selected", "true");
+});
+
+test("horizontal arrows reveal the next cell without scrolling behind a frozen column", async ({ page }) => {
+  const { block, grid } = await openDemoGrid(page, [160, 320, 320, 320]);
+  const title = await columnIdOf(headerNamed(grid, "Title"));
+  await block.evaluate(
+    (node, id) => window.__paneDocs!.a!.updateBlock(node.getAttribute("data-block-id")!, { frozenColumns: [id] }),
+    title
+  );
+  const cell = (c: number) => slot(grid, "database-cell").and(grid.locator(`[data-row='0'][data-col='${c}']`));
+  await expect(slot(grid, "database-table")).toHaveAttribute("data-frozen-count", "1");
+  await cell(0).click();
+  let previous = 0;
+  for (const c of [1, 2, 3, 2, 1]) {
+    await page.keyboard.press(c > previous ? "ArrowRight" : "ArrowLeft");
+    previous = c;
+    await expect(cell(c)).toHaveAttribute("data-selected", "true");
+    const frozen = (await cell(0).boundingBox())!;
+    const active = (await cell(c).boundingBox())!;
+    const viewport = (await grid.boundingBox())!;
+    expect(active.x).toBeGreaterThanOrEqual(frozen.x + frozen.width - ALIGNMENT_TOLERANCE);
+    expect(active.x + active.width).toBeLessThanOrEqual(viewport.x + viewport.width + ALIGNMENT_TOLERANCE);
+  }
 });
 
 test("the summary recalculates for filtered rows and can be cleared", async ({ page }) => {

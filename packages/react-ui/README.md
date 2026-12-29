@@ -886,6 +886,18 @@ column's cell. The playground's localStorage reload keeps the column roles
 and the saved row instants (its restore writes them back after the create
 replay — the harness's own persistence stand, not a wire operation).
 
+**Cell selection and activation.** In an editable grid, click once to select a cell.
+Click the selected cell again, at any later time, or press **Enter** or **F2** to
+edit its value, open its picker, or toggle its checkbox. A double-click activates
+once. System and computed cells can be selected but not edited. The separate
+contact link opens directly. Drag to select a range without activating a cell;
+clicking inside a range first reduces it to a single cell.
+
+Use the **arrow keys** to move the selection by one row or visible column and
+**Shift+arrow** to extend or shrink it. An open editor or picker handles its own
+arrows. **Escape** closes the editor and retains the selection; pressing it again
+clears the selection. **Shift+Enter** on one selected cell inserts a row below it.
+
 A multi-cell edit-mode selection opens a context menu over the right-clicked
 cell: **Clear range** writes one batch, and **Delete rows** removes every
 selected row in one batch. Each action has one grid-history undo step when the
