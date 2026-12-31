@@ -122,9 +122,14 @@ function effectiveGeometry(block: Block): { x: number; y: number; w: number; h: 
  * nothing — the line is skipped (the lenient render posture). The box is
  * the effective geometry (the stored geometry or the synthesized default).
  */
-function endpointBoxOf(ref: CanvasRef, siblings: readonly BlockId[], blocks: Record<BlockId, Block>): Box | null {
+function endpointBoxOf(
+  ref: CanvasRef,
+  siblings: readonly BlockId[] | ReadonlySet<BlockId>,
+  blocks: Record<BlockId, Block>
+): Box | null {
   if (ref.docId !== undefined || ref.blockId === undefined) return null;
-  if (!siblings.includes(ref.blockId)) return null;
+  const member = "has" in siblings ? siblings.has(ref.blockId) : siblings.includes(ref.blockId);
+  if (!member) return null;
   const target = blocks[ref.blockId];
   if (target === undefined) return null;
   return effectiveGeometry(target);

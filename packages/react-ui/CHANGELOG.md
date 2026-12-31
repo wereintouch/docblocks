@@ -1,5 +1,14 @@
 # docblocks-react-ui
 
+## 0.44.2
+
+### Patch Changes
+
+- fff6e78: Fix lost input when clicking below the hint on an empty page. The first paragraph now receives text typed on the blank page or directly at the hint.
+- 5d17d7d: Show embedded canvas frames at 100% in a scrollable window instead of shrinking them to the page width. Add local zoom controls and keep the zoom and fullscreen controls reachable by pointer, keyboard, and touch in every document mode.
+- 61c0d11: Speed up document loading by avoiding forced layout between initial text writes and batching snapshot updates. Large pages keep text and navigation anchors available while loading drag controls near the viewport. Canvas panning reuses committed item and connector bounds.
+- 77cbd1b: Prompt users to type a name when the table user picker has no initial suggestions. Show “No users found” only after a nonempty search.
+
 ## 0.44.1
 
 ### Patch Changes

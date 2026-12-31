@@ -127,7 +127,7 @@ mention catalog). The full props list:
 | `blockRenderers?`            | Per-type renderer overrides (see below).                                                                                                                                                                                                                                                                                                                                                            |
 | `blobStore?`                 | The blob bridge for image / pdf / file blocks and the document-attributes' cover (see below).                                                                                                                                                                                                                                                                                                       |
 | `blobLoading?`               | The blob loading policy: `lazy` (default) resolves a block's bytes only when it enters the viewport's preload band; `eager` resolves every block at mount. The metadata lookup always runs at mount (see Blobs below).                                                                                                                                                                              |
-| `scrollContainer?`           | The element that scrolls the document when the editor renders inside the consumer's own `overflow` box instead of the page — the lazy preload band and the first screen measure against it. `null` (default) stands the window. Read per render: pass a stable reference.                                                                                                                           |
+| `scrollContainer?`           | The element that scrolls the document when the editor renders inside the consumer's own `overflow` box instead of the page — blob loading and large-page editing controls use it as their viewport. `null` (default) stands the window. Read per render: pass a stable reference.                                                                                                                   |
 | `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                                              |
 | `databaseProjection?`        | Original offer for an already opened database handle. Omit for an original bridge.                                                                                                                                                                                                                                                                                                                  |
 | `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                                              |
@@ -238,14 +238,12 @@ document data, never on the wire):
   off); the read-only gestures keep (scroll, the embed pan / zoom, the
   canvas wheel zoom / pan). Consecutive empty text blocks render as one
   over the read-only modes (the document data is untouched).
-- **The empty page's input stand (the `edit` mode only):** a full-document
-  empty page (the root holds no blocks) stands a visible, focusable caret
-  home (the command-palette placeholder's affordance) so a newly created or
-  peer-emptied document is editable. The arrival stands nothing — the
-  untouched doc gains no block and no version; the first gesture (the click
-  over the stand, or the first input over a pure container position)
-  materializes the first paragraph and seats the caret in it, and the stand
-  unmounts over the real block. The read-only empty page stands no stand.
+- **Empty pages (`edit` mode only):** a new or peer-emptied document shows
+  a command hint without creating a block or changing the document version.
+  Clicking the hint or the blank page, typing or pasting creates the first
+  paragraph and places the caret in it. The hint shares the page's editable
+  surface so text cannot accumulate in a separate placeholder. Read-only
+  pages do not show the hint.
 - Copy: the `view` mode's text stands selectable and copyable (the
   editor's payload keeps the marks, the mentions, and the cross-block
   ranges); a native table block copies as a spreadsheet's grid (the
@@ -710,8 +708,11 @@ utilities are exported as well: `emptyFilter`, `filterIsComplete`,
 
 **User, rating and contact columns.** A `user` cell selects one `@mention` from
 `mentionProvider.searchUsers` and stores its ID. Supply `mentionProvider` to
-`EditorProvider` or directly to the standalone `DatabaseTable`. The grid uses
-`resolveLabel("user", id)` for display, falling back to `@id`. Without a provider
+`EditorProvider` or directly to the standalone `DatabaseTable`. On opening,
+the picker calls `searchUsers("")`. Return suggestions to show an initial list,
+or `[]` to prompt the user to type a name. Only a nonempty search with no
+matches shows “No users found”. The grid uses `resolveLabel("user", id)`
+for display, falling back to `@id`. Without a provider
 there is no user search. A `rating` stores a whole score from 1 through its maximum.
 Choose the color, icon (star, heart, thumbs-up, flag or smile) and maximum (1–100,
 default 5) when adding the column or editing it from the header menu. Clear a score
@@ -1199,6 +1200,12 @@ opens the editor even over another object's text. If a filled shape covers
 the line, Alt-click repeatedly on the line to select it. **Arrows at both ends**
 changes the markers together without changing the route.
 
+An embedded canvas frame opens at 100% in a scrollable window. Narrowing
+its page column does not shrink the contents. Hover or focus the window
+for zoom controls (25–200%, press the percentage to reset) and fullscreen.
+Zoom is local to each window, including in read-only modes. Fullscreen
+fits the entire frame without changing the inline zoom.
+
 ### Localization
 
 The editor's UI strings ship localized (en + ru). The language is
@@ -1349,10 +1356,12 @@ try {
 }
 ```
 
-The page view renders the flat page sequence — every page block is its
-own row (the drag-reorder's pure framer `Reorder`, the insert/remove's
-layout animation, the rendered list marker per row) — over the required
-`framer-motion` peer.
+The page view renders a flat sequence with one row per block and uses the
+required `framer-motion` peer for drag-reorder. Large pages keep text,
+selection endpoints and block anchors mounted. New rows skip layout
+transitions and mount editing controls near the viewport after scrolling
+settles. Existing rows keep their state when the document grows.
+For an inner scroll area pass its element as `scrollContainer`.
 
 ## Subpath exports
 

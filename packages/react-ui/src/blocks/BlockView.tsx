@@ -169,7 +169,7 @@ const FlatBlockView: FlatBlockRenderer = memo(
  * every block's nesting stands in its derived children (a list item's
  * sublist, a text container's nested slot).
  */
-function BlockGroups({ ids }: { ids: BlockId[] }) {
+const BlockGroups = memo(function BlockGroups({ ids }: { ids: BlockId[] }) {
   const { store, viewMode } = useEditorContext();
   // The flat sequence stands on the structure only (the indents, the list
   // kinds): the structure digest keys the derivation (the whole-map
@@ -206,7 +206,7 @@ function BlockGroups({ ids }: { ids: BlockId[] }) {
     return collapseEmptyTextChains(derivation.nodes, (id) => isEmptyChainText(blocks[id]));
   }, [derivation.nodes, viewMode, emptyKey, store]);
   return <GroupedNodes nodes={nodes} renderBlock={FlatBlockView} />;
-}
+});
 
 /**
  * Renders one block by id, standalone (no derived nesting): the canvas

@@ -3,43 +3,29 @@
  * re-seat over the pure page-container positions. The dispatch (./page-surface)
  * reads these over the container-targeted events.
  */
-import type { BlockId, Doc } from "docblocks-core";
+import type { BlockId, Doc, TextPoint } from "docblocks-core";
 
 import { focusCaretIn } from "./block-commands";
 
-/**
- * Materializes the empty page's first paragraph (the empty page's input
- * stand — the full document's edit mode): while the root holds no blocks,
- * stands a fresh first paragraph with `content` (one undo step, one wire
- * update) and seats the caret at its end on the next frame. A concurrently
- * stood block (a peer's first gesture) stands nothing. Returns the
- * materialized block's id, or null when the page is not empty.
- *
- * The fresh id (not the reserved `${docId}-tail`): the reserved id is the
- * trailing-paragraph guarantee's own stand — consuming it here would leave a
- * later non-text tail without its editable paragraph (the guarantee is a
- * no-op once the reserved block stands).
- */
-function materializeEmptyPageParagraph(doc: Doc, scope: ParentNode, content: string): BlockId | null {
+/** A peer can add a row before the empty hint unmounts. A bare click then
+ * does nothing, but actual input still needs a local paragraph. Reuse only
+ * our pending row, never the peer's text or the reserved trailing block. */
+function materializeEmptyPageParagraph(doc: Doc, content: string, pending: TextPoint | null): TextPoint | null {
   const rootId = doc.meta.id;
-  if (doc.getChildren(rootId).length !== 0) return null;
-  // The seat target survives the transact via a property (a closure-
-  // assigned variable is not flow-narrowed past the call).
-  const seat: { blockId: BlockId | null } = { blockId: null };
+  if (content === "" && doc.getChildren(rootId).length !== 0) return null;
+  const local = pending && doc.getBlock(pending.blockId)?.type === "paragraph" ? pending : null;
+  let seat: TextPoint | null = null;
   try {
     doc.transact(() => {
-      // Re-check inside the transaction (the transact's frame may have
-      // outlived the empty stand over a concurrent write).
-      if (doc.getChildren(rootId).length !== 0) return;
-      seat.blockId = doc.insertBlock("paragraph", undefined, { parent: rootId });
-      if (content !== "") doc.insertText(seat.blockId, 0, content);
+      const blockId = local?.blockId ?? doc.insertBlock("paragraph", undefined, { parent: rootId });
+      const offset = local ? Math.min(local.offset, doc.getTextLength(blockId)) : 0;
+      if (content !== "") doc.insertText(blockId, offset, content);
+      seat = { blockId, offset: offset + content.length };
     });
   } catch {
     return null;
   }
-  if (seat.blockId === null) return null;
-  focusCaretIn(seat.blockId, content.length, scope);
-  return seat.blockId;
+  return seat;
 }
 
 /**

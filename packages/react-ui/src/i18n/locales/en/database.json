@@ -2,6 +2,7 @@
   "special": {
     "userSearch": "Search users",
     "userLoading": "Searching…",
+    "userHint": "Start typing a name",
     "userEmpty": "No users found",
     "userError": "Could not load users. Try another search.",
     "userUnavailable": "User directory unavailable",

@@ -1,4 +1,5 @@
 import { DsPanel } from "./DsPanel";
+import { LargeArticle } from "./LargeArticle";
 import { PlaygroundLayout } from "./PlaygroundLayout";
 import { SyncPane } from "./SyncPane";
 import { TablesSection } from "./TablesSection";
@@ -16,6 +17,7 @@ function defaultRoom(canvas: boolean, heavy: boolean, longdoc: number): string {
 function PlaygroundScreen({ params, room }: { params: URLSearchParams; room: string | undefined }) {
   if (params.get("tables") === "1") return <TablesSection />;
   if (params.get("ds") === "1") return <DsPanel />;
+  if (params.get("article") === "1") return <LargeArticle edit={params.get("mode") === "edit"} />;
   const client = params.get("client") === "b" ? "b" : "a";
   const canvas = params.get("canvas") === "1";
   const heavy = params.get("heavy") === "1";

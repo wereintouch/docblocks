@@ -109,6 +109,9 @@ test("a user column stores the catalog selection and displays its @label", async
   await expect(cell).toHaveAttribute("data-selected", "true");
   await expectStays(async () => expect(await picker.count()).toBe(0));
   await cell.click();
+  await expect(picker.getByRole("option", { name: "@Grace Hopper" })).toBeVisible(SETTLE);
+  await picker.getByRole("combobox").fill("NoSuchUser");
+  await expect(picker.getByRole("status")).toHaveText("No users found", SETTLE);
   await picker.getByRole("combobox").fill("Hopper");
   await expect(picker.getByRole("option")).toHaveText(["@Grace Hopper"], SETTLE);
   await picker.getByRole("option", { name: "@Grace Hopper", exact: true }).click();

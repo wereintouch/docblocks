@@ -10,6 +10,8 @@ import type { FlatNode } from "../blocks";
 
 interface RowItemProps {
   node: FlatNode;
+  /** Measure and drag a lightweight gutter overlay, leaving the editable row mounted. */
+  overlay?: boolean;
   /** The position-only layout slide armed (a drag in flight, a structural settle): selects the rows' layout transition. */
   layoutSlide: boolean;
   /** This row is the one being dragged (the zIndex keeps it above the sliding siblings). */

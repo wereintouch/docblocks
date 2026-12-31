@@ -924,9 +924,13 @@ frontmatter keys map to the `createdBy` id-only reference).
 
 - **The motion row layer (the base entry — `framer-motion`, the required
   peer)** — the page view renders the FLAT
-  page sequence (every page block is its own `Reorder.Item` row, the
-  nesting the row's left padding, a list item's marker a rendered label).
-  The top-level rows render through `AnimatePresence` (`sync` — the rows
+  page sequence with one row per block. Nesting is left padding and list
+  markers are rendered labels. On large pages the editable DOM stays in
+  place for native selection and navigation. At 500 visible rows, new rows
+  use `Reorder.Item` gutter overlays near the viewport. Existing rows keep
+  their mounted renderers. The active targets' relative order maps back to
+  the full page before the subtree move. Smaller pages use `Reorder.Item` rows
+  rendered through `AnimatePresence` (`sync` — the rows
   stay in the layout flow while they enter/exit); rows that mount while
   the editor is still loading stand up instantly (`initial={false}`).
   Drag-reorder: pure framer `Reorder` (the local order state, the live

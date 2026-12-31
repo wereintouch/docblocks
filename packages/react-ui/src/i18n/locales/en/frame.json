@@ -4,6 +4,10 @@
     "windowLabel": "Frame",
     "windowTitle": "Frame: {title}",
     "fullscreen": "Expand the frame to fullscreen",
-    "fullscreenTitle": "Fullscreen"
+    "fullscreenTitle": "Fullscreen",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
+    "zoomLevel": "Zoom: {zoom}%"
   }
 }

@@ -32,6 +32,25 @@ function measureSeamCandidate(
   if (segment === null) return null;
   const segmentIds = new Set(doc.getChildren(containerId).slice(segment.start, segment.end));
   const rows: DropRow[] = [];
+  // Only measure the mounted drag targets. Their offset parent is the editor,
+  // whose viewport position includes scrolling by the consumer's container.
+  const group = root.querySelector<HTMLElement>('[data-slot="docblocks/rows"]');
+  if (group?.hasAttribute("data-windowed-gutters")) {
+    const targets = group.querySelectorAll<HTMLElement>(
+      ':scope > [data-slot="docblocks/row"]:not([data-windowed-row]), :scope > [data-windowed-row] > [data-slot="docblocks/row-overlay"]'
+    );
+    const rootTop = root.getBoundingClientRect().top;
+    for (const target of targets) {
+      const row = target.dataset.slot === "docblocks/row-overlay" ? target.parentElement : target;
+      const rowId = row?.dataset.blockId;
+      if (!row || rowId === undefined) continue;
+      const node = nodesById.get(rowId);
+      if (!node) continue;
+      const top = rootTop + row.offsetTop;
+      rows.push({ id: rowId, top, bottom: top + row.offsetHeight, indent: node.indent });
+    }
+    return rows.length ? dropCandidateIndent(rows, pointerY, segmentIds, id) : null;
+  }
   for (const el of Array.from(root.querySelectorAll<HTMLElement>('[data-slot="docblocks/row"]'))) {
     // The row's block id stands on its direct child (the block wrapper —
     // the descendant query stands the wrapper's own attribute over the

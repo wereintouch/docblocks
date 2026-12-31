@@ -5,10 +5,11 @@
  * page's row level — the cell / surface / read-only stands gate it). */
 import { useTranslation } from "react-i18next";
 
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { type MouseEvent as ReactMouseEvent, useContext } from "react";
 
 import type { BlockId, Doc } from "docblocks-core";
 
+import { RowOverlayContext } from "../shared/providers/row-overlay-context";
 import { Button } from "../shared/ui/Button";
 import { Checkbox } from "../shared/ui/Checkbox";
 import { cn } from "../shared/ui/cn";
@@ -74,6 +75,8 @@ function TextBlockRowChrome({
   onCollapseClick,
 }: TextBlockRowChromeProps) {
   const { t } = useTranslation("blocks");
+  const overlay = useContext(RowOverlayContext);
+  const showGutter = !inCell && !onSurface && !viewMode && !(flat && overlay);
   // The flat (motion) row's rendered list marker: a `number` item carries
   // its run-position label (cycled by the marker's cycle); a `bullet`
   // item is an empty span the stylesheet's ::before glyph fills per
@@ -84,7 +87,7 @@ function TextBlockRowChrome({
 
   return (
     <>
-      {!inCell && !onSurface && !viewMode && (
+      {showGutter && (
         <Button
           type="button"
           data-slot="docblocks/gutter"
@@ -99,7 +102,7 @@ function TextBlockRowChrome({
           <GripVertical />
         </Button>
       )}
-      {!inCell && !onSurface && !viewMode && (
+      {showGutter && (
         <Button
           type="button"
           data-slot="docblocks/gutter-plus"
@@ -120,7 +123,7 @@ function TextBlockRowChrome({
           in-place conversion) stands for the key gesture only. The icon
           stands the same offset from the block content as the grip (the
           gutter's left offset, mirrored to the right). */}
-      {!inCell && !onSurface && !viewMode && (
+      {showGutter && (
         <Button
           type="button"
           data-slot="docblocks/gutter-delete"

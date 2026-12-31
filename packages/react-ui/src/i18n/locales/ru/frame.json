@@ -4,6 +4,10 @@
     "windowLabel": "Фрейм",
     "windowTitle": "Фрейм: {title}",
     "fullscreen": "Развернуть фрейм на весь экран",
-    "fullscreenTitle": "На весь экран"
+    "fullscreenTitle": "На весь экран",
+    "zoomIn": "Увеличить масштаб",
+    "zoomOut": "Уменьшить масштаб",
+    "zoomReset": "Сбросить масштаб",
+    "zoomLevel": "Масштаб: {zoom}%"
   }
 }

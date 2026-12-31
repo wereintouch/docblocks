@@ -70,7 +70,7 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
         if (fresh === null) {
           // The block was removed: drop it from the map.
           if (prev !== undefined) {
-            blocks = { ...blocks };
+            if (!blocksChanged) blocks = { ...blocks };
             delete blocks[id];
             blocksChanged = true;
             removed.add(id);
@@ -78,7 +78,8 @@ function createEditorStore(doc: Doc, rootId?: BlockId): EditorStore {
           }
         } else if (prev === undefined || !deepEqual(prev, fresh)) {
           // Added or changed: replace the reference; unchanged blocks keep theirs.
-          blocks = { ...blocks, [id]: fresh };
+          if (!blocksChanged) blocks = { ...blocks };
+          blocks[id] = fresh;
           blocksChanged = true;
           if (prev === undefined) {
             chromeChanged = true;

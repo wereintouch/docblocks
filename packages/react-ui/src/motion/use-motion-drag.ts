@@ -122,13 +122,10 @@ function useMotionDrag({
   // the row while its text settles and distort the content.
   if (prevKeysRef.current !== rowKeys) {
     const prev = prevKeysRef.current;
-    const removed = prev.some((key) => !rowKeys.includes(key));
-    const prevCommon = prev.filter((key) => rowKeys.includes(key));
-    const reordered = !sameIds(
-      prevCommon,
-      rowKeys.filter((key) => prev.includes(key))
-    );
-    if (removed || reordered) armSlide();
+    // A pure insertion retains the entire previous order as a subsequence.
+    let retained = 0;
+    for (const key of rowKeys) if (prev[retained] === key) retained++;
+    if (retained !== prev.length) armSlide();
     prevKeysRef.current = rowKeys;
   }
 

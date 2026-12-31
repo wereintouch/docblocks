@@ -1,5 +1,5 @@
 const WORKSPACE_VIEWS = ["document", "canvas", "tables", "ds"] as const;
-const SCENARIO_VIEWS = ["catalog", "attrDemo", "longdoc", "heavy", "cycle"] as const;
+const SCENARIO_VIEWS = ["catalog", "attrDemo", "longdoc", "article", "heavy", "cycle"] as const;
 type PlaygroundView = (typeof WORKSPACE_VIEWS)[number] | (typeof SCENARIO_VIEWS)[number];
 
 type ViewLink = { path: string; label: string; room?: string };
@@ -12,12 +12,23 @@ const PLAYGROUND_VIEWS: Record<PlaygroundView, ViewLink> = {
   catalog: { path: "/catalog", label: "Block catalog", room: "catalog-demo" },
   attrDemo: { path: "/attributes", label: "Custom attributes" },
   longdoc: { path: "/long-document", label: "Long document" },
+  article: { path: "/large-article", label: "Large article" },
   heavy: { path: "/heavy-canvas", label: "Heavy canvas" },
   cycle: { path: "/sync-embed-cycle", label: "Sync-embed cycle", room: "cycle-demo" },
 };
 
 // Standalone views take precedence over editor presets, as in the query URLs.
-const VIEW_PRIORITY = ["tables", "ds", "longdoc", "heavy", "canvas", "catalog", "attrDemo", "cycle"] as const;
+const VIEW_PRIORITY = [
+  "tables",
+  "ds",
+  "article",
+  "longdoc",
+  "heavy",
+  "canvas",
+  "catalog",
+  "attrDemo",
+  "cycle",
+] as const;
 
 /** A named path supplies its legacy query flag unless the URL sets it explicitly. */
 function readPlaygroundLocation({ pathname, search }: Pick<Location, "pathname" | "search">) {
