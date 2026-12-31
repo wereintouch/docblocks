@@ -1199,6 +1199,12 @@ opens the editor even over another object's text. If a filled shape covers
 the line, Alt-click repeatedly on the line to select it. **Arrows at both ends**
 changes the markers together without changing the route.
 
+An embedded canvas frame opens at 100% in a scrollable window. Narrowing
+its page column does not shrink the contents. Hover or focus the window
+for zoom controls (25–200%, press the percentage to reset) and fullscreen.
+Zoom is local to each window, including in read-only modes. Fullscreen
+fits the entire frame without changing the inline zoom.
+
 ### Localization
 
 The editor's UI strings ship localized (en + ru). The language is
