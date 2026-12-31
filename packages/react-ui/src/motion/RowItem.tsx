@@ -4,7 +4,7 @@
 import { Reorder, useDragControls } from "framer-motion";
 import { useTranslation } from "react-i18next";
 
-import { memo, useCallback, useRef } from "react";
+import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { BlockNodeView, FlatBlockView, insertParagraphAfter, useBlockContext } from "../blocks";
@@ -33,6 +33,7 @@ import type { RowItemProps } from "./models";
 const RowItem = memo(
   function RowItem({
     node,
+    overlay = false,
     layoutSlide,
     isDragged,
     animated,
@@ -67,7 +68,20 @@ const RowItem = memo(
     // (the text rows' handle stands inside their own wrapper). The gutter
     // column follows the indent steps only — a list row's marker zone stands
     // in the row's content, so every row of one indent shares the columns.
-    const needsRowGutter = blockType !== undefined && !TEXT_ROW_TYPES.has(blockType) && !viewMode;
+    const needsRowGutter = blockType !== undefined && (overlay || !TEXT_ROW_TYPES.has(blockType)) && !viewMode;
+    // The overlay follows Motion's drag; its sibling holds the actual content.
+    const followDrag = ({ y }: { y?: unknown }) => {
+      const content = rowRef.current?.previousElementSibling;
+      if (content instanceof HTMLElement && typeof y === "number") content.style.translate = y ? `0 ${y}px` : "";
+    };
+
+    useLayoutEffect(() => {
+      if (!overlay) return;
+      const content = rowRef.current?.previousElementSibling;
+      return () => {
+        if (content instanceof HTMLElement) content.style.translate = "";
+      };
+    }, [overlay]);
 
     /** The gutter handle's pointerdown starts this row's framer drag. */
     const onRowPointerDown = useCallback(
@@ -131,36 +145,20 @@ const RowItem = memo(
       <Reorder.Item
         as="div"
         ref={rowRef}
-        data-slot="docblocks/row"
-        // The row-level block anchor (the consumer's navigation over the
-        // block id — a table of contents scrolling to a heading): every
-        // page row carries it, not only the block wrapper inside.
-        data-block-id={node.id}
-        data-block-type={blockType}
+        data-slot={overlay ? "docblocks/row-overlay" : "docblocks/row"}
+        data-block-id={overlay ? undefined : node.id}
+        data-block-type={overlay ? undefined : blockType}
+        onUpdate={overlay ? followDrag : undefined}
+        {...(overlay ? { tabIndex: -1, contentEditable: false } : {})}
         data-selected={selected ? "true" : undefined}
         // The divider's row marker: the row's gutter controls center over
         // the row's box (the line's axis) instead of the first line's box.
         data-divider={blockType === "divider" ? "true" : undefined}
         value={node.id}
-        // No tabIndex: the row stands inside the page's single editable —
-        // a focusable row would stand the mousedown's focus fallback's
-        // landing over the button press (the browser focuses the nearest
-        // focusable ancestor when the button's focus default is
-        // suppressed), and a focus inside the editable seats a caret (the
-        // selection's mapping would then clobber the blocks' view). The
-        // row's keys stand over the container's focus (or the root's park).
         initial={animated ? ENTER : false}
         animate={ANIMATE}
         exit={EXIT}
-        // Per-value: the enter/exit geometry keeps the snappy slide; the
-        // layout animation runs the 0.18 s slide only while the slide is
-        // armed (a drag in flight, a structural settle) and 0 otherwise —
-        // an in-place content change reflows instantly (a zero-duration
-        // projection, not a visible slide). The caret's row (the live text
-        // selection's active end) is always 0: its caret/placeholder must
-        // not trail the document's bounds over the slide (a deletion above
-        // shrinks the container instantly — a sliding caret row would carry
-        // the caret below the new bottom edge for the slide's duration).
+        // A caret row snaps into place so the caret stays inside the page.
         transition={{
           opacity: TRANSITION,
           height: TRANSITION,
@@ -179,9 +177,14 @@ const RowItem = memo(
         onDragEnd={onDragEnd}
         onDrag={onDragMove}
         onPointerDown={onRowPointerDown}
-        className={cn(needsRowGutter && "group", "outline-none")}
+        className={cn(
+          needsRowGutter && !overlay && "group",
+          overlay &&
+            "pointer-events-none absolute inset-0 [&>button]:pointer-events-auto group-hover/row:[&>button]:opacity-100",
+          "outline-none"
+        )}
         style={{
-          position: "relative",
+          position: overlay ? "absolute" : "relative",
           // The indent steps, plus the list row's marker zone (the row's
           // first character, right before the text). The in-flight seam
           // candidate (the drag's live preview) replaces the row's own
@@ -274,12 +277,13 @@ const RowItem = memo(
             <Trash />
           </Button>
         )}
-        <BlockNodeView node={node} flat renderBlock={FlatBlockView} />
+        {!overlay && <BlockNodeView node={node} flat renderBlock={FlatBlockView} />}
       </Reorder.Item>
     );
   },
   (prev, next) =>
     prev.node === next.node &&
+    prev.overlay === next.overlay &&
     prev.layoutSlide === next.layoutSlide &&
     prev.isDragged === next.isDragged &&
     prev.previewIndent === next.previewIndent

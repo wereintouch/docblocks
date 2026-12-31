@@ -110,46 +110,22 @@ function flatStructureKey(ids: BlockId[], blocks: Record<BlockId, Block | Opaque
 function deriveFlat(ids: BlockId[], blocks: Record<BlockId, Block>, prev?: Map<BlockId, FlatNode>): FlatDerivation {
   /** The fresh nodes in sequence order (interning runs backwards over them). */
   const fresh: FreshNode[] = [];
-  /** The run state per indent level: the live kind (null = broken by a non-list block) and the item counter. */
-  const runs = new Map<number, { kind: ListKind | null; counter: number }>();
+  // Open ancestors are also the last list items at their respective depths.
+  const path: FreshNode[] = [];
 
   for (const id of ids) {
     const block = blocks[id];
     const indent = indentOf(block);
     const kind = block !== undefined && block.type === "list-item" ? block.attrs.list : undefined;
 
-    // A shallower block closes every deeper run (a deeper item after it
-    // starts a fresh run).
-    for (const level of runs.keys()) if (level > indent) runs.delete(level);
-    let number: number | undefined;
-    if (kind !== undefined) {
-      const run = runs.get(indent);
-      if (run !== undefined && run.kind === kind) {
-        runs.set(indent, { kind, counter: run.counter + 1 });
-        number = run.counter + 1;
-      } else {
-        runs.set(indent, { kind, counter: 1 });
-        number = 1;
-      }
-      if (kind !== "number") number = undefined;
-    } else {
-      runs.set(indent, { kind: null, counter: 0 });
-    }
-
-    // The attach parent: the last preceding block with `indent - 1`.
-    let attach: FreshNode | null = null;
-    for (let j = fresh.length - 1; j >= 0; j--) {
-      const sibling = fresh[j]!;
-      if (sibling.indent < indent - 1) break;
-      if (sibling.indent === indent - 1) {
-        attach = sibling;
-        break;
-      }
-    }
-
+    while (path.length && path.at(-1)!.indent > indent) path.pop();
+    const previous = path.at(-1)?.indent === indent ? path.pop() : undefined;
+    const number = kind === "number" ? (previous?.number ?? 0) + 1 : undefined;
+    const attach = path.at(-1);
     const node: FreshNode = { id, indent, kind, number, childNodes: [] };
+    path.push(node);
     fresh.push(node);
-    if (attach !== null) {
+    if (attach !== undefined && attach.indent === indent - 1) {
       attach.childNodes.push(node);
       node.parentId = attach.id;
     }

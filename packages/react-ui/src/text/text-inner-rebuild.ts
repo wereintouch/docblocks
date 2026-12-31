@@ -243,7 +243,9 @@ function useTextInnerRebuildApply({
       }
       return;
     }
-    if (!selectionInside(el) && appliedRef.current !== block) {
+    // A fresh inner has no browser-owned text. Reading the selection between
+    // consecutive initial writes would force a synchronous layout per block.
+    if (appliedRef.current !== block && (appliedRef.current === null || !selectionInside(el))) {
       renderRunsInto(storeRuns, el, resolveMentionLabel);
       appliedRef.current = block;
     }

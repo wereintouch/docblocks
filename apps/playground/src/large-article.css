@@ -1,0 +1,21 @@
+.article-benchmark {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100dvh;
+  padding: 12px;
+  gap: 12px;
+}
+
+.article-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.article-viewport {
+  overflow: auto;
+}

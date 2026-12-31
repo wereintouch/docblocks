@@ -201,17 +201,21 @@ function useTextInner({ id, block, blockType, context, wrapperRef }: UseTextInne
   // stands no more (the focus stands on the page container), so the
   // attribute carries the "the caret stands here" state to the empty
   // hint's rule.
+  const needsHint = !viewMode && storeRuns.length === 0;
   useEffect(() => {
     const el = innerRef.current;
-    if (el === null) return;
+    if (el === null || !needsHint) return;
     const update = () => {
       const anchor = window.getSelection()?.anchorNode ?? null;
       el.toggleAttribute("data-caret-inside", anchor !== null && el.contains(anchor));
     };
     update();
     document.addEventListener("selectionchange", update);
-    return () => document.removeEventListener("selectionchange", update);
-  }, []);
+    return () => {
+      document.removeEventListener("selectionchange", update);
+      el.removeAttribute("data-caret-inside");
+    };
+  }, [needsHint]);
 
   usePageSurfaceRegistration(id, innerRef, { onKeydown, onInput: commitDomDelta, onPaste: onPasteGesture }, viewMode);
 

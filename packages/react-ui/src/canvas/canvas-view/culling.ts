@@ -16,7 +16,7 @@
  * focused item) stand un-culled — the session's previews stand no
  * mount / unmount of their own mid-gesture.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import type { Block, BlockId, ConnectorBlock } from "docblocks-core";
@@ -100,7 +100,7 @@ function boxRectOf(box: { x: number; y: number; w: number; h: number }): ScreenR
  * the data's missing). */
 function connectorCullBoxOf(
   block: ConnectorBlock,
-  siblings: readonly BlockId[],
+  siblings: ReadonlySet<BlockId>,
   blocks: Record<BlockId, Block>
 ): { left: number; top: number; right: number; bottom: number } | null {
   let left = Infinity;
@@ -147,51 +147,38 @@ function keepIdsOf(viewport: CanvasViewportState): Set<BlockId> {
   return keep;
 }
 
-/**
- * The cull's set: the visible ids (the surface's children whose cull box
- * intersects the visible world rect, or the keep set's member). `null`
- * over the unknown container size (no cull — the render stands whole).
- */
-function computeCulling(
-  visible: ScreenRect,
+type CullBound = { id: BlockId; rect: ScreenRect | null };
+
+/** Pan and zoom change the query rectangle, not the committed world geometry. */
+function cullBoundsOf(
   surfaces: readonly { id: BlockId; children: readonly BlockId[] }[],
-  blocks: Record<BlockId, Block>,
-  keep: Set<BlockId>
-): Set<BlockId> {
-  const visibleIds = new Set<BlockId>();
+  blocks: Record<BlockId, Block>
+): CullBound[] {
+  const bounds: CullBound[] = [];
   for (const { children } of surfaces) {
+    const siblings = new Set(children);
     for (const id of children) {
-      if (keep.has(id)) {
-        visibleIds.add(id);
-        continue;
-      }
       const block = blocks[id];
-      if (block === undefined) {
-        // The lenient stand: the absent block (the CRDT's race residue)
-        // stands kept — the read path's tolerance, no cull over it.
-        visibleIds.add(id);
-        continue;
+      let rect: ScreenRect | null = null;
+      if (block?.type === "connector") {
+        const box = connectorCullBoxOf(block, siblings, blocks);
+        if (box) rect = { left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top };
+      } else if (block) {
+        rect = boxRectOf(effectiveGeometry(block));
       }
-      if (block.type === "connector") {
-        const box = connectorCullBoxOf(block, children, blocks);
-        if (
-          box === null ||
-          rectsIntersect(visible, {
-            left: box.left,
-            top: box.top,
-            width: box.right - box.left,
-            height: box.bottom - box.top,
-          })
-        ) {
-          visibleIds.add(id);
-        }
-        continue;
-      }
-      const box = effectiveGeometry(block);
-      if (rectsIntersect(visible, boxRectOf(box))) visibleIds.add(id);
+      bounds.push({ id, rect });
     }
   }
-  return visibleIds;
+  return bounds;
+}
+
+function visibleIdsOf(visible: ScreenRect, bounds: CullBound[], keep: Set<BlockId>): Set<BlockId> {
+  const ids = new Set<BlockId>();
+  for (const { id, rect } of bounds) {
+    // Missing blocks and unresolved endpoints remain visible until the next snapshot.
+    if (rect === null || rectsIntersect(visible, rect) || keep.has(id)) ids.add(id);
+  }
+  return ids;
 }
 
 /**
@@ -212,6 +199,7 @@ function useCanvasCulling(
   // no DOM of its own before the first layout's measure).
   const measured = size.width > 0 && size.height > 0 ? size : FALLBACK_SIZE;
   const visible = visibleWorldRectOf(viewport.zoom, viewport.pan, measured, CULL_MARGIN_PX);
+  const bounds = useMemo(() => cullBoundsOf(surfaces, blocks), [surfaces, blocks]);
   const cacheRef = useRef<Set<BlockId> | null>(null);
   if (visible === null) {
     // The no-rect's stand (the unmeasured size's guard — the fallback's
@@ -219,7 +207,7 @@ function useCanvasCulling(
     cacheRef.current = null;
     return null;
   }
-  const next = computeCulling(visible, surfaces, blocks, keepIdsOf(viewport));
+  const next = visibleIdsOf(visible, bounds, keepIdsOf(viewport));
   const cached = cacheRef.current;
   if (cached !== null && cached.size === next.size) {
     let same = true;
@@ -235,4 +223,4 @@ function useCanvasCulling(
   return next;
 }
 
-export { CULL_MARGIN_PX, computeCulling, useCanvasCulling, useContainerSize, visibleWorldRectOf };
+export { CULL_MARGIN_PX, cullBoundsOf, useCanvasCulling, useContainerSize, visibleIdsOf, visibleWorldRectOf };

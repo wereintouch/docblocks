@@ -26,7 +26,7 @@
  *  off-viewport endpoint's line stands drawn over its visible spans). */
 import { useStore } from "zustand";
 
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, memo, useMemo } from "react";
 
 import type { BlockId } from "docblocks-core";
 
@@ -40,7 +40,7 @@ import { effectiveGeometry, portsOf } from "../geometry";
 import { CanvasViewportStoreContext, EMPTY_VIEWPORT_STORE, usePortSnap, useShowPorts } from "../viewport";
 import { SURFACE_BG } from "./constants";
 
-function SurfaceLayer({
+const SurfaceLayer = memo(function SurfaceLayer({
   id,
   children,
   pendingConnector,
@@ -123,7 +123,7 @@ function SurfaceLayer({
     );
   }
   return <BlockContext.Provider value={contextValue}>{content}</BlockContext.Provider>;
-}
+});
 
 /**
  * The four edge ports of every canvas item (the connector's snap

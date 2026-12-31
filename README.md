@@ -71,6 +71,19 @@ another tab and see edits and presence travel between clients. **Open reader**
 opens the room's published snapshot. The original query URLs remain available
 for deep links and test fixtures.
 
+**Large article** (`/large-article`, or `/large-article?mode=edit`) opens a
+local 7,180-block snapshot without a relay or inspectors. **Ready** measures
+from the start of binary decoding to the second animation frame after the
+editor commits. It includes **decode** but not fixture generation, network
+time or application startup. **Reload snapshot** discards local edits and
+opens the same bytes. **Run scroll** scrolls from the top at 4,000 px/s for
+three seconds and reports animation callbacks per second and the 95th
+percentile and maximum frame intervals. Keep the tab visible and compare
+runs in the same mode, browser, viewport and build. For production timings,
+run `npm run build`, `npm run build -w apps/playground` and
+`npm run preview -w apps/playground`. The development server runs React
+Strict Mode, which repeats mount work.
+
 Query flags (combined freely):
 
 | Flag               | Effect                                                                                                                                         |

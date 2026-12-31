@@ -7,7 +7,16 @@ import { describe, expect, it } from "vitest";
 
 import type { Block, BlockId, CanvasRef } from "docblocks-core";
 
-import { CULL_MARGIN_PX, computeCulling, visibleWorldRectOf } from "../src/canvas/canvas-view/culling";
+import { CULL_MARGIN_PX, cullBoundsOf, visibleIdsOf, visibleWorldRectOf } from "../src/canvas/canvas-view/culling";
+
+function computeCulling(
+  visible: Parameters<typeof visibleIdsOf>[0],
+  surfaces: Parameters<typeof cullBoundsOf>[0],
+  blocks: Record<BlockId, Block>,
+  keep: Set<BlockId>
+) {
+  return visibleIdsOf(visible, cullBoundsOf(surfaces, blocks), keep);
+}
 
 function shape(id: BlockId, x: number, y: number, w = 100, h = 100): Block {
   return { type: "shape", attrs: { variant: "rect" }, geometry: { x, y, w, h } };
@@ -109,6 +118,20 @@ describe("computeCulling", () => {
     };
     const set = computeCulling(visible, [{ id: "s", children: ["a", "line"] }], blocks, new Set());
     expect(set.has("line")).toBe(true); // the endpoint's a stands in the viewport
+  });
+
+  it("reuses committed bounds across pans and rebuilds them when an endpoint moves", () => {
+    const surfaces = [{ id: "s", children: ["a", "b", "line"] }];
+    const blocks = {
+      a: shape("a", 5000, 0),
+      b: shape("b", 5100, 0),
+      line: connector({ blockId: "a" }, { blockId: "b" }),
+    };
+    const bounds = cullBoundsOf(surfaces, blocks);
+    expect(visibleIdsOf(visible, bounds, new Set())).toEqual(new Set());
+    expect(visibleIdsOf({ ...visible, left: 4500 }, bounds, new Set())).toEqual(new Set(surfaces[0]!.children));
+    const moved = cullBoundsOf(surfaces, { ...blocks, a: shape("a", 0, 0) });
+    expect(visibleIdsOf(visible, moved, new Set())).toEqual(new Set(["a", "line"]));
   });
 
   it("keeps the unresolvable connector (no cull over the data's missing)", () => {

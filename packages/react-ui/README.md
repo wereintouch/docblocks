@@ -127,7 +127,7 @@ mention catalog). The full props list:
 | `blockRenderers?`            | Per-type renderer overrides (see below).                                                                                                                                                                                                                                                                                                                                                            |
 | `blobStore?`                 | The blob bridge for image / pdf / file blocks and the document-attributes' cover (see below).                                                                                                                                                                                                                                                                                                       |
 | `blobLoading?`               | The blob loading policy: `lazy` (default) resolves a block's bytes only when it enters the viewport's preload band; `eager` resolves every block at mount. The metadata lookup always runs at mount (see Blobs below).                                                                                                                                                                              |
-| `scrollContainer?`           | The element that scrolls the document when the editor renders inside the consumer's own `overflow` box instead of the page — the lazy preload band and the first screen measure against it. `null` (default) stands the window. Read per render: pass a stable reference.                                                                                                                           |
+| `scrollContainer?`           | The element that scrolls the document when the editor renders inside the consumer's own `overflow` box instead of the page — blob loading and large-page editing controls use it as their viewport. `null` (default) stands the window. Read per render: pass a stable reference.                                                                                                                   |
 | `coverPresets?`              | The cover's upload modal's preset gallery: the consumer's ready-made cover's file ids (the consumer's blob store's ids) per placement mode — the `tile` / the `center`'s set. A pick commits the id over the mode without an upload (see Blobs below).                                                                                                                                              |
 | `databaseProjection?`        | Original offer for an already opened database handle. Omit for an original bridge.                                                                                                                                                                                                                                                                                                                  |
 | `databaseBridge?`            | The table operations behind external-form database blocks (see below).                                                                                                                                                                                                                                                                                                                              |
@@ -1355,10 +1355,12 @@ try {
 }
 ```
 
-The page view renders the flat page sequence — every page block is its
-own row (the drag-reorder's pure framer `Reorder`, the insert/remove's
-layout animation, the rendered list marker per row) — over the required
-`framer-motion` peer.
+The page view renders a flat sequence with one row per block and uses the
+required `framer-motion` peer for drag-reorder. Large pages keep text,
+selection endpoints and block anchors mounted. New rows skip layout
+transitions and mount editing controls near the viewport after scrolling
+settles. Existing rows keep their state when the document grows.
+For an inner scroll area pass its element as `scrollContainer`.
 
 ## Subpath exports
 
