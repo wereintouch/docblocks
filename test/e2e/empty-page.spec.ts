@@ -7,7 +7,7 @@
 // over the wire.
 import { type Page, expect, test } from "@playwright/test";
 
-import { SETTLE, twoPanes } from "./helpers";
+import { SETTLE, openPane, twoPanes } from "./helpers";
 
 /** The pane A's root children as `type[]` from the live doc. */
 function rootTypes(page: Page) {
@@ -80,7 +80,7 @@ test("an empty page stands a visible focusable stand; the click + the first inpu
   // The stand stands (visible, focusable, the placeholder's affordance).
   const stand = docA.locator('[data-slot="docblocks/empty-page"]');
   await expect(stand).toBeVisible();
-  await expect(stand).toHaveAttribute("contenteditable", "true");
+  expect(await stand.evaluate((el) => (el as HTMLElement).isContentEditable)).toBe(true);
   // The page holds no row (the stand stands, no block).
   await expect(docA.locator('[data-slot="docblocks/row"]')).toHaveCount(0);
 
@@ -89,8 +89,7 @@ test("an empty page stands a visible focusable stand; the click + the first inpu
   await expect.poll(async () => (await rootTypes(a)) ?? [], SETTLE).toEqual(["paragraph"]);
   // The stand unmounts (the real block's row stands).
   await expect(stand).toHaveCount(0);
-  // The caret's seat is deferred (the materialize's re-seat over a frame): wait
-  // until the DOM caret stands inside the paragraph's inner before the input.
+  // The caret moves from the page to the real paragraph.
   await expect.poll(async () => caretInParagraph(a), SETTLE).toBe(true);
 
   // The first input lands in the real block.
@@ -121,6 +120,52 @@ test("an empty page stands a visible focusable stand; the click + the first inpu
     .toEqual({ types: ["paragraph"], text: "Hello" });
 
   await close();
+});
+
+test("typing below the empty hint survives Enter, sync and reopening", async ({ browser }) => {
+  const { a, b, close } = await twoPanes(browser, "empty-page-below");
+  try {
+    await emptyRoot(a);
+    const pane = a.getByTestId("doc-a");
+    const hint = pane.locator('[data-slot="docblocks/empty-page"]');
+    await expect(hint).toBeVisible();
+    // Consumers can give the page substantially more room than the single hint line.
+    await pane.locator('[data-slot="docblocks/page"]').evaluate((el) => {
+      el.style.minHeight = "240px";
+    });
+    const point = await hint.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + 40, y: rect.bottom + 50 };
+    });
+    await a.mouse.click(point.x, point.y);
+    await a.keyboard.type("First");
+    await expect.poll(() => firstText(a), SETTLE).toBe("First");
+    await a.keyboard.press("Enter");
+    await expect.poll(() => rootTypes(a), SETTLE).toEqual(["paragraph", "paragraph"]);
+    await a.keyboard.type("Second");
+    const lines = (page: Page, client: "a" | "b") =>
+      page.evaluate((id) => {
+        const doc = window.__paneDocs?.[id];
+        return doc?.getChildren(doc.meta.id).map((child) => doc.getText(child));
+      }, client);
+    await expect.poll(() => lines(b, "b"), SETTLE).toEqual(["First", "Second"]);
+    await openPane(a, "a", "", { url: a.url() });
+    await expect.poll(() => lines(a, "a"), SETTLE).toEqual(["First", "Second"]);
+  } finally {
+    await close();
+  }
+});
+
+test("keyboard entry at the empty hint commits the first character", async ({ page }) => {
+  await openPane(page, "a", "empty-page-keyboard");
+  await emptyRoot(page);
+  const hint = page.getByTestId("doc-a").locator('[data-slot="docblocks/empty-page"]');
+  await hint.evaluate((el) => {
+    el.closest<HTMLElement>('[data-slot="docblocks/page"]')!.focus();
+    window.getSelection()!.collapse(el, 0);
+  });
+  await page.keyboard.type("Hello");
+  await expect.poll(() => firstText(page), SETTLE).toBe("Hello");
 });
 
 test("a non-text removal that empties the page stands the stand (not the trailing paragraph)", async ({ browser }) => {

@@ -1,86 +1,71 @@
-/**
- * The empty page's input stand: a local contenteditable that stands over an
- * empty page (the full document, the page view, the edit mode) so the page
- * has a visible, focusable caret home while the root holds no blocks. The
- * FIRST gesture (the mousedown over the stand) materializes the first
- * paragraph (one transaction, one undo step, one wire update) and seats the
- * caret in it; from there the real block's input path takes over (the normal
- * page surface's commit). Nothing is written while the stand merely stands —
- * an untouched document stands no version.
- *
- * The first paragraph takes a FRESH id (not the reserved `${docId}-tail`):
- * the reserved id is the trailing-paragraph guarantee's own stand, and
- * consuming it here would leave a later non-text tail without its editable
- * paragraph (the guarantee is a no-op once the reserved block stands). Two
- * peers' simultaneous first gestures stand one paragraph each — the rare
- * race converges over the wire to two lines, each peer's text intact.
- *
- * The stand's own content is never committed (the store-driven swap renders
- * the real paragraph the moment one stands, unmounting the stand), so it
- * stands no input/paste handlers of its own: the page surface dispatches
- * container-targeted input, and the seat re-targets the caret into the
- * materialized block's inner on the next frame.
- */
 import { useTranslation } from "react-i18next";
 
-import { useRef } from "react";
-import type { MouseEvent } from "react";
+import { type MouseEvent, type RefObject, useCallback, useLayoutEffect, useRef } from "react";
+
+import type { Doc, TextPoint } from "docblocks-core";
 
 import { useEditorContext } from "../editor-provider";
-import { focusCaretIn } from "./block-commands";
+import { restoreSelection } from "./dom-offset";
+import { materializeEmptyPageParagraph } from "./page-surface-dom";
 
+/** The hint inherits editability so the page owns input even with a caret inside the hint. */
 function EmptyPageActivation() {
-  const { doc, commandPalettePlaceholder } = useEditorContext();
-  const { t: tEditor } = useTranslation("editor");
-  const ref = useRef<HTMLDivElement | null>(null);
-  // The one-shot stand: the first gesture materializes; a re-press over an
-  // already-materialized page (the block stood before the re-render) stands
-  // nothing (the real block's own input path owns the seat).
-  const materializedRef = useRef(false);
-
-  const onMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    if (materializedRef.current) return;
-    // The stand stands only over the empty page, but a concurrent peer's
-    // block may have stood between the render and the press: materialize
-    // only while the root still holds no blocks.
-    const rootId = doc.meta.id;
-    if (doc.getChildren(rootId).length !== 0) return;
-    const scope = ref.current?.closest<HTMLElement>('[data-slot="docblocks/editor"]') ?? document;
-    let paragraph: string | null = null;
-    try {
-      doc.transact(() => {
-        // Re-check inside the transaction (the transact's frame may have
-        // outlived the empty stand over a concurrent write).
-        if (doc.getChildren(rootId).length !== 0) return;
-        paragraph = doc.insertBlock("paragraph", undefined, { parent: rootId });
-      });
-    } catch {
-      // A rejected insertion (the doc closed mid-gesture): the stand stands
-      // and the gesture is a no-op.
-      return;
-    }
-    if (paragraph === null) return;
-    materializedRef.current = true;
-    // The seat into the materialized block's inner (the real block's input
-    // path takes over from there). preventDefault keeps the browser from
-    // seating the caret in the stand (which is unmounting) — the focus lands
-    // in the block's inner over the next frame.
-    event.preventDefault();
-    focusCaretIn(paragraph, 0, scope);
-  };
-
+  const { commandPalettePlaceholder } = useEditorContext();
+  const { t } = useTranslation("editor");
   return (
     <div
-      ref={ref}
-      contentEditable
-      suppressContentEditableWarning
-      spellCheck={false}
       data-slot="docblocks/empty-page"
-      data-placeholder={commandPalettePlaceholder ?? tEditor("commandPalettePlaceholder")}
+      data-placeholder={commandPalettePlaceholder ?? t("commandPalettePlaceholder")}
       className="min-h-(--docblocks-line-box-height) w-full cursor-text outline-none"
-      onMouseDown={onMouseDown}
     />
   );
 }
 
-export { EmptyPageActivation };
+function useEmptyPageActivation(pageRef: RefObject<HTMLDivElement | null>, doc: Doc, empty: boolean) {
+  const pending = useRef<TextPoint | null>(null);
+
+  // Seat the caret as soon as the real row commits. Waiting for an animation
+  // frame can lose a fast second keystroke or move the caret behind it.
+  useLayoutEffect(() => {
+    const point = pending.current;
+    if (!point) return;
+    pending.current = null;
+    const page = pageRef.current;
+    if (!page || page.getAttribute("contenteditable") !== "true") return;
+    const inner = Array.from(page.querySelectorAll<HTMLElement>('[data-slot="docblocks/block-content"]')).find(
+      (el) => el.dataset.blockId === point.blockId
+    );
+    if (!inner) return;
+    page.focus({ preventScroll: true });
+    restoreSelection(inner, point.offset, null);
+  }, [empty, pageRef]);
+
+  const activate = useCallback(
+    (text: string) => {
+      if (!empty) return false;
+      const point = materializeEmptyPageParagraph(doc, text, pending.current);
+      if (point === null) return false;
+      pending.current = point;
+      return true;
+    },
+    [doc, empty]
+  );
+
+  function onMouseDown(event: MouseEvent<HTMLElement>) {
+    if (!empty || event.button !== 0 || event.defaultPrevented) return;
+    const page = pageRef.current;
+    const target = event.target;
+    if (!page || !(target instanceof HTMLElement)) return;
+    // Only the bare editor, page column and its direct empty children are
+    // writing surfaces. In particular, leave attribute controls alone.
+    const directChild =
+      target.parentElement === page &&
+      target.matches('[data-slot="docblocks/empty-page"], [data-slot="docblocks/rows"]');
+    if (target !== event.currentTarget && target !== page && !directChild) return;
+    if (activate("")) event.preventDefault();
+  }
+
+  return { activate: empty ? activate : null, onMouseDown };
+}
+
+export { EmptyPageActivation, useEmptyPageActivation };

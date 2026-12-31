@@ -7,7 +7,7 @@ import { AttributesPanel, CoverBanner } from "./attributes";
 import { CoverTintController } from "./attributes/cover-tint";
 import { BlockContext, CanvasView, FormatPaletteContext, entrySequenceParent, usePageSequence } from "./blocks";
 import { EnumOptionsMotionSlot } from "./database";
-import { EmptyPageActivation } from "./editing/EmptyPageActivation";
+import { EmptyPageActivation, useEmptyPageActivation } from "./editing/EmptyPageActivation";
 import { useEditing } from "./editing/editor-root";
 import { FORMAT_PALETTE, useFormatToolbar } from "./editing/format-toolbar";
 import { LinkPopoverContext, useLinkPopover } from "./editing/link";
@@ -78,13 +78,10 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
   // map, the dispatch hook running outside the provider's subtree).
   const surfaceMapRef = useRef<PageSurfaceHandlersMap | null>(null);
   if (surfaceMapRef.current === null) surfaceMapRef.current = new Map();
-  // The page surface's container-level dispatch (the single page
-  // editable's keys/inputs target the container, not the blocks' inners).
-  // The empty page's input stand's eligibility (the full document's edit
-  // mode): over it the container-position's first input / paste materializes
-  // the first paragraph (the stand's parity over the mousedown).
-  const emptyStand = rootBlockId === doc.meta.id && !viewMode;
-  const surface = usePageSurfaceDispatch(pageRef, doc, surfaceMapRef.current, emptyStand);
+  const pageView = view === "page";
+  const emptyStand = pageView && rootBlockId === doc.meta.id && !viewMode && rootChildren.length === 0;
+  const emptyPage = useEmptyPageActivation(pageRef, doc, emptyStand);
+  const surface = usePageSurfaceDispatch(pageRef, doc, surfaceMapRef.current, emptyPage.activate, pageView);
   // The page view's rows: the root's page children (a canvas surface is a
   // canvas layer, not a page block — a stray one would otherwise delete its
   // entire content through the page's Delete path), the flat derivation,
@@ -118,7 +115,6 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
   // the link editor's close parks the focus — it must not fire over an
   // unmounted page). The format toolbar's visibility derives from the
   // selection: it renders over the page view only.
-  const pageView = view === "page";
   const previousViewRef = useRef(view);
   const closeSlash = slash.close;
   const closeMention = mention.close;
@@ -190,7 +186,10 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
             // stand the native's stand).
             if (!mentionTitle.onContextMenu(event)) linkPopover.onContextMenu(event);
           }}
-          onMouseDown={linkOpen.onMouseDown}
+          onMouseDown={(event) => {
+            linkOpen.onMouseDown(event);
+            emptyPage.onMouseDown(event);
+          }}
           onClick={linkOpen.onClick}
           onPointerDown={onCrossDragPointerDown}
         >
@@ -260,16 +259,7 @@ function Editor({ view = "page", formatPalette = FORMAT_PALETTE }: EditorProps) 
                             onDragMove={onRowDragMove}
                             onDragEnd={onRowDragEnd}
                           />
-                          {/* The empty page's input stand (the full doc's page,
-                              the edit mode): the root holds no blocks, so the
-                              RowList stands no row and the page has no caret
-                              home. The local contenteditable holds the caret
-                              and materializes the first paragraph over the
-                              user's first input (the arrival stands nothing —
-                              the untouched doc's no-version's stand). */}
-                          {rootBlockId === doc.meta.id && !viewMode && rootChildren.length === 0 ? (
-                            <EmptyPageActivation />
-                          ) : null}
+                          {emptyStand && <EmptyPageActivation />}
                         </div>
                       </PageSurfaceProvider>
                     )}

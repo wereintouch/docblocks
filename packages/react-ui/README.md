@@ -238,14 +238,12 @@ document data, never on the wire):
   off); the read-only gestures keep (scroll, the embed pan / zoom, the
   canvas wheel zoom / pan). Consecutive empty text blocks render as one
   over the read-only modes (the document data is untouched).
-- **The empty page's input stand (the `edit` mode only):** a full-document
-  empty page (the root holds no blocks) stands a visible, focusable caret
-  home (the command-palette placeholder's affordance) so a newly created or
-  peer-emptied document is editable. The arrival stands nothing — the
-  untouched doc gains no block and no version; the first gesture (the click
-  over the stand, or the first input over a pure container position)
-  materializes the first paragraph and seats the caret in it, and the stand
-  unmounts over the real block. The read-only empty page stands no stand.
+- **Empty pages (`edit` mode only):** a new or peer-emptied document shows
+  a command hint without creating a block or changing the document version.
+  Clicking the hint or the blank page, typing or pasting creates the first
+  paragraph and places the caret in it. The hint shares the page's editable
+  surface so text cannot accumulate in a separate placeholder. Read-only
+  pages do not show the hint.
 - Copy: the `view` mode's text stands selectable and copyable (the
   editor's payload keeps the marks, the mentions, and the cross-block
   ranges); a native table block copies as a spreadsheet's grid (the

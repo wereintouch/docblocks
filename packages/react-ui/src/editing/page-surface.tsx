@@ -19,7 +19,7 @@
  * reach this dispatcher (its handlers stand only for events targeted
  * at the container).
  */
-import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo } from "react";
 import type {
   ClipboardEvent as ReactClipboardEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -30,12 +30,7 @@ import type {
 
 import type { BlockId, Doc } from "docblocks-core";
 
-import {
-  containerCaretNeedsReseat,
-  materializeEmptyPageParagraph,
-  reseatContainerCaret,
-  surfaceInnerOf,
-} from "./page-surface-dom";
+import { containerCaretNeedsReseat, reseatContainerCaret, surfaceInnerOf } from "./page-surface-dom";
 
 /** The one inner-scoped handler set the surface registry holds per block. */
 interface PageSurfaceHandlers {
@@ -108,11 +103,8 @@ function usePageSurfaceDispatch(
   containerRef: RefObject<HTMLDivElement | null>,
   doc: Doc,
   handlers: Map<BlockId, PageSurfaceHandlers>,
-  /** The empty page's input stand's eligibility (the full document's edit
-   *  mode): over it the container-position's first input / paste materializes
-   *  the first paragraph (the stand's parity over the mousedown) instead of
-   *  the re-seat. */
-  emptyStand: boolean
+  activateEmptyPage: ((text: string) => boolean) | null,
+  pageView: boolean
 ): PageSurfaceHandlersBinding {
   const dispatch = useCallback(
     (event: { target: EventTarget | null }, kind: "keydown" | "paste" | "input") => {
@@ -133,9 +125,9 @@ function usePageSurfaceDispatch(
   // The container-position's input guard (a native beforeinput over the
   // container: the input stands after the browser's mutation, so the
   // suppression has to precede it).
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = containerRef.current;
-    if (container === null) return;
+    if (!pageView || container === null) return;
     const onBeforeInput = (event: InputEvent): void => {
       if (event.target !== container) return;
       // Suppress only over a pure container position (a caret inside a
@@ -144,16 +136,15 @@ function usePageSurfaceDispatch(
       if (containerCaretNeedsReseat(container, selection?.anchorNode ?? null) === false) return;
       event.preventDefault();
       const scope = container.closest<HTMLElement>('[data-slot="docblocks/editor"]') ?? document;
-      // The empty page's first input (the stand's parity over the mousedown):
-      // the root holds no blocks, so the re-seat stands nothing — materialize
-      // the first paragraph with the input's text instead (the paste's
-      // `insertFromPaste` beforeinput stands its plain text in `data`).
-      if (emptyStand && materializeEmptyPageParagraph(doc, scope, event.data ?? "") !== null) return;
+      if (activateEmptyPage && event.inputType.startsWith("insert")) {
+        const text = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
+        if (activateEmptyPage(text)) return;
+      }
       reseatContainerCaret(container, scope, doc);
     };
     container.addEventListener("beforeinput", onBeforeInput);
     return () => container.removeEventListener("beforeinput", onBeforeInput);
-  }, [containerRef, doc, emptyStand]);
+  }, [containerRef, doc, activateEmptyPage, pageView]);
 
   return useMemo(
     () => ({
@@ -164,10 +155,17 @@ function usePageSurfaceDispatch(
         dispatch(event, "input");
       },
       onPaste: (event: ReactClipboardEvent<HTMLElement>) => {
+        if (activateEmptyPage && event.target === containerRef.current) {
+          const text = event.clipboardData.getData("text/plain");
+          if (text && activateEmptyPage(text)) {
+            event.preventDefault();
+            return;
+          }
+        }
         dispatch(event, "paste");
       },
     }),
-    [dispatch]
+    [activateEmptyPage, containerRef, dispatch]
   );
 }
 

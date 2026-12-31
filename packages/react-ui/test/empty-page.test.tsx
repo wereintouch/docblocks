@@ -6,7 +6,7 @@
 // stays free for the trailing-paragraph guarantee) — and the stand unmounts
 // over the real block. The arrival stands nothing (the untouched doc's
 // no-version's stand); the read-only empty page stands no stand.
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createDoc } from "docblocks-core";
@@ -45,7 +45,7 @@ describe("the empty page's input stand", () => {
     const doc = renderDocStands(emptyDoc());
     const stand = standOf();
     expect(stand, "the stand should be rendered").not.toBeNull();
-    expect(stand!.getAttribute("contenteditable")).toBe("true");
+    expect(stand!.closest("[contenteditable]")?.getAttribute("data-slot")).toBe("docblocks/page");
     expect(stand!.getAttribute("data-placeholder")).toBe("Type '/' for commands");
     // The page holds no blocks (the stand stands, no row).
     expect(rootChildren(doc)).toHaveLength(0);
@@ -55,6 +55,24 @@ describe("the empty page's input stand", () => {
   it("stands no stand over the read-only empty page (the view mode)", () => {
     renderDoc(emptyDoc(), { mode: "view" });
     expect(standOf(), "the read-only page stands no editable stand").toBeNull();
+    fireEvent.mouseDown(document.querySelector('[data-slot="docblocks/page"]')!);
+    expect(document.querySelector('[data-slot="docblocks/row"]')).toBeNull();
+  });
+
+  it("only activates on a primary press on the editable backdrop, not its controls", () => {
+    const doc = renderDocStands(emptyDoc());
+    const editor = standOf()!.closest<HTMLElement>('[data-slot="docblocks/editor"]')!;
+    const control = editor.appendChild(document.createElement("button"));
+    const press = (el: HTMLElement, button = 0) => {
+      act(() => {
+        el.dispatchEvent(new MouseEvent("mousedown", { button, bubbles: true, cancelable: true }));
+      });
+    };
+    press(control);
+    press(editor, 2);
+    expect(rootChildren(doc)).toEqual([]);
+    press(editor);
+    expect(rootChildren(doc)).toHaveLength(1);
   });
 
   it("stands no stand over a non-empty page", () => {
@@ -108,6 +126,36 @@ describe("the empty page's input stand", () => {
       });
     }
     expect(rootChildren(doc)).toHaveLength(1);
+  });
+
+  it("keeps local input separate when a peer adds a row before the hint unmounts", () => {
+    stubRangeRects();
+    const doc = renderDocStands(emptyDoc());
+    const hint = standOf()!;
+    const page = hint.closest<HTMLElement>('[data-slot="docblocks/page"]')!;
+    page.focus();
+    window.getSelection()!.collapse(hint, 0);
+    act(() => {
+      doc.transact(() => doc.insertText(doc.insertBlock("paragraph"), 0, "Peer"));
+      for (const data of ["M", "e"]) {
+        page.dispatchEvent(
+          new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data })
+        );
+      }
+    });
+    expect(rootChildren(doc).map((id) => doc.getText(id))).toEqual(["Peer", "Me"]);
+  });
+
+  it("commits the first paste at the hint without relying on beforeinput.data", () => {
+    stubRangeRects();
+    const doc = renderDocStands(emptyDoc());
+    const hint = standOf()!;
+    const page = hint.closest<HTMLElement>('[data-slot="docblocks/page"]')!;
+    page.focus();
+    window.getSelection()!.collapse(hint, 0);
+    const clipboardData = { getData: (type: string) => (type === "text/plain" ? "Pasted" : "") };
+    expect(fireEvent.paste(page, { clipboardData })).toBe(false);
+    expect(rootChildren(doc).map((id) => doc.getText(id))).toEqual(["Pasted"]);
   });
 
   it("the first input over the pure container position materializes the first paragraph with the input's text", () => {
