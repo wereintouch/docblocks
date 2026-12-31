@@ -708,8 +708,11 @@ utilities are exported as well: `emptyFilter`, `filterIsComplete`,
 
 **User, rating and contact columns.** A `user` cell selects one `@mention` from
 `mentionProvider.searchUsers` and stores its ID. Supply `mentionProvider` to
-`EditorProvider` or directly to the standalone `DatabaseTable`. The grid uses
-`resolveLabel("user", id)` for display, falling back to `@id`. Without a provider
+`EditorProvider` or directly to the standalone `DatabaseTable`. On opening,
+the picker calls `searchUsers("")`. Return suggestions to show an initial list,
+or `[]` to prompt the user to type a name. Only a nonempty search with no
+matches shows “No users found”. The grid uses `resolveLabel("user", id)`
+for display, falling back to `@id`. Without a provider
 there is no user search. A `rating` stores a whole score from 1 through its maximum.
 Choose the color, icon (star, heart, thumbs-up, flag or smile) and maximum (1–100,
 default 5) when adding the column or editing it from the header menu. Clear a score

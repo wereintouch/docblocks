@@ -26,7 +26,8 @@ function UserPicker({ value, onChange, onCancel }: UserPickerProps) {
   const [active, setActive] = useState(-1);
   const listId = useId();
   const listRef = useRef<HTMLDivElement>(null);
-  const result = useUserSearch(provider, query.trim());
+  const search = query.trim().replace(/^@/, "").trimStart();
+  const result = useUserSearch(provider, search);
   const count = result?.length ?? 0;
   const activeId = active >= 0 && active < count ? `${listId}-${active}` : undefined;
 
@@ -76,7 +77,7 @@ function UserPicker({ value, onChange, onCancel }: UserPickerProps) {
   if (provider === undefined) status = t("special.userUnavailable");
   else if (result === undefined) status = t("special.userLoading");
   else if (result === null) status = t("special.userError");
-  else if (count === 0) status = t("special.userEmpty");
+  else if (count === 0) status = search === "" ? t("special.userHint") : t("special.userEmpty");
 
   const searchLabel = t("special.userSearch");
   return (

@@ -21,7 +21,7 @@ function useUserSearch(provider: MentionProvider | undefined, query: string) {
     const timeout = window.setTimeout(() => settle(null), USER_SEARCH_TIMEOUT_MS);
     async function search(catalog: MentionProvider) {
       try {
-        const entries = await catalog.searchUsers(query.replace(/^@/, ""));
+        const entries = await catalog.searchUsers(query);
         if (!pending) return;
         const users = entries.filter(({ id }) => typeof id === "string" && id.trim() !== "");
         settle(Array.from(new Map(users.map((entry) => [entry.id, entry])).values()));
